@@ -194,7 +194,7 @@ new #[Title('Handoff to Production')] class extends Component {
                 type="url"
                 inputmode="url"
                 maxlength="{{ ProjectHandoff::URL_LENGTH }}"
-                :label="$project->handoff === null || $project->handoff->company_cam_url !== null ? __('10. Company Cam link') : __('10. Company Cam link (optional for a handoff completed before it was asked for)')"
+                :label="__('10. Company Cam link (optional)')"
                 :description="__('The link Company Cam shares for this job\'s project or walkthrough video. Production opens it from the job.')"
                 placeholder="https://app.companycam.com/..."
                 data-test="handoff-companyCamUrl"

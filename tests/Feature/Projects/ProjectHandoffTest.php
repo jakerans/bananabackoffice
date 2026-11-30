@@ -141,7 +141,7 @@ test('a refusal names every question still missing its answer at once', function
     } catch (ValidationException $refusal) {
         expect(array_keys($refusal->errors()))->toBe([
             'handoff.includedScope', 'handoff.exclusions', 'handoff.promises', 'handoff.timing', 'handoff.access',
-            'handoff.conditionPrep', 'handoff.customerPriorities', 'handoff.colorsStatus', 'handoff.companyCamUrl',
+            'handoff.conditionPrep', 'handoff.customerPriorities', 'handoff.colorsStatus',
         ]);
     }
 });
@@ -364,10 +364,7 @@ test('the salesperson answers the questions on the page and is taken to the proj
         ->call('save')
         ->assertHasErrors('handoff.colorsDetails')
         ->set('handoff.colorsDetails', 'SW 7005 Pure White')
-        // The job's Company Cam link is the last thing asked for (slice 41).
-        ->call('save')
-        ->assertHasErrors('handoff.companyCamUrl')
-        ->assertSee('Paste the Company Cam link for this job.')
+        // The job's Company Cam link is asked for last, and is not required (decision 240); one given is a whole link.
         ->set('handoff.companyCamUrl', 'app.companycam.com/projects/4411')
         ->call('save')
         ->assertHasErrors('handoff.companyCamUrl')
@@ -486,22 +483,16 @@ test('completing the handoff keeps the Company Cam link, shows it on the job, an
         ->and($handoff->fresh()->access)->toBe('Gate code 4411. Dog in the yard.');
 });
 
-test('the Company Cam link is a whole https link, and a handoff completed before it was asked for can still be corrected', function (string $link) {
+test('a Company Cam link that is given is a whole https link', function (string $link) {
     expect(fn () => completeHandoff($this->project, $this->sam, ['companyCamUrl' => $link]))->toThrow(ValidationException::class);
 })->with([
-    'none' => [''],
     'not a link' => ['see Company Cam'],
     'no https' => ['http://app.companycam.com/projects/4411'],
     'too long' => ['https://app.companycam.com/'.str_repeat('a', 500)],
 ]);
 
-test('a handoff completed before the Company Cam link was asked for is corrected without one', function () {
-    completeHandoff($this->project, $this->sam);
-    $this->project->handoff->forceFill(['company_cam_url' => null])->save();
-
-    $handoff = completeHandoff($this->project->fresh(), $this->manager, ['access' => 'Gate code is 7788 now.', 'companyCamUrl' => '']);
-
-    expect($handoff)->access->toBe('Gate code is 7788 now.')->company_cam_url->toBeNull();
+test('a handoff is completed without a Company Cam link', function () {
+    expect(completeHandoff($this->project, $this->sam, ['companyCamUrl' => '']))->company_cam_url->toBeNull();
 });
 
 test('only who may complete a handoff keeps a draft of it', function () {
