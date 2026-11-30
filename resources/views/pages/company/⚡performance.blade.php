@@ -79,6 +79,17 @@ new #[Title('Executive Board')] class extends PerformanceBoard {
                             </td>
                         @endforeach
                     </tr>
+                    @foreach ([['quarter', __('Sold this quarter')], ['year', __('Sold this year')]] as [$span, $label])
+                        <tr wire:key="executive-{{ $span }}" data-test="executive-{{ $span }}">
+                            <td class="py-2 pe-4">{{ $label }}</td>
+                            @foreach ($columns as $column)
+                                <td wire:key="executive-{{ $span }}-{{ $loop->index }}" class="py-2 pe-4 text-right">
+                                    <span class="block font-semibold text-ink">{{ Money::format($column[$span.'Sold']) }}</span>
+                                    <span class="block text-xs text-zinc-500">{{ $column[$span.'Goal'] === null ? '' : __('of :goal', ['goal' => Money::format($column[$span.'Goal'])]) }}</span>
+                                </td>
+                            @endforeach
+                        </tr>
+                    @endforeach
                     <tr data-test="executive-completed">
                         <td class="py-2 pe-4"><flux:link :href="route('production.performance')" wire:navigate>{{ __('Completed revenue') }}</flux:link></td>
                         @foreach ($columns as $column)

@@ -42,7 +42,7 @@ final readonly class ExecutiveBoard
     /**
      * One column for each Location, then the company's.
      *
-     * @return list<array{name: string, sold: int, target: int|null, pace: string, completed: int, margin: int, marginPercent: float|null, targetMargin: int|null, cash: int, late: int, collections: int, leads: int, costPerLead: int|null, atRisk: int, booksIncome: int|null, netIncome: int|null, netProfit: int|null}>
+     * @return list<array{name: string, sold: int, target: int|null, pace: string, quarterSold: int, quarterGoal: int|null, yearSold: int, yearGoal: int|null, completed: int, margin: int, marginPercent: float|null, targetMargin: int|null, cash: int, late: int, collections: int, leads: int, costPerLead: int|null, atRisk: int, booksIncome: int|null, netIncome: int|null, netProfit: int|null}>
      */
     public function columns(): array
     {
@@ -57,11 +57,23 @@ final readonly class ExecutiveBoard
         $target = $targets === [] ? null : (int) array_sum($targets);
         $marketing = MarketingBoard::for($this->locations, $this->month)->total();
 
+        $quarterGoal = null;
+        $yearGoal = null;
+
+        foreach ($columns as $column) {
+            $quarterGoal = $column['quarterGoal'] === null ? $quarterGoal : (int) $quarterGoal + $column['quarterGoal'];
+            $yearGoal = $column['yearGoal'] === null ? $yearGoal : (int) $yearGoal + $column['yearGoal'];
+        }
+
         $columns[] = [
             'name' => 'Company',
             'sold' => $sum('sold'),
             'target' => $target,
             'pace' => $this->pace($sum('sold'), $target),
+            'quarterSold' => $sum('quarterSold'),
+            'quarterGoal' => $quarterGoal,
+            'yearSold' => $sum('yearSold'),
+            'yearGoal' => $yearGoal,
             'completed' => $sum('completed'),
             'margin' => $sum('margin'),
             'marginPercent' => ProductionBonus::marginPercent($sum('completed'), $sum('margin')),
@@ -91,7 +103,7 @@ final readonly class ExecutiveBoard
     }
 
     /**
-     * @return array{name: string, sold: int, target: int|null, pace: string, completed: int, margin: int, marginPercent: float|null, targetMargin: int|null, cash: int, late: int, collections: int, leads: int, costPerLead: int|null, atRisk: int, booksIncome: int|null, netIncome: int|null, netProfit: int|null}
+     * @return array{name: string, sold: int, target: int|null, pace: string, quarterSold: int, quarterGoal: int|null, yearSold: int, yearGoal: int|null, completed: int, margin: int, marginPercent: float|null, targetMargin: int|null, cash: int, late: int, collections: int, leads: int, costPerLead: int|null, atRisk: int, booksIncome: int|null, netIncome: int|null, netProfit: int|null}
      */
     private function column(Location $location): array
     {
@@ -108,6 +120,7 @@ final readonly class ExecutiveBoard
             'sold' => $sold,
             'target' => $target,
             'pace' => $this->pace($sold, $target),
+            ...$this->longer($location, $sold),
             'completed' => $completed['revenue'],
             'margin' => $completed['margin'],
             'marginPercent' => $completed['percent'],
@@ -158,6 +171,29 @@ final readonly class ExecutiveBoard
         $net = (int) array_sum(array_column($read, 'netIncome'));
 
         return ['booksIncome' => $income, 'netIncome' => $net, 'netProfit' => LocationProfitAndLoss::percent($income, $net)];
+    }
+
+    /**
+     * The quarter and the year the month is in: sold so far, through this
+     * month, against the sum of their months' goals (slice 42).
+     *
+     * @return array{quarterSold: int, quarterGoal: int|null, yearSold: int, yearGoal: int|null}
+     */
+    private function longer(Location $location, int $soldThisMonth): array
+    {
+        [$year, $month] = array_map(intval(...), explode('-', $this->month));
+        $quarterStarts = intdiv($month - 1, 3) * 3 + 1;
+        $sold = fn (int $from): int => $soldThisMonth + (int) array_sum(array_map(
+            fn (int $earlier): int => SalesFigures::for($location, CarbonImmutable::create($year, $earlier, 1, 0, 0, 0, CallingHours::timezoneFor($location)))->netSoldCents(),
+            $from < $month ? range($from, $month - 1) : [],
+        ));
+
+        return [
+            'quarterSold' => $sold($quarterStarts),
+            'quarterGoal' => LocationSalesTarget::forMonths($location->id, sprintf('%04d-%02d', $year, $quarterStarts), 3),
+            'yearSold' => $sold(1),
+            'yearGoal' => LocationSalesTarget::forMonths($location->id, sprintf('%04d-01', $year), 12),
+        ];
     }
 
     /**

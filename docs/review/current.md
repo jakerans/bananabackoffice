@@ -129,6 +129,11 @@ customer signs, the deposit invoice arrives by email from QuickBooks.
 marked as a closet, and an option's closets taken out and put back in one
 go.
 
+**Slice 42, goals, is on staging** (decision 241,
+[../slice-42-goals-plan.md](../slice-42-goals-plan.md)): Settings >
+Locations > **Sales goal this month** > **Change** sets a year month by
+month; the Executive Board shows the quarter and the year against them.
+
 **The first walkthrough on production (decision 233)** is sorted in
 [../walkthrough-2026-11-23.md](../walkthrough-2026-11-23.md): one bug fixed,
 the rest proposed as slices 39 to 45, waiting for Jacob's answers there.

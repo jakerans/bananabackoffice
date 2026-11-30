@@ -86,7 +86,8 @@ test('spend is added and corrected on its page, and the sales target is set in S
 
     Livewire::actingAs($this->owner)->test('pages::settings.locations')
         ->call('editSalesTarget', $this->lakeview->id)
-        ->set('salesTargetAmount', '180,000')
+        ->set('goalEach', '180,000')
+        ->call('fillGoals')
         ->call('saveSalesTarget')
         ->assertHasNoErrors()
         ->assertSee('$180,000');

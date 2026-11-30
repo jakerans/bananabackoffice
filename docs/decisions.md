@@ -4793,6 +4793,22 @@ either select a preset closet item or custom make one. 5 go ahead".
    an option's closets are taken out and put back in one go (slice 40b).
 5. **Slices 42 to 45 and the hover explanations go ahead.**
 
+## 241. Slice 42 as built: goals by year, quarter and month (2026-11-30)
+
+**Decided by Jacob:** "5 go ahead" (decision 240). Choices made while
+building:
+
+1. **A goal is a Location's sold revenue for a month;** a quarter's and a
+   year's are the sum of their months. Each month is set by itself, in
+   Settings > Locations.
+2. **Goals are kept as monthly targets always were** (decision 183): a
+   month's stands until a later one is set, and only changes are written.
+3. **The Executive Board shows the quarter and the year so far** against
+   their goals, beside the month.
+4. **Goals for each salesperson are not built;** to ask Jacob.
+
+The detail: [slice-42-goals-plan.md](slice-42-goals-plan.md).
+
 ## Future decisions already constrained by the brief
 
 - Estimates hold any number of named, ordered options. No fixed tiers.
