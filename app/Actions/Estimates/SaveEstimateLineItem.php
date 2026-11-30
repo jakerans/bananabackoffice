@@ -56,6 +56,7 @@ class SaveEstimateLineItem
                 'quantity' => ['nullable', ...ChangeEstimate::MEASUREMENT_RULES],
                 'hours_each' => ['nullable', ...ChangeEstimate::MEASUREMENT_RULES],
                 'price_each' => ['nullable', 'string', 'max:20'],
+                'is_closet' => ['nullable', 'boolean'],
             ], attributes: ['line_item_template_id' => 'line item', 'hourly_rate' => 'hourly rate', 'hours_each' => 'hours each', 'price_each' => 'price each'])->validate();
 
             $pricing = LineItemPricing::from($values['pricing']);
@@ -88,6 +89,7 @@ class SaveEstimateLineItem
                 'name' => trim($values['name']),
                 'description' => filled($values['description'] ?? null) ? trim($values['description']) : null,
                 'pricing' => $pricing,
+                'is_closet' => (bool) ($values['is_closet'] ?? $item->is_closet ?? false),
                 'sort_order' => $item->exists ? $item->sort_order : (int) EstimateLineItem::query()->where('estimate_option_id', $option->id)->max('sort_order') + 1,
             ])->save();
 

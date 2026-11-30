@@ -46,6 +46,7 @@ class SaveEstimateArea
                 'width' => ['required', ...ChangeEstimate::MEASUREMENT_RULES],
                 'length' => ['required', ...ChangeEstimate::MEASUREMENT_RULES],
                 'height' => ['required', ...ChangeEstimate::MEASUREMENT_RULES],
+                'is_closet' => ['nullable', 'boolean'],
             ], attributes: ['area_template_id' => 'area'])->validate();
 
             $area ??= new EstimateArea;
@@ -57,6 +58,7 @@ class SaveEstimateArea
                 'width' => Decimal::normalize($values['width']),
                 'length' => Decimal::normalize($values['length']),
                 'height' => Decimal::normalize($values['height']),
+                'is_closet' => (bool) ($values['is_closet'] ?? $area->is_closet ?? false),
                 'sort_order' => $area->exists ? $area->sort_order : (int) EstimateArea::query()->where('estimate_option_id', $option->id)->max('sort_order') + 1,
             ])->save();
 

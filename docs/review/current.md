@@ -120,6 +120,15 @@ confirm:** that the link is required, as "completed" was read.
 **Slices 38 to 41 are all built** (decision 234's batch). Not on production:
 38b to 38d, 39, 40 and 41 wait for Jacob's word to deploy.
 
+**Production is at ec30707 (2026-11-30, decision 240):** slices 38b to 41
+are live, with the Company Cam link optional. **Next for Jacob:** one real
+Four Corners estimate end to end: the tax comes back from QuickBooks, the
+customer signs, the deposit invoice arrives by email from QuickBooks.
+
+**Step 40b, closets, is on staging** (decision 240): a room or line item
+marked as a closet, and an option's closets taken out and put back in one
+go.
+
 **The first walkthrough on production (decision 233)** is sorted in
 [../walkthrough-2026-11-23.md](../walkthrough-2026-11-23.md): one bug fixed,
 the rest proposed as slices 39 to 45, waiting for Jacob's answers there.

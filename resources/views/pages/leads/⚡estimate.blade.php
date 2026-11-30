@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Estimates\ChangeEstimateClosets;
 use App\Actions\Estimates\ChangeEstimateDeposit;
 use App\Actions\Estimates\ChangeEstimateDiscounts;
 use App\Actions\Estimates\ChangeEstimateHourlyRate;
@@ -60,11 +61,11 @@ use Livewire\Component;
  * hourly rate.
  */
 new #[Title('Estimate')] class extends Component {
-    private const array NO_AREA = ['id' => null, 'area_template_id' => '', 'name' => '', 'shape' => 'room', 'width' => '', 'length' => '', 'height' => ''];
+    private const array NO_AREA = ['id' => null, 'area_template_id' => '', 'name' => '', 'shape' => 'room', 'width' => '', 'length' => '', 'height' => '', 'is_closet' => false];
 
     private const array NO_SURFACE = ['id' => null, 'area_id' => null, 'category_id' => '', 'production_rate_id' => '', 'coats' => '1', 'quantity' => '', 'paint_product_id' => '', 'prep_hours' => '', 'also_area_ids' => []];
 
-    private const array NO_LINE_ITEM = ['id' => null, 'line_item_template_id' => '', 'name' => '', 'description' => '', 'pricing' => 'hours', 'hours' => '', 'price' => '', 'hourly_rate' => '', 'quantity' => '', 'hours_each' => '', 'price_each' => ''];
+    private const array NO_LINE_ITEM = ['id' => null, 'line_item_template_id' => '', 'name' => '', 'description' => '', 'pricing' => 'hours', 'hours' => '', 'price' => '', 'hourly_rate' => '', 'quantity' => '', 'hours_each' => '', 'price_each' => '', 'is_closet' => false];
 
     #[Locked]
     public int $leadId;
@@ -310,6 +311,7 @@ new #[Title('Estimate')] class extends Component {
             'width' => Decimal::plain($area->width),
             'length' => Decimal::plain($area->length),
             'height' => Decimal::plain($area->height),
+            'is_closet' => $area->is_closet,
         ];
         Flux::modal('estimate-area')->show();
     }
@@ -322,6 +324,8 @@ new #[Title('Estimate')] class extends Component {
         $template = $this->areaTemplates->firstWhere('id', (int) $value);
 
         if ($template !== null) {
+            // One named for a closet starts marked as one (slice 40b).
+            $this->areaForm['is_closet'] = str_contains(mb_strtolower($template->name), 'closet');
             $this->areaForm['name'] = $template->name;
             $this->areaForm['shape'] = match ($template->side) {
                 'exterior' => AreaShape::Surface->value,
@@ -423,6 +427,30 @@ new #[Title('Estimate')] class extends Component {
     }
 
     /*
+     * Closets (slice 40b; decision 240).
+     */
+
+    /**
+     * How many rooms and line items of the option are marked as closets.
+     */
+    #[Computed]
+    public function closetCount(): int
+    {
+        return $this->option->areas->where('is_closet', true)->count() + $this->option->lineItems->where('is_closet', true)->count();
+    }
+
+    /**
+     * Take the option's closets out of its price, or put them back.
+     */
+    public function setClosetsOut(bool $out, ChangeEstimateClosets $changeEstimateClosets): void
+    {
+        $changeEstimateClosets->handle($this->estimate, $this->option, $out, $this->user());
+        unset($this->closetCount);
+        $this->changed();
+        Flux::toast($out ? __('Closets taken out of this option. They are kept here to put back.') : __('Closets put back in this option.'));
+    }
+
+    /*
      * Line items.
      */
 
@@ -449,6 +477,7 @@ new #[Title('Estimate')] class extends Component {
             'quantity' => (string) Decimal::plain($item->quantity),
             'hours_each' => (string) Decimal::plain($item->hours_each),
             'price_each' => $item->price_each_cents === null ? '' : number_format($item->price_each_cents / 100, 2, '.', ''),
+            'is_closet' => $item->is_closet,
         ];
         Flux::modal('estimate-line-item')->show();
     }
@@ -466,6 +495,7 @@ new #[Title('Estimate')] class extends Component {
 
         $this->lineItemForm['name'] = $template->name;
         $this->lineItemForm['description'] = $template->plainDescription();
+        $this->lineItemForm['is_closet'] = str_contains(mb_strtolower($template->name), 'closet');
 
         if ($template->hours !== null && (float) $template->hours > 0) {
             $this->lineItemForm['pricing'] = LineItemPricing::Hours->value;
@@ -797,6 +827,11 @@ new #[Title('Estimate')] class extends Component {
                 @if ($editable)
                     <div class="flex gap-2">
                         <flux:button size="sm" wire:click="editOption" data-test="edit-option">{{ __('Name and describe') }}</flux:button>
+                        @if ($this->closetCount > 0)
+                            <flux:button size="sm" wire:click="setClosetsOut({{ $this->option->closets_out ? 'false' : 'true' }})" data-test="toggle-closets">
+                                {{ $this->option->closets_out ? trans_choice('Put the closet back|Put the :count closets back', $this->closetCount) : trans_choice('Take the closet out|Take the :count closets out', $this->closetCount) }}
+                            </flux:button>
+                        @endif
                         @if ($this->options->count() > 1)
                             <flux:button size="sm" variant="ghost" wire:click="confirmRemove('option', {{ $this->option->id }})" data-test="remove-option">{{ __('Remove option') }}</flux:button>
                         @endif
@@ -810,14 +845,19 @@ new #[Title('Estimate')] class extends Component {
                 <div class="flex flex-col gap-3 rounded-xl border border-zinc-200 bg-card p-4" wire:key="area-{{ $area->id }}" data-test="area-{{ $area->id }}">
                     <div class="flex flex-wrap items-start justify-between gap-2">
                         <div class="min-w-0">
-                            <flux:heading level="3">{{ $area->name }}</flux:heading>
+                            <flux:heading level="3" class="flex flex-wrap items-center gap-2">
+                                {{ $area->name }}
+                                @if ($area->is_closet)
+                                    <flux:badge size="sm" :color="$this->option->closets_out ? 'zinc' : 'sky'" data-test="closet-area-{{ $area->id }}">{{ $this->option->closets_out ? __('Closet, taken out') : __('Closet') }}</flux:badge>
+                                @endif
+                            </flux:heading>
                             <flux:text class="text-sm">
                                 {{ $area->shape->label() }} · {{ Decimal::plain($area->width) }} × {{ Decimal::plain($area->length) }} × {{ Decimal::plain($area->height) }} ft ·
                                 {{ __('walls :walls sq ft, ceiling :ceiling sq ft, :length ft', ['walls' => round($pricedArea->measurements->wallArea, 2), 'ceiling' => round($pricedArea->measurements->ceilingArea, 2), 'length' => round($pricedArea->measurements->linearFeet, 2)]) }}
                             </flux:text>
                         </div>
                         <div class="flex items-center gap-2">
-                            <span class="font-medium tabular-nums text-ink" data-test="area-total-{{ $area->id }}">{{ Money::format($pricedArea->totalCents()) }}</span>
+                            <span class="font-medium tabular-nums {{ $pricedArea->input->isOptional ? 'text-zinc-400 line-through' : 'text-ink' }}" data-test="area-total-{{ $area->id }}">{{ Money::format($pricedArea->input->isOptional ? $pricedArea->optionalCents : $pricedArea->totalCents()) }}</span>
                             @if ($editable)
                                 <flux:button size="xs" variant="ghost" wire:click="editArea({{ $area->id }})" data-test="edit-area-{{ $area->id }}">{{ __('Edit') }}</flux:button>
                                 <flux:button size="xs" variant="ghost" wire:click="confirmRemove('area', {{ $area->id }})" data-test="remove-area-{{ $area->id }}">{{ __('Remove') }}</flux:button>
@@ -891,14 +931,19 @@ new #[Title('Estimate')] class extends Component {
                     @php($pricedItem = $priced->lineItems[$position])
                     <div class="flex flex-wrap items-start justify-between gap-2 border-t border-zinc-100 pt-3 first-of-type:border-0 first-of-type:pt-0" wire:key="line-item-{{ $item->id }}" data-test="line-item-{{ $item->id }}">
                         <div class="min-w-0">
-                            <div class="font-medium text-ink">{{ $item->name }}</div>
+                            <div class="flex flex-wrap items-center gap-2 font-medium text-ink">
+                                {{ $item->name }}
+                                @if ($item->is_closet)
+                                    <flux:badge size="sm" :color="$this->option->closets_out ? 'zinc' : 'sky'" data-test="closet-line-item-{{ $item->id }}">{{ $this->option->closets_out ? __('Closet, taken out') : __('Closet') }}</flux:badge>
+                                @endif
+                            </div>
                             <div class="text-xs text-zinc-500">
                                 {{ $item->pricing->label() }}
                                 @if ($pricedItem->hours > 0) · {{ __(':hours hours', ['hours' => $pricedItem->hours]) }} @endif
                             </div>
                         </div>
                         <div class="flex items-center gap-2">
-                            <span class="font-medium tabular-nums">{{ Money::format($pricedItem->priceCents) }}</span>
+                            <span class="font-medium tabular-nums {{ $pricedItem->isCounted ? '' : 'text-zinc-400 line-through' }}">{{ Money::format($pricedItem->priceCents) }}</span>
                             @if ($editable)
                                 <flux:button size="xs" variant="ghost" wire:click="editLineItem({{ $item->id }})" data-test="edit-line-item-{{ $item->id }}">{{ __('Edit') }}</flux:button>
                                 <flux:button size="xs" variant="ghost" wire:click="confirmRemove('line-item', {{ $item->id }})" data-test="remove-line-item-{{ $item->id }}">{{ __('Remove') }}</flux:button>
@@ -1054,6 +1099,7 @@ new #[Title('Estimate')] class extends Component {
                 <flux:error name="areaForm.width" />
                 <flux:error name="areaForm.length" />
                 <flux:error name="areaForm.height" />
+                <flux:checkbox wire:model="areaForm.is_closet" :label="__('This is a closet')" :description="__('Closets can be taken out of an option, and put back, all at once.')" data-test="area-is-closet" />
                 <div class="flex justify-end gap-2">
                     <flux:modal.close><flux:button variant="ghost">{{ __('Cancel') }}</flux:button></flux:modal.close>
                     <flux:button type="submit" variant="primary" data-test="save-area">{{ __('Save') }}</flux:button>
@@ -1144,6 +1190,7 @@ new #[Title('Estimate')] class extends Component {
                 <flux:input wire:model="lineItemForm.name" :label="__('Name')" data-test="line-item-name" />
                 <flux:error name="lineItemForm.name" />
                 <flux:textarea wire:model="lineItemForm.description" :label="__('Description')" rows="3" />
+                <flux:checkbox wire:model="lineItemForm.is_closet" :label="__('This is a closet')" :description="__('For a closet priced as one item. Closets can be taken out of an option, and put back, all at once.')" data-test="line-item-is-closet" />
                 <flux:radio.group wire:model.live="lineItemForm.pricing" :label="__('Priced')" variant="segmented">
                     @foreach (LineItemPricing::cases() as $pricing)
                         <flux:radio :value="$pricing->value" :label="$pricing->label()" />
