@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Compensation\PayPeriods;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use LogicException;
@@ -43,6 +44,25 @@ class LocationSalesTarget extends Model
         return [
             'amount_cents' => 'integer',
         ];
+    }
+
+    /**
+     * A Location's goal over months in a row, in cents: a quarter's or a
+     * year's is the sum of its months (slice 42). Nothing when no month of
+     * them has one.
+     */
+    public static function forMonths(int $locationId, string $fromMonth, int $months): ?int
+    {
+        $sum = null;
+        $month = $fromMonth;
+
+        for ($left = $months; $left > 0; $left--) {
+            $goal = self::for($locationId, $month);
+            $sum = $goal === null ? $sum : (int) $sum + $goal;
+            $month = PayPeriods::next($month);
+        }
+
+        return $sum;
     }
 
     /**

@@ -3,7 +3,7 @@
 use App\Actions\Audit\RecordAuditEvent;
 use App\Actions\Locations\ChangeDepositPolicy;
 use App\Actions\Locations\ChangeLocationTimezone;
-use App\Actions\Locations\ChangeSalesTarget;
+use App\Actions\Locations\SetYearSalesGoals;
 use App\Actions\Locations\ChangeScorecardSetup;
 use App\Actions\Locations\ChangeTargetMargin;
 use App\Actions\Locations\DeactivateLocation;
@@ -54,9 +54,14 @@ new #[Title('Locations')] class extends Component {
     #[Locked]
     public ?int $salesTargetLocationId = null;
 
-    public string $salesTargetAmount = '';
+    /** The year whose goals are open, and each month's in dollars as typed (slice 42). */
+    public int $goalYear = 0;
 
-    public string $salesTargetFrom = '';
+    /** @var array<int, string> */
+    public array $goalMonths = [];
+
+    /** One figure to put in every month. */
+    public string $goalEach = '';
 
     /** The Location whose scorecard owner and targets are open (slice 27, step 27a). */
     #[Locked]
@@ -225,7 +230,8 @@ new #[Title('Locations')] class extends Component {
     }
 
     /**
-     * Open the monthly sold-revenue target of a Location (slice 25, step 25a).
+     * Open a Location's sold-revenue goals for this year, month by month
+     * (slice 25, step 25a; slice 42).
      */
     public function editSalesTarget(int $locationId): void
     {
@@ -234,25 +240,59 @@ new #[Title('Locations')] class extends Component {
         $this->authorize('update', $location);
 
         $this->salesTargetLocationId = $location->id;
-        $current = LocationSalesTarget::for($location->id, PayPeriods::now());
-        $this->salesTargetAmount = $current === null ? '' : ltrim(Money::format($current), '$');
-        $this->salesTargetFrom = PayPeriods::now();
-        $this->resetValidation(['salesTargetAmount', 'salesTargetFrom']);
+        $this->showGoalYear((int) substr(PayPeriods::now(), 0, 4));
 
         Flux::modal('location-sales-target')->show();
     }
 
-    public function saveSalesTarget(ChangeSalesTarget $changeSalesTarget): void
+    /**
+     * The year before or after.
+     */
+    public function shiftGoalYear(int $by): void
+    {
+        $this->showGoalYear($this->goalYear + ($by < 0 ? -1 : 1));
+    }
+
+    /**
+     * Put one figure in every month, to change from there.
+     */
+    public function fillGoals(): void
+    {
+        if (Money::toCents($this->goalEach) === null) {
+            $this->addError('goalEach', __('Give the figure in dollars, like 250,000.'));
+
+            return;
+        }
+
+        $this->resetValidation();
+        $this->goalMonths = array_fill(1, 12, $this->goalEach);
+    }
+
+    public function saveSalesTarget(SetYearSalesGoals $setYearSalesGoals): void
     {
         $location = Location::query()->findOrFail($this->salesTargetLocationId);
 
-        $changeSalesTarget->handle($location, $this->salesTargetAmount, $this->salesTargetFrom, Auth::user());
+        $setYearSalesGoals->handle($location, $this->goalYear, $this->goalMonths, Auth::user());
 
-        $this->reset('salesTargetLocationId', 'salesTargetAmount', 'salesTargetFrom');
+        $this->reset('salesTargetLocationId', 'goalMonths', 'goalEach');
         unset($this->locations);
 
         Flux::modal('location-sales-target')->close();
-        Flux::toast(variant: 'success', text: __('Sales target saved.'));
+        Flux::toast(variant: 'success', text: __('Sales goals saved.'));
+    }
+
+    private function showGoalYear(int $year): void
+    {
+        $this->goalYear = $year;
+        $this->goalEach = '';
+        $this->goalMonths = [];
+
+        foreach (range(1, 12) as $month) {
+            $goal = LocationSalesTarget::for((int) $this->salesTargetLocationId, sprintf('%04d-%02d', $year, $month));
+            $this->goalMonths[$month] = $goal === null ? '' : ltrim(Money::format($goal), '$');
+        }
+
+        $this->resetValidation();
     }
 
     /**
@@ -670,6 +710,7 @@ new #[Title('Locations')] class extends Component {
             @foreach ($this->locations as $location)
                 @php
                     $salesTarget = LocationSalesTarget::for($location->id, PayPeriods::now());
+                    $yearGoal = LocationSalesTarget::forMonths($location->id, substr(PayPeriods::now(), 0, 4).'-01', 12);
                 @endphp
                 <li wire:key="location-{{ $location->id }}" class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5">
                     <div class="flex flex-wrap items-center justify-between gap-3">
@@ -720,9 +761,12 @@ new #[Title('Locations')] class extends Component {
                         </div>
 
                         <div class="flex flex-col items-start gap-1">
-                            <dt class="text-sm text-zinc-500">{{ __('Monthly sales target') }}</dt>
+                            <dt class="text-sm text-zinc-500">{{ __('Sales goal this month') }}</dt>
                             <dd class="tabular-nums" data-test="location-sales-target-{{ $location->id }}">{{ $salesTarget === null ? '—' : Money::format($salesTarget) }}</dd>
-                            <flux:button size="xs" wire:click="editSalesTarget({{ $location->id }})" data-test="sales-target-{{ $location->id }}" :aria-label="__('Change the sales target')">{{ __('Change') }}</flux:button>
+                            @if ($yearGoal !== null)
+                                <dd class="text-xs tabular-nums text-zinc-500" data-test="location-year-goal-{{ $location->id }}">{{ __(':amount this year', ['amount' => Money::format($yearGoal)]) }}</dd>
+                            @endif
+                            <flux:button size="xs" wire:click="editSalesTarget({{ $location->id }})" data-test="sales-target-{{ $location->id }}" :aria-label="__('Change the sales goals')">{{ __('Change') }}</flux:button>
                         </div>
 
                         <div class="flex flex-col items-start gap-1">
@@ -838,24 +882,60 @@ new #[Title('Locations')] class extends Component {
         </form>
     </flux:modal>
 
-    <flux:modal name="location-sales-target" class="w-full max-w-md">
+    <flux:modal name="location-sales-target" class="w-full max-w-2xl">
         <form wire:submit="saveSalesTarget" class="flex flex-col gap-6">
             <div>
-                <flux:heading size="lg">{{ __('Monthly sales target') }}</flux:heading>
+                <flux:heading size="lg">{{ __('Sales goals') }}</flux:heading>
                 <flux:subheading>
-                    {{ __('The sold revenue this Location aims for each month, from the month chosen. Earlier months keep the target they had. The Executive Board compares against it.') }}
+                    {{ __('The sold revenue this Location aims for, each month by itself: a busy month and a slow one need not be alike. The quarter and the year add up from the months. The Executive Board compares against them.') }}
                 </flux:subheading>
             </div>
 
-            <flux:input wire:model="salesTargetAmount" inputmode="decimal" icon="currency-dollar" :label="__('Each month')" data-test="sales-target-amount" />
-            <flux:input wire:model="salesTargetFrom" type="month" :label="__('From')" class="max-w-48" data-test="sales-target-from" />
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-2">
+                    <flux:button type="button" size="sm" icon="chevron-left" wire:click="shiftGoalYear(-1)" :aria-label="__('The year before')" data-test="goal-year-before" />
+                    <span class="font-nav text-lg font-bold tabular-nums text-ink" data-test="goal-year">{{ $goalYear }}</span>
+                    <flux:button type="button" size="sm" icon="chevron-right" wire:click="shiftGoalYear(1)" :aria-label="__('The year after')" data-test="goal-year-after" />
+                </div>
+                <div class="flex items-end gap-2">
+                    <flux:input wire:model="goalEach" size="sm" inputmode="decimal" icon="currency-dollar" :label="__('The same every month')" class="w-40" data-test="goal-each" />
+                    <flux:button type="button" size="sm" wire:click="fillGoals" data-test="goal-fill">{{ __('Fill in') }}</flux:button>
+                </div>
+            </div>
+            <flux:error name="goalEach" />
+            <flux:error name="goalYear" />
 
-            <div class="flex justify-end gap-2">
-                <flux:modal.close>
-                    <flux:button variant="ghost">{{ __('Cancel') }}</flux:button>
-                </flux:modal.close>
+            @php
+                $goalCents = array_map(fn (string $typed): int => Money::toCents($typed) ?? 0, $goalMonths + array_fill(1, 12, ''));
+            @endphp
 
-                <flux:button type="submit" variant="primary" data-test="save-sales-target">{{ __('Save') }}</flux:button>
+            <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" data-test="goal-quarters">
+                @foreach (range(1, 4) as $quarter)
+                    <div wire:key="goal-quarter-{{ $quarter }}" class="flex flex-col gap-3 rounded-lg bg-zinc-50 p-3">
+                        <div class="flex items-baseline justify-between gap-2">
+                            <span class="font-semibold text-ink">{{ __('Quarter :number', ['number' => $quarter]) }}</span>
+                            <span class="text-sm tabular-nums text-zinc-600" data-test="goal-quarter-{{ $quarter }}">{{ Money::format(array_sum(array_slice($goalCents, ($quarter - 1) * 3, 3))) }}</span>
+                        </div>
+                        @foreach (range(($quarter - 1) * 3 + 1, $quarter * 3) as $month)
+                            <div wire:key="goal-month-{{ $month }}">
+                                <flux:input wire:model.blur="goalMonths.{{ $month }}" size="sm" inputmode="decimal" icon="currency-dollar" :label="\Carbon\CarbonImmutable::create($goalYear ?: 2026, $month, 1)->format('F')" data-test="goal-month-{{ $month }}" />
+                                <flux:error name="goalMonths.{{ $month }}" />
+                            </div>
+                        @endforeach
+                    </div>
+                @endforeach
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <span class="text-ink">{{ __('The year:') }} <span class="font-nav text-lg font-bold tabular-nums" data-test="goal-year-total">{{ Money::format(array_sum($goalCents)) }}</span></span>
+
+                <div class="flex gap-2">
+                    <flux:modal.close>
+                        <flux:button variant="ghost">{{ __('Cancel') }}</flux:button>
+                    </flux:modal.close>
+
+                    <flux:button type="submit" variant="primary" data-test="save-sales-target">{{ __('Save') }}</flux:button>
+                </div>
             </div>
         </form>
     </flux:modal>
