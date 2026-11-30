@@ -4823,6 +4823,21 @@ building:
 
 The detail: [slice-44-colors-plan.md](slice-44-colors-plan.md).
 
+## 243. Slice 43a as built: a month on Sales > Calendar; 43b and 45 wait for Jacob (2026-11-30)
+
+**Decided by Jacob:** "5 go ahead" (decision 240).
+
+1. **Sales > Calendar has a Month view beside the list,** with what was run
+   as well as what is coming, to the same people as the list.
+2. **Connecting Google Calendar (43b) waits for Google's side to be set
+   up by Jacob** and four answers
+   ([slice-43-calendar-plan.md](slice-43-calendar-plan.md)).
+3. **Slice 45 is planned, not built:** a replaced subcontractor's pay and a
+   customer-facing walkthrough are Jacob's to decide first
+   ([slice-45-production-edge-cases-plan.md](slice-45-production-edge-cases-plan.md)).
+4. **Hover explanations are not started:** they need the list of terms and
+   figures Jacob wants explained.
+
 ## Future decisions already constrained by the brief
 
 - Estimates hold any number of named, ordered options. No fixed tiers.

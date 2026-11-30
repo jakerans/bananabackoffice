@@ -16,6 +16,7 @@ use App\Models\LeadDisqualificationReason;
 use App\Models\LeadIssue;
 use App\Models\Location;
 use App\Models\User;
+use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
 /*
@@ -551,4 +552,52 @@ test('cancellation reasons are a list on lead and sales lists, and say what Othe
         ->assertSee('No longer needed')
         ->assertSee('Note required')
         ->assertSee('Asks if the lead is disqualified');
+});
+
+/*
+|--------------------------------------------------------------------------
+| The month to look at (slice 43, step 43a)
+|--------------------------------------------------------------------------
+*/
+
+test('the calendar shows a month with each day\'s appointments, to the same people as the list', function () {
+    $rileys = bookableLead($this->lakeview);
+    $rileys->account->forceFill(['display_name' => 'Riley Customer'])->save();
+    bookAppointment($rileys, $this->riley, $this->manager, '2026-10-20', '10:00');
+
+    $cell = fn (Testable $page, string $day): string => (string) str($page->html())->after('data-day="'.$day.'"')->before('data-test="calendar-cell"')->stripTags()->squish();
+
+    $page = Livewire::actingAs($this->sam)->test('pages::sales.calendar')
+        ->assertDontSeeHtml('data-test="calendar-month"')
+        ->set('show', 'month')
+        ->assertSeeHtml('data-test="calendar-month"')
+        ->assertSee('October 2026');
+
+    // Sam's own, on its day at its Location's time; nobody else's.
+    expect($cell($page, '2026-10-08'))->toContain('3:00 PM')->toContain('Pat Customer')
+        ->and($cell($page, '2026-10-20'))->not->toContain('Riley Customer');
+
+    // The month after has none; back again with "This month".
+    $page->call('shiftMonth', 1)
+        ->assertSet('month', '2026-11')
+        ->assertSee('November 2026')
+        ->assertSee('No appointments in November 2026.')
+        ->call('thisMonth')
+        ->assertSee('October 2026');
+
+    // A manager sees everyone's there, each with its salesperson.
+    $managers = Livewire::actingAs($this->manager)->test('pages::sales.calendar')->set('show', 'month');
+
+    expect($cell($managers, '2026-10-08'))->toContain('Pat Customer')->toContain('Sam Sales')
+        ->and($cell($managers, '2026-10-20'))->toContain('10:00 AM')->toContain('Riley Customer')->toContain('Riley Rep');
+
+    // One that was run stays on its day, said so; one cancelled is gone.
+    $this->travelTo('2026-10-09 14:00:00');
+    runAppointment($this->lead->fresh(), $this->sam);
+    cancelAppointment($rileys->fresh(), $this->agent);
+
+    $after = Livewire::actingAs($this->manager)->test('pages::sales.calendar')->set('show', 'month');
+
+    expect($cell($after, '2026-10-08'))->toContain('ran')->toContain('Pat Customer')
+        ->and($cell($after, '2026-10-20'))->not->toContain('Riley Customer');
 });
