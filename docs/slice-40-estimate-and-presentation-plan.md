@@ -33,13 +33,24 @@ prices per area" (decision 235). Built 2026-11-23 (decision 238).
   signature is still there and still needed, with the name and the
   signature.
 
-## Not in this slice, and why
+## Step 40b: closets (decision 240, built 2026-11-30)
 
-- **Closets** have no place of their own in Backoffice's estimate: a closet
-  is a room like any other, or a rate in the price book. Adding or removing
-  them in one go works through the two quick choices above once the price
-  book says how a closet is priced. To settle with Jacob: how PaintScout's
-  closet choice priced them.
+Jacob: closets are usually an add-on at a set price; a large walk-in is
+often run as a room; either way it is marked as a closet "so that we can
+quickly remove them or add them back in".
+
+- **A room or a line item is marked "This is a closet"** when it is added or
+  edited. A walk-in is a room with its own measurements and work; a set-price
+  closet is a line item, typed in or started from a preset in the price
+  book's line items. One started from a preset or an area named for a closet
+  comes already marked.
+- **Take the closets out / Put the closets back,** beside the option's
+  name, once it has any: taken out, every closet stays on the estimate as it
+  was priced, struck through, and is left out of the option's price, of the
+  presentation, of what goes to QuickBooks and of the handoff's start. Put
+  back, the price is as it was. Each option has its own.
+
+## Not in this slice, and why
 - **The work in each room in the customer's words** ("Bedroom: Paint Walls,
   Paint Doors") on the presentation is still an open question from slice 31;
   only the room and its price are shown.

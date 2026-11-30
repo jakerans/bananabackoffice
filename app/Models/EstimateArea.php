@@ -24,6 +24,7 @@ use Illuminate\Support\Carbon;
  * @property string $width
  * @property string $length
  * @property string $height
+ * @property bool $is_closet A closet: taken out of the option's price and put back with its other closets (slice 40b).
  * @property int $sort_order
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -47,12 +48,17 @@ class EstimateArea extends Model
             'length' => 'decimal:2',
             'height' => 'decimal:2',
             'sort_order' => 'integer',
+            'is_closet' => 'boolean',
         ];
     }
 
-    public function toInput(): AreaInput
+    /**
+     * @param  bool  $leftOut  Priced, and left out of the total: a closet of an option whose closets are taken out.
+     */
+    public function toInput(bool $leftOut = false): AreaInput
     {
         return new AreaInput(
+            isOptional: $leftOut,
             name: $this->name,
             shape: $this->shape,
             width: $this->width,

@@ -19,6 +19,7 @@ use Illuminate\Support\Carbon;
  * @property string $name
  * @property string|null $description For the customer.
  * @property int $sort_order
+ * @property bool $closets_out Whether its closets are taken out of its price for now (slice 40b).
  * @property int $total_cents Its total as last priced, kept for lists.
  * @property string|null $quickbooks_estimate_id Its estimate in the Location's QuickBooks company (slice 38).
  * @property string|null $quickbooks_sync_token
@@ -43,6 +44,7 @@ class EstimateOption extends Model
     {
         return [
             'sort_order' => 'integer',
+            'closets_out' => 'boolean',
             'total_cents' => 'integer',
             'quickbooks_tax_cents' => 'integer',
             'quickbooks_total_cents' => 'integer',

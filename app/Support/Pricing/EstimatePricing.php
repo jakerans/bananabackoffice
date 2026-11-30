@@ -29,8 +29,8 @@ class EstimatePricing
 
         return new EstimateInput(
             hourlyRateCents: $estimate->hourly_rate_cents,
-            areas: array_values($option->areas->map(fn (EstimateArea $area): AreaInput => $area->toInput())->all()),
-            lineItems: array_values($option->lineItems->map(fn (EstimateLineItem $item): LineItemInput => $item->toInput())->all()),
+            areas: array_values($option->areas->map(fn (EstimateArea $area): AreaInput => $area->toInput($option->closets_out && $area->is_closet))->all()),
+            lineItems: array_values($option->lineItems->map(fn (EstimateLineItem $item): LineItemInput => $item->toInput($option->closets_out && $item->is_closet))->all()),
             discounts: array_values($estimate->discounts->map(fn (EstimateDiscount $discount): DiscountInput => $discount->toInput())->all()),
             taxPercent: $estimate->tax_percent,
         );

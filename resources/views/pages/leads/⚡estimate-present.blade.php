@@ -177,6 +177,7 @@ new #[Title('Your estimate')] #[Layout('layouts::presentation')] class extends C
                         <flux:heading level="3">{{ __('Rooms and areas') }}</flux:heading>
                         <ul class="flex flex-col divide-y divide-zinc-200">
                             @foreach ($option->areas as $index => $area)
+                                @continue($option->closets_out && $area->is_closet)
                                 <li wire:key="area-{{ $area->id }}" class="flex items-start justify-between gap-4 py-2 first:pt-0 last:pb-0" data-test="area-{{ $area->id }}">
                                     <span class="min-w-0 font-medium text-ink">{{ $area->name }}</span>
                                     <span class="shrink-0 font-medium tabular-nums text-ink" data-test="area-price-{{ $area->id }}">{{ Money::format($priced->areas[$index]->totalCents()) }}</span>
@@ -191,6 +192,7 @@ new #[Title('Your estimate')] #[Layout('layouts::presentation')] class extends C
                         <flux:heading level="3">{{ __('Details') }}</flux:heading>
                         <ul class="flex flex-col gap-3">
                             @foreach ($option->lineItems as $index => $item)
+                                @continue($option->closets_out && $item->is_closet)
                                 <li wire:key="line-item-{{ $item->id }}" class="flex items-start justify-between gap-4">
                                     <div class="min-w-0">
                                         <span class="font-medium text-ink">{{ $item->name }}</span>

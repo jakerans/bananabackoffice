@@ -43,7 +43,7 @@ class HandoffDraft
      */
     private static function scope(EstimateOption $option): string
     {
-        $lines = $option->areas->map(function (EstimateArea $area): string {
+        $lines = $option->areas->reject(fn (EstimateArea $area): bool => $option->closets_out && $area->is_closet)->map(function (EstimateArea $area): string {
             $surfaces = $area->surfaces->map(function (EstimateSurface $surface): string {
                 $rate = RateSnapshot::fromArray($surface->rate);
                 $coats = $rate->coatsFor($surface->coats);
@@ -54,8 +54,10 @@ class HandoffDraft
             return $surfaces->isEmpty() ? $area->name : $area->name.': '.$surfaces->implode(', ');
         });
 
-        if ($option->lineItems->isNotEmpty()) {
-            $lines->push(__('Also: :items', ['items' => $option->lineItems->map(fn (EstimateLineItem $item): string => $item->name)->implode('; ')]));
+        $items = $option->lineItems->reject(fn (EstimateLineItem $item): bool => $option->closets_out && $item->is_closet);
+
+        if ($items->isNotEmpty()) {
+            $lines->push(__('Also: :items', ['items' => $items->map(fn (EstimateLineItem $item): string => $item->name)->implode('; ')]));
         }
 
         return Str::limit($lines->implode("\n"), ProjectHandoff::ANSWER_LENGTH, '');

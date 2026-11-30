@@ -13,6 +13,7 @@ use App\Models\PriceBook;
 use App\Models\ProductionRate;
 use App\Models\RateCategory;
 use App\Models\User;
+use App\Support\Pricing\EstimatePricing;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
@@ -127,4 +128,49 @@ test('a piece of work is removed from one room, or from every room that has it',
         ->call('confirmRemove', 'surface', $bedroomWalls->id)
         ->assertSet('removingElsewhere', 0)
         ->assertDontSeeHtml('data-test="remove-everywhere"');
+});
+
+test('rooms and line items marked as closets are taken out of an option and put back in one go', function () {
+    app(SaveEstimateSurface::class)->handle($this->estimate, $this->bedroom, null, ['production_rate_id' => $this->walls->id, 'coats' => '2'], $this->sam);
+    app(SaveEstimateSurface::class)->handle($this->estimate, $this->kitchen, null, ['production_rate_id' => $this->walls->id, 'coats' => '2'], $this->sam);
+
+    // The kitchen stands in for a walk-in closet run as a room; a reach-in closet is one preset price.
+    $page = estimateBuilder()
+        ->assertDontSeeHtml('data-test="toggle-closets"')
+        ->call('editArea', $this->kitchen->id)
+        ->set('areaForm.name', 'Walk-in closet')
+        ->set('areaForm.is_closet', true)
+        ->call('saveArea')
+        ->call('newLineItem')
+        ->set('lineItemForm.name', 'Reach-in closet')
+        ->set('lineItemForm.pricing', 'price')
+        ->set('lineItemForm.price', '150')
+        ->set('lineItemForm.is_closet', true)
+        ->call('saveLineItem')
+        ->assertHasNoErrors()
+        ->assertSee('Take the 2 closets out');
+
+    $with = $this->option->fresh()->total_cents;
+    $closets = app(EstimatePricing::class)->price($this->estimate->fresh(), $this->option->fresh());
+    $closetCents = $closets->areas[2]->totalCents() + 15000;
+
+    $page->call('setClosetsOut', true)
+        ->assertSee('Put the 2 closets back')
+        ->assertSee('Closet, taken out');
+
+    expect($this->option->fresh())->closets_out->toBeTrue()->total_cents->toBe($with - $closetCents);
+
+    // The customer is not shown what is taken out.
+    $this->actingAs($this->sam)->get(route('leads.estimate.present', [$this->lead, $this->estimate]))->assertOk()
+        ->assertSee('Bedroom')
+        ->assertDontSee('Walk-in closet')
+        ->assertDontSee('Reach-in closet');
+
+    $page->call('setClosetsOut', false);
+
+    expect($this->option->fresh())->closets_out->toBeFalse()->total_cents->toBe($with);
+
+    $this->actingAs($this->sam)->get(route('leads.estimate.present', [$this->lead, $this->estimate]))->assertOk()
+        ->assertSee('Walk-in closet')
+        ->assertSee('Reach-in closet');
 });

@@ -26,6 +26,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $quantity
  * @property string|null $hours_each
  * @property int|null $price_each_cents
+ * @property bool $is_closet A closet priced as one item (slice 40b).
  * @property int $sort_order
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -52,15 +53,19 @@ class EstimateLineItem extends Model
             'hours_each' => 'decimal:2',
             'price_each_cents' => 'integer',
             'sort_order' => 'integer',
+            'is_closet' => 'boolean',
         ];
     }
 
-    public function toInput(): LineItemInput
+    /**
+     * @param  bool  $leftOut  Priced, and left out of the total: a closet of an option whose closets are taken out.
+     */
+    public function toInput(bool $leftOut = false): LineItemInput
     {
         return match ($this->pricing) {
-            LineItemPricing::Hours => new LineItemInput($this->name, hours: $this->hours ?? '0', hourlyRateCents: $this->hourly_rate_cents),
-            LineItemPricing::Price => new LineItemInput($this->name, hours: $this->hours, priceCents: $this->price_cents ?? 0),
-            LineItemPricing::Quantity => new LineItemInput($this->name, quantity: $this->quantity ?? '0', hoursEach: $this->hours_each ?? '0', priceEachCents: $this->price_each_cents ?? 0),
+            LineItemPricing::Hours => new LineItemInput($this->name, hours: $this->hours ?? '0', hourlyRateCents: $this->hourly_rate_cents, isOptional: $leftOut),
+            LineItemPricing::Price => new LineItemInput($this->name, hours: $this->hours, priceCents: $this->price_cents ?? 0, isOptional: $leftOut),
+            LineItemPricing::Quantity => new LineItemInput($this->name, quantity: $this->quantity ?? '0', hoursEach: $this->hours_each ?? '0', priceEachCents: $this->price_each_cents ?? 0, isOptional: $leftOut),
         };
     }
 
