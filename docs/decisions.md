@@ -4777,6 +4777,22 @@ read as: the Company Cam link is needed to complete a handoff. To confirm.
 
 The detail: [slice-41-handoff-plan.md](slice-41-handoff-plan.md).
 
+## 240. Jacob's answers after the batch (2026-11-30)
+
+**Decided by Jacob:** "1: yes 2: not required 3: depends on the crew but
+yes i think 4: addon usually [...] we should be able to mark them as a
+closet so that we can quickly remove them or add them back in. so they can
+either select a preset closet item or custom make one. 5 go ahead".
+
+1. **Slices 38b to 41 are deployed to production.**
+2. **The Company Cam link is not required** to complete a handoff (changes
+   decision 239, point 3).
+3. **A crew of two at eight hours a day** stays the start for a work
+   package's days; the Production Manager changes it for the crew.
+4. **A room can be marked as a closet,** from a preset or made by hand, so
+   an option's closets are taken out and put back in one go (slice 40b).
+5. **Slices 42 to 45 and the hover explanations go ahead.**
+
 ## Future decisions already constrained by the brief
 
 - Estimates hold any number of named, ordered options. No fixed tiers.

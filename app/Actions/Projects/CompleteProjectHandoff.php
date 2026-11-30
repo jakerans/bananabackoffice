@@ -50,7 +50,7 @@ class CompleteProjectHandoff
 
             $handoff = $project->handoff()->first();
             $first = $handoff === null;
-            $values = $this->checked($answers, $first);
+            $values = $this->checked($answers);
             $before = $first ? [] : $handoff->only(array_keys($values));
 
             $handoff ??= new ProjectHandoff;
@@ -103,12 +103,11 @@ class CompleteProjectHandoff
      * still missing its answer.
      *
      * @param  array<string, mixed>  $answers
-     * @param  bool  $first  Whether the handoff is being completed, not corrected.
      * @return array<string, mixed>
      *
      * @throws ValidationException
      */
-    private function checked(array $answers, bool $first): array
+    private function checked(array $answers): array
     {
         $text = fn (string $key): string => is_string($answers[$key] ?? null) ? trim($answers[$key]) : '';
         $values = [];
@@ -139,13 +138,10 @@ class CompleteProjectHandoff
             }
         }
 
-        // The job's Company Cam link (slice 41; decision 239): needed to complete a handoff.
-        // One completed before it was asked for can still be corrected without it.
+        // The job's Company Cam link (slice 41): asked for, never required (decision 240).
         $link = $text('companyCamUrl');
 
-        if ($link === '' && $first) {
-            $refused['handoff.companyCamUrl'] = __('Paste the Company Cam link for this job.');
-        } elseif ($link !== '' && (mb_strlen($link) > ProjectHandoff::URL_LENGTH || filter_var($link, FILTER_VALIDATE_URL) === false || ! str_starts_with(mb_strtolower($link), 'https://'))) {
+        if ($link !== '' && (mb_strlen($link) > ProjectHandoff::URL_LENGTH || filter_var($link, FILTER_VALIDATE_URL) === false || ! str_starts_with(mb_strtolower($link), 'https://'))) {
             $refused['handoff.companyCamUrl'] = __('Give the whole link, starting with https://, as Company Cam shares it.');
         }
 

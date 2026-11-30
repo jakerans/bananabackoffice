@@ -20,17 +20,17 @@ Company Cam link. Approved in the batch of decision 234; "completed"
   what the answers were is kept and the Production Manager is told, so those
   changes are not saved by themselves.
 - **Question 10 is the job's Company Cam link:** the link Company Cam shares
-  for the job's project or walkthrough video. It is needed to complete a
-  handoff, and must be a whole link starting with https://. The job's page
+  for the job's project or walkthrough video. It is optional (decision
+  240); one given must be a whole link starting with https://. The job's page
   shows it under **Handoff from Sales** as **Open this job in Company Cam**,
   opening in a new tab.
 - **A handoff completed before the link was asked for** can still be
   corrected without one; the link can be added to it at any time.
 
-## To confirm with Jacob
+## Answered
 
-- **That the link is required.** His answer was one word, "completed"; if
-  it should be optional, that is one line to change.
+- **The link is not required** (decision 240): a handoff is completed with
+  or without it.
 - **Any https link is taken,** not only one at companycam.com, in case
   Company Cam shares links from another address.
 
