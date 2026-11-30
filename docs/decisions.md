@@ -4809,6 +4809,20 @@ building:
 
 The detail: [slice-42-goals-plan.md](slice-42-goals-plan.md).
 
+## 242. Slice 44 as built: colors picked from the estimate and the price book (2026-11-30)
+
+**Decided by Jacob:** "5 go ahead" (decision 240). Choices made while
+building:
+
+1. **A color is added to the rooms ticked,** from the rooms of the signed
+   estimate; **The whole job** ticks them all.
+2. **Manufacturer and product are chosen from the price book's paints,**
+   surface from the rooms' work; each can still be typed.
+3. **The Color Specification itself is unchanged:** one line a room and
+   surface, versions and approval as before.
+
+The detail: [slice-44-colors-plan.md](slice-44-colors-plan.md).
+
 ## Future decisions already constrained by the brief
 
 - Estimates hold any number of named, ordered options. No fixed tiers.

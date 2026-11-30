@@ -134,6 +134,11 @@ go.
 Locations > **Sales goal this month** > **Change** sets a year month by
 month; the Executive Board shows the quarter and the year against them.
 
+**Slice 44, colors, is on staging** (decision 242,
+[../slice-44-colors-plan.md](../slice-44-colors-plan.md)): adding a color on
+a job ticks the rooms of the signed estimate (**The whole job** for all),
+and chooses the manufacturer and product from the price book's paints.
+
 **The first walkthrough on production (decision 233)** is sorted in
 [../walkthrough-2026-11-23.md](../walkthrough-2026-11-23.md): one bug fixed,
 the rest proposed as slices 39 to 45, waiting for Jacob's answers there.
