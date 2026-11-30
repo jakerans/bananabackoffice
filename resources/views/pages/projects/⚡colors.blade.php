@@ -9,6 +9,7 @@ use App\Enums\Sheen;
 use App\Models\ColorSpecification;
 use App\Models\ColorSpecificationLine;
 use App\Models\Project;
+use App\Support\Projects\ColorChoices;
 use App\Support\Projects\RoughTimeframe;
 use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
@@ -36,8 +37,19 @@ new class extends Component {
     #[Locked]
     public ?int $lineId = null;
 
+    /** Chosen in a list when the manufacturer or product is typed in instead. */
+    public const string TYPED = '__typed';
+
     /** @var array<string, string> The line being added or changed. */
     public array $line = self::BLANK;
+
+    /** @var list<string> The rooms of the signed estimate this color is for, when adding (slice 44). */
+    public array $areas = [];
+
+    /** The manufacturer and the product chosen from the price book's, or TYPED. */
+    public string $manufacturerChoice = '';
+
+    public string $productChoice = '';
 
     public string $approvedBy = '';
 
@@ -89,9 +101,38 @@ new class extends Component {
 
         $this->lineId = null;
         $this->line = self::BLANK;
+        $this->areas = [];
+        $this->manufacturerChoice = '';
+        $this->productChoice = '';
         $this->resetValidation();
 
         Flux::modal('color-line')->show();
+    }
+
+    /**
+     * What the colors are picked from: the signed estimate's rooms, the price book's paints (slice 44).
+     */
+    #[Computed]
+    public function choices(): ColorChoices
+    {
+        return ColorChoices::for($this->project);
+    }
+
+    /**
+     * One color for the whole job: every room of the estimate ticked.
+     */
+    public function everyArea(): void
+    {
+        $this->areas = array_column($this->choices->areas, 'name');
+    }
+
+    /**
+     * Another manufacturer has other products.
+     */
+    public function updatedManufacturerChoice(): void
+    {
+        $this->productChoice = '';
+        $this->line['product'] = '';
     }
 
     public function openChange(int $lineId): void
@@ -111,6 +152,15 @@ new class extends Component {
             'product' => (string) $line->product,
             'note' => (string) $line->note,
         ];
+        $this->areas = [];
+        // Shown as chosen from the lists where it is in them, as typed where it is not.
+        $products = $this->choices->products;
+        $this->manufacturerChoice = $products === [] ? '' : (isset($products[$line->manufacturer]) ? $line->manufacturer : self::TYPED);
+        $this->productChoice = match (true) {
+            $line->product === null || ! isset($products[$line->manufacturer]) => $line->product === null ? '' : self::TYPED,
+            in_array($line->product, $products[$line->manufacturer], true) => $line->product,
+            default => self::TYPED,
+        };
         $this->resetValidation();
 
         Flux::modal('color-line')->show();
@@ -127,10 +177,29 @@ new class extends Component {
 
         $wasApproved = $this->latest?->isApproved() ?? false;
 
+        $line = $this->line;
+
+        // Chosen from a list, or typed (slice 44).
+        if ($this->manufacturerChoice !== '' && $this->manufacturerChoice !== self::TYPED) {
+            $line['manufacturer'] = $this->manufacturerChoice;
+        }
+
+        if ($this->productChoice !== '' && $this->productChoice !== self::TYPED) {
+            $line['product'] = $this->productChoice;
+        } elseif ($this->productChoice === '' && isset($this->choices->products[$line['manufacturer']])) {
+            $line['product'] = '';
+        }
+
         if ($this->lineId === null) {
-            $changeColorSpecification->addLine($this->project, $this->line, Auth::user());
+            // One line for each room ticked, and one for a room typed in: the same color in all of them.
+            $rooms = array_values(array_intersect(array_column($this->choices->areas, 'name'), $this->areas));
+            $rooms = trim($line['area']) === '' ? $rooms : [...$rooms, $line['area']];
+
+            foreach ($rooms === [] ? [''] : $rooms as $room) {
+                $changeColorSpecification->addLine($this->project, [...$line, 'area' => $room], Auth::user());
+            }
         } else {
-            $changeColorSpecification->changeLine($this->project, $this->lineId, $this->line, Auth::user());
+            $changeColorSpecification->changeLine($this->project, $this->lineId, $line, Auth::user());
         }
 
         $this->saved('color-line', $this->afterChange($wasApproved, __('Color saved.')));
@@ -360,12 +429,61 @@ new class extends Component {
                     </flux:subheading>
                 </div>
 
+                @php
+                    $choices = $this->choices;
+                    $manufacturers = $choices->manufacturers();
+                    $productsOffered = $choices->products[$manufacturerChoice] ?? [];
+                    $surfacesOffered = $choices->surfaces($lineId === null ? $areas : [$line['area']]);
+                @endphp
+
+                {{-- The rooms of the estimate the customer signed: one color for all of them, or for the ones ticked (slice 44). --}}
+                @if ($lineId === null && $choices->areas !== [])
+                    <div class="flex flex-col gap-2 rounded-lg bg-zinc-50 p-3" data-test="color-areas">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <flux:label>{{ __('Where this color goes') }}</flux:label>
+                            <div class="flex gap-1">
+                                <flux:button type="button" size="xs" wire:click="everyArea" data-test="color-areas-all">{{ __('The whole job') }}</flux:button>
+                                <flux:button type="button" size="xs" variant="ghost" wire:click="$set('areas', [])" data-test="color-areas-none">{{ __('None') }}</flux:button>
+                            </div>
+                        </div>
+                        <div class="grid gap-2 sm:grid-cols-2">
+                            @foreach ($choices->areas as $room)
+                                <flux:checkbox wire:model.live="areas" :value="$room['name']" :label="$room['name']" wire:key="color-room-{{ $loop->index }}" />
+                            @endforeach
+                        </div>
+                        <flux:text size="sm">{{ __('From the estimate the customer signed. The color is added to each room ticked; add another color for the rooms that differ.') }}</flux:text>
+                    </div>
+                @endif
+
                 <div class="grid gap-4 sm:grid-cols-2">
-                    <flux:input wire:model="line.area" maxlength="{{ ColorSpecificationLine::TEXT_LENGTH }}" :label="__('Room or area')" :placeholder="__('Living room')" data-test="color-area" />
-                    <flux:input wire:model="line.surface" maxlength="{{ ColorSpecificationLine::TEXT_LENGTH }}" :label="__('Surface')" :placeholder="__('Walls')" data-test="color-surface" />
+                    <flux:input wire:model="line.area" maxlength="{{ ColorSpecificationLine::TEXT_LENGTH }}" :label="$lineId === null && $choices->areas !== [] ? __('Another room or area (optional)') : __('Room or area')" :placeholder="__('Living room')" data-test="color-area" />
+                    <div>
+                        <flux:input wire:model="line.surface" list="color-surfaces" maxlength="{{ ColorSpecificationLine::TEXT_LENGTH }}" :label="__('Surface')" :placeholder="__('Walls')" data-test="color-surface" />
+                        <datalist id="color-surfaces">
+                            @foreach ($surfacesOffered as $surface)
+                                <option value="{{ $surface }}"></option>
+                            @endforeach
+                        </datalist>
+                    </div>
                 </div>
 
-                <flux:input wire:model="line.manufacturer" maxlength="{{ ColorSpecificationLine::TEXT_LENGTH }}" :label="__('Manufacturer')" :placeholder="__('Sherwin-Williams')" data-test="color-manufacturer" />
+                @if ($manufacturers === [])
+                    <flux:input wire:model="line.manufacturer" maxlength="{{ ColorSpecificationLine::TEXT_LENGTH }}" :label="__('Manufacturer')" :placeholder="__('Sherwin-Williams')" data-test="color-manufacturer" />
+                @else
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <flux:select wire:model.live="manufacturerChoice" :label="__('Manufacturer')" data-test="color-manufacturer-choice">
+                            <flux:select.option value="">{{ __('Choose the manufacturer') }}</flux:select.option>
+                            @foreach ($manufacturers as $manufacturer)
+                                <flux:select.option :value="$manufacturer" wire:key="manufacturer-{{ $loop->index }}">{{ $manufacturer }}</flux:select.option>
+                            @endforeach
+                            <flux:select.option :value="self::TYPED">{{ __('Another: type it in') }}</flux:select.option>
+                        </flux:select>
+                        @if ($manufacturerChoice === self::TYPED)
+                            <flux:input wire:model="line.manufacturer" maxlength="{{ ColorSpecificationLine::TEXT_LENGTH }}" :label="__('Which manufacturer')" data-test="color-manufacturer" />
+                        @endif
+                    </div>
+                    <flux:error name="line.manufacturer" />
+                @endif
 
                 <div class="grid gap-4 sm:grid-cols-2">
                     <flux:input wire:model="line.colorName" maxlength="{{ ColorSpecificationLine::TEXT_LENGTH }}" :label="__('Color name')" :placeholder="__('Agreeable Gray')" data-test="color-name" />
@@ -380,8 +498,22 @@ new class extends Component {
                         @endforeach
                     </flux:select>
 
-                    <flux:input wire:model="line.product" maxlength="{{ ColorSpecificationLine::TEXT_LENGTH }}" :label="__('Product (optional)')" :placeholder="__('Duration Home')" data-test="color-product" />
+                    @if ($productsOffered === [])
+                        <flux:input wire:model="line.product" maxlength="{{ ColorSpecificationLine::TEXT_LENGTH }}" :label="__('Product (optional)')" :placeholder="__('Duration Home')" data-test="color-product" />
+                    @else
+                        <flux:select wire:model.live="productChoice" :label="__('Product (optional)')" data-test="color-product-choice">
+                            <flux:select.option value="">{{ __('No product named') }}</flux:select.option>
+                            @foreach ($productsOffered as $product)
+                                <flux:select.option :value="$product" wire:key="product-{{ $loop->index }}">{{ $product }}</flux:select.option>
+                            @endforeach
+                            <flux:select.option :value="self::TYPED">{{ __('Another: type it in') }}</flux:select.option>
+                        </flux:select>
+                    @endif
                 </div>
+
+                @if ($productsOffered !== [] && $productChoice === self::TYPED)
+                    <flux:input wire:model="line.product" maxlength="{{ ColorSpecificationLine::TEXT_LENGTH }}" :label="__('Which product')" data-test="color-product" />
+                @endif
 
                 <flux:textarea wire:model="line.note" rows="2" :label="__('Note (optional)')" data-test="color-note" />
 

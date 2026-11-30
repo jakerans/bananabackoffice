@@ -9,19 +9,22 @@ use App\Models\Appointment;
 use App\Models\ContactCenterSettings;
 use App\Models\Lead;
 use App\Support\Proposals\ProposalValidity;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 
 /**
  * Sales > Calendar (docs/slice-6-appointments-plan.md, steps 6a and 6b): a
  * plain list of the appointments still to come, and under it the Leads whose
  * appointment was cancelled and that still wait to be booked again, and the
- * pending bids with how long each has left (slice 9, step 9a). It is not a
- * calendar and shows no free time.
+ * pending bids with how long each has left (slice 9, step 9a). Beside the
+ * list, a month to look at (slice 43, step 43a): each day with its
+ * appointments, those already run too. It shows no free time.
  *
  * A manager sees every appointment at the Locations where they manage
  * appointments. Anyone else sees only their own, and only at a Location where
@@ -31,9 +34,73 @@ new #[Title('Calendar')] class extends Component {
     /** The most appointments listed. More than this is said, not hidden. */
     public const int LIMIT = 200;
 
+    /** "list", or "month" for the month to look at (slice 43, step 43a). */
+    #[Url(as: 'view')]
+    public string $show = 'list';
+
+    /** The month shown, as "2026-11"; this month when empty or not a month. */
+    #[Url]
+    public string $month = '';
+
     public function mount(): void
     {
         $this->authorize(Permission::SalesAccess);
+    }
+
+    /**
+     * The first day of the month shown, in the company's time.
+     */
+    #[Computed]
+    public function monthStart(): CarbonImmutable
+    {
+        $zone = (string) config('app.display_timezone');
+        $typed = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $this->month) === 1 ? CarbonImmutable::createFromFormat('!Y-m', $this->month, $zone) : null;
+
+        return $typed ?: CarbonImmutable::now($zone)->startOfMonth();
+    }
+
+    public function shiftMonth(int $by): void
+    {
+        $this->month = ($by < 0 ? $this->monthStart->subMonth() : $this->monthStart->addMonth())->format('Y-m');
+        unset($this->monthStart, $this->monthDays);
+    }
+
+    public function thisMonth(): void
+    {
+        $this->month = '';
+        unset($this->monthStart, $this->monthDays);
+    }
+
+    /**
+     * The month's appointments that stand or were held, by their day in
+     * their own Location's time, earliest first: booked, run and no-show.
+     * The same people's as the list.
+     *
+     * @return Collection<string, Collection<int, Appointment>>
+     */
+    #[Computed]
+    public function monthDays(): Collection
+    {
+        $user = Auth::user();
+        $managed = $user->locationsWhere(Permission::ManageAppointments)->modelKeys();
+        $viewable = $user->locationsWhere(Permission::ViewLeads)->modelKeys();
+        $start = $this->monthStart;
+
+        return Appointment::query()
+            ->whereIn('state', [AppointmentState::Booked, AppointmentState::Run, AppointmentState::NoShow])
+            // A day wider each side: a Location's own day can start before or after the company's.
+            ->whereBetween('starts_at', [$start->subDay()->utc(), $start->addMonth()->addDay()->utc()])
+            ->where(function (Builder $visible) use ($user, $managed, $viewable): void {
+                $visible
+                    ->whereIn('location_id', $managed)
+                    ->orWhere(fn (Builder $own) => $own->where('salesperson_id', $user->id)->whereIn('location_id', $viewable));
+            })
+            ->with(['account', 'location'])
+            ->orderBy('starts_at')
+            ->orderBy('id')
+            ->get()
+            ->groupBy(fn (Appointment $appointment): string => $appointment->starts_at->copy()->timezone($appointment->timezone)->toDateString())
+            ->filter(fn (Collection $day, string $date): bool => str_starts_with($date, $start->format('Y-m')));
     }
 
     /**
@@ -272,7 +339,65 @@ new #[Title('Calendar')] class extends Component {
         </div>
     @endif
 
-    @if ($this->days->isEmpty())
+    {{-- The list, or the month to look at (slice 43, step 43a). --}}
+    <div class="flex flex-wrap items-center justify-between gap-3" data-test="calendar-views">
+        <flux:button.group>
+            <flux:button size="sm" :variant="$show === 'month' ? 'outline' : 'primary'" wire:click="$set('show', 'list')" data-test="calendar-show-list">{{ __('List') }}</flux:button>
+            <flux:button size="sm" :variant="$show === 'month' ? 'primary' : 'outline'" wire:click="$set('show', 'month')" data-test="calendar-show-month">{{ __('Month') }}</flux:button>
+        </flux:button.group>
+
+        @if ($show === 'month')
+            <div class="flex items-center gap-2">
+                <flux:button size="sm" icon="chevron-left" wire:click="shiftMonth(-1)" :aria-label="__('The month before')" data-test="calendar-month-before" />
+                <span class="min-w-36 text-center font-nav text-lg font-bold text-ink" data-test="calendar-month-name">{{ $this->monthStart->format('F Y') }}</span>
+                <flux:button size="sm" icon="chevron-right" wire:click="shiftMonth(1)" :aria-label="__('The month after')" data-test="calendar-month-after" />
+                <flux:button size="sm" variant="ghost" wire:click="thisMonth" data-test="calendar-this-month">{{ __('This month') }}</flux:button>
+            </div>
+        @endif
+    </div>
+
+    @if ($show === 'month')
+        @php
+            $first = $this->monthStart;
+            $cursor = $first->startOfWeek(\Carbon\CarbonInterface::SUNDAY);
+            $last = $first->endOfMonth()->endOfWeek(\Carbon\CarbonInterface::SATURDAY);
+            $today = \Carbon\CarbonImmutable::now((string) config('app.display_timezone'))->toDateString();
+            $states = [AppointmentState::Run->value => __('ran'), AppointmentState::NoShow->value => __('no-show')];
+        @endphp
+
+        <div class="overflow-x-auto rounded-xl border border-zinc-200 bg-card" data-test="calendar-month">
+            <div class="grid min-w-[44rem] grid-cols-7 text-sm">
+                @foreach ([__('Sun'), __('Mon'), __('Tue'), __('Wed'), __('Thu'), __('Fri'), __('Sat')] as $weekday)
+                    <div class="border-b border-zinc-200 px-2 py-1.5 text-center font-semibold text-zinc-600">{{ $weekday }}</div>
+                @endforeach
+
+                @for ($day = $cursor; $day->lessThanOrEqualTo($last); $day = $day->addDay())
+                    @php
+                        $inMonth = $day->month === $first->month;
+                        $held = $inMonth ? ($this->monthDays[$day->toDateString()] ?? collect()) : collect();
+                    @endphp
+                    <div wire:key="calendar-cell-{{ $day->toDateString() }}" @class(['flex min-h-24 flex-col gap-1 border-b border-e border-zinc-100 p-1.5', 'bg-zinc-50 text-zinc-400' => ! $inMonth]) data-test="calendar-cell" data-day="{{ $day->toDateString() }}">
+                        <span @class(['self-end rounded-full px-1.5 text-xs tabular-nums', 'bg-banana font-bold text-ink' => $day->toDateString() === $today, 'text-zinc-600' => $inMonth && $day->toDateString() !== $today])>{{ $day->day }}</span>
+                        @foreach ($held as $appointment)
+                            <a wire:key="calendar-cell-appointment-{{ $appointment->id }}" href="{{ route('leads.show', $appointment->lead_id) }}" wire:navigate
+                                @class(['block rounded px-1.5 py-1 leading-tight no-underline', 'bg-emerald-50 text-emerald-900' => $appointment->state === AppointmentState::Booked, 'bg-zinc-100 text-zinc-600' => $appointment->state !== AppointmentState::Booked])
+                                data-test="calendar-cell-appointment">
+                                <span class="block font-semibold tabular-nums">{{ $appointment->starts_at->copy()->timezone($appointment->timezone)->format('g:i A') }}@isset($states[$appointment->state->value]) &middot; {{ $states[$appointment->state->value] }}@endisset</span>
+                                <span class="block truncate">{{ $appointment->account->display_name }}</span>
+                                @if ($this->seesOthers)
+                                    <span class="block truncate text-xs opacity-80">{{ $appointment->salesperson_name }}</span>
+                                @endif
+                            </a>
+                        @endforeach
+                    </div>
+                @endfor
+            </div>
+        </div>
+
+        @if ($this->monthDays->isEmpty())
+            <flux:text data-test="calendar-month-empty">{{ __('No appointments in :month.', ['month' => $first->format('F Y')]) }}</flux:text>
+        @endif
+    @elseif ($this->days->isEmpty())
         <div class="rounded-xl border border-zinc-200 bg-card p-5" data-test="calendar-empty">
             <flux:text>{{ __('No upcoming appointments.') }}</flux:text>
         </div>
