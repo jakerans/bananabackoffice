@@ -223,7 +223,7 @@ test('the report page asks why, shows the refusal at the question, and saves it'
         ->set('noDemoReason', 'Customer was called away ten minutes in.')
         ->call('submit')
         ->assertHasNoErrors()
-        ->assertRedirect(route('leads.show', $this->lead));
+        ->assertRedirect(route('customers.journey', ['account' => $this->lead->account_id, 'lead' => $this->lead->id, 'stage' => 'appointment']));
 
     expect($this->appointment->fresh()->state)->toBe(AppointmentState::Run);
     expect($this->appointment->fresh()->no_demo_reason)->toBe('Customer was called away ten minutes in.');
