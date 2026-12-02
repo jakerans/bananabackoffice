@@ -43,7 +43,7 @@ test('the Executive Board enters TV Mode: large, without menus, refreshing itsel
         ->assertSeeInOrder(['Executive Board', 'October 2026', 'Exit TV Mode', 'Lakeview', '$8,450'])
         ->assertSeeInOrder(['Needs Attention', 'Urgent', 'Work is running over on 1 Oak St'])
         ->assertSeeInOrder(['Leaderboard, October 2026', 'Sam Sales', '$8,450'])
-        ->assertDontSee('data-test="center-switcher"', false);
+        ->assertDontSee('aria-label="Main navigation"', false);
 
     $this->actingAs($this->morgan)->get(route('company.performance.tv'))->assertForbidden();
 });

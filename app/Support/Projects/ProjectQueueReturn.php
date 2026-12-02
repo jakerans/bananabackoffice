@@ -42,12 +42,12 @@ final class ProjectQueueReturn
     }
 
     /** @param array<string, string> $parameters
-     * @return array{label:string, url:string}|null
+     * @return array{label:string, url:string, route:string}|null
      */
     public static function link(array $parameters): ?array
     {
         $target = match ($parameters['queue'] ?? null) {
-            'production' => ['production.workspace', __('Production workspace')],
+            'production' => ['production.workspace', __('Production jobs')],
             'schedule' => ['production.schedule', __('Production schedule')],
             'receivables' => ['finance.receivables', __('Receivables')],
             default => null,
@@ -56,7 +56,7 @@ final class ProjectQueueReturn
             return null;
         }
 
-        return ['label' => $target[1], 'url' => route($target[0], array_filter(['location' => $parameters['queue_location'], 'from' => $parameters['queue_week'] ?? null]))];
+        return ['label' => $target[1], 'url' => route($target[0], array_filter(['location' => $parameters['queue_location'], 'from' => $parameters['queue_week'] ?? null])), 'route' => $target[0]];
     }
 
     /** @param array<string, string> $parameters */

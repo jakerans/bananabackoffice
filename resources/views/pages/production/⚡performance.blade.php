@@ -14,7 +14,7 @@ use Livewire\Attributes\Title;
  * owe, job-costing timeliness and accuracy, warranty, the jobs at risk, and
  * each Production Manager's month. Read only.
  */
-new #[Title('Production Performance')] class extends PerformanceBoard {
+new #[Title('Production performance')] class extends PerformanceBoard {
     public function mount(): void
     {
         $this->authorize(Permission::ProductionAccess);
@@ -47,9 +47,12 @@ new #[Title('Production Performance')] class extends PerformanceBoard {
         $statusColors = ['on_track' => 'emerald', 'at_risk' => 'amber', 'below_floor' => 'zinc'];
     @endphp
 
-    <div>
-        <flux:heading size="xl" level="1">{{ __('Performance') }}</flux:heading>
-        <flux:subheading>{{ __('How production is going: the month\'s completed work, and how things stand now. Everything is done on each job.') }}</flux:subheading>
+    <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+            <flux:heading size="xl" level="1">{{ __('Production performance') }}</flux:heading>
+            <flux:subheading>{{ __('How production is going: the month\'s completed work, and how things stand now. Everything is done on each job.') }}</flux:subheading>
+        </div>
+        <flux:button :href="route('production.workspace', ['location' => $locationId])" wire:navigate>{{ __('Open production jobs') }}</flux:button>
     </div>
 
     <div class="flex flex-wrap items-end gap-4" data-test="performance-filters">

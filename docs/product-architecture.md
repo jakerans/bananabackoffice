@@ -1424,6 +1424,13 @@ underlying records. Each existing action still checks the actor's permission.
 The cross-customer schedule and receivables views retain their location and
 filters on the return trip.
 
+**Finding work (Jacob, 2026-12-02).** From any staff page, the desktop left
+menu opens Home and each permitted Center. Phone users reach the same
+destinations from Menu. Keep the current location visible, show the active
+Center's pages, and label the path back to the originating work. Give queue
+and report pages task-specific names. Home prioritizes the person's daily
+work. The homeowner's presentation and signing screens retain their own layout.
+
 Each new feature identifies its responsible role, customer stage, entry
 condition and destination after save. Name actions that actually send
 customer communication separately from actions that record a conversation.

@@ -76,6 +76,7 @@ test('performance is refused to people without sales access, and a guest is sent
 test('a manager sees the month for everyone at their location, each figure with how it was reached', function () {
     $page = performancePage($this->manager)
         ->assertSee('Everyone at Lakeview, October 2026')
+        ->assertSeeHtml(route('sales.workspace', ['who' => 'everyone']))
         ->assertSeeHtml('data-test="performance-salesperson"')
         // One Location to see, so there is nothing to choose.
         ->assertDontSeeHtml('data-test="performance-location"')

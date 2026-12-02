@@ -21,7 +21,7 @@ use Livewire\Attributes\Title;
  * by age, the jobs waiting on Finance and, for Finance and the Owner,
  * variable pay owed. Read only.
  */
-new #[Title('Finance Performance')] class extends PerformanceBoard {
+new #[Title('Finance performance')] class extends PerformanceBoard {
     public function mount(): void
     {
         $this->authorize(Permission::FinanceAccess);
@@ -95,9 +95,12 @@ new #[Title('Finance Performance')] class extends PerformanceBoard {
         $percent = fn (?float $value): string => $value === null ? '—' : rtrim(rtrim(number_format($value, 1), '0'), '.').'%';
     @endphp
 
-    <div>
-        <flux:heading size="xl" level="1">{{ __('Performance') }}</flux:heading>
-        <flux:subheading>{{ __('The month\'s revenue, margin and cash, what is owed now, and each Location\'s profit and loss from QuickBooks.') }}</flux:subheading>
+    <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+            <flux:heading size="xl" level="1">{{ __('Finance performance') }}</flux:heading>
+            <flux:subheading>{{ __('The month\'s revenue, margin and cash, what is owed now, and each Location\'s profit and loss from QuickBooks.') }}</flux:subheading>
+        </div>
+        <flux:button :href="route('finance.receivables', ['location' => $locationId ?? 'all'])" wire:navigate>{{ __('Review receivables') }}</flux:button>
     </div>
 
     <div class="flex flex-wrap items-end gap-4" data-test="performance-filters">
@@ -230,7 +233,7 @@ new #[Title('Finance Performance')] class extends PerformanceBoard {
                 <div><dt class="text-zinc-500">{{ __('Late') }}</dt><dd class="font-semibold tabular-nums {{ $aging['late'] > 0 ? 'text-rose-700' : 'text-ink' }}" data-test="aging-late">{{ Money::format($aging['late']) }}</dd></div>
                 <div><dt class="text-zinc-500">{{ __('With Collections') }}</dt><dd class="font-semibold tabular-nums {{ $aging['collections'] > 0 ? 'text-rose-700' : 'text-ink' }}" data-test="aging-collections">{{ Money::format($aging['collections']) }}</dd></div>
             </dl>
-            <flux:link :href="route('finance.receivables')" wire:navigate class="text-sm">{{ trans_choice('{1} 1 job on Receivables|[0,*] :count jobs on Receivables', $aging['jobs']) }}</flux:link>
+            <flux:link :href="route('finance.receivables', ['location' => $locationId ?? 'all'])" wire:navigate class="text-sm">{{ trans_choice('{1} 1 job on Receivables|[0,*] :count jobs on Receivables', $aging['jobs']) }}</flux:link>
         </div>
 
         <div class="flex flex-col gap-3 rounded-xl border border-zinc-200 bg-card p-5" data-test="board-waiting">

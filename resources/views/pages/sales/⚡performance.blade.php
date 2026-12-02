@@ -29,7 +29,7 @@ use Livewire\Component;
  * browser asks for is never trusted: the Location, the salesperson and the
  * month are each checked against what this person may see.
  */
-new #[Title('Performance')] class extends Component {
+new #[Title('Sales performance')] class extends Component {
     /** How many months can be chosen, counting this one. */
     public const int MONTHS = 12;
 
@@ -186,17 +186,20 @@ new #[Title('Performance')] class extends Component {
         $percent = fn (?int $rate): string => $rate === null ? '—' : $rate.'%';
     @endphp
 
-    <div>
-        <flux:heading size="xl" level="1">{{ __('Performance') }}</flux:heading>
-        <flux:subheading data-test="performance-scope">
-            @if ($location === null)
-                {{ __('Sales figures by month.') }}
-            @elseif ($this->salesperson !== null)
-                {{ __(':name at :location, :month', ['name' => $this->salesperson->name, 'location' => $location->name, 'month' => $this->chosenMonth->format('F Y')]) }}
-            @else
-                {{ __('Everyone at :location, :month', ['location' => $location->name, 'month' => $this->chosenMonth->format('F Y')]) }}
-            @endif
-        </flux:subheading>
+    <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+            <flux:heading size="xl" level="1">{{ __('Sales performance') }}</flux:heading>
+            <flux:subheading data-test="performance-scope">
+                @if ($location === null)
+                    {{ __('Sales figures by month.') }}
+                @elseif ($this->salesperson !== null)
+                    {{ __(':name at :location, :month', ['name' => $this->salesperson->name, 'location' => $location->name, 'month' => $this->chosenMonth->format('F Y')]) }}
+                @else
+                    {{ __('Everyone at :location, :month', ['location' => $location->name, 'month' => $this->chosenMonth->format('F Y')]) }}
+                @endif
+            </flux:subheading>
+        </div>
+        <flux:button :href="route('sales.workspace', ['who' => $this->managesHere ? ($this->salesperson?->id ?? 'everyone') : null])" wire:navigate>{{ __('Open sales visits') }}</flux:button>
     </div>
 
     @if ($location === null || $figures === null)

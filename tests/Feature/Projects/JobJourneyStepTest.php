@@ -13,6 +13,7 @@ use App\Support\Projects\JobJourneyStep;
 use App\Support\Projects\ProjectQueueReturn;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Str;
 use Livewire\Livewire;
 
 beforeEach(function () {
@@ -129,7 +130,9 @@ test('a job can return only to an authorized queue and carries the selected cale
         ->and(ProjectQueueReturn::link($context)['url'])->toBe(route('production.schedule', ['location' => $this->branch->id, 'from' => '2026-12-07']))
         ->and(ProjectQueueReturn::carry(route('customers.journey', ['account' => $this->job->account_id, 'stage' => 'production']).'#project-step-work', $context))
         ->toBe(route('customers.journey', ['account' => $this->job->account_id, 'stage' => 'production', ...$context]).'#project-step-work');
-    $this->actingAs($this->pm)->get(route('projects.show', ['project' => $this->job, ...$context]))->assertOk()->assertSee('Back to Production schedule');
+    $page = $this->actingAs($this->pm)->get(route('projects.show', ['project' => $this->job, ...$context]))->assertOk()->assertSee('Back to Production schedule');
+    $trail = Str::between($page->getContent(), 'data-test="page-orientation">', '</nav>');
+    expect($trail)->toContain('Production Center', e(route('production.schedule', ['location' => $this->branch->id, 'from' => '2026-12-07'])));
 });
 
 test('receivables starts in the working location and remembers an explicit all-location view', function () {

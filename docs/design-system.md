@@ -35,9 +35,13 @@ wins and this document is corrected.
 
 ## Shell (from the guide)
 
-- Header: Ink, compact; brand left, center context, authorized location selector,
-  user controls.
-- Primary navigation: horizontal; current item uses weight plus a small Yellow marker.
+- The compact ink header carries the brand, working location, notices and account.
+- The left menu shows Home and the Centers the employee can enter. The
+  selected Center exposes its pages. Use the same menu on smaller screens
+  through the Menu control. Indicate the current item with text weight, a
+  visible marker and accessible state.
+- Staff pages use a breadcrumb above the page heading. Home opens directly
+  on daily work. Printing and homeowner presentations omit staff navigation.
 - Workspace: Cream canvas, Card surfaces, wide enough for real tables and boards.
 - Page actions: one clear Yellow primary action; secondary actions recede.
 - Location switching: authorized locations only; All Locations needs explicit permission.

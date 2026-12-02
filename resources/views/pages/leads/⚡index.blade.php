@@ -322,9 +322,14 @@ new #[Title('Leads')] class extends Component {
         </div>
 
         @can('create', Lead::class)
-            <flux:button variant="primary" icon="plus" :href="route('leads.create')" wire:navigate data-test="new-lead-button">
-                {{ __('New lead') }}
-            </flux:button>
+            <div class="flex flex-wrap gap-2">
+                @can(Permission::ViewAccounts)
+                    <flux:button :href="route('customers', ['intake' => 1])" wire:navigate>{{ __('Find a returning customer') }}</flux:button>
+                @endcan
+                <flux:button variant="primary" icon="plus" :href="route('leads.create')" wire:navigate data-test="new-lead-button">
+                    {{ __('New lead') }}
+                </flux:button>
+            </div>
         @endcan
     </div>
 

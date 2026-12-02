@@ -8,6 +8,22 @@ use App\Models\Location;
 use App\Models\Proposal;
 use App\Models\User;
 use App\Support\Customers\LeadJourneyStep;
+use Illuminate\Support\Str;
+
+test('the estimate breadcrumb returns to the selected customer visit and stays off the homeowner presentation', function () {
+    $branch = Location::factory()->create();
+    $rep = User::factory()->withRoleAt(Role::SalesConsultant, $branch)->create();
+    $lead = bookableLead($branch);
+    $visit = bookAppointment($lead, $rep, User::factory()->withRoleEverywhere(Role::Owner)->create())->appointment;
+    $estimate = estimateFor($lead->fresh(), $rep);
+    $visitParameters = ['lead' => $lead, 'estimate' => $estimate, 'appointment' => $visit->id];
+    $detail = $this->actingAs($rep)->get(route('leads.estimate', $visitParameters))->assertOk();
+    $trail = Str::between($detail->getContent(), 'data-test="page-orientation">', '</nav>');
+    $back = route('customers.journey', ['account' => $lead->account_id, 'lead' => $lead->id, 'stage' => 'estimate', 'appointment' => $visit->id]);
+
+    expect($trail)->toContain('Sales Center', e($back), e($lead->account->display_name), 'aria-current="page"');
+    $this->get(route('leads.estimate.present', $visitParameters))->assertOk()->assertDontSee('data-test="page-orientation"', false);
+});
 
 test('a priced visit has one next action and a named owner even when the employee revisits another stage', function () {
     $location = Location::factory()->create();

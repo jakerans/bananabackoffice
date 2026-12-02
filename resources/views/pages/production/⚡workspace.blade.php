@@ -46,7 +46,7 @@ use Livewire\Component;
  * A person sees the Locations where they may see Projects. What the browser
  * asks for is checked against that, and each action checks again.
  */
-new #[Title('Workspace')] class extends Component {
+new #[Title('Production jobs')] class extends Component {
     /** The most Projects shown in one list. More than this is said, not hidden. */
     public const int LIMIT = 100;
 
@@ -464,13 +464,21 @@ new #[Title('Workspace')] class extends Component {
                 'projects' => $this->workComplete,
             ],
         ];
+        $jobStages = [
+            'new' => [__('New from Sales'), $this->newFromSales],
+            'awaiting-handoff' => [__("Waiting for the salesperson's handoff"), $this->awaitingHandoff],
+        ];
+        foreach ($preProductionLists as $list) {
+            $jobStages[$list['key']] = [$list['heading'], $list['projects']];
+        }
+        $jobStages = array_filter($jobStages, fn (array $stage): bool => $stage[1]->isNotEmpty());
         $underWay = ['scheduled', 'in-progress', 'complete'];
     @endphp
 
     <div>
-        <flux:heading size="xl" level="1">{{ __('Workspace') }}</flux:heading>
+        <flux:heading size="xl" level="1">{{ __('Production jobs') }}</flux:heading>
         <flux:subheading data-test="workspace-scope">
-            {{ $location === null ? __('Sold jobs coming to Production.') : __('Sold jobs at :location, from the sale until they are scheduled.', ['location' => $location->name]) }}
+            {{ $location === null ? __('Sold jobs coming to Production.') : __('Sold jobs at :location, from sales handoff through work completion and signoff.', ['location' => $location->name]) }}
         </flux:subheading>
     </div>
 
@@ -487,6 +495,14 @@ new #[Title('Workspace')] class extends Component {
                     @endforeach
                 </flux:select>
             </div>
+        @endif
+
+        @if ($jobStages !== [])
+            <nav aria-label="{{ __('Jump to a job stage') }}" class="flex flex-wrap items-center gap-x-5 gap-y-1 border-b border-zinc-200 text-sm">
+                @foreach ($jobStages as $key => [$label, $jobs])
+                    <flux:link :href="'#jobs-'.$key" class="inline-flex min-h-11 items-center">{{ $label }} ({{ $jobs->count() }})</flux:link>
+                @endforeach
+            </nav>
         @endif
 
         <flux:error name="productionManagerId" />
@@ -565,7 +581,7 @@ new #[Title('Workspace')] class extends Component {
             </div>
         @endif
 
-        <div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="workspace-new">
+        <div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5 scroll-mt-20" id="jobs-new" data-test="workspace-new">
             <div>
                 <flux:heading size="lg" level="2">{{ __('New from Sales') }}</flux:heading>
                 <flux:subheading>{{ __('Handed over and ready for a Production Manager, longest-waiting first.') }}</flux:subheading>
@@ -585,10 +601,10 @@ new #[Title('Workspace')] class extends Component {
 
                             <div class="flex flex-wrap gap-2">
                                 @if ($this->takes)
-                                    <flux:button size="sm" variant="primary" wire:click="take({{ $project->id }})" data-test="take-project">{{ __('Take it') }}</flux:button>
+                                    <flux:button size="sm" variant="primary" wire:click="take({{ $project->id }})" data-test="take-project">{{ __('Take this job') }}</flux:button>
                                 @endif
                                 @if ($this->manages)
-                                    <flux:button size="sm" wire:click="openAssign({{ $project->id }})" data-test="assign-production-manager">{{ __('Assign') }}</flux:button>
+                                    <flux:button size="sm" wire:click="openAssign({{ $project->id }})" data-test="assign-production-manager">{{ __('Assign a manager') }}</flux:button>
                                 @endif
                             </div>
                         </li>
@@ -597,7 +613,7 @@ new #[Title('Workspace')] class extends Component {
             @endif
         </div>
 
-        <div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="workspace-awaiting-handoff">
+        <div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5 scroll-mt-20" id="jobs-awaiting-handoff" data-test="workspace-awaiting-handoff">
             <div>
                 <flux:heading size="lg" level="2">{{ __('Waiting for the salesperson\'s handoff') }}</flux:heading>
                 <flux:subheading>{{ __('Sold, and coming. Production takes each one once its salesperson has answered the handoff questions.') }}</flux:subheading>
@@ -623,10 +639,12 @@ new #[Title('Workspace')] class extends Component {
         </div>
 
         @foreach ($preProductionLists as $list)
-            <div wire:key="workspace-list-{{ $list['key'] }}" class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="workspace-{{ $list['key'] }}">
+            <div id="jobs-{{ $list['key'] }}" wire:key="workspace-list-{{ $list['key'] }}" class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5 scroll-mt-20" data-test="workspace-{{ $list['key'] }}">
                 <div>
                     <flux:heading size="lg" level="2">{{ $list['heading'] }}</flux:heading>
-                    <flux:subheading>{{ $list['about'] }}</flux:subheading>
+                    @if ($list['projects']->isNotEmpty())
+                        <flux:subheading>{{ $list['about'] }}</flux:subheading>
+                    @endif
                 </div>
 
                 @if ($list['projects']->isEmpty())
@@ -708,7 +726,7 @@ new #[Title('Workspace')] class extends Component {
                                 </div>
 
                                 @if ($this->manages)
-                                    <flux:button size="sm" variant="ghost" wire:click="openAssign({{ $project->id }})" data-test="change-production-manager">{{ __('Change') }}</flux:button>
+                                    <flux:button size="sm" variant="ghost" wire:click="openAssign({{ $project->id }})" data-test="change-production-manager">{{ __('Change manager') }}</flux:button>
                                 @endif
                             </li>
                         @endforeach

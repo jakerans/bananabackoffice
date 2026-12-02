@@ -4,6 +4,7 @@ use App\Actions\Agreements\SignAgreement;
 use App\Actions\Proposals\RecordProposalResult;
 use App\Enums\Role;
 use App\Models\AgreementWording;
+use App\Models\Appointment;
 use App\Models\Location;
 use App\Models\User;
 use Livewire\Livewire;
@@ -82,7 +83,19 @@ test('a report left from an earlier day is listed first', function () {
     $this->travelTo('2026-10-09 18:00:00');
 
     $this->actingAs($this->sam)->get(route('sales.workspace'))->assertOk()
+        ->assertSeeHtml('href="#sales-appointments"')
+        ->assertSeeHtml('id="sales-appointments"')
         ->assertSeeInOrder(['Reports still due from earlier days', 'Thu, Oct 8 at 3:00 PM', 'Today', '10:00 AM']);
+});
+
+test('the booked visit keeps another visit’s estimate in the inquiry history', function () {
+    $prior = Appointment::factory()->forLead($this->today)->with($this->sam)->at(now()->subWeek())->create();
+    $this->estimate->forceFill(['appointment_id' => $prior->id])->save();
+
+    $this->actingAs($this->sam)->get(route('sales.workspace'))->assertOk()
+        ->assertDontSeeHtml('data-test="workspace-present-'.$this->estimate->id.'"')
+        ->assertSee('View all estimates for this inquiry')
+        ->assertSee('Create estimate');
 });
 
 test('an estimate sold without signing, presented or lost reads so', function () {
@@ -102,7 +115,9 @@ test('a manager sees their own day, everyone\'s at their Locations, or one sales
         ->assertSeeHtml('data-test="workspace-who"')
         ->assertSee('Sam Sales')
         ->assertSeeHtml('data-test="workspace-empty"')
+        ->assertSee('View team visits')
         ->set('who', 'everyone')
+        ->assertDontSee('View team visits')
         ->assertSeeHtml('data-test="workspace-appointment-'.$this->todayAppointment->id.'"')
         ->assertSeeHtml('data-test="workspace-appointment-'.$this->rileysAppointment->id.'"')
         ->set('who', (string) $this->riley->id)

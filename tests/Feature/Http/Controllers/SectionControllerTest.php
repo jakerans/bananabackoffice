@@ -4,6 +4,7 @@ use App\Enums\Role;
 use App\Models\Location;
 use App\Models\User;
 use App\Support\Access\CurrentLocation;
+use Dom\HTMLDocument;
 
 dataset('primary section routes', [
     'company performance' => ['company.performance'],
@@ -90,7 +91,7 @@ test('an unbuilt primary section says it is coming soon and shows its center and
         ->assertSee('Lakeview');
 });
 
-test('the second navigation row lists the sections of the current center in order', function () {
+test('the sidebar lists the sections of the current center in order', function () {
     Location::factory()->create();
 
     $owner = User::factory()->withRoleEverywhere(Role::Owner)->create();
@@ -101,7 +102,8 @@ test('the second navigation row lists the sections of the current center in orde
         ->assertSeeInOrder([
             'aria-label="Sales Center"',
             'Performance',
-            'Workspace',
+            'Sales visits',
+            'Leads',
             'Calendar',
             'Commissions',
             'Leaderboard',
@@ -110,7 +112,7 @@ test('the second navigation row lists the sections of the current center in orde
         ], escape: false);
 });
 
-test('the second navigation row has no overview item', function () {
+test('the sidebar has no overview item', function () {
     $location = Location::factory()->create();
 
     // A sales consultant cannot open Company Overview, so the word appears nowhere else on their page.
@@ -122,18 +124,30 @@ test('the second navigation row has no overview item', function () {
         ->assertDontSee('Overview');
 });
 
-test('the current section is marked as the current page', function () {
+test('the desktop sidebar and the mobile menu link directly to centers and identify the current page', function () {
     Location::factory()->create();
 
     $owner = User::factory()->withRoleEverywhere(Role::Owner)->create();
 
-    $this->actingAs($owner)
+    $response = $this->actingAs($owner)
         ->get(route('sales.performance'))
-        ->assertOk()
-        ->assertSee('aria-current="page"', escape: false);
+        ->assertOk();
+
+    $document = HTMLDocument::createFromString($response->getContent(), LIBXML_NOERROR);
+    expect($document->querySelector('button[aria-controls="mobile-navigation"]'))->not->toBeNull();
+    foreach (['aside nav', 'dialog#mobile-navigation nav'] as $selector) {
+        $menu = $document->querySelector($selector);
+        expect($menu)->not->toBeNull()
+            ->and($menu->querySelector('a[href="'.route('dashboard').'"]'))->not->toBeNull()
+            ->and($menu->querySelectorAll('a[href="'.route('sales.workspace').'"]')->count())->toBe(1)
+            ->and(trim($menu->querySelector('a[href="'.route('sales.workspace').'"]')->textContent))->toBe('Sales visits')
+            ->and($menu->querySelector('a[href="'.route('leads').'"]'))->not->toBeNull()
+            ->and($menu->querySelector('a[aria-current="location"]')->getAttribute('href'))->toBe(route('sales.home'))
+            ->and($menu->querySelector('a[aria-current="page"]')->getAttribute('href'))->toBe(route('sales.performance'));
+    }
 });
 
-test('unbuilt sections are shown without a link', function () {
+test('the sidebar offers reachable sections and omits unbuilt destinations', function () {
     Location::factory()->create();
 
     $owner = User::factory()->withRoleEverywhere(Role::Owner)->create();
@@ -141,8 +155,7 @@ test('unbuilt sections are shown without a link', function () {
     $this->actingAs($owner)
         ->get(route('production.performance'))
         ->assertOk()
-        ->assertSee('Reports')
-        ->assertSee('aria-disabled="true"', escape: false)
+        ->assertDontSee('Reports')
         ->assertDontSee('/production/reports');
 
     // Built in slice 34 (step 34a): the Workspace's Today, and Commissions at "My pay"; Sales Reports in step 32a.
@@ -154,7 +167,7 @@ test('unbuilt sections are shown without a link', function () {
         ->assertSee(route('sales.reports'), escape: false);
 });
 
-test('the center switcher does not offer centers the staff member cannot open', function () {
+test('the sidebar does not offer centers the staff member cannot open', function () {
     Location::factory()->create();
 
     $agent = User::factory()->withRoleEverywhere(Role::CallCenterAgent)->create();
@@ -169,7 +182,7 @@ test('the center switcher does not offer centers the staff member cannot open', 
         ->assertDontSee('External');
 });
 
-test('the center switcher separates color studio as an external surface', function () {
+test('the sidebar separates color studio as an external surface', function () {
     Location::factory()->create();
 
     $owner = User::factory()->withRoleEverywhere(Role::Owner)->create();
@@ -194,7 +207,7 @@ test('color studio keeps its existing navigation as an external destination', fu
     $this->actingAs($consultant)
         ->get(route('color_studio.projects'))
         ->assertOk()
-        ->assertSee('data-test="center-switcher"', escape: false)
+        ->assertSee('aria-label="Main navigation"', escape: false)
         ->assertSee('Color Studio')
         ->assertSee('aria-label="Color Studio"', escape: false)
         ->assertSee('Color Projects')

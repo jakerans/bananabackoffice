@@ -10,6 +10,25 @@ the restore drill waits until later (decision 217). The plan:
 [../slice-30-production-readiness-plan.md](../slice-30-production-readiness-plan.md),
 "Step 30c: the plan", 30c-5.
 
+## Reviewing everyday navigation
+
+1. Sign in on a desktop. From Home, find Sales Center in the left menu and
+   open **Sales visits**. A salesperson sees their own visits. A manager can
+   switch to team visits.
+2. Open a booked visit and the customer's estimate. Use **Present the
+   estimate** to compare the two options. Return to staff mode and follow
+   the customer link back to the same inquiry.
+3. From Production, open a job from the schedule. Use its return link to
+   check the location and week. Repeat from Finance and Receivables.
+4. On a phone, use **Menu** to move between Home and a Center. On a desktop,
+   check that the selected Center, current page and working location are
+   recognizable without opening a selector.
+
+In the local browser walkthrough, Sales visits appeared directly in the left
+menu from Sales performance. At 390 pixels wide, Menu opened the same links
+without horizontal scrolling. Keyboard focus moved to Close menu on open
+and returned to Menu on Escape.
+
 ## Reviewing the customer timeline and sales visit
 
 **Guided work review.** Give a new employee one scenario at sign-in. Time

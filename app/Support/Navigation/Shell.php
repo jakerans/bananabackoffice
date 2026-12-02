@@ -2,10 +2,14 @@
 
 namespace App\Support\Navigation;
 
+use App\Models\Appointment;
+use App\Models\Lead;
 use App\Models\Location;
+use App\Models\Project;
 use App\Models\User;
 use App\Support\Access\CurrentLocation;
 use App\Support\Access\LocationContext;
+use App\Support\Projects\ProjectQueueReturn;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 
@@ -14,6 +18,11 @@ use Illuminate\Http\Request;
  */
 class Shell
 {
+    /** @var array<string, string>|null */
+    private ?array $queueContext = null;
+
+    private ?string $navigationRoute = null;
+
     /**
      * Remembers which center the staff member was last in. It only decides which
      * menu is drawn around a shared page; it never grants access to anything.
@@ -63,7 +72,7 @@ class Shell
         $user = $this->user();
 
         $candidates = array_values(array_filter(
-            $this->navigation->destinationsForRoute($this->request->route()?->getName()),
+            $this->navigation->destinationsForRoute($this->navigationRoute()),
             fn (NavigationItem $destination): bool => $this->navigation->allows($user, $destination),
         ));
 
@@ -119,9 +128,61 @@ class Shell
 
     public function isCurrent(NavigationItem $item): bool
     {
-        $routeName = $this->request->route()?->getName();
+        $routeName = $this->navigationRoute();
 
         return $routeName !== null && $item->ownsRoute($routeName);
+    }
+
+    /** @return list<array{label:string, url:string}> */
+    public function pageParents(?NavigationItem $destination): array
+    {
+        $links = [['label' => 'Home', 'url' => route('dashboard')]];
+        if ($destination?->route !== null) {
+            $links[] = ['label' => $destination->label, 'url' => route($destination->route)];
+        }
+
+        $queue = ProjectQueueReturn::link($this->queueContext());
+        if ($queue !== null && $destination !== null) {
+            $links[] = ['label' => $queue['label'], 'url' => $queue['url']];
+        } elseif ($destination !== null) {
+            foreach ($destination->flatten() as $item) {
+                if ($item !== $destination && $item->route !== null && $item->route !== $this->request->route()?->getName()
+                    && $this->isCurrent($item) && $this->navigation->allows($this->user(), $item)) {
+                    $links[] = ['label' => $item->label, 'url' => route($item->route)];
+                }
+            }
+        }
+
+        $record = $this->request->route('project') ?? $this->request->route('lead');
+        if (($record instanceof Project || $record instanceof Lead) && $record->account !== null
+            && $this->user()->can('view', $record) && $this->user()->can('viewJourney', $record->account)
+            && (! $record instanceof Project || $this->user()->can('viewOnJourney', [$record, $record->account_id]))) {
+            $selection = $record instanceof Project ? ['project' => $record->id] : ['lead' => $record->id];
+            if ($this->request->routeIs('leads.estimate')) {
+                $selection['stage'] = 'estimate';
+                $selection['appointment'] = $this->request->integer('appointment') ?: null;
+            } elseif (($visit = $this->request->route('appointment')) instanceof Appointment) {
+                $selection['stage'] = 'appointment';
+                $selection['appointment'] = $visit->id;
+            }
+            $links[] = ['label' => $record->account->display_name, 'url' => route('customers.journey', [
+                'account' => $record->account_id, ...$selection, ...$this->queueContext(),
+            ])];
+        }
+
+        return $links;
+    }
+
+    private function navigationRoute(): ?string
+    {
+        return $this->navigationRoute ??= ProjectQueueReturn::link($this->queueContext())['route'] ?? $this->request->route()?->getName();
+    }
+
+    /** @return array<string, string> */
+    private function queueContext(): array
+    {
+        return $this->queueContext ??= $this->request->routeIs('projects.*', 'customers.journey', 'customers.workspace', 'customers.show')
+            ? ProjectQueueReturn::parameters($this->request->query(), $this->user()) : [];
     }
 
     /**

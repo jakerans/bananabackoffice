@@ -2,6 +2,12 @@
 
 ## Where we are
 
+**Everyday navigation (2026-12-02).** The left menu exposes authorized
+Centers at sign-in and throughout staff pages. Home prioritizes daily work.
+Sales visits, Production jobs and department performance pages identify the
+work they contain. See [navigation-map.md](navigation-map.md) for orientation
+and [review/current.md](review/current.md) for the staging walkthrough.
+
 **Guided daily work (2026-12-02).** Home, the customer timeline, and
 department queues connect through the next task for the inquiry or job.
 Each task identifies its owner. This step covers repeat intake, booking

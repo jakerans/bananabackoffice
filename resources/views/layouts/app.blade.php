@@ -2,9 +2,8 @@
 
 @php
     $currentDestination = $shell->currentDestination();
-    $currentSection = $currentDestination ? $shell->currentSection($currentDestination) : null;
-    // Settings has its pages in a menu beside the page instead of a row (decision 202, point 3; decision 222).
-    $sideSection = $currentSection?->id === 'settings' ? $currentSection : null;
+    $centers = $shell->centers();
+    $externalSurfaces = $shell->externalSurfaces();
 @endphp
 
 <!DOCTYPE html>
@@ -12,62 +11,54 @@
     <head>
         @include('partials.head')
     </head>
-    <body class="min-h-screen bg-cream text-ink antialiased">
+    <body class="min-h-screen bg-cream text-ink antialiased" x-data>
+        <a href="#main-content" class="sr-only z-60 rounded-md bg-card px-4 py-3 font-bold text-ink focus:not-sr-only focus:fixed focus:start-2 focus:top-2">{{ __('Skip to content') }}</a>
         @include('partials.impersonation-banner')
 
-        {{-- The Ink header is the only dark region, so Flux renders its controls for a dark surface here. --}}
-        {{-- The menus are left off a printed page, such as a work order (slice 13, step 13c). --}}
         <header class="dark bg-ink text-white print:hidden">
             <div class="flex h-14 items-stretch">
-                {{-- The logo has dark lettering, so it sits on a Cream block at the start of the Ink header. --}}
-                <x-app-logo :href="route('dashboard')" wire:navigate class="bg-cream px-3 sm:px-4 lg:px-6" height="h-6 sm:h-9" />
+                <x-app-logo :href="route('dashboard')" wire:navigate class="justify-center bg-cream px-3 sm:px-4 lg:w-60" height="h-6 sm:h-9" />
 
                 <div class="flex min-w-0 flex-1 items-center gap-1 px-2 sm:gap-4 sm:px-3 lg:px-6">
-                    <x-shell.center-switcher
-                        :centers="$shell->centers()"
-                        :external-surfaces="$shell->externalSurfaces()"
-                        :current="$currentDestination"
-                    />
-
+                    <flux:button variant="ghost" icon="bars-3" class="lg:hidden!" x-on:click="$refs.mobileNav.showModal()" aria-haspopup="dialog" aria-controls="mobile-navigation">
+                        {{ __('Menu') }}
+                    </flux:button>
                     <div class="flex-1"></div>
-
                     <x-shell.location-switcher :shell="$shell" />
-
                     <x-shell.attention-link />
-
                     <livewire:pages::notifications.bell />
-
                     <x-desktop-user-menu />
                 </div>
             </div>
         </header>
 
-        @if ($currentDestination)
-            <div class="print:hidden">
-                <x-shell.center-nav :center="$currentDestination" :shell="$shell" />
-
-                @if ($currentSection && ! $sideSection)
-                    <x-shell.section-nav :section="$currentSection" :shell="$shell" />
-                @endif
+        <dialog id="mobile-navigation" x-ref="mobileNav" aria-labelledby="mobile-navigation-title"
+            x-on:click.self="$el.close()" x-on:livewire:navigating.window="if ($el.open) $el.close()"
+            x-on:resize.window="if ($el.open && window.matchMedia('(min-width: 64rem)').matches) $el.close()"
+            class="fixed inset-y-0 start-0 end-auto m-0 h-dvh max-h-dvh w-72 max-w-[92vw] overflow-y-auto overscroll-contain border-0 bg-card p-0 text-ink shadow-xl backdrop:bg-ink/40 print:hidden">
+            <div class="min-h-full p-4">
+                <div class="mb-4 flex items-center justify-between border-b border-zinc-200 pb-3">
+                    <span id="mobile-navigation-title" class="font-nav font-bold">{{ __('Menu') }}</span>
+                    <flux:button variant="ghost" icon="x-mark" autofocus aria-label="{{ __('Close menu') }}" x-on:click="$refs.mobileNav.close()" />
+                </div>
+                <x-shell.navigation :$centers :$externalSurfaces :current="$currentDestination" :$shell />
             </div>
-        @endif
+        </dialog>
 
         <livewire:pages::sales.close-out-prompt />
         <livewire:pages::sales.handoff-prompt />
 
-        <main class="px-4 py-6 lg:px-8 lg:py-8 print:p-0">
-            @if ($sideSection)
-                <div class="flex items-start gap-6 max-lg:flex-col lg:gap-8">
-                    <x-shell.side-nav :section="$sideSection" :shell="$shell" />
-
-                    <div class="w-full min-w-0 flex-1">
-                        {{ $slot }}
-                    </div>
+        <div class="min-h-[calc(100dvh-3.5rem)] lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] print:block">
+            <aside class="hidden border-e border-zinc-200 bg-card lg:block print:hidden!">
+                <div class="sticky top-0 max-h-dvh overflow-y-auto overscroll-contain px-3 py-5">
+                    <x-shell.navigation :$centers :$externalSurfaces :current="$currentDestination" :$shell />
                 </div>
-            @else
+            </aside>
+            <main id="main-content" tabindex="-1" class="min-w-0 px-4 py-5 outline-none sm:px-6 lg:px-8 lg:py-6 print:p-0">
+                <x-shell.orientation :shell="$shell" :destination="$currentDestination" :page-title="(string) ($title ?? '')" />
                 {{ $slot }}
-            @endif
-        </main>
+            </main>
+        </div>
 
         @persist('toast')
             <flux:toast.group>

@@ -32,7 +32,7 @@ use Livewire\Component;
  * appointments, and chooses whose day it is, or everyone's. As Sales >
  * Calendar.
  */
-new #[Title('Workspace')] class extends Component {
+new #[Title('Sales visits')] class extends Component {
     /** How many days after today are shown (decision 212, question 1). */
     public const int DAYS_AHEAD = 7;
 
@@ -275,14 +275,14 @@ new #[Title('Workspace')] class extends Component {
 <section class="mx-auto flex w-full flex-col gap-6" data-test="sales-workspace">
     <div class="flex flex-wrap items-end justify-between gap-4">
         <div>
-            <flux:heading size="xl" level="1">{{ __('Today') }}</flux:heading>
-            <flux:subheading>{{ __('Your appointments today, then the next :days days, with each estimate and what is left to do.', ['days' => $this::DAYS_AHEAD]) }}</flux:subheading>
+            <flux:heading size="xl" level="1">{{ __('Sales visits') }}</flux:heading>
+            <flux:subheading>{{ __('Appointments across your sales locations for today and the next :days days.', ['days' => $this::DAYS_AHEAD]) }}</flux:subheading>
         </div>
 
         @if ($this->managed !== [])
-            <flux:select wire:model.live="who" :label="__('Whose day')" class="min-w-56" data-test="workspace-who">
+            <flux:select wire:model.live="who" :label="__('Salesperson')" class="min-w-56" data-test="workspace-who">
                 <flux:select.option value="">{{ __('Mine') }}</flux:select.option>
-                <flux:select.option value="everyone">{{ __('Everyone at my Locations') }}</flux:select.option>
+                <flux:select.option value="everyone">{{ __('Everyone at my locations') }}</flux:select.option>
                 @foreach ($this->people as $id => $name)
                     @if ($id !== $this->user->id)
                         <flux:select.option :value="(string) $id">{{ $name }}</flux:select.option>
@@ -292,8 +292,20 @@ new #[Title('Workspace')] class extends Component {
         @endif
     </div>
 
+    @if ($this->days->isNotEmpty() && ($this->callbacks->isNotEmpty() || $this->earlierReports->isNotEmpty()))
+        <nav aria-label="{{ __('On this page') }}" class="flex flex-wrap items-center gap-x-5 gap-y-1 border-b border-zinc-200 text-sm">
+            <flux:link href="#sales-appointments" class="inline-flex min-h-11 items-center">{{ __('Appointments') }}</flux:link>
+            @if ($this->callbacks->isNotEmpty())
+                <flux:link href="#sales-callbacks" class="inline-flex min-h-11 items-center">{{ __('Customer callbacks') }}</flux:link>
+            @endif
+            @if ($this->earlierReports->isNotEmpty())
+                <flux:link href="#sales-overdue-reports" class="inline-flex min-h-11 items-center">{{ __('Overdue reports') }}</flux:link>
+            @endif
+        </nav>
+    @endif
+
     @if ($this->callbacks->isNotEmpty())
-        <section class="space-y-3 rounded-xl border border-zinc-200 bg-card p-4" data-test="sales-callbacks">
+        <section id="sales-callbacks" class="scroll-mt-20 space-y-3 rounded-xl border border-zinc-200 bg-card p-4" data-test="sales-callbacks">
             <flux:heading level="2">{{ __('Customer callbacks') }}</flux:heading>
             <ul class="space-y-3">
                 @foreach ($this->callbacks as $callback)
@@ -310,7 +322,7 @@ new #[Title('Workspace')] class extends Component {
     @endif
 
     @if ($this->earlierReports->isNotEmpty())
-        <div class="flex flex-col gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4" data-test="earlier-reports">
+        <div id="sales-overdue-reports" class="flex scroll-mt-20 flex-col gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4" data-test="earlier-reports">
             <flux:heading level="2">{{ __('Reports still due from earlier days') }}</flux:heading>
             <ul class="flex flex-col gap-2">
                 @foreach ($this->earlierReports as $due)
@@ -330,7 +342,7 @@ new #[Title('Workspace')] class extends Component {
     @endif
 
     @forelse ($this->days as $date => $appointments)
-        <div class="flex flex-col gap-3" wire:key="day-{{ $date }}" data-test="workspace-day-{{ $date }}">
+        <div @if ($loop->first) id="sales-appointments" @endif class="flex scroll-mt-20 flex-col gap-3" wire:key="day-{{ $date }}" data-test="workspace-day-{{ $date }}">
             <flux:heading size="lg" level="2">{{ $this->dayLabel($date, $appointments->first()) }}</flux:heading>
 
             @foreach ($appointments as $appointment)
@@ -339,6 +351,9 @@ new #[Title('Workspace')] class extends Component {
                     $canOpenCustomer = $lead?->account !== null;
                     $visitEstimates = $lead?->estimates->filter(fn (Estimate $estimate) => $estimate->belongsToVisit($appointment));
                     $hasVisitEstimate = $visitEstimates?->isNotEmpty() ?? false;
+                    $shownEstimates = $appointment->stands()
+                        ? $visitEstimates
+                        : $lead?->estimates->filter(fn (Estimate $estimate) => $estimate->appointment_id === null || $estimate->appointment_id === $appointment->id);
                     $discovery = $lead?->discovery;
                     $visitStarted = $hasVisitEstimate || ($discovery !== null && (! $appointment->followsAnother() || $discovery->updated_at?->gte($appointment->starts_at)));
                     $visitUrl = $canOpenCustomer
@@ -353,16 +368,16 @@ new #[Title('Workspace')] class extends Component {
                     <div class="flex flex-wrap items-start justify-between gap-3">
                         <div class="min-w-0">
                             <div class="flex flex-wrap items-center gap-2">
-                                <span class="font-nav text-lg font-bold tabular-nums text-ink">{{ $local->format('g:i A') }}</span>
+                                <span class="font-nav text-lg font-bold tabular-nums text-ink">{{ $local->format('g:i A T') }}</span>
                                 <flux:badge size="sm" :color="$standingColor" data-test="appointment-standing">{{ $standing }}</flux:badge>
                                 @if ($appointment->followsAnother())<span class="text-sm text-zinc-600">{{ __('Return visit') }}</span>@endif
                             </div>
                             <flux:link :href="$visitUrl" wire:navigate class="mt-1 block text-base font-medium">
                                 {{ $appointment->account?->display_name ?? $lead?->displayName() ?? __('Lead #:id', ['id' => $appointment->lead_id]) }}
                             </flux:link>
-                            @if ($appointment->property !== null)
-                                <flux:text class="text-sm">{{ $appointment->property->summary() }}</flux:text>
-                            @endif
+                            <flux:text class="text-sm">
+                                {{ $appointment->location->name }}@if ($appointment->property !== null) &middot; {{ $appointment->property->summary() }}@endif
+                            </flux:text>
                             @if ($this->salespersonId === null)
                                 <flux:text class="text-sm">{{ $appointment->salesperson_name }}</flux:text>
                             @endif
@@ -380,7 +395,7 @@ new #[Title('Workspace')] class extends Component {
                     </div>
 
                     <div class="flex flex-col gap-2 border-t border-zinc-200 pt-3">
-                        @forelse ($lead?->estimates ?? [] as $estimate)
+                        @forelse ($shownEstimates ?? [] as $estimate)
                             @php([$stage, $stageColor] = $this->estimateStage($estimate))
                             <div wire:key="workspace-estimate-{{ $estimate->id }}" class="flex flex-wrap items-center justify-between gap-2" data-test="workspace-estimate-{{ $estimate->id }}">
                                 <div class="flex min-w-0 flex-wrap items-center gap-2">
@@ -393,7 +408,7 @@ new #[Title('Workspace')] class extends Component {
                                 <div class="flex flex-wrap gap-2">
                                     <flux:button size="sm" :href="route('leads.estimate', [$appointment->lead_id, $estimate, 'appointment' => $appointment->id])" wire:navigate>{{ __('Open estimate') }}</flux:button>
                                     @if ((int) $estimate->options->max('total_cents') > 0 && ! $estimate->isSettled())
-                                        <flux:button size="sm" :href="route('leads.estimate.present', [$appointment->lead_id, $estimate, 'appointment' => $appointment->id])" wire:navigate data-test="workspace-present-{{ $estimate->id }}">{{ __('Present') }}</flux:button>
+                                        <flux:button size="sm" :href="route('leads.estimate.present', [$appointment->lead_id, $estimate, 'appointment' => $appointment->id])" wire:navigate data-test="workspace-present-{{ $estimate->id }}">{{ __('Present to homeowner') }}</flux:button>
                                     @endif
                                 </div>
                             </div>
@@ -403,6 +418,10 @@ new #[Title('Workspace')] class extends Component {
                                 <flux:button size="sm" :href="$canOpenCustomer ? route('customers.journey', ['account' => $lead->account_id, 'lead' => $lead->id, 'stage' => 'estimate', 'appointment' => $appointment->id]).'#estimates' : route('leads.show', $lead).'#estimates'" wire:navigate>{{ __('Create estimate') }}</flux:button>
                             </div>
                         @endforelse
+
+                        @if ($lead !== null && $lead->estimates->count() > ($shownEstimates?->count() ?? 0))
+                            <flux:link :href="$canOpenCustomer ? route('customers.journey', ['account' => $lead->account_id, 'lead' => $lead->id, 'stage' => 'estimate']) : route('leads.show', $lead).'#estimates'" wire:navigate class="self-start text-sm">{{ __('View all estimates for this inquiry') }}</flux:link>
+                        @endif
 
                         {{-- Discovery, written during the appointment (step 34b). --}}
                         <div class="flex flex-wrap items-center justify-between gap-2" data-test="workspace-discovery-{{ $appointment->id }}">
@@ -416,7 +435,11 @@ new #[Title('Workspace')] class extends Component {
     @empty
         <div class="flex flex-col items-center gap-3 rounded-xl border border-dashed border-zinc-300 bg-card px-6 py-12 text-center" data-test="workspace-empty">
             <flux:heading size="lg">{{ __('No appointments today or in the next :days days', ['days' => $this::DAYS_AHEAD]) }}</flux:heading>
-            <flux:text class="max-w-md">{{ __('Appointments booked with you show here, with their estimates.') }}</flux:text>
+            @if ($this->managed !== [] && $this->salespersonId !== null)
+                <flux:button wire:click="$set('who', 'everyone')">{{ __('View team visits') }}</flux:button>
+            @else
+                <flux:link :href="route('sales.calendar')" wire:navigate>{{ __('Open the sales calendar') }}</flux:link>
+            @endif
         </div>
     @endforelse
 </section>

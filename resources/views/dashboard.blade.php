@@ -1,8 +1,7 @@
 @inject('shell', \App\Support\Navigation\Shell::class)
 
 @php
-    $centers = $shell->centers();
-    $externalSurfaces = $shell->externalSurfaces();
+    $hasAccess = $shell->centers() !== [] || $shell->externalSurfaces() !== [];
     $context = $shell->locationContext();
     $queueUrl = $shell->shortcutUrl('marketing.call_center.queue');
     $tasks = $context === null ? [] : (new \App\Support\Attention\MyWorkToday(auth()->user(), $context))->tasks();
@@ -11,7 +10,7 @@
 <x-layouts::app :title="__('Home')">
     <div class="mx-auto flex max-w-5xl flex-col gap-8">
         <header class="flex flex-col gap-2">
-            <h1 class="font-display text-4xl leading-tight text-ink">{{ __('Welcome back') }}</h1>
+            <h1 class="font-nav text-3xl font-bold leading-tight text-ink">{{ __('My work today') }}</h1>
 
             <p class="text-base text-zinc-600">
                 {{ auth()->user()->name }}
@@ -38,11 +37,11 @@
             @endcan
         @endif
 
-        @if (count($centers) + count($externalSurfaces) > 0)
+        @if ($hasAccess)
             @if ($queueUrl !== null || auth()->user()->canAny([\App\Enums\Permission::SalesAccess, \App\Enums\Permission::ProductionAccess, \App\Enums\Permission::FinanceAccess]))
-                <section aria-labelledby="my-work-heading" class="flex flex-col gap-3 rounded-xl border border-zinc-200 bg-card p-5">
-                    <h2 id="my-work-heading" class="font-nav text-lg font-bold text-ink">{{ __('My work today') }}</h2>
+                <section aria-label="{{ __('Daily tasks and work lists') }}" class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5">
                     @if ($tasks !== [])
+                        <h2 class="font-nav text-lg font-bold text-ink">{{ __('Next customer tasks') }}</h2>
                         <ul class="divide-y divide-zinc-200">
                             @foreach ($tasks as $task)
                                 <li class="flex flex-wrap items-center justify-between gap-2 py-2">
@@ -50,11 +49,12 @@
                                         <div class="font-semibold">{{ $task['customer'] }}</div>
                                         <flux:text size="sm">{{ $task['detail'] }}</flux:text>
                                     </div>
-                                    <flux:button size="sm" :href="$task['url']" wire:navigate>{{ $task['action'] }}</flux:button>
+                                    <flux:button size="sm" :variant="$loop->first ? 'primary' : 'outline'" :href="$task['url']" wire:navigate>{{ $task['action'] }}</flux:button>
                                 </li>
                             @endforeach
                         </ul>
                     @endif
+                    <h2 class="font-nav text-lg font-bold text-ink">{{ __('Open a work list') }}</h2>
                     <div class="flex flex-wrap gap-2">
                         @if ($queueUrl !== null)
                             <flux:button :href="$queueUrl" wire:navigate>{{ __('Work the call queue') }}</flux:button>
@@ -92,56 +92,6 @@
                     <livewire:pages::attention.list scope="locations" />
                 @endif
             @endcan
-        @endif
-
-        @if (count($centers) + count($externalSurfaces) > 0)
-            @if (count($centers) > 0)
-                <section class="flex flex-col gap-3" aria-labelledby="centers-heading">
-                    <h2 id="centers-heading" class="font-nav text-sm font-bold tracking-wide text-zinc-500 uppercase">
-                        {{ __('Centers') }}
-                    </h2>
-
-                    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                        @foreach ($centers as $center)
-                            <a
-                                href="{{ route($center->route) }}"
-                                wire:navigate
-                                class="flex flex-col gap-2 rounded-xl border border-zinc-200 bg-card p-5 shadow-xs hover:border-zinc-300"
-                            >
-                                <span class="flex items-center gap-2 font-nav text-base font-bold text-ink">
-                                    <flux:icon :icon="$center->icon" variant="mini" class="text-wall-teal" />
-                                    {{ $center->label }}
-                                </span>
-                                <span class="text-sm text-zinc-600">{{ $center->description }}</span>
-                            </a>
-                        @endforeach
-                    </div>
-                </section>
-            @endif
-
-            @if (count($externalSurfaces) > 0)
-                <section class="flex flex-col gap-3" aria-labelledby="external-heading">
-                    <h2 id="external-heading" class="font-nav text-sm font-bold tracking-wide text-zinc-500 uppercase">
-                        {{ __('External') }}
-                    </h2>
-
-                    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                        @foreach ($externalSurfaces as $surface)
-                            <a
-                                href="{{ route($surface->route) }}"
-                                wire:navigate
-                                class="flex flex-col gap-2 rounded-xl border border-zinc-200 bg-card p-5 shadow-xs hover:border-zinc-300"
-                            >
-                                <span class="flex items-center gap-2 font-nav text-base font-bold text-ink">
-                                    <flux:icon :icon="$surface->icon" variant="mini" class="text-wall-teal" />
-                                    {{ $surface->label }}
-                                </span>
-                                <span class="text-sm text-zinc-600">{{ $surface->description }}</span>
-                            </a>
-                        @endforeach
-                    </div>
-                </section>
-            @endif
         @else
             {{-- Signed in, but nothing has been granted. This is not an error and is not "coming soon". --}}
             <div class="flex flex-col items-center gap-3 rounded-xl border border-dashed border-zinc-300 bg-card px-6 py-12 text-center" data-test="no-access">

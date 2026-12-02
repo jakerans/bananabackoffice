@@ -176,7 +176,7 @@ new #[Title('Receivables')] class extends Component {
         </div>
 
         <div class="text-right">
-            <div class="text-sm text-zinc-500">{{ __('Owed in all') }}</div>
+            <div class="text-sm text-zinc-500">{{ __('Total outstanding') }}</div>
             <div class="font-nav text-2xl font-bold tabular-nums text-ink" data-test="receivables-total">{{ Money::format($total) }}</div>
         </div>
     </div>
@@ -196,7 +196,7 @@ new #[Title('Receivables')] class extends Component {
         <div class="flex flex-col gap-4 rounded-xl border border-amber-300 bg-card p-5" data-test="receivables-awaiting">
             <div>
                 <flux:heading size="lg" level="2">{{ __('Cash and check waiting for approval') }}</flux:heading>
-                <flux:subheading>{{ __('Approve each on its job once you see it in the bank account. Someone other than who recorded it approves it.') }}</flux:subheading>
+                <flux:subheading>{{ __('Verify each payment in the bank account, then open the job to review it.') }}</flux:subheading>
             </div>
 
             <ul class="flex flex-col divide-y divide-zinc-200">
@@ -206,6 +206,28 @@ new #[Title('Receivables')] class extends Component {
                             <flux:link :href="route('projects.show', ['project' => $payment->project, ...$queue]).'#payment-'.$payment->id" wire:navigate class="font-semibold">{{ $payment->project->title }} · {{ __('Review payment') }}</flux:link>
                             <span class="text-sm text-zinc-700">{{ $payment->amount() }} &middot; {{ __($payment->methodLabel()) }} &middot; {{ __('received :day', ['day' => $payment->received_on->format('M j, Y')]) }} &middot; {{ __('recorded by :name', ['name' => $payment->recorded_by_name ?? __('Unknown')]) }}</span>
                         </div>
+                    </li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+
+    {{-- Credits, refunds and write-offs to decide (slice 24). Shown only when there are some. --}}
+    @if ($this->adjustmentsWaiting->isNotEmpty())
+        <div class="flex flex-col gap-4 rounded-xl border border-amber-300 bg-card p-5" data-test="receivables-adjustments">
+            <div>
+                <flux:heading size="lg" level="2">{{ __('Credits, refunds and write-offs waiting for approval') }}</flux:heading>
+                <flux:subheading>{{ __('Open the job to review the request. A different team member must approve it.') }}</flux:subheading>
+            </div>
+            <ul class="flex flex-col divide-y divide-zinc-200">
+                @foreach ($this->adjustmentsWaiting as $adjustment)
+                    <li wire:key="adjustment-waiting-{{ $adjustment->id }}" class="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0" data-test="receivables-adjustment">
+                        <div class="flex min-w-0 flex-1 flex-col">
+                            <flux:link :href="route('projects.show', ['project' => $adjustment->project, ...$queue]).'#project-step-adjustments'" wire:navigate class="font-semibold">{{ $adjustment->project->title }} · {{ __('Review adjustment') }}</flux:link>
+                            <span class="text-sm text-zinc-700">{{ __($adjustment->kindLabel()) }}: {{ $adjustment->reason }}</span>
+                            <span class="text-sm text-zinc-500">{{ __('Asked by :name', ['name' => $adjustment->requested_by_name ?? __('Unknown')]) }}</span>
+                        </div>
+                        <span class="font-nav font-bold tabular-nums text-ink">{{ $adjustment->amount() }}</span>
                     </li>
                 @endforeach
             </ul>
@@ -252,27 +274,6 @@ new #[Title('Receivables')] class extends Component {
         </div>
     @endforeach
 
-    {{-- Credits, refunds and write-offs to decide (slice 24). Shown only when there are some. --}}
-    @if ($this->adjustmentsWaiting->isNotEmpty())
-        <div class="flex flex-col gap-4 rounded-xl border border-amber-300 bg-card p-5" data-test="receivables-adjustments">
-            <div>
-                <flux:heading size="lg" level="2">{{ __('Credits, refunds and write-offs waiting for approval') }}</flux:heading>
-                <flux:subheading>{{ __('Decide each on its job. Whoever asked cannot decide it.') }}</flux:subheading>
-            </div>
-            <ul class="flex flex-col divide-y divide-zinc-200">
-                @foreach ($this->adjustmentsWaiting as $adjustment)
-                    <li wire:key="adjustment-waiting-{{ $adjustment->id }}" class="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0" data-test="receivables-adjustment">
-                        <div class="flex min-w-0 flex-1 flex-col">
-                            <flux:link :href="route('projects.show', ['project' => $adjustment->project, ...$queue]).'#project-step-adjustments'" wire:navigate class="font-semibold">{{ $adjustment->project->title }} · {{ __('Review adjustment') }}</flux:link>
-                            <span class="text-sm text-zinc-700">{{ __($adjustment->kindLabel()) }}: {{ $adjustment->reason }}</span>
-                            <span class="text-sm text-zinc-500">{{ __('Asked by :name', ['name' => $adjustment->requested_by_name ?? __('Unknown')]) }}</span>
-                        </div>
-                        <span class="font-nav font-bold tabular-nums text-ink">{{ $adjustment->amount() }}</span>
-                    </li>
-                @endforeach
-            </ul>
-        </div>
-    @endif
 
     <div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="receivables-deposits">
         <div class="flex flex-wrap items-start justify-between gap-3">

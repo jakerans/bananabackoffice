@@ -265,7 +265,7 @@ class Navigation
                 new NavigationItem('sales.performance', 'Performance', $permissions, NavigationState::Live, route: 'sales.performance'),
                 // The salesperson's day, then the Leads (slice 34, step 34a; decision 212).
                 new NavigationItem('sales.workspace', 'Workspace', $permissions, primary: 'sales.workspace.today', children: [
-                    new NavigationItem('sales.workspace.today', 'Today', $permissions, NavigationState::Live, route: 'sales.workspace'),
+                    new NavigationItem('sales.workspace.today', 'Sales visits', $permissions, NavigationState::Live, route: 'sales.workspace'),
                     $this->leads(),
                 ]),
                 new NavigationItem('sales.calendar', 'Calendar', $permissions, NavigationState::Live, route: 'sales.calendar'),
@@ -294,7 +294,7 @@ class Navigation
             primary: 'production.performance',
             children: [
                 new NavigationItem('production.performance', 'Performance', $permissions, NavigationState::Live, route: 'production.performance'),
-                new NavigationItem('production.workspace', 'Workspace', $permissions, NavigationState::Live, route: 'production.workspace'),
+                new NavigationItem('production.workspace', 'Production jobs', $permissions, NavigationState::Live, route: 'production.workspace'),
                 new NavigationItem('production.schedule', 'Schedule', $permissions, NavigationState::Live, route: 'production.schedule'),
                 new NavigationItem('production.crews', 'Subcontractors', [Permission::ViewSubcontractors], NavigationState::Live, route: 'production.subcontractors'),
                 new NavigationItem('production.warranty', 'Warranty', $permissions, NavigationState::Live, route: 'production.warranty'),

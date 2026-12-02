@@ -44,10 +44,11 @@ test('a call center agent sees leads inside the marketing menu under contact cen
         ->get(route('leads'))
         ->assertOk()
         ->assertSee('Marketing Center')
-        ->assertSeeInOrder(['Contact Center', 'Inbox', 'Campaigns', 'Customers', 'Leads'])
+        ->assertSeeInOrder(['Contact Center', 'Leads', 'Call Queue', 'Customers'])
         // Reports are for managers, not the Contact Center (decision 219, question 2; step 32c).
         ->assertDontSee(route('marketing.reports'))
-        ->assertSee('Campaigns')
+        ->assertDontSee('Inbox')
+        ->assertDontSee('Campaigns')
         ->assertDontSee('Calendar')
         ->assertDontSee('Commissions');
 });
@@ -61,7 +62,7 @@ test('a sales consultant, who cannot open marketing, sees leads inside the sales
         ->get(route('leads'))
         ->assertOk()
         ->assertSee('Sales Center')
-        ->assertSeeInOrder(['Performance', 'Workspace', 'Calendar', 'Commissions', 'Leaderboard', 'Customers', 'Leads'])
+        ->assertSeeInOrder(['Performance', 'Sales visits', 'Leads', 'Calendar', 'Commissions', 'Leaderboard', 'Customers'])
         // Reports are for managers (decision 219).
         ->assertDontSee(route('sales.reports'), false)
         ->assertDontSee('Campaigns')
@@ -106,16 +107,16 @@ test('leads is not offered to roles that do not work leads', function (Role $rol
     'finance' => [Role::Finance, 'finance.performance'],
 ]);
 
-test('a section with no built pages stays muted and is not a link', function () {
+test('production navigation includes the jobs workspace and omits unbuilt pages', function () {
     $manager = User::factory()->withRoleAt(Role::ProductionManager, Location::factory()->create())->create();
 
     $navigation = app(Navigation::class);
 
-    expect($navigation->landingFor($manager, $navigation->find('production.workspace')))->toBeNull();
+    expect($navigation->find('production.workspace')->route)->toBe('production.workspace');
 
     $this->actingAs($manager)
         ->get(route('production.performance'))
         ->assertOk()
-        ->assertSee('Workspace')
+        ->assertSee(route('production.workspace'), false)
         ->assertDontSee('Ready to Schedule');
 });

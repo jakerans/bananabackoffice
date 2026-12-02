@@ -15,7 +15,7 @@ use Livewire\Attributes\Title;
  * appointments issued, cost per appointment, sales, cost per sale, sold
  * revenue, return on spend and close rate. Read only.
  */
-new #[Title('Marketing Performance')] class extends PerformanceBoard {
+new #[Title('Marketing performance')] class extends PerformanceBoard {
     public function mount(): void
     {
         $this->authorize(Permission::MarketingAccess);
@@ -42,12 +42,17 @@ new #[Title('Marketing Performance')] class extends PerformanceBoard {
 
     <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
-            <flux:heading size="xl" level="1">{{ __('Performance') }}</flux:heading>
+            <flux:heading size="xl" level="1">{{ __('Marketing performance') }}</flux:heading>
             <flux:subheading>{{ __('What each Lead Source cost and brought in: leads received, appointments issued and sales accepted in the month, against the spend recorded for it.') }}</flux:subheading>
         </div>
-        @can(Permission::MarketingSpendManage)
-            <flux:button size="sm" :href="route('marketing.performance.spend', ['month' => $this->chosenMonth])" wire:navigate icon="banknotes" data-test="go-to-spend">{{ __('Marketing spend') }}</flux:button>
-        @endcan
+        <div class="flex flex-wrap gap-2">
+            @can(Permission::ViewLeads)
+                <flux:button :href="route('leads')" wire:navigate>{{ __('Open leads') }}</flux:button>
+            @endcan
+            @can(Permission::MarketingSpendManage)
+                <flux:button size="sm" :href="route('marketing.performance.spend', ['month' => $this->chosenMonth])" wire:navigate icon="banknotes" data-test="go-to-spend">{{ __('Marketing spend') }}</flux:button>
+            @endcan
+        </div>
     </div>
 
     <div class="flex flex-wrap items-end gap-4" data-test="performance-filters">

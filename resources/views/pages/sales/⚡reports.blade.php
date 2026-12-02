@@ -24,7 +24,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * What the browser asks for is never trusted: the Location, the range and
  * the count shown are each checked again here.
  */
-new #[Title('Reports')] class extends ReportPage {
+new #[Title('Appointment reports')] class extends ReportPage {
     protected function centerPermission(): Permission
     {
         return Permission::SalesAccess;
@@ -167,7 +167,7 @@ new #[Title('Reports')] class extends ReportPage {
     @endphp
 
     <div>
-        <flux:heading size="xl" level="1">{{ __('Reports') }}</flux:heading>
+        <flux:heading size="xl" level="1">{{ __('Appointment reports') }}</flux:heading>
         <flux:subheading>{{ __('Appointments: how many were set, how many were on the calendar, and how the ones that ran went.') }}</flux:subheading>
     </div>
 

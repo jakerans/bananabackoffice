@@ -43,7 +43,7 @@ test('an owner is prompted to add the first location when none exist', function 
         ->assertDontSee('No access assigned yet');
 });
 
-test('the dashboard separates authorized centers from external surfaces', function () {
+test('home prioritizes the salesperson’s daily work and leaves the center directory in navigation', function () {
     $location = Location::factory()->create();
 
     $user = User::factory()->withRoleAt(Role::SalesConsultant, $location)->create();
@@ -51,10 +51,12 @@ test('the dashboard separates authorized centers from external surfaces', functi
     $this->actingAs($user)
         ->get(route('dashboard'))
         ->assertOk()
-        ->assertSee('Centers')
-        ->assertSee('Sales Center')
-        ->assertSee('External')
+        ->assertSee('My work today')
+        ->assertSee('Open today’s sales visits')
+        ->assertSee(route('sales.home'), false)
         ->assertSee('Color Studio')
+        ->assertDontSeeHtml('id="centers-heading"')
+        ->assertDontSeeHtml('id="external-heading"')
         ->assertDontSee('Finance Center')
         ->assertDontSee('Marketing Center');
 });

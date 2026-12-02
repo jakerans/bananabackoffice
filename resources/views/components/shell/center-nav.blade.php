@@ -1,45 +1,34 @@
-@props([
-    'center',
-    'shell',
-])
+@props(['center', 'shell'])
 
-@php
-    $itemClasses = 'flex h-11 shrink-0 items-center border-b-2 px-3 font-nav text-sm whitespace-nowrap';
-    $currentClasses = 'border-banana font-bold text-ink';
-    $idleClasses = 'border-transparent font-semibold text-zinc-600 hover:text-ink';
-    $unbuiltClasses = 'cursor-not-allowed border-transparent font-medium text-zinc-400';
-@endphp
+<ul aria-label="{{ $center->label }}" class="ms-5 my-1 space-y-0.5 border-s border-zinc-300 ps-2">
+    @foreach ($center->children as $section)
+        @continue(! $shell->user()->canAny($section->permissions))
+        @php
+            $landing = $shell->landingFor($section);
+            $active = $shell->isWithin($section);
+        @endphp
+        @continue($landing === null)
 
-{{-- The sections of the current center, and nothing else. --}}
-<nav aria-label="{{ $center->label }}" class="border-b border-zinc-200 bg-card">
-    <div class="relative flex items-center gap-1 overflow-x-auto px-4 lg:px-8">
-        @foreach ($center->children as $section)
-            @continue(! $shell->user()->canAny($section->permissions))
-
-            @php
-                // A section with pages of its own opens on the first of them the person may open.
-                $landing = $shell->landingFor($section);
-                $isCurrent = $shell->isWithin($section);
-            @endphp
-
-            @if ($landing)
-                <a
-                    href="{{ route($landing->route) }}"
-                    wire:navigate
-                    @if ($isCurrent) aria-current="page" @endif
-                    class="{{ $itemClasses }} {{ $isCurrent ? $currentClasses : $idleClasses }}"
-                >
+        <li>
+            @if (! $section->isReachable())
+                @if ($section->id === 'marketing.call_center')
+                    <p class="px-2.5 pt-2 text-xs font-semibold text-zinc-600">{{ $section->label }}</p>
+                @endif
+                <x-shell.section-nav :$section :$shell :nested="false" />
+            @else
+                <a href="{{ route($landing->route) }}" wire:navigate
+                    @if ($active && $section->children === []) aria-current="page" @endif
+                    @class([
+                        'flex min-h-11 items-center rounded-md px-2.5 py-1.5 text-sm hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-wall-teal lg:min-h-9',
+                        'bg-wall-teal/10 font-bold text-ink' => $active,
+                        'font-medium text-zinc-700' => ! $active,
+                    ])>
                     {{ $section->label }}
                 </a>
-            @else
-                {{-- Authorized but not built yet: visible, muted and never a link. --}}
-                <flux:tooltip :content="__('Coming soon')" position="bottom">
-                    <span aria-disabled="true" class="{{ $itemClasses }} {{ $unbuiltClasses }}">
-                        {{ $section->label }}
-                        <span class="sr-only">({{ __('coming soon') }})</span>
-                    </span>
-                </flux:tooltip>
+                @if ($active && $section->children !== [])
+                    <x-shell.section-nav :$section :$shell />
+                @endif
             @endif
-        @endforeach
-    </div>
-</nav>
+        </li>
+    @endforeach
+</ul>

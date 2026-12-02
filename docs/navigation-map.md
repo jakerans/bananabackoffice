@@ -8,11 +8,20 @@ and MySQL 8.4 CI, and was merged into `main` on 2026-10-07.
 
 ## Canonical target and compatibility migration
 
+**Daily navigation, 2026-12-02.** On a wide screen Home and the authorized
+Centers are always visible in the left menu. The selected Center shows its
+available sections and the tools inside the current section. On a phone,
+Menu opens the same destinations. Hide unavailable links. Keep the location
+and user controls in the header. Home opens on role-specific work. Within a
+staff page, a breadcrumb links back to Home and the relevant Center, list,
+or customer. A job opened from a schedule or receivables queue retains the
+authorized branch and week. Homeowner presentations keep their own layout.
+
 **Customer navigation, 2026-12-02.** Customers in the directory open their
 timeline. A single stage is shown at a time, with contact details, activity and
 notes reachable from the same customer. Staff can still open the original
-record directly. The Sales Center opens on Today for salespeople doing visits;
-the management boards remain available from their center tabs.
+record directly. The Sales Center opens on **Sales visits** for salespeople
+doing visits. Management boards are available in their Center menus.
 
 Home opens with **My work today**. The work list, customer timeline and
 department queues are the entry points for daily work, work with one
@@ -175,7 +184,7 @@ Leadership, Location Manager and Call Center Agent only; `/settings` keeps its
 existing landing order for the three existing permissions; direct requests
 without the permission are refused.
 
-## As-built navigation through B7
+## Historical navigation through B7
 
 Navigation is defined once, in code, in a single registry. Every item has:
 
@@ -227,7 +236,7 @@ Until a feature is built it borrows its center's access permission. When it is
 built it receives its own specific permission, recorded in
 [permission-model.md](permission-model.md).
 
-## Shell layout
+## Historical B7 shell layout
 
 ```
 +----------------------------------------------------------------------------+
@@ -457,9 +466,9 @@ workflow is introduced.
 
 ## Home
 
-After signing in, a person lands on Home, which lists the centers they may open in
-their current location, or says "No access assigned yet". Home is not part of any
-center, so the second row is not shown there.
+After signing in, a person lands on Home. The page shows daily work and the
+available actions for that role and location. The left menu lists accessible
+Centers. An employee without an assignment sees the existing no-access message.
 
 ## What we took from the CRM reference screenshots
 

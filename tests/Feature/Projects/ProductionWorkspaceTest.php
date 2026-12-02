@@ -80,7 +80,10 @@ test('workspace is refused to people without production access, and a guest is s
 })->with([Role::SalesConsultant, Role::CallCenterAgent, Role::Finance]);
 
 test('each sold job is in the list for where it stands', function () {
-    $page = workspacePage($this->pat)->assertSee('Sold jobs at Lakeview, from the sale until they are scheduled.');
+    $page = workspacePage($this->pat)->assertSee('Sold jobs at Lakeview, from sales handoff through work completion and signoff.')
+        ->assertSeeHtml('href="#jobs-new"')
+        ->assertSeeHtml('id="jobs-new"')
+        ->assertDontSeeHtml('href="#jobs-complete"');
 
     expect(workspaceList($page, 'new'))->toContain('2 Elm St')->not->toContain('1 Oak St')->not->toContain('3 Pine St');
     expect(workspaceList($page, 'awaiting-handoff'))->toContain('1 Oak St')->toContain('No handoff yet')->not->toContain('2 Elm St');

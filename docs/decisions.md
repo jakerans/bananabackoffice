@@ -4866,6 +4866,16 @@ Forge staging site accepts eight characters. The production minimum remains
 twelve. The existing production-mode character and compromised-password
 checks apply on both sites.
 
+## Everyday navigation (2026-12-02)
+
+Jacob approved putting the Centers in a persistent left menu and improving
+how staff orient themselves on arrival and on department pages. Home gives
+employees their work first. The menu uses the existing registry, roles and
+working location, with a compact version on phones. Use task names such
+as **Sales visits** and **Production jobs**, and link back to the relevant
+list or customer from a detail page. The homeowner experience uses its
+separate presentation layout.
+
 ## Future decisions already constrained by the brief
 
 - Estimates hold any number of named, ordered options. No fixed tiers.
