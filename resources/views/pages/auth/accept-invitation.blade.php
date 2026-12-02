@@ -21,6 +21,7 @@
             <flux:input
                 name="password"
                 :label="__('Password')"
+                :description="\App\Support\Access\StaffPassword::hint()"
                 type="password"
                 required
                 autofocus

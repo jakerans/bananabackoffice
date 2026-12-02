@@ -41,6 +41,7 @@ use App\Models\WarrantyCost;
 use App\Models\WorkPackage;
 use App\Support\Access\CurrentLocation;
 use App\Support\Access\Impersonation;
+use App\Support\Access\StaffPassword;
 use App\Support\Addresses\AddressLookup;
 use App\Support\Addresses\MapboxAddressLookup;
 use App\Support\Addresses\UnavailableAddressLookup;
@@ -191,7 +192,7 @@ class AppServiceProvider extends ServiceProvider
         );
 
         Password::defaults(fn (): ?Password => app()->isProduction()
-            ? Password::min(12)
+            ? Password::min(StaffPassword::minimumLength())
                 ->mixedCase()
                 ->letters()
                 ->numbers()

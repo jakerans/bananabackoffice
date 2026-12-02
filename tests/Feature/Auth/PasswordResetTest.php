@@ -4,8 +4,10 @@ use App\Models\User;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Str;
 use Laravel\Fortify\Features;
 use Symfony\Component\Mailer\Exception\TransportException;
 
@@ -18,6 +20,28 @@ test('reset password link screen can be rendered', function () {
 
     $response->assertOk();
 });
+
+test('the configured deployment sets the reset minimum and the visible instructions', function (string $url, int $minimum) {
+    $user = User::factory()->create();
+    $token = Password::broker()->createToken($user);
+    Http::fake();
+    config(['app.url' => $url]);
+    app()->detectEnvironment(fn () => 'production');
+
+    $this->get(route('password.reset', ['token' => $token]))->assertOk()
+        ->assertSee("Use at least {$minimum} characters")->assertSee("minlength: {$minimum}");
+    $csrf = Str::random(40);
+    $reset = fn (string $password) => $this->withSession(['_token' => $csrf])->post(route('password.update'), [
+        '_token' => $csrf, 'token' => $token, 'email' => $user->email, 'password' => $password, 'password_confirmation' => $password,
+    ]);
+    $reset('Aa1!'.Str::random($minimum - 5))->assertSessionHasErrors('password');
+    $password = 'Aa1!'.Str::random($minimum - 4);
+    $reset($password)->assertSessionHasNoErrors();
+    expect(Hash::check($password, $user->refresh()->password))->toBeTrue();
+})->with([
+    'staging' => ['https://bananabackoffice-xg8eqczb.on-forge.com', 8],
+    'production' => ['https://app.bananapainting.com', 12],
+]);
 
 test('reset password link can be requested', function () {
     Notification::fake();

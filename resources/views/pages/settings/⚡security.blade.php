@@ -201,6 +201,7 @@ new #[Title('Security settings')] class extends Component {
             <flux:input
                 wire:model="password"
                 :label="__('New password')"
+                :description="\App\Support\Access\StaffPassword::hint()"
                 type="password"
                 required
                 autocomplete="new-password"

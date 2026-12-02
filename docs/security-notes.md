@@ -527,3 +527,11 @@ exposed that leaves a build machine was not investigated further.
 
 Must be decided before production: whether to raise the `vite-plus` pin to 0.3.3
 as its own approved dependency change, with a full build and test check.
+
+## Staging password length (2026-12-02)
+
+The staging minimum is eight characters for invitations, password resets and
+changes. The application identifies the staging deployment by its configured
+application URL because both Forge sites run in production mode. Production
+and other production-mode deployments use twelve characters. Each form shows
+the appropriate password requirements.
