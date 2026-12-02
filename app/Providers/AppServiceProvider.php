@@ -25,6 +25,7 @@ use App\Models\PayrollPeriod;
 use App\Models\PriceBook;
 use App\Models\Project;
 use App\Models\ProjectChangeOrder;
+use App\Models\ProjectCompletionStep;
 use App\Models\ProjectCost;
 use App\Models\ProjectPayment;
 use App\Models\ProjectSize;
@@ -139,6 +140,7 @@ class AppServiceProvider extends ServiceProvider
             'punch_item' => PunchItem::class,
             'project_payment' => ProjectPayment::class,
             'project_change_order' => ProjectChangeOrder::class,
+            'project_completion_step' => ProjectCompletionStep::class,
             'project_cost' => ProjectCost::class,
             'pay_plan' => PayPlan::class,
             'compensation_entry' => CompensationEntry::class,

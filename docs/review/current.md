@@ -3,7 +3,7 @@
 How this file is used: [../collaboration.md](../collaboration.md), "Review handoff".
 No secrets or customer information belong here.
 
-**Updated:** 2026-11-23 · **Branch:** `main`
+**Updated:** 2026-12-02 · **Branch:** `main`
 
 **State:** production is deployed (2026-11-03) and first use goes ahead now;
 the restore drill waits until later (decision 217). The plan:
@@ -117,9 +117,6 @@ saved as they are typed until the handoff is complete, and question 10 asks
 for the job's Company Cam link, shown on the job's page. **For Jacob to
 confirm:** that the link is required, as "completed" was read.
 
-**Slices 38 to 41 are all built** (decision 234's batch). Not on production:
-38b to 38d, 39, 40 and 41 wait for Jacob's word to deploy.
-
 **Production is at ec30707 (2026-11-30, decision 240):** slices 38b to 41
 are live, with the Company Cam link optional. **Next for Jacob:** one real
 Four Corners estimate end to end: the tax comes back from QuickBooks, the
@@ -142,10 +139,18 @@ and chooses the manufacturer and product from the price book's paints.
 **Slice 43a, the calendar's Month view, is on staging** (decision 243).
 **Waiting for Jacob:** Google's side and four answers for connecting Google
 Calendar ([../slice-43-calendar-plan.md](../slice-43-calendar-plan.md));
-six answers for slice 45
+four answers for slice 45 (45a's three, and 45b's third)
 ([../slice-45-production-edge-cases-plan.md](../slice-45-production-edge-cases-plan.md));
 which terms and figures want a hover explanation; whether each salesperson
 has goals of their own (slice 42).
+
+**Step 45b, the signed walkthrough sheet, is built** (decision 244,
+[../slice-45-production-edge-cases-plan.md](../slice-45-production-edge-cases-plan.md),
+"The photo as built"). To look at it, as a job's Production Manager or a
+manager, on a job whose walkthrough is recorded and punch list is done:
+Completion > **Customer signoff**. With **In person**, Record without a file
+is refused; add a photo and Record, and the sheet is on the signoff, opens,
+and is in the job's history. With **By phone**, it records without one.
 
 **The first walkthrough on production (decision 233)** is sorted in
 [../walkthrough-2026-11-23.md](../walkthrough-2026-11-23.md): one bug fixed,

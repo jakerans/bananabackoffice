@@ -1,4 +1,7 @@
-# Slice 45: production edge cases (plan, not built)
+# Slice 45: production edge cases
+
+**45b's photo of the signed sheet is built (decision 244). The rest is a
+plan, not built.**
 
 From the first walkthrough on production
 ([walkthrough-2026-11-23.md](walkthrough-2026-11-23.md)): a subcontractor
@@ -42,7 +45,7 @@ costs, and they are never scored.
 
 ## 45b: the signed walkthrough
 
-**Today.** The walkthrough, punch list and the customer's signoff are
+**When this was written.** The walkthrough, punch list and the customer's signoff are
 recorded by the Production Manager: who, how (in person, phone, text,
 email), which day. Photos can be added to the walkthrough and to each punch
 item. There is no signed document, and no page a customer can open.
@@ -61,7 +64,8 @@ item. There is no signed document, and no page a customer can open.
   shows, how long it lasts), and is not needed if the customer signs on the
   Production Manager's device and gets the copy by email.
 
-**Questions for Jacob (45b)**
+**Questions for Jacob (45b).** Questions 1 and 2 were answered as recommended
+on 2026-12-02 (decision 244); question 3 is open.
 
 1. **Which first:** the photo of the signed paper, or signing in the app?
    *Recommended:* the photo now, signing in the app next.
@@ -71,3 +75,23 @@ item. There is no signed document, and no page a customer can open.
 3. **A link the customer opens by themselves:** wanted, or is signing on the
    Production Manager's device with an emailed copy enough? *Recommended:*
    the second.
+
+## The photo as built (2026-12-02, decision 244)
+
+- **The Customer signoff dialog asks for the walkthrough sheet they signed:**
+  a photo (JPEG, PNG or HEIC) or a PDF, up to 20 MB. In person it is
+  required; by phone, text or email it may be left out; for a customer who
+  is not fully satisfied it is not asked for.
+- **It is shown on the signoff,** "Signed walkthrough sheet: ...", and opens
+  by a short-lived link for anyone who may see the job. Attaching it is in
+  the job's history.
+- **Nothing is stored** when the signoff is refused.
+- **Known limits:** one file for each signoff; it cannot be replaced or
+  removed on the page, and one cannot be added later to a signoff recorded
+  without it. The job's walkthrough photos still take more, after the
+  signoff too.
+- **Code:** `app/Actions/Projects/CompleteProject.php` (signOff),
+  `app/Models/ProjectCompletionStep.php`,
+  `app/Policies/ProjectCompletionStepPolicy.php`,
+  `resources/views/pages/projects/⚡completion.blade.php`; tests in
+  `tests/Feature/Projects/CompletionTest.php`. No database change.
