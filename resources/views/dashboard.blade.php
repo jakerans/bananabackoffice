@@ -4,6 +4,7 @@
     $centers = $shell->centers();
     $externalSurfaces = $shell->externalSurfaces();
     $context = $shell->locationContext();
+    $queueUrl = $shell->shortcutUrl('marketing.call_center.queue');
     $tasks = $context === null ? [] : (new \App\Support\Attention\MyWorkToday(auth()->user(), $context))->tasks();
 @endphp
 
@@ -38,7 +39,7 @@
         @endif
 
         @if (count($centers) + count($externalSurfaces) > 0)
-            @canany([\App\Enums\Permission::WorkLeadQueue, \App\Enums\Permission::SalesAccess, \App\Enums\Permission::ProductionAccess, \App\Enums\Permission::FinanceAccess])
+            @if ($queueUrl !== null || auth()->user()->canAny([\App\Enums\Permission::SalesAccess, \App\Enums\Permission::ProductionAccess, \App\Enums\Permission::FinanceAccess]))
                 <section aria-labelledby="my-work-heading" class="flex flex-col gap-3 rounded-xl border border-zinc-200 bg-card p-5">
                     <h2 id="my-work-heading" class="font-nav text-lg font-bold text-ink">{{ __('My work today') }}</h2>
                     @if ($tasks !== [])
@@ -55,9 +56,9 @@
                         </ul>
                     @endif
                     <div class="flex flex-wrap gap-2">
-                        @can(\App\Enums\Permission::WorkLeadQueue)
-                            <flux:button :href="route('marketing.call_center.queue')" wire:navigate>{{ __('Work the call queue') }}</flux:button>
-                        @endcan
+                        @if ($queueUrl !== null)
+                            <flux:button :href="$queueUrl" wire:navigate>{{ __('Work the call queue') }}</flux:button>
+                        @endif
                         @can(\App\Enums\Permission::SalesAccess)
                             <flux:button :href="route('sales.workspace')" wire:navigate>{{ __('Open today’s sales visits') }}</flux:button>
                         @endcan
@@ -74,7 +75,7 @@
                         @endcan
                     </div>
                 </section>
-            @endcanany
+            @endif
 
             {{-- The morning briefing (slice 26, step 26c), then Needs Attention (step 26b): the person's own items, then a manager's Locations. --}}
             <x-attention.briefing />

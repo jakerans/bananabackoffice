@@ -108,6 +108,15 @@ class Shell
         return $section->children === [] ? null : $this->navigation->landingFor($this->user(), $section);
     }
 
+    /** Use the same destination and permission for a shortcut as for its menu item. */
+    public function shortcutUrl(string $id): ?string
+    {
+        $item = $this->navigation->find($id);
+
+        return $item !== null && $item->route !== null && $this->navigation->allows($this->user(), $item)
+            ? route($item->route) : null;
+    }
+
     public function isCurrent(NavigationItem $item): bool
     {
         $routeName = $this->request->route()?->getName();
