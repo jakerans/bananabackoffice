@@ -112,8 +112,12 @@ new #[Title('Estimate')] class extends Component {
     /** Removing a piece of work: from every room of the option that has it (slice 40). */
     public bool $removeEverywhere = false;
 
+    #[Locked]
+    public ?int $visitId = null;
+
     public function mount(Lead $lead, Estimate $estimate): void
     {
+        $this->visitId = \App\Support\Sales\VisitContext::fromQuery($lead);
         $this->leadId = $lead->id;
         $this->estimateId = $estimate->id;
 
@@ -122,6 +126,14 @@ new #[Title('Estimate')] class extends Component {
         }
 
         $this->fillTerms();
+    }
+
+    public function hydrate(): void
+    {
+        $this->authorize('view', $this->estimate);
+        if ($this->visitId !== null) {
+            \App\Support\Sales\VisitContext::assertVisit($this->estimate->lead, $this->visitId);
+        }
     }
 
     /**
@@ -783,7 +795,7 @@ new #[Title('Estimate')] class extends Component {
 
     <div class="flex flex-col gap-2">
         @if ($estimate->lead->account !== null && auth()->user()->can('view', $estimate->lead->account))
-            <flux:link :href="route('customers.journey', ['account' => $estimate->lead->account, 'lead' => $leadId, 'stage' => 'estimate'])" wire:navigate class="text-sm">&larr; {{ __('Customer timeline') }}</flux:link>
+            <flux:link :href="route('customers.journey', ['account' => $estimate->lead->account, 'lead' => $leadId, 'stage' => 'estimate', 'appointment' => $visitId])" wire:navigate class="text-sm">&larr; {{ __('Customer timeline') }}</flux:link>
         @else
             <flux:link :href="route('leads.show', $leadId)" wire:navigate class="text-sm">{{ __('Back to the lead') }}</flux:link>
         @endif
@@ -797,7 +809,15 @@ new #[Title('Estimate')] class extends Component {
                 </flux:text>
             </div>
             <div class="flex flex-wrap gap-2">
-                <flux:button size="sm" variant="primary" icon="presentation-chart-bar" :href="route('leads.estimate.present', [$leadId, $estimateId])" wire:navigate data-test="present">{{ __('Present') }}</flux:button>
+                @if ($editable && (int) $this->options->max('total_cents') === 0)
+                    @if ($firstArea = $this->option->areas->first())
+                        <flux:button size="sm" variant="primary" icon="plus" wire:click="newSurface({{ $firstArea->id }})">{{ __('Add work to :area', ['area' => $firstArea->name]) }}</flux:button>
+                    @else
+                        <flux:button size="sm" variant="primary" icon="plus" wire:click="newArea">{{ $estimate->estimate_type === EstimateType::ResidentialExterior ? __('Add a surface or area') : __('Add a room or area') }}</flux:button>
+                    @endif
+                @else
+                    <flux:button size="sm" variant="primary" icon="presentation-chart-bar" :href="route('leads.estimate.present', [$leadId, $estimateId, 'appointment' => $visitId])" wire:navigate data-test="present">{{ __('Present') }}</flux:button>
+                @endif
                 @if ($editable)
                     <flux:button size="sm" wire:click="editPresentation">{{ __('Prepare presentation') }}</flux:button>
                     <flux:modal.trigger name="estimate-reprice">

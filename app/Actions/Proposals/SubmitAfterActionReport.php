@@ -9,6 +9,7 @@ use App\Models\Appointment;
 use App\Models\Lead;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
@@ -50,14 +51,19 @@ class SubmitAfterActionReport
      * @throws ValidationException
      * @throws AuthorizationException
      */
-    public function handle(Lead $lead, Appointment $appointment, array $report, User $actor, ?int $expectedVersion = null): void
+    public function handle(Lead $lead, Appointment $appointment, array $report, User $actor, ?int $expectedVersion = null, ?int $expectedDraft = null): void
     {
         $outcome = is_string($report['outcome'] ?? null) ? $report['outcome'] : null;
         $note = trim((string) ($report['note'] ?? '')) === '' ? null : trim((string) $report['note']);
 
-        $this->changeLeadLifecycle->handle($lead, $expectedVersion, function () use ($lead, $appointment, $report, $outcome, $note, $actor): bool {
+        $this->changeLeadLifecycle->handle($lead, $expectedVersion, function () use ($lead, $appointment, $report, $outcome, $note, $actor, $expectedDraft): bool {
             // Marked run when the customer signed at it: only the rest is still due (slice 33, step 33b).
-            $appointment = Appointment::query()->findOrFail($appointment->id);
+            $appointment = $lead->appointments()->where('location_id', $lead->location_id)->where('account_id', $lead->account_id)->lockForUpdate()->findOrFail($appointment->id);
+            $drafts = DB::table('appointment_report_drafts')->where('appointment_id', $appointment->id);
+            if ($expectedDraft !== null && (int) (clone $drafts)->where('user_id', $actor->id)->value('revision') !== $expectedDraft) {
+                throw ValidationException::withMessages(['draft' => __('The draft changed in another window. Reopen the report before saving.')]);
+            }
+            $drafts->delete();
 
             if ($appointment->rest_of_report_due && $appointment->state === AppointmentState::Run) {
                 return $this->finishAfterSigning($lead, $appointment, $report, $note, $actor);

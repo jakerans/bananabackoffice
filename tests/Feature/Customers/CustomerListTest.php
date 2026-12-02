@@ -161,6 +161,20 @@ test('an empty list says so plainly', function () {
         ->assertSee('A customer appears here once a lead you can see has been linked to them.');
 });
 
+test('an intake search expands to the other permitted locations and keeps its search term', function () {
+    $here = Location::query()->sole();
+    $other = Location::factory()->create();
+    $hidden = Location::factory()->create();
+    $agent = User::factory()->withRoleAt(Role::CallCenterAgent, $here)->withRoleAt(Role::CallCenterAgent, $other)->create();
+    Lead::factory()->at($other)->from(Account::factory()->commercial('Meadow Barn')->create())->create();
+    Lead::factory()->at($hidden)->from(Account::factory()->commercial('Meadow Cottage')->create())->create();
+
+    Livewire::actingAs($agent)->withQueryParams(['location' => (string) $here->id, 'intake' => 1])->test('pages::customers.index')
+        ->set('search', 'Meadow')->assertSee('Find a customer')->assertSee('Start a new inquiry')
+        ->assertSee('Search my other locations')->assertDontSee('Meadow Barn')
+        ->set('location', 'any')->assertSet('search', 'Meadow')->assertSee('Meadow Barn')->assertDontSee('Meadow Cottage');
+});
+
 test('the list is paged', function () {
     Account::factory()->count(26)->commercial()->create();
 

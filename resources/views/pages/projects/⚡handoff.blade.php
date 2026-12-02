@@ -178,10 +178,17 @@ new #[Title('Handoff to Production')] class extends Component {
         </div>
     </div>
 
+    <x-project.signed-scope :project="$project" />
+
     @if ($prefilled !== [])
         <flux:callout icon="pencil-square" data-test="handoff-prefilled">
             <flux:callout.text>
-                {{ __('Started for you: :answers. Check them against what you agreed with the customer, change anything that is not right, then answer the rest.', ['answers' => implode(__(' and '), array_map(fn (string $name): string => $name === 'includedScope' ? __('what is included, from the option signed for') : __('what matters to the customer, from discovery'), $prefilled))]) }}
+                {{ __('Started for you: :answers. Review these answers before handing the job to Production.', ['answers' => implode(__(' and '), array_map(fn (string $name): string => match ($name) {
+                    'includedScope' => __('what is included, from the option signed for'),
+                    'exclusions' => __('the signed exclusions'),
+                    'conditionPrep' => __('the signed preparation'),
+                    default => __('what matters to the customer, from discovery'),
+                }, $prefilled))]) }}
             </flux:callout.text>
         </flux:callout>
     @endif

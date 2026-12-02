@@ -40,10 +40,22 @@ new #[Title('Your estimate')] #[Layout('layouts::presentation')] class extends C
     #[Locked]
     public int $estimateId;
 
+    #[Locked]
+    public ?int $visitId = null;
+
     public function mount(Lead $lead, Estimate $estimate): void
     {
+        $this->visitId = \App\Support\Sales\VisitContext::fromQuery($lead);
         $this->leadId = $lead->id;
         $this->estimateId = $estimate->id;
+    }
+
+    public function hydrate(): void
+    {
+        $this->authorize('view', $this->estimate);
+        if ($this->visitId !== null) {
+            \App\Support\Sales\VisitContext::assertVisit($this->estimate->lead, $this->visitId);
+        }
     }
 
     #[Computed]
@@ -67,7 +79,7 @@ new #[Title('Your estimate')] #[Layout('layouts::presentation')] class extends C
             && Gate::forUser($user)->allows('manageProposals', $lead)
             && ! $this->estimate->isSettled()
             && AgreementWording::query()->exists()
-            && SignAgreement::appointmentFor($lead, $user) !== null;
+            && SignAgreement::appointmentFor($lead, $user, $this->visitId) !== null;
     }
 
     /**
@@ -120,7 +132,7 @@ new #[Title('Your estimate')] #[Layout('layouts::presentation')] class extends C
     <main class="mx-auto flex w-full max-w-4xl flex-col gap-8 px-4 py-6 sm:px-6 sm:py-8">
         <header class="flex flex-col items-start gap-3">
             <flux:button
-                :href="route('leads.estimate', [$leadId, $estimateId])"
+                :href="route('leads.estimate', [$leadId, $estimateId, 'appointment' => $visitId])"
                 wire:navigate
                 variant="ghost"
                 size="sm"
@@ -226,7 +238,7 @@ new #[Title('Your estimate')] #[Layout('layouts::presentation')] class extends C
                         @endif
                         @if ($this->canSign && $priced->totalCents > 0)
                             <flux:button
-                                :href="route('leads.estimate.sign', [$leadId, $estimateId, $option->id])"
+                                :href="route('leads.estimate.sign', [$leadId, $estimateId, $option->id, 'appointment' => $visitId])"
                                 wire:navigate
                                 variant="primary"
                                 class="mt-2"
@@ -292,5 +304,9 @@ new #[Title('Your estimate')] #[Layout('layouts::presentation')] class extends C
                 @endif
             </section>
         @endforeach
+        @php($visit = \App\Support\Sales\VisitContext::reportable($estimate->lead, $visitId, Auth::user()))
+        @if ($visit !== null && ! $estimate->isSettled())
+            <flux:button :href="route('leads.report', [$leadId, $visit, 'estimate' => $estimateId])" wire:navigate data-test="finish-presentation">{{ __('Finish presentation and return to staff view') }}</flux:button>
+        @endif
     </main>
 </div>

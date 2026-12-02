@@ -2,6 +2,12 @@
 
 ## Where we are
 
+**Guided daily work (2026-12-02).** Home, the customer timeline, and
+department queues connect through the next task for the inquiry or job.
+Each task identifies its owner. This step covers repeat intake, booking
+repairs, a visit with a pending decision, signed scope at handoff, production
+tasks and billing after signoff. See section 11 of the product architecture.
+
 **Customer timeline and guided sales visit (2026-12-02).** Jacob approved
 opening the selected customer's inquiry or job at its current stage, doing
 appointment, estimate, handoff and production work in that context, and

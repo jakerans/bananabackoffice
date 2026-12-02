@@ -37,6 +37,9 @@ new #[Title('Resolve customer')] class extends Component {
 
     public Lead $lead;
 
+    #[Locked]
+    public bool $fromAppointment = false;
+
     /** What the Lead was linked to when this page was opened, so an out-of-date page saves nothing. */
     #[Locked]
     public ?int $knownAccountId = null;
@@ -85,6 +88,7 @@ new #[Title('Resolve customer')] class extends Component {
         $this->authorize('resolveCustomer', $lead);
 
         $this->lead = $lead;
+        $this->fromAppointment = request()->query('from') === 'appointment';
 
         $this->knownAccountId = $lead->account_id;
         $this->knownContactId = $lead->contact_id;
@@ -389,7 +393,9 @@ new #[Title('Resolve customer')] class extends Component {
 
         Flux::toast(variant: 'success', text: __('Linked to :customer.', ['customer' => $this->lead->account?->display_name]));
 
-        $this->redirectRoute('leads.show', $this->lead, navigate: true);
+        $this->redirect($this->fromAppointment
+            ? \App\Support\Appointments\BookingDestination::for($this->lead->refresh(), Auth::user())
+            : route('leads.show', $this->lead), navigate: true);
     }
 
     /**
@@ -508,7 +514,7 @@ new #[Title('Resolve customer')] class extends Component {
 
 <section class="mx-auto flex w-full max-w-3xl flex-col gap-6">
     <div>
-        <flux:link :href="route('leads.show', $lead)" wire:navigate class="text-sm">&larr; {{ $lead->displayName() ?? __('Lead') }}</flux:link>
+        <flux:link :href="$fromAppointment ? \App\Support\Appointments\BookingDestination::for($lead, Auth::user()) : route('leads.show', $lead)" wire:navigate class="text-sm">&larr; {{ $fromAppointment ? __('Back to booking') : ($lead->displayName() ?? __('Lead')) }}</flux:link>
     </div>
 
     <div>
@@ -814,7 +820,7 @@ new #[Title('Resolve customer')] class extends Component {
         <flux:error name="account" />
 
         <div class="flex justify-end gap-2">
-            <flux:button :href="route('leads.show', $lead)" wire:navigate variant="ghost">{{ __('Cancel') }}</flux:button>
+            <flux:button :href="$fromAppointment ? \App\Support\Appointments\BookingDestination::for($lead, Auth::user()) : route('leads.show', $lead)" wire:navigate variant="ghost">{{ __('Cancel') }}</flux:button>
             <flux:button type="submit" variant="primary" data-test="save-resolution">{{ __('Link this lead') }}</flux:button>
         </div>
     </form>

@@ -23,6 +23,7 @@ use App\Models\User;
 use App\Support\Queue\CallingHours;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
@@ -87,18 +88,62 @@ new class extends Component {
     #[Locked]
     public ?int $journeyAccountId = null;
 
-    public function mount(Lead $lead, ?int $journeyAccountId = null): void
+    #[Locked]
+    public ?int $journeyAppointmentId = null;
+
+    public function mount(Lead $lead, ?int $journeyAccountId = null, ?int $journeyAppointmentId = null): void
     {
         $this->authorize('view', $lead);
 
         $this->leadId = $lead->id;
         $this->journeyAccountId = $journeyAccountId;
+        $this->journeyAppointmentId = $journeyAppointmentId;
+        $this->checkJourney();
     }
 
     public function hydrate(): void
     {
         $this->authorize('view', $this->lead);
+        $this->checkJourney();
+    }
+
+    private function checkJourney(): void
+    {
         abort_if($this->journeyAccountId !== null && $this->lead->account_id !== $this->journeyAccountId, 404);
+        abort_if($this->journeyAppointmentId !== null && ($this->journeyAccountId === null || $this->selectedVisit === null), 404);
+    }
+
+    /** @return HasMany<Appointment, Lead> */
+    private function visibleAppointments(): HasMany
+    {
+        return $this->lead->appointments()->when($this->journeyAccountId !== null, fn ($query) => $query
+            ->where('account_id', $this->journeyAccountId)
+            ->whereIn('location_id', Auth::user()->locationsWhere(Permission::ViewLeads)->modelKeys()));
+    }
+
+    #[Computed]
+    public function selectedVisit(): ?Appointment
+    {
+        return $this->journeyAppointmentId === null ? null : $this->visibleAppointments()->find($this->journeyAppointmentId);
+    }
+
+    #[Computed]
+    public function historicalVisit(): ?Appointment
+    {
+        if ($this->selectedVisit === null) {
+            return null;
+        }
+
+        $current = $this->lead->standingAppointment() ?? $this->lead->appointments()->first();
+
+        return $this->selectedVisit->is($current) ? null : $this->selectedVisit;
+    }
+
+    /** @param Lead|array{Lead, Appointment} $arguments */
+    private function authorizeAppointmentAction(string $ability, Lead|array $arguments): void
+    {
+        abort_if($this->historicalVisit !== null, 409, __('Open the current visit to change it.'));
+        $this->authorize($ability, $arguments);
     }
 
     /**
@@ -123,7 +168,7 @@ new class extends Component {
     #[Computed]
     public function appointment(): ?Appointment
     {
-        return $this->lead->standingAppointment() ?? $this->lead->appointments()->first();
+        return $this->visibleAppointments()->standing()->first() ?? $this->visibleAppointments()->first();
     }
 
     /**
@@ -135,7 +180,7 @@ new class extends Component {
     #[Computed]
     public function earlierAppointments(): Collection
     {
-        return $this->lead->appointments()->when($this->appointment !== null, fn ($appointments) => $appointments->whereKeyNot($this->appointment->id))->get();
+        return $this->visibleAppointments()->when($this->appointment !== null, fn ($appointments) => $appointments->whereKeyNot($this->appointment->id))->get();
     }
 
     /**
@@ -150,23 +195,27 @@ new class extends Component {
             return null;
         }
 
-        return $this->lead->appointments()->awaitingCloseOutAt(now())->reorder('starts_at')->orderBy('id')->first();
+        return $this->visibleAppointments()->awaitingCloseOutAt(now())
+            ->when($this->journeyAppointmentId !== null, fn ($query) => $query->whereKey($this->journeyAppointmentId))
+            ->reorder('starts_at')->orderBy('id')->first();
     }
 
     /**
      * What is missing before this Lead can be booked, in words.
      *
-     * @return list<string>
+     * @return array<string, string>
      */
     #[Computed]
     public function gaps(): array
     {
-        return array_map(fn (string $gap): string => match ($gap) {
+        $missing = $this->lead->bookingGaps();
+
+        return array_combine($missing, array_map(fn (string $gap): string => match ($gap) {
             'qualified' => __('Qualify this lead first.'),
             'location' => __('Send this lead to a location first.'),
             'customer' => __('Link this lead to a customer first.'),
             'property' => __('Link this lead to a property at its customer first.'),
-        }, $this->lead->bookingGaps());
+        }, $missing));
     }
 
     /**
@@ -315,7 +364,7 @@ new class extends Component {
 
     public function openBook(): void
     {
-        $this->authorize('bookAppointment', $this->lead);
+        $this->authorizeAppointmentAction('bookAppointment', $this->lead);
 
         $this->reset('salespersonId', 'appointmentDate', 'appointmentTime', 'appointmentMinutes');
         $this->resetValidation();
@@ -338,7 +387,7 @@ new class extends Component {
      */
     public function book(BookAppointment $bookAppointment): void
     {
-        $this->authorize('bookAppointment', $this->lead);
+        $this->authorizeAppointmentAction('bookAppointment', $this->lead);
         $this->validateTime(withSalesperson: true);
 
         // Only a person this page offered may be booked.
@@ -374,7 +423,7 @@ new class extends Component {
     {
         $appointment = $this->upcoming();
 
-        $this->authorize('rescheduleAppointment', [$this->lead, $appointment]);
+        $this->authorizeAppointmentAction('rescheduleAppointment', [$this->lead, $appointment]);
 
         $startsAt = $appointment->starts_at->copy()->timezone(CallingHours::timezoneFor($this->lead->location));
 
@@ -394,7 +443,7 @@ new class extends Component {
     {
         $appointment = $this->upcoming();
 
-        $this->authorize('rescheduleAppointment', [$this->lead, $appointment]);
+        $this->authorizeAppointmentAction('rescheduleAppointment', [$this->lead, $appointment]);
         $this->validateTime(withSalesperson: false);
 
         $result = $rescheduleAppointment->handle(
@@ -419,7 +468,7 @@ new class extends Component {
 
     public function openMove(): void
     {
-        $this->authorize('manageAppointment', $this->lead);
+        $this->authorizeAppointmentAction('manageAppointment', $this->lead);
         $this->upcoming();
 
         $this->reset('newSalespersonId', 'moveNote');
@@ -434,7 +483,7 @@ new class extends Component {
      */
     public function move(MoveAppointment $moveAppointment): void
     {
-        $this->authorize('manageAppointment', $this->lead);
+        $this->authorizeAppointmentAction('manageAppointment', $this->lead);
         $this->resetValidation();
 
         $appointment = $this->upcoming();
@@ -462,7 +511,7 @@ new class extends Component {
 
     public function openCancel(): void
     {
-        $this->authorize('cancelAppointment', $this->lead);
+        $this->authorizeAppointmentAction('cancelAppointment', $this->lead);
         $this->upcoming();
 
         $this->reset('cancelledBy', 'cancellationReasonId', 'cancellationNote', 'cancellationDisqualifies', 'disqualificationReasonId', 'issuedCount');
@@ -478,7 +527,7 @@ new class extends Component {
      */
     public function cancel(CancelAppointment $cancelAppointment): void
     {
-        $this->authorize('cancelAppointment', $this->lead);
+        $this->authorizeAppointmentAction('cancelAppointment', $this->lead);
         $this->resetValidation();
 
         $appointment = $this->upcoming();
@@ -513,7 +562,7 @@ new class extends Component {
 
     public function openSendBack(): void
     {
-        $this->authorize('manageAppointment', $this->lead);
+        $this->authorizeAppointmentAction('manageAppointment', $this->lead);
 
         $this->reset('issuedCount', 'sendBackNote');
         $this->resetValidation();
@@ -527,7 +576,7 @@ new class extends Component {
      */
     public function sendBack(SendLeadBackToContactCenter $sendLeadBackToContactCenter): void
     {
-        $this->authorize('manageAppointment', $this->lead);
+        $this->authorizeAppointmentAction('manageAppointment', $this->lead);
         $this->resetValidation();
 
         $sendLeadBackToContactCenter->handle($this->lead, $this->issuedCount, $this->sendBackNote, Auth::user(), $this->knownLifecycleVersion);
@@ -542,7 +591,7 @@ new class extends Component {
     {
         $appointment = $this->toCloseOut ?? abort(409, __('This appointment is no longer waiting for an answer. Reload the page.'));
 
-        $this->authorize('closeOutAppointment', [$this->lead, $appointment]);
+        $this->authorizeAppointmentAction('closeOutAppointment', [$this->lead, $appointment]);
 
         abort_unless(in_array($outcome, [AppointmentState::Run->value, AppointmentState::NoShow->value], true), 404);
 
@@ -561,7 +610,7 @@ new class extends Component {
     {
         $appointment = $this->toCloseOut ?? abort(409, __('This appointment is no longer waiting for an answer. Reload the page.'));
 
-        $this->authorize('closeOutAppointment', [$this->lead, $appointment]);
+        $this->authorizeAppointmentAction('closeOutAppointment', [$this->lead, $appointment]);
         $this->resetValidation();
 
         $closeOutAppointment->handle($this->lead, $appointment, $this->closeOutOutcome, $this->closeOutNote, Auth::user(), $this->knownLifecycleVersion);
@@ -578,7 +627,7 @@ new class extends Component {
 
     public function openCorrectCloseOut(): void
     {
-        $this->authorize('manageAppointment', $this->lead);
+        $this->authorizeAppointmentAction('manageAppointment', $this->lead);
 
         $this->correctionNote = '';
         $this->resetValidation();
@@ -592,7 +641,7 @@ new class extends Component {
      */
     public function correctCloseOut(CorrectAppointmentCloseOut $correctAppointmentCloseOut): void
     {
-        $this->authorize('manageAppointment', $this->lead);
+        $this->authorizeAppointmentAction('manageAppointment', $this->lead);
         $this->resetValidation();
 
         $appointment = $this->appointment ?? abort(409);
@@ -607,7 +656,7 @@ new class extends Component {
 
     public function openTakeBack(): void
     {
-        $this->authorize('takeBack', $this->lead);
+        $this->authorizeAppointmentAction('takeBack', $this->lead);
 
         $this->takeBackNote = '';
         $this->resetValidation();
@@ -621,7 +670,7 @@ new class extends Component {
      */
     public function takeBack(TakeLeadBackFromContactCenter $takeLeadBackFromContactCenter): void
     {
-        $this->authorize('takeBack', $this->lead);
+        $this->authorizeAppointmentAction('takeBack', $this->lead);
         $this->resetValidation();
 
         $takeLeadBackFromContactCenter->handle($this->lead, $this->takeBackNote, Auth::user(), $this->knownLifecycleVersion);
@@ -637,7 +686,7 @@ new class extends Component {
 
     public function openBookedInError(): void
     {
-        $this->authorize('manageAppointment', $this->lead);
+        $this->authorizeAppointmentAction('manageAppointment', $this->lead);
 
         $this->bookedInErrorNote = '';
         $this->resetValidation();
@@ -651,10 +700,10 @@ new class extends Component {
      */
     public function markBookedInError(MarkAppointmentBookedInError $markAppointmentBookedInError): void
     {
-        $this->authorize('manageAppointment', $this->lead);
+        $this->authorizeAppointmentAction('manageAppointment', $this->lead);
         $this->resetValidation();
 
-        $appointment = $this->lead->standingAppointment();
+        $appointment = $this->visibleAppointments()->standing()->first();
 
         if ($appointment === null) {
             $this->changed();
@@ -677,7 +726,7 @@ new class extends Component {
      */
     private function upcoming(): Appointment
     {
-        $appointment = $this->lead->standingAppointment();
+        $appointment = $this->visibleAppointments()->standing()->first();
 
         abort_if($appointment === null || ! $appointment->isUpcomingAt(now()), 409, __('This appointment is no longer upcoming. Reload the page.'));
 
@@ -720,18 +769,29 @@ new class extends Component {
     }
 }; ?>
 
-<div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="lead-appointment">
+<div id="lead-appointment" class="flex scroll-mt-24 flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="lead-appointment">
     <flux:heading size="lg" level="2">{{ __('Appointment') }}</flux:heading>
 
     @php
         $lead = $this->lead;
         $appointment = $this->appointment;
         $upcoming = $appointment !== null && $appointment->isUpcomingAt(now());
+        $visit = $this->historicalVisit;
         $passed = $appointment !== null && $appointment->stands() && ! $upcoming;
         $withSales = $lead->isWithSales();
         $when = fn ($from, $to, $timezone) => $from->copy()->timezone($timezone)->format('D, M j, Y').', '.$from->copy()->timezone($timezone)->format('g:i A').' '.__('to').' '.$to->copy()->timezone($timezone)->format('g:i A T');
     @endphp
 
+    @if ($visit !== null)
+        <dl class="grid gap-3 sm:grid-cols-2" data-test="historical-appointment">
+            <div><dt>{{ __('When') }}</dt><dd>{{ $when($visit->starts_at, $visit->ends_at, $visit->timezone) }}</dd></div>
+            <div><dt>{{ __('Outcome') }}</dt><dd>{{ __($visit->state->label()) }}</dd></div>
+            <div><dt>{{ __('Salesperson') }}</dt><dd>{{ $visit->salesperson_name }}</dd></div>
+            <div><dt>{{ __('Property') }}</dt><dd>{{ $visit->property->summary() }}</dd></div>
+            <div><dt>{{ __('Location') }}</dt><dd>{{ $visit->location->name }}</dd></div>
+            @if ($visit->cancellation_reason_name)<div><dt>{{ __('Reason') }}</dt><dd>{{ $visit->cancellation_reason_name }}</dd></div>@endif
+        </dl>
+    @else
     <x-lead.sales-return :lead="$lead" />
 
     @can('takeBack', $lead)
@@ -962,8 +1022,17 @@ new class extends Component {
         @if ($this->gaps !== [])
             <ul class="flex flex-col gap-1 text-sm text-zinc-700" data-test="appointment-gaps">
                 <li class="text-zinc-500">{{ __('No appointment can be booked yet.') }}</li>
-                @foreach ($this->gaps as $gap)
-                    <li wire:key="appointment-gap-{{ $loop->index }}">{{ $gap }}</li>
+                @foreach ($this->gaps as $key => $gap)
+                    <li wire:key="appointment-gap-{{ $key }}">
+                        {{ $gap }}
+                        @if ($key === 'qualified' && (($lead->status === LeadStatus::New && Auth::user()->can('startWorking', $lead)) || (in_array($lead->status, [LeadStatus::Working, LeadStatus::Nurture], true) && Auth::user()->can('changeStatus', $lead))))
+                            <flux:link :href="route('leads.show', ['lead' => $lead, 'from' => 'appointment']).'#booking-qualification'" wire:navigate>{{ __('Review qualification') }}</flux:link>
+                        @elseif ($key === 'location' && Auth::user()->can('routeAnywhere', $lead))
+                            <flux:link :href="route('leads.show', ['lead' => $lead, 'from' => 'appointment']).'#booking-location'" wire:navigate>{{ __('Choose location') }}</flux:link>
+                        @elseif (($key === 'customer' || ($key === 'property' && ! isset($this->gaps['customer']))) && Auth::user()->can('resolveCustomer', $lead))
+                            <flux:link :href="route('leads.customer', ['lead' => $lead, 'from' => 'appointment'])" wire:navigate>{{ $key === 'customer' ? __('Choose customer and property') : __('Choose property') }}</flux:link>
+                        @endif
+                    </li>
                 @endforeach
             </ul>
         @else
@@ -1265,5 +1334,6 @@ new class extends Component {
         >
             <flux:textarea wire:model="bookedInErrorNote" rows="3" :label="__('Why it was booked in error (required)')" data-test="booked-in-error-note" />
         </x-confirmation-modal>
+    @endif
     @endif
 </div>

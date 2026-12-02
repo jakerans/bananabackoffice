@@ -34,6 +34,9 @@ new #[Title('Customers')] class extends Component {
     #[Url]
     public bool $archived = false;
 
+    #[Url]
+    public bool $intake = false;
+
     /**
      * Mount the component.
      */
@@ -187,7 +190,7 @@ new #[Title('Customers')] class extends Component {
 <section class="mx-auto flex w-full flex-col gap-6">
     <div class="flex flex-wrap items-end justify-between gap-4">
         <div>
-            <flux:heading size="xl" level="1">{{ __('Customers') }}</flux:heading>
+            <flux:heading size="xl" level="1">{{ $intake ? __('Find a customer') : __('Customers') }}</flux:heading>
             <flux:subheading data-test="customers-scope">
                 @if ($this->filteredLocation !== null)
                     {{ __('Customers with a lead at :location.', ['location' => $this->filteredLocation->name]) }}
@@ -198,11 +201,17 @@ new #[Title('Customers')] class extends Component {
         </div>
 
         {{-- A customer with no lead is seen by company-wide staff alone, so only they may create one here. --}}
-        @can('create', Account::class)
-            <flux:button variant="primary" icon="plus" :href="route('customers.create')" wire:navigate data-test="new-customer-button">
-                {{ __('New customer') }}
-            </flux:button>
-        @endcan
+        @if ($intake)
+            @can(\App\Enums\Permission::ManageLeads)
+                <flux:button :href="route('leads.create')" wire:navigate>{{ __('Start a new inquiry') }}</flux:button>
+            @endcan
+        @else
+            @can('create', Account::class)
+                <flux:button variant="primary" icon="plus" :href="route('customers.create')" wire:navigate data-test="new-customer-button">
+                    {{ __('New customer') }}
+                </flux:button>
+            @endcan
+        @endif
     </div>
 
     <div class="flex flex-col gap-3 lg:flex-row lg:items-end">
@@ -255,6 +264,9 @@ new #[Title('Customers')] class extends Component {
                     {{ __('A customer appears here once a lead you can see has been linked to them.') }}
                 @endif
             </flux:text>
+            @if (trim($search) !== '' && $this->filteredLocation !== null && $this->locations->count() > 1)
+                <flux:button wire:click="$set('location', 'any')">{{ __('Search my other locations') }}</flux:button>
+            @endif
         </div>
     @else
         {{-- Wide screens: a table. --}}

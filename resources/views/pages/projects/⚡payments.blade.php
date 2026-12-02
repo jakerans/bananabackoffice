@@ -606,7 +606,7 @@ new class extends Component {
                     @if ($invoice->payments->isNotEmpty())
                         <ul class="flex flex-col gap-2 rounded-lg bg-zinc-50 p-3" data-test="payments">
                             @foreach ($invoice->payments as $payment)
-                                <li wire:key="payment-{{ $payment->id }}" class="flex flex-wrap items-start justify-between gap-2" data-test="payment">
+                                <li id="payment-{{ $payment->id }}" wire:key="payment-{{ $payment->id }}" class="flex scroll-mt-20 flex-wrap items-start justify-between gap-2" data-test="payment">
                                     <div class="flex min-w-56 flex-1 flex-col text-sm">
                                         <span class="{{ $payment->isReversed() ? 'text-zinc-500 line-through' : 'text-ink' }}">
                                             {{ $payment->amount() }} &middot; {{ __($payment->methodLabel()) }} &middot; {{ $payment->received_on->format('M j, Y') }}@if ($payment->reference !== null) &middot; {{ $payment->reference }}@endif

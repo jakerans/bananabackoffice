@@ -187,6 +187,7 @@ new #[Title('Schedule')] class extends Component {
         $location = $this->location;
         $first = $this->firstWeek;
         $booked = $this->booked;
+        $queue = ['queue' => 'schedule', 'queue_location' => $location?->id, 'queue_week' => $first->toDateString()];
     @endphp
 
     <div>
@@ -224,7 +225,7 @@ new #[Title('Schedule')] class extends Component {
                 <ul class="flex flex-col divide-y divide-zinc-200">
                     @foreach ($this->needsDatesSoon as $project)
                         <li wire:key="schedule-soon-{{ $project->id }}" class="flex flex-col py-3 first:pt-0 last:pb-0" data-test="schedule-needs-dates-project">
-                            <a href="{{ route('projects.show', $project) }}" wire:navigate class="font-semibold text-ink underline decoration-zinc-300 underline-offset-2 hover:decoration-ink">{{ $project->title }}</a>
+                            <a href="{{ route('customers.journey', ['account' => $project->account_id, 'project' => $project->id, 'stage' => 'production', ...$queue]).'#project-step-work' }}" wire:navigate class="font-semibold text-ink underline decoration-zinc-300 underline-offset-2 hover:decoration-ink">{{ $project->title }} · {{ __('Set dates') }}</a>
                             <span class="text-sm text-zinc-700">{{ $project->account->display_name }} &middot; {{ $project->production_manager_name ?? __('No Production Manager') }}</span>
                             <span class="text-sm text-zinc-700">
                                 <flux:badge size="sm" color="amber" class="me-1">{{ __('Needs dates soon') }}</flux:badge>
@@ -298,7 +299,7 @@ new #[Title('Schedule')] class extends Component {
                                         <flux:badge size="sm" color="rose" data-test="schedule-running-over">{{ __('Running over') }}</flux:badge>
                                     @endif
                                 </span>
-                                <a href="{{ route('projects.show', $project) }}" wire:navigate class="text-ink underline decoration-zinc-300 underline-offset-2 hover:decoration-ink">{{ $project->title }}</a>
+                                <a href="{{ route('customers.journey', ['account' => $project->account_id, 'project' => $project->id, 'stage' => 'production', ...$queue]).'#work-package-'.$package->id }}" wire:navigate class="text-ink underline decoration-zinc-300 underline-offset-2 hover:decoration-ink">{{ $project->title }} · {{ __('View booking') }}</a>
                                 <span class="text-sm text-zinc-700">
                                     {{ $project->workPackages->count() > 1 ? $package->name.' · ' : '' }}{{ trans_choice(':count working day|:count working days', WorkPackageWindow::workingDaysBetween($package->scheduled_first_day, $package->scheduled_last_day)) }} &middot; {{ trans_choice('smallest crew: :count person|smallest crew: :count people', $package->minimum_crew) }}
                                 </span>
@@ -320,7 +321,7 @@ new #[Title('Schedule')] class extends Component {
                                         <flux:badge size="sm" color="emerald">{{ __('Completed') }}</flux:badge>
                                     @endif
                                 </span>
-                                <a href="{{ route('projects.warranty-case', [$case->project, $case]) }}" wire:navigate class="text-ink underline decoration-zinc-300 underline-offset-2 hover:decoration-ink">{{ $case->project->title }}</a>
+                                <a href="{{ route('projects.warranty-case', ['project' => $case->project, 'warrantyCase' => $case, ...$queue]) }}" wire:navigate class="text-ink underline decoration-zinc-300 underline-offset-2 hover:decoration-ink">{{ $case->project->title }} · {{ __('View warranty visit') }}</a>
                                 <span class="text-sm text-zinc-700">{{ $case->summary() }}</span>
                                 <span class="text-sm text-ink">{{ __('Done by :who', ['who' => $case->doneByWords()]) }}</span>
                                 <span class="text-sm text-zinc-500">{{ $case->owner_id === Auth::id() ? __('Yours') : ($case->owner_name ?? __('Nobody owns it yet')) }}</span>

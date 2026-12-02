@@ -140,6 +140,7 @@ class MarkLeadLost
         foreach ($proposals as $proposal) {
             $proposal->forceFill([
                 'result' => ProposalResult::Lost,
+                'follow_up_on' => null,
                 'result_at' => $moment,
                 'result_by' => $actor->id,
                 'result_by_name' => $actor->name,

@@ -13,6 +13,8 @@ use App\Models\Objection;
 use App\Models\Proposal;
 use App\Models\SalesLossReason;
 use App\Support\Money;
+use App\Support\Sales\VisitContext;
+use App\Support\Sales\VisitReportDraft;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -59,13 +61,21 @@ new #[Title('After-action report')] class extends Component {
 
     public string $note = '';
 
+    #[Locked]
+    public int $draftRevision = 0;
+
+    #[Locked]
+    public bool $hasReturnEstimate = false;
+
+    public bool $bookReturn = false;
+
     /** The Lead's lifecycle revision when the report was opened, so it refuses a Lead that has changed since. */
     #[Locked]
     public int $knownLifecycleVersion = 0;
 
     public function mount(Lead $lead, Appointment $appointment): void
     {
-        abort_unless($appointment->lead_id === $lead->id, 404);
+        VisitContext::assertVisit($lead, $appointment->id);
 
         $this->authorize('closeOutAppointment', [$lead, $appointment]);
 
@@ -75,7 +85,11 @@ new #[Title('After-action report')] class extends Component {
 
         // Already answered, or not yet started: there is nothing to report here.
         if (! $this->waiting) {
-            $this->redirectRoute('leads.show', $lead, navigate: true);
+            if ($lead->account !== null && Auth::user()->can('viewJourney', $lead->account)) {
+                $this->redirectRoute('customers.journey', ['account' => $lead->account, 'lead' => $lead, 'stage' => 'appointment', 'appointment' => $appointment], navigate: true);
+            } else {
+                $this->redirectRoute('leads.show', $lead, navigate: true);
+            }
 
             return;
         }
@@ -91,17 +105,51 @@ new #[Title('After-action report')] class extends Component {
         }
 
         foreach ($this->earlierProposals as $proposal) {
-            $this->existing[$proposal->id] = self::BLANK;
+            $this->existing[$proposal->id] = [...self::BLANK, 'followUpOn' => $proposal->follow_up_on?->toDateString() ?? ''];
+        }
+
+        $draft = VisitReportDraft::read($appointment, Auth::user());
+        if ($draft !== null) {
+            $this->draftRevision = $draft['revision'];
+            $answers = $draft['answers'];
+            $this->note = $answers['note'];
+            $this->noDemoReason = $answers['noDemoReason'];
+            $this->bookReturn = $answers['bookReturn'] ?? false;
+            if (! $this->rest) {
+                $this->outcome = $answers['outcome'];
+                $this->presented = $answers['presented'];
+            }
+            $this->estimates = array_replace($this->estimates, array_intersect_key($answers['estimates'], $this->estimates));
+            $this->existing = array_replace($this->existing, array_intersect_key($answers['existing'], $this->existing));
+        }
+
+        if (request()->has('estimate')) {
+            $estimateId = filter_var(request()->query('estimate'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            abort_if($estimateId === false, 404);
+            $estimate = $lead->estimates()->findOrFail($estimateId);
+            $proposal = $this->earlierProposals->firstWhere('estimate_id', $estimate->id);
+            if (isset($this->estimates[$estimateId]) || $proposal !== null) {
+                $this->outcome = AppointmentState::Run->value;
+                $this->presented = 'yes';
+                $this->hasReturnEstimate = true;
+                if ($proposal === null) {
+                    $this->estimates[$estimateId]['presented'] = true;
+                } else {
+                    $this->existing[$proposal->id]['presented'] = true;
+                }
+            }
         }
     }
 
-    /**
-     * Any answer that changes clears the refusals, so one that was just put
-     * right is not left looking wrong.
-     */
+    public function hydrate(): void
+    {
+        $this->authorize('closeOutAppointment', [$this->lead, $this->appointment]);
+    }
+
     public function updated(): void
     {
         $this->resetValidation();
+        $this->draftRevision = VisitReportDraft::save($this->appointment, Auth::user(), $this->draftRevision, $this->only(['outcome', 'presented', 'noDemoReason', 'estimates', 'existing', 'note', 'bookReturn']));
     }
 
     #[Computed]
@@ -113,7 +161,7 @@ new #[Title('After-action report')] class extends Component {
     #[Computed]
     public function appointment(): Appointment
     {
-        return Appointment::query()->where('lead_id', $this->leadId)->findOrFail($this->appointmentId);
+        return $this->lead->appointments()->where('account_id', $this->lead->account_id)->where('location_id', $this->lead->location_id)->findOrFail($this->appointmentId);
     }
 
     /**
@@ -122,7 +170,7 @@ new #[Title('After-action report')] class extends Component {
     #[Computed]
     public function waiting(): bool
     {
-        return $this->rest || ($this->lead->status === LeadStatus::AppointmentBooked && $this->appointment->awaitsCloseOutAt(now()));
+        return VisitContext::reportIsDue($this->lead, $this->appointment);
     }
 
     /**
@@ -204,7 +252,7 @@ new #[Title('After-action report')] class extends Component {
             'noDemoReason' => $this->noDemoReason,
             'estimates' => $this->estimates,
             'existing' => $this->existing,
-        ], Auth::user(), $this->knownLifecycleVersion);
+        ], Auth::user(), $this->knownLifecycleVersion, $this->draftRevision);
 
         $lead = $this->lead->fresh();
 
@@ -226,16 +274,19 @@ new #[Title('After-action report')] class extends Component {
             ->whereIn('proposal_id', $this->appointment->proposals()->select('proposals.id')->reorder())
             ->pluck('id');
 
-        $this->redirectRoute('customers.journey', [
+        $booking = $projects->isEmpty() && $this->bookReturn && $lead->status !== LeadStatus::Sold && Auth::user()->can('bookAppointment', $lead);
+        $destination = route('customers.journey', [
             'account' => $lead->account_id,
             'lead' => $lead->id,
             'project' => $projects->count() === 1 ? $projects->first() : null,
             'stage' => match (true) {
                 $projects->isNotEmpty() => 'handoff',
+                $booking => 'appointment',
                 $this->presented === 'yes' => 'estimate',
                 default => 'appointment',
             },
-        ], navigate: true);
+        ]);
+        $this->redirect($destination.($booking ? '#lead-appointment' : ''), navigate: true);
     }
 }; ?>
 
@@ -252,12 +303,16 @@ new #[Title('After-action report')] class extends Component {
     @endphp
 
     <div>
-        <flux:link :href="route('leads.show', $lead)" wire:navigate class="text-sm">&larr; {{ $lead->displayName() ?? __('Lead') }}</flux:link>
+        @php($back = $lead->account !== null && Auth::user()->can('viewJourney', $lead->account) ? route('customers.journey', ['account' => $lead->account_id, 'lead' => $lead->id, 'stage' => 'appointment', 'appointment' => $appointment->id]) : route('leads.show', $lead))
+        <flux:link :href="$back" wire:navigate class="text-sm">&larr; {{ $lead->displayName() ?? __('Lead') }}</flux:link>
     </div>
 
     <div>
         <flux:heading size="xl" level="1">{{ __('After-action report') }}</flux:heading>
-        <flux:subheading>{{ __('A minute or two, straight after the appointment. Nothing is saved until the end.') }}</flux:subheading>
+        <flux:subheading>{{ $draftRevision > 0 ? __('Your private draft is saved. Save the report to record the visit outcome.') : __('Your answers are saved as a private draft. Save the report to record the visit outcome.') }}</flux:subheading>
+        @if ($hasReturnEstimate)
+            <flux:text>{{ __('Confirm which estimate you showed and what the homeowner decided.') }}</flux:text>
+        @endif
     </div>
 
     <div class="rounded-xl border border-zinc-200 bg-card p-5" data-test="report-appointment">
@@ -270,6 +325,7 @@ new #[Title('After-action report')] class extends Component {
 
     <form wire:submit="submit" class="flex flex-col gap-6">
         <flux:error name="stale" />
+        <flux:error name="draft" />
 
         @if ($this->rest)
             <flux:callout icon="check-circle" color="green" data-test="report-signed">
@@ -300,7 +356,7 @@ new #[Title('After-action report')] class extends Component {
                 <flux:error name="presented" />
 
                 @if ($presented === 'no')
-                    <flux:textarea wire:model="noDemoReason" rows="3" maxlength="{{ RecordNoDemoReason::LENGTH }}" :label="__('Why was nothing presented? (required)')" :description="__('In your own words, for coaching.')" data-test="report-no-demo-reason" />
+                    <flux:textarea wire:model.live.debounce.600ms="noDemoReason" rows="3" maxlength="{{ RecordNoDemoReason::LENGTH }}" :label="__('Why was nothing presented? (required)')" :description="__('In your own words, for coaching.')" data-test="report-no-demo-reason" />
 
                     <flux:text class="text-sm">{{ __('The appointment will count as run with nothing presented, whatever the reason. An estimate can still be marked presented later from the lead.') }}</flux:text>
                 @endif
@@ -390,24 +446,29 @@ new #[Title('After-action report')] class extends Component {
                 @empty
                     <flux:text class="text-sm" data-test="report-no-estimates">
                         {{ $this->rest ? __('No other estimate on this lead.') : ($this->earlierProposals->isEmpty()
-                            ? __('This lead has no estimate yet. Build it from the Estimates card on the lead, then come back to this report.')
+                            ? __('There is no estimate to record yet. Your draft will be here when you return.')
                             : __('Nothing new: every estimate on this lead was presented before.')) }}
                     </flux:text>
+                    @if (! $this->rest && $this->earlierProposals->isEmpty() && $lead->account !== null && Auth::user()->can('viewJourney', $lead->account))
+                        <flux:link :href="route('customers.journey', ['account' => $lead->account_id, 'lead' => $lead->id, 'stage' => 'estimate', 'appointment' => $appointment->id]).'#estimates'" wire:navigate>{{ __('Create the estimate') }}</flux:link>
+                    @endif
                 @endforelse
             </div>
         @endif
 
         @if ($outcome !== '')
             <div class="flex flex-col gap-2 rounded-xl border border-zinc-200 bg-card p-5" data-test="report-notes">
-                <flux:textarea wire:model="note" rows="3" :label="__('Short notes (optional)')" data-test="report-note" />
+                <flux:textarea wire:model.live.debounce.600ms="note" rows="3" :label="__('Short notes (optional)')" data-test="report-note" />
 
-                @if ($run && $presented === 'yes')
-                    <flux:text class="text-sm">{{ __('If a return visit is needed, book it from the lead once this is saved.') }}</flux:text>
+                @if ($run && $presented === 'yes' && $lead->status !== LeadStatus::Sold && ! collect([...$estimates, ...$existing])->contains(fn (array $row): bool => ($row['presented'] ?? false) && ($row['result'] ?? '') === 'sold'))
+                    @can('bookAppointment', $lead)
+                        <flux:checkbox wire:model.live="bookReturn" :label="__('Book a return visit after saving this report')" />
+                    @endcan
                 @endif
             </div>
 
             <div class="flex flex-wrap justify-end gap-2">
-                <flux:button :href="route('leads.show', $lead)" wire:navigate variant="ghost">{{ __('Cancel') }}</flux:button>
+                <flux:button :href="$back" wire:navigate variant="ghost">{{ __('Leave visit report') }}</flux:button>
                 <flux:button type="submit" variant="primary" data-test="report-submit">{{ __('Save report') }}</flux:button>
             </div>
         @endif

@@ -4,6 +4,7 @@ namespace App\Support\Projects;
 
 use App\Models\EstimateOption;
 use App\Models\Project;
+use App\Models\WorkPackage;
 use App\Support\Pricing\EstimatePricing;
 
 /**
@@ -45,9 +46,19 @@ final readonly class WorkFromEstimate
         $priced = app(EstimatePricing::class)->price($option->estimate, $option);
         $hours = $priced->hours + $priced->prepHours;
 
+        $handoff = HandoffDraft::for($project);
+        $scope = [$handoff['includedScope']];
+        if ($handoff['conditionPrep'] !== '') {
+            $scope[] = __('Preparation and protection').': '.$handoff['conditionPrep'];
+        }
+        if ($handoff['exclusions'] !== '') {
+            $scope[] = __('Excluded work').': '.$handoff['exclusions'];
+        }
+        $crewScope = trim(implode("\n", $scope));
+
         return new self(
             $option->name,
-            HandoffDraft::for($project)['includedScope'],
+            mb_strlen($crewScope) <= WorkPackage::SCOPE_LENGTH ? $crewScope : $handoff['includedScope'],
             $hours,
             self::USUAL_CREW,
             self::daysFor($hours, self::USUAL_CREW),

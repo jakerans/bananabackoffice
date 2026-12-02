@@ -1414,6 +1414,22 @@ visible choices, the directory entry offers a chooser. Central contact details
 and activity remain available separately. The centers continue to hold the
 company-wide and branch work lists.
 
+**Daily work, stage actions and ownership (Jacob, 2026-12-02).** Home offers
+the person's work for their role and location. A queue entry opens the
+customer, visit or job where the task can be done. The customer timeline
+shows the current responsibility even while someone reads an earlier stage.
+Show the owner by name when assigned, the responsible team otherwise, the
+next action, and its recorded date when one exists. Derive guidance from the
+underlying records. Each existing action still checks the actor's permission.
+The cross-customer schedule and receivables views retain their location and
+filters on the return trip.
+
+Each new feature identifies its responsible role, customer stage, entry
+condition and destination after save. Name actions that actually send
+customer communication separately from actions that record a conversation.
+Use a staff-only draft for unfinished visit reports. Signing, submitting a
+report, and sending a message are explicit actions.
+
 **In-home sales.** A salesperson's Sales Center opens on Today. An appointment
 starts or resumes a visit. The homeowner presentation uses explicitly authored
 customer-facing material, selectable estimate options, and a rep-guided

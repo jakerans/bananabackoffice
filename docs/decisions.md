@@ -4851,6 +4851,21 @@ two options chosen by the rep. The estimate can include customer-facing scope
 and an expressly selected public reference. Private field notes and job files
 remain internal.
 
+## Guided work and staging access (2026-12-02)
+
+Jacob approved a next action and an accountable person or team across the
+customer journey, a role-based daily work list, and task-specific department
+queues. The visit report can be saved privately before submission. A
+pending estimate may have a callback date separate from its expiry. Signed
+preparation and exclusions are available to Sales and Production during
+handoff. The usability target is a first-time employee completing a normal
+task for their role in 15 minutes without coaching.
+
+Jacob also requested a shorter staging password minimum. The configured
+Forge staging site accepts eight characters. The production minimum remains
+twelve. The existing production-mode character and compromised-password
+checks apply on both sites.
+
 ## Future decisions already constrained by the brief
 
 - Estimates hold any number of named, ordered options. No fixed tiers.

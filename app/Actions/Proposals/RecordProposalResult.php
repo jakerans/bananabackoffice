@@ -23,9 +23,11 @@ use App\Support\Money;
 use App\Support\Pricing\EstimatePricing;
 use App\Support\Projects\AmbassadorPackage;
 use App\Support\Proposals\ProposalInput;
+use App\Support\Proposals\ProposalValidity;
 use App\Support\Proposals\ResultDetails;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
 class RecordProposalResult
@@ -134,7 +136,7 @@ class RecordProposalResult
 
         $moment = now();
         $from = $lead->status;
-        $recorded = ['result_at' => $moment, 'result_by' => $actor->id, 'result_by_name' => $actor->name];
+        $recorded = ['result_at' => $moment, 'result_by' => $actor->id, 'result_by_name' => $actor->name, 'follow_up_on' => null];
 
         if ($result === ProposalResult::Sold) {
             if ($lead->standingAppointment() !== null) {
@@ -217,6 +219,20 @@ class RecordProposalResult
             );
         } else {
             $with = ResultDetails::forPending($details, $prefix);
+            $followUp = $proposal->follow_up_on?->toDateString();
+            if (array_key_exists('followUpOn', $details)) {
+                $followUp = $details['followUpOn'] === '' ? null : $details['followUpOn'];
+                $day = ProposalValidity::today($lead->location)->toDateString();
+                $check = Validator::make(['date' => $followUp], ['date' => ['nullable', 'string', 'date_format:Y-m-d', 'after_or_equal:'.$day]]);
+                if ($check->fails()) {
+                    throw ValidationException::withMessages([$prefix.'followUpOn' => __('Choose today or a future day for the callback.')]);
+                }
+                $lastSalesDay = ProposalValidity::ownershipUntil($lead)?->toDateString();
+                if ($followUp !== null && $lastSalesDay !== null && $followUp > $lastSalesDay) {
+                    throw ValidationException::withMessages([$prefix.'followUpOn' => __('Sales owns the follow-up through :day. Choose a date within that window or book a return visit.', ['day' => $lastSalesDay])]);
+                }
+            }
+            $recorded['follow_up_on'] = $followUp;
 
             $proposal->forceFill([
                 ...$recorded,
@@ -229,7 +245,7 @@ class RecordProposalResult
                 AuditAction::LeadProposalStillPending,
                 $lead,
                 actor: $actor,
-                after: ['result' => ProposalResult::Pending->value, 'proposal' => $proposal->name, 'objection' => $with->objection?->name],
+                after: ['result' => ProposalResult::Pending->value, 'proposal' => $proposal->name, 'objection' => $with->objection?->name, 'follow_up_on' => $followUp],
                 location: $lead->location,
                 reason: $with->note,
             );

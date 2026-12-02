@@ -12,6 +12,23 @@ the restore drill waits until later (decision 217). The plan:
 
 ## Reviewing the customer timeline and sales visit
 
+**Guided work review.** Give a new employee one scenario at sign-in. Time
+them from sign-in to completion of their role's task. The proposed standard
+is two minutes to find the correct customer and first action, fifteen minutes
+to finish without coaching, and an accurate account of who acts next and
+what the homeowner has been told.
+
+- Intake: find a returning homeowner, confirm their second service address
+  and book at the correct branch.
+- Sales: present two options on a booked visit. The homeowner wants to talk
+  on Friday. Return to staff mode, save a callback, and verify who owns it.
+  Interrupt the report once and check that it resumes.
+- Production: open a released job, find the signed scope and exclusions,
+  and record the welcome call. Record dates offered and identify whether
+  the homeowner has actually been contacted.
+- Finance: open a branch receivable, review the next payment action, and
+  return to the same branch's list. Use a sample job with no real recipient.
+
 The directory opens a customer's current stage. The selected inquiry or job
 stays attached to stage links and notes. The salesperson can prepare the
 homeowner's scope, show priced options, and continue to the report and
@@ -36,6 +53,12 @@ An isolated Chrome check used fictitious records at 1024 by 768 and 390 by
 changed price and scope with the selected option, the internal note stayed
 private, and both pages fit the phone width. A team member's first uncoached
 visit remains the test of how much instruction the workflow needs.
+
+For the guided work change, a manager opened **Find a customer or start an
+inquiry** from Home and selected a sample customer. Above the six stages,
+**Next step · Estimate** named the Sales manager as owner. **Present the
+estimate** opened the homeowner's three priced options, preparation and
+exclusions in one click from that record.
 
 ## Backups
 

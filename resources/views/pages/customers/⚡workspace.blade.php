@@ -9,6 +9,7 @@ use App\Models\Lead;
 use App\Models\Note;
 use App\Models\Project;
 use App\Support\Customers\CustomerActivity;
+use App\Support\Projects\ProjectQueueReturn;
 use Flux\Flux;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -36,6 +37,13 @@ new #[Title('Customer activity & notes')] class extends Component {
     public ?int $returnProjectId = null;
 
     #[Locked]
+    public ?int $returnAppointmentId = null;
+
+    /** @var array<string, string> */
+    #[Locked]
+    public array $queueContext = [];
+
+    #[Locked]
     public ?string $returnStage = null;
 
     public string $noteBody = '';
@@ -56,6 +64,8 @@ new #[Title('Customer activity & notes')] class extends Component {
             $this->returnContext = 'journey';
             $this->returnLeadId = $this->contextId('lead');
             $this->returnProjectId = $this->contextId('project');
+            $this->returnAppointmentId = $this->contextId('appointment');
+            $this->queueContext = ProjectQueueReturn::parameters(request()->query(), Auth::user());
             $stage = request()->query('stage');
             abort_unless($stage === null || in_array($stage, ['lead', 'appointment', 'estimate', 'handoff', 'production', 'completion'], true), 404);
             $this->returnStage = $stage;
@@ -101,6 +111,12 @@ new #[Title('Customer activity & notes')] class extends Component {
         if ($this->returnContext === 'journey') {
             abort_if($this->returnLeadId !== null && $this->visibleLeads->find($this->returnLeadId) === null, 404);
             abort_if($this->returnProjectId !== null && $this->journeyProject === null, 404);
+            if ($this->returnAppointmentId !== null) {
+                $lead = $this->visibleLeads->find($this->returnLeadId);
+                abort_unless($lead?->appointments()->whereKey($this->returnAppointmentId)
+                    ->where('account_id', $this->account->id)
+                    ->whereIn('location_id', Auth::user()->locationsWhere(Permission::ViewLeads)->modelKeys())->exists(), 404);
+            }
         }
     }
 
@@ -271,7 +287,7 @@ new #[Title('Customer activity & notes')] class extends Component {
         $lead = $this->returnLeadId === null ? null : $this->visibleLeads->find($this->returnLeadId);
 
         if ($this->returnContext === 'journey') {
-            return route('customers.journey', ['account' => $this->account, 'lead' => $lead?->id, 'project' => $this->journeyProject?->id, 'stage' => $this->returnStage]);
+            return route('customers.journey', ['account' => $this->account, 'lead' => $lead?->id, 'project' => $this->journeyProject?->id, 'stage' => $this->returnStage, 'appointment' => $this->returnAppointmentId, ...$this->queueContext]);
         }
 
         if ($this->returnContext === 'lead' && $lead !== null) {

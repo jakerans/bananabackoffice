@@ -66,6 +66,9 @@ new #[Title('Lead')] class extends AddressCapturePage {
 
     public Lead $lead;
 
+    #[Locked]
+    public bool $fromAppointment = false;
+
     public string $name = '';
 
     public string $phone = '';
@@ -173,6 +176,7 @@ new #[Title('Lead')] class extends AddressCapturePage {
         $this->authorize('view', $lead);
 
         $this->lead = $lead;
+        $this->fromAppointment = request()->query('from') === 'appointment';
         $this->pageLifecycleVersion = (int) $lead->lifecycle_version;
 
         $this->startAddressCapture();
@@ -261,6 +265,9 @@ new #[Title('Lead')] class extends AddressCapturePage {
 
         Flux::modal('qualify-lead')->close();
         Flux::toast(variant: 'success', text: __('This lead is qualified.'));
+        if ($this->fromAppointment) {
+            $this->redirect(\App\Support\Appointments\BookingDestination::for($this->lead, Auth::user()), navigate: true);
+        }
     }
 
     /**
@@ -1181,6 +1188,8 @@ new #[Title('Lead')] class extends AddressCapturePage {
 
         if (! Auth::user()->can('view', $this->lead)) {
             $this->redirectRoute('leads', navigate: true);
+        } elseif ($this->fromAppointment) {
+            $this->redirect(\App\Support\Appointments\BookingDestination::for($this->lead, Auth::user()), navigate: true);
         }
     }
 
@@ -1347,6 +1356,9 @@ new #[Title('Lead')] class extends AddressCapturePage {
 <section class="mx-auto flex w-full max-w-4xl flex-col gap-6">
     <div class="flex flex-wrap items-center gap-4">
         <flux:link :href="route('leads')" wire:navigate class="text-sm">&larr; {{ __('Leads') }}</flux:link>
+        @if ($fromAppointment)
+            <flux:link :href="\App\Support\Appointments\BookingDestination::for($lead, Auth::user())" wire:navigate>{{ __('Back to booking') }}</flux:link>
+        @endif
         @if ($lead->account !== null && auth()->user()->can('view', $lead->account))
             <flux:link :href="route('customers.journey', ['account' => $lead->account, 'lead' => $lead->id, 'stage' => 'lead'])" wire:navigate class="text-sm">{{ __('Customer timeline') }}</flux:link>
         @endif
@@ -1369,7 +1381,7 @@ new #[Title('Lead')] class extends AddressCapturePage {
             </flux:subheading>
         </div>
 
-        <div class="flex flex-wrap gap-2">
+        <div id="booking-qualification" class="flex scroll-mt-24 flex-wrap gap-2">
             @can('update', $lead)
                 <flux:button wire:click="edit" icon="pencil-square" data-test="edit-lead">{{ __('Correct details') }}</flux:button>
             @endcan
@@ -1847,7 +1859,7 @@ new #[Title('Lead')] class extends AddressCapturePage {
             @endif
         </div>
 
-        <div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="lead-ownership">
+        <div id="booking-location" class="flex scroll-mt-24 flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="lead-ownership">
             <flux:heading size="lg" level="2">{{ __('Who has it') }}</flux:heading>
 
             <dl class="flex flex-col gap-4">
@@ -2195,10 +2207,21 @@ new #[Title('Lead')] class extends AddressCapturePage {
                         @if (array_intersect(['customer', 'contact', 'property'], $lead->qualificationGaps()) !== [])
                             @can('resolveCustomer', $lead)
                                 <div class="mt-3">
-                                    <a href="{{ route('leads.customer', $lead) }}" wire:navigate class="font-semibold underline underline-offset-2" data-test="qualification-link-customer">{{ __('Link this lead to a customer, contact and property') }}</a>
+                                    <a href="{{ route('leads.customer', ['lead' => $lead, 'from' => $fromAppointment ? 'appointment' : null]) }}" wire:navigate class="font-semibold underline underline-offset-2" data-test="qualification-link-customer">{{ __('Link this lead to a customer, contact and property') }}</a>
                                 </div>
                             @endcan
                         @endif
+                        <div class="mt-3 flex flex-wrap gap-2">
+                            @if (in_array('location', $lead->qualificationGaps(), true) && Auth::user()->can('routeAnywhere', $lead))
+                                <flux:modal.close><flux:button size="sm" type="button" wire:click="openRouting">{{ __('Choose location') }}</flux:button></flux:modal.close>
+                            @endif
+                            @if (in_array('assignee', $lead->qualificationGaps(), true) && Auth::user()->can('assign', $lead))
+                                <flux:modal.close><flux:button size="sm" type="button" wire:click="openAssign">{{ __('Assign the inquiry') }}</flux:button></flux:modal.close>
+                            @endif
+                            @if (array_intersect(['service', 'project_size'], $lead->qualificationGaps()) !== [] && Auth::user()->can('update', $lead))
+                                <flux:modal.close><flux:button size="sm" type="button" wire:click="edit">{{ __('Add the work details') }}</flux:button></flux:modal.close>
+                            @endif
+                        </div>
                     </div>
                 @endif
 

@@ -27,6 +27,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
@@ -164,6 +165,8 @@ new #[Title('New lead')] class extends AddressCapturePage {
 
         if ($property === null) {
             $this->customerPropertyId = null;
+            $this->fillAddress(null);
+            $this->propertyAddressChanged();
 
             return;
         }
@@ -341,6 +344,12 @@ new #[Title('New lead')] class extends AddressCapturePage {
         $lead = $this->capture($captureLead);
 
         if ($lead !== null) {
+            if ($this->customer !== null && $lead->account_id === $this->customerId) {
+                $this->redirectRoute('customers.journey', ['account' => $this->customerId, 'lead' => $lead->id, 'stage' => 'lead'], navigate: true);
+
+                return;
+            }
+
             $this->redirectRoute('leads.show', $lead, navigate: true);
         }
     }
@@ -450,7 +459,12 @@ new #[Title('New lead')] class extends AddressCapturePage {
         }
 
         try {
-            $address = $this->structuredAddress();
+            $account = $this->customerForCapture();
+            $property = $this->customerProperties->firstWhere('id', $this->customerPropertyId);
+            if ($this->customerPropertyId !== null && $property === null) {
+                throw ValidationException::withMessages(['customerPropertyId' => __('That property is no longer available. Choose the address again.')]);
+            }
+            $address = $property === null ? $this->structuredAddress() : StructuredAddress::ofProperty($property);
 
             return $captureLead->handle(
                 capturedBy: Auth::user(),
@@ -472,10 +486,11 @@ new #[Title('New lead')] class extends AddressCapturePage {
                 // Worked out again here, on the server, from the address being saved.
                 suggestedLocation: $address === null ? null : app(ServiceAreaResolver::class)->locationFor($address),
                 // Only ever a customer this person can see, with one of its own people and places.
-                account: $this->customerForCapture(),
+                account: $account,
                 contact: $this->customerContacts->firstWhere('contact_id', $this->customerContactId)?->contact,
-                property: $this->customerProperties->firstWhere('id', $this->customerPropertyId),
-            );        } catch (Throwable $exception) {
+                property: $property,
+            );
+        } catch (Throwable $exception) {
             // Nothing was recorded, so the form may be submitted again.
             Cache::forget('lead-capture:'.$this->submissionKey);
 
@@ -562,8 +577,8 @@ new #[Title('New lead')] class extends AddressCapturePage {
                         @endforeach
                     </flux:select>
 
-                    <flux:select wire:model.live="customerPropertyId" :label="__('Property')" data-test="customer-property">
-                        <flux:select.option value="">{{ __('No property chosen') }}</flux:select.option>
+                    <flux:select wire:model.live="customerPropertyId" :label="__('Which property is this inquiry for?')" :description="__('Confirm the address with the caller.')" data-test="customer-property">
+                        <flux:select.option value="">{{ __('A different address or unknown') }}</flux:select.option>
                         @foreach ($this->customerProperties as $property)
                             <flux:select.option :value="$property->id" wire:key="customer-property-{{ $property->id }}">{{ $property->summary() }}</flux:select.option>
                         @endforeach
@@ -644,13 +659,21 @@ new #[Title('New lead')] class extends AddressCapturePage {
                 rows="3"
             />
 
-            <x-lead.address-picker
-                :mode="$addressMode"
-                :suggestions="$addressSuggestions"
-                :selected="$selectedAddress"
-                :available="$this->addressLookupIsAvailable()"
-                :failed="$addressLookupFailed"
-            />
+            @if ($customerPropertyId === null)
+                <x-lead.address-picker
+                    :mode="$addressMode"
+                    :suggestions="$addressSuggestions"
+                    :selected="$selectedAddress"
+                    :available="$this->addressLookupIsAvailable()"
+                    :failed="$addressLookupFailed"
+                />
+            @else
+                <div>
+                    <div class="text-sm font-medium">{{ __('Service address') }}</div>
+                    <flux:text>{{ $this->customerProperties->find($customerPropertyId)?->address }}</flux:text>
+                    <flux:button size="sm" wire:click="$set('customerPropertyId', null)">{{ __('Use a different address') }}</flux:button>
+                </div>
+            @endif
         </div>
 
         <div class="flex flex-col gap-5 rounded-xl border border-zinc-200 bg-card p-5">

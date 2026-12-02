@@ -1,0 +1,73 @@
+<?php
+
+namespace App\Support\Projects;
+
+use App\Enums\Permission;
+use App\Models\User;
+use Illuminate\Support\Facades\URL;
+
+/** A return path to an authorized queue, built solely from named routes and validated filters. */
+final class ProjectQueueReturn
+{
+    /** @param array<string, mixed> $query
+     * @return array<string, string>
+     */
+    public static function parameters(array $query, User $viewer): array
+    {
+        $queue = $query['queue'] ?? null;
+        $location = $query['queue_location'] ?? null;
+        $permission = match ($queue) {
+            'production', 'schedule' => Permission::ProductionAccess,
+            'receivables' => Permission::FinanceAccess,
+            default => null,
+        };
+
+        if ($permission === null || (! is_string($location) && ! is_int($location))) {
+            return [];
+        }
+
+        $locations = $viewer->locationsWhere($permission);
+        $allFinanceLocations = $queue === 'receivables' && $location === 'all';
+        if ($locations->isEmpty() || (! $allFinanceLocations && ! $locations->contains(fn ($item): bool => (string) $item->id === (string) $location))) {
+            return [];
+        }
+
+        $context = ['queue' => (string) $queue, 'queue_location' => (string) $location];
+        $week = $query['queue_week'] ?? null;
+        if ($queue === 'schedule' && is_string($week) && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $week, $parts) && checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1])) {
+            $context['queue_week'] = $week;
+        }
+
+        return $context;
+    }
+
+    /** @param array<string, string> $parameters
+     * @return array{label:string, url:string}|null
+     */
+    public static function link(array $parameters): ?array
+    {
+        $target = match ($parameters['queue'] ?? null) {
+            'production' => ['production.workspace', __('Production workspace')],
+            'schedule' => ['production.schedule', __('Production schedule')],
+            'receivables' => ['finance.receivables', __('Receivables')],
+            default => null,
+        };
+        if ($target === null) {
+            return null;
+        }
+
+        return ['label' => $target[1], 'url' => route($target[0], array_filter(['location' => $parameters['queue_location'], 'from' => $parameters['queue_week'] ?? null]))];
+    }
+
+    /** @param array<string, string> $parameters */
+    public static function carry(string $url, array $parameters): string
+    {
+        if ($parameters === []) {
+            return $url;
+        }
+
+        [$path, $anchor] = array_pad(explode('#', $url, 2), 2, null);
+
+        return URL::query($path, $parameters).($anchor === null ? '' : '#'.$anchor);
+    }
+}

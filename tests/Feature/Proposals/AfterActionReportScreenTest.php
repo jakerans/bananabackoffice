@@ -11,6 +11,7 @@ use App\Models\Objection;
 use App\Models\Proposal;
 use App\Models\SalesLossReason;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
@@ -94,15 +95,15 @@ test('the report is for an appointment of that lead, and nobody signed out reach
     $this->get(route('leads.report', [$this->lead, $this->appointment]))->assertRedirect(route('login'));
 });
 
-test('an appointment that has not started, or is already answered, goes back to the lead', function () {
+test('a visit that has not started or is already answered returns to its appointment stage', function () {
     $this->travelTo('2026-10-08 18:00:00');
 
-    reportPage($this->sam, $this->lead, $this->appointment)->assertRedirect(route('leads.show', $this->lead));
+    reportPage($this->sam, $this->lead, $this->appointment)->assertRedirect(route('customers.journey', ['account' => $this->lead->account, 'lead' => $this->lead, 'stage' => 'appointment', 'appointment' => $this->appointment]));
 
     $this->travelTo('2026-10-08 20:35:00');
     runAppointment($this->lead, $this->sam);
 
-    reportPage($this->sam, $this->lead->fresh(), $this->appointment->fresh())->assertRedirect(route('leads.show', $this->lead));
+    reportPage($this->sam, $this->lead->fresh(), $this->appointment->fresh())->assertRedirect(route('customers.journey', ['account' => $this->lead->account, 'lead' => $this->lead, 'stage' => 'appointment', 'appointment' => $this->appointment]));
 });
 
 test('the report asks only what the answers so far make necessary', function () {
@@ -245,7 +246,8 @@ test('with no estimate on the lead, the report says to build it first', function
         ->set('outcome', 'run')
         ->set('presented', 'yes')
         ->assertSeeHtml('data-test="report-no-estimates"')
-        ->assertSee('This lead has no estimate yet. Build it from the Estimates card on the lead, then come back to this report.');
+        ->assertSee('There is no estimate to record yet. Your draft will be here when you return.')
+        ->assertSee('Create the estimate');
 });
 
 test('on a return visit the report lists what is still pending and can sell it', function () {
@@ -280,6 +282,57 @@ test('on a return visit the report lists what is still pending and can sell it',
     // The estimate not ticked was not presented.
     expect(Proposal::query()->count())->toBe(1);
     expect($this->lead->fresh()->status)->toBe(LeadStatus::Sold);
+});
+
+test('ending a presentation selects that estimate in a private resumable report and queues the promised callback', function () {
+    $this->actingAs($this->sam)->get(route('leads.estimate.present', [$this->lead, $this->exterior, 'appointment' => $this->appointment->id]))
+        ->assertOk()->assertSee(route('leads.report', [$this->lead, $this->appointment, 'estimate' => $this->exterior->id]));
+    expect(Proposal::count())->toBe(0)->and(DB::table('appointment_report_drafts')->count())->toBe(0);
+
+    $visit = Livewire::withQueryParams(['estimate' => $this->exterior->id])->actingAs($this->sam)->test('pages::leads.report', ['lead' => $this->lead, 'appointment' => $this->appointment]);
+    $key = 'estimates.'.$this->exterior->id;
+    $visit->assertSet($key.'.presented', true)->set($key.'.result', 'pending')
+        ->set($key.'.objectionId', (string) $this->thinking->id)->set($key.'.followUpOn', '2026-10-09')->set('note', 'Asked us to call tomorrow.');
+    reportPage($this->manager, $this->lead, $this->appointment)->assertSet('note', '');
+    expect($this->appointment->fresh()->state)->toBe(AppointmentState::Booked)->and(Proposal::count())->toBe(0);
+
+    reportPage($this->sam, $this->lead, $this->appointment)->assertSet('note', 'Asked us to call tomorrow.')
+        ->assertSet($key.'.followUpOn', '2026-10-09')
+        ->set($key.'.followUpOn', '2026-10-07')->call('submit')->assertHasErrors($key.'.followUpOn')
+        ->set($key.'.followUpOn', '2027-10-09')->call('submit')->assertHasErrors($key.'.followUpOn')
+        ->set($key.'.followUpOn', '2026-10-09')->set('bookReturn', true)->call('submit')->assertHasNoErrors()
+        ->assertRedirect(route('customers.journey', ['account' => $this->lead->account_id, 'lead' => $this->lead->id, 'stage' => 'appointment']).'#lead-appointment');
+    expect(Proposal::query()->sole()->follow_up_on->toDateString())->toBe('2026-10-09')
+        ->and(DB::table('appointment_report_drafts')->count())->toBe(0);
+    $this->get(route('sales.workspace'))->assertOk()->assertSee('Customer callbacks')->assertSee('Open callback');
+    $this->actingAs($this->riley)->get(route('sales.workspace'))->assertDontSee('Open callback');
+});
+
+test('an older report tab cannot overwrite a newer private draft or submit it', function () {
+    $older = reportPage($this->sam, $this->lead, $this->appointment);
+    reportPage($this->sam, $this->lead, $this->appointment)->set('note', 'The current answer');
+    $older->set('note', 'Older window')->assertHasErrors('draft');
+    $older->set('outcome', 'no_show')->call('submit')->assertHasErrors('draft');
+    reportPage($this->sam, $this->lead, $this->appointment)->assertSet('note', 'The current answer');
+    expect($this->appointment->fresh()->state)->toBe(AppointmentState::Booked);
+});
+
+test('a supplied visit must match the selected lead for estimates and presentations', function () {
+    $other = bookableLead($this->lakeview);
+    $elsewhere = Appointment::factory()->forLead($other)->with($this->sam)->create();
+    $this->actingAs($this->sam)->get(route('leads.estimate.present', [$this->lead, $this->exterior, 'appointment' => $elsewhere->id]))->assertNotFound();
+    $this->get(route('leads.estimate', [$this->lead, $this->exterior, 'appointment' => $elsewhere->id]))->assertNotFound();
+});
+
+test('a return appointment resumes only its own draft estimate', function () {
+    runAppointment($this->lead, $this->sam);
+    $second = bookAppointment($this->lead->fresh(), $this->sam, $this->sam, '2026-10-12', '10:00')->appointment;
+    expect($this->exterior->belongsToVisit($second))->toBeFalse();
+    $page = Livewire::actingAs($this->sam)->test('pages::leads.proposals', ['lead' => $this->lead->fresh(), 'journeyAccountId' => $this->lead->account_id, 'journeyAppointmentId' => $second->id]);
+    $page->set('estimateType', $this->exterior->estimate_type->value)->call('start')->assertHasNoErrors();
+    $draft = $this->lead->estimates()->where('appointment_id', $second->id)->sole();
+    expect($draft->belongsToVisit($second))->toBeTrue()->and($this->exterior->belongsToVisit($second))->toBeFalse();
+    $page->assertRedirect(route('leads.estimate', [$this->lead, $draft, 'appointment' => $second->id]));
 });
 
 test('someone who may not answer cannot save the report, whatever the browser sends', function () {

@@ -1,0 +1,123 @@
+<?php
+
+namespace App\Support\Customers;
+
+use App\Actions\Leads\QualifyLead;
+use App\Enums\LeadStatus;
+use App\Enums\ProposalResult;
+use App\Models\Estimate;
+use App\Models\Lead;
+use App\Models\User;
+use Illuminate\Support\Facades\Gate;
+
+/**
+ * Read the existing inquiry, visit and sale records each time the customer opens.
+ *
+ * @phpstan-type Step array{stage: string, action: string, owner: string, detail: string, url: ?string}
+ */
+final class LeadJourneyStep
+{
+    /** @return Step */
+    public static function for(Lead $lead, User $viewer): array
+    {
+        Gate::forUser($viewer)->authorize('view', $lead);
+        $owner = $lead->assignee->name ?? ($lead->status->isWithSales() ? __('Sales manager') : __('Contact Center'));
+
+        return self::intake($lead, $viewer, $owner) ?? self::visit($lead, $viewer, $owner);
+    }
+
+    /** @return Step|null */
+    private static function intake(Lead $lead, User $viewer, string $owner): ?array
+    {
+        $intake = route('leads.show', ['lead' => $lead, 'from' => 'appointment']);
+
+        if ($lead->status === LeadStatus::Lost || $lead->status === LeadStatus::Disqualified) {
+            return self::step($lead->status === LeadStatus::Lost ? 'estimate' : 'lead', __('Inquiry closed'), __('No open assignment'), __('The recorded outcome is :outcome.', ['outcome' => $lead->status->label()]));
+        }
+        if ($lead->status === LeadStatus::Sold) {
+            return self::step('handoff', __('Review the sold job'), __('Sales'), __('Choose the related job to see its handoff and the person responsible.'));
+        }
+        if ($lead->location_id === null) {
+            return self::step('lead', __('Route the inquiry to a location'), __('Contact Center'), __('Choose the location that serves the property.'), $viewer->can('routeAnywhere', $lead) ? $intake.'#booking-location' : null);
+        }
+        if ($lead->status === LeadStatus::Nurture) {
+            $when = $lead->follow_up_on?->format('M j, Y');
+
+            return self::step('lead', __('Follow up with the customer'), $owner, $when === null ? __('Review the deferred inquiry.') : __('Callback scheduled for :date.', ['date' => $when]), $viewer->can('changeStatus', $lead) ? $intake.'#booking-qualification' : null);
+        }
+        if ($lead->status === LeadStatus::New) {
+            return self::step('lead', __('Start working this inquiry'), $owner, $lead->assigned_user_id === null ? __('The person who starts work takes ownership of this inquiry.') : __('Contact the customer and confirm what work they need.'), $viewer->can('startWorking', $lead) ? $intake.'#booking-qualification' : null);
+        }
+        if ($lead->status === LeadStatus::Working) {
+            $gaps = array_map(fn (string $gap): string => __(QualifyLead::REQUIREMENTS[$gap]), $lead->qualificationGaps());
+
+            return self::step('lead', __('Finish qualification'), $owner, $gaps === [] ? __('The required details are ready for review.') : __('Still needed: :items.', ['items' => implode(', ', $gaps)]), $viewer->can('changeStatus', $lead) ? $intake.'#booking-qualification' : null);
+        }
+
+        return null;
+    }
+
+    /** @return Step */
+    private static function visit(Lead $lead, User $viewer, string $owner): array
+    {
+        $visit = $lead->standingAppointment();
+        $journey = fn (string $stage, string $anchor): string => route('customers.journey', array_filter(['account' => $lead->account_id, 'lead' => $lead->id, 'stage' => $stage, 'appointment' => $visit?->id])).'#'.$anchor;
+        if ($visit !== null && ($visit->salesperson_id === null || $visit->salesperson_id !== $lead->assigned_user_id)) {
+            return self::step('appointment', __('Assign the visit to a salesperson'), __('Location manager'), __('The booked visit needs a current salesperson.'), $viewer->can('manageAppointment', $lead) ? $journey('appointment', 'lead-appointment') : null);
+        }
+        if ($visit !== null && $visit->ends_at->isPast()) {
+            return self::step('appointment', __('Finish the visit report'), $visit->salesperson_name, __('The booked visit has ended. Record what happened and agree the next contact.'), $viewer->can('closeOutAppointment', [$lead, $visit]) ? route('leads.report', [$lead, $visit]) : null);
+        }
+        if ($lead->status === LeadStatus::AppointmentCancelled || $lead->wasReleasedFromSales() || $lead->isInRehash()) {
+            return self::step('appointment', __('Arrange a return visit'), $owner, __('Contact the homeowner and agree a new appointment.'), $viewer->can('bookAppointment', $lead) ? $journey('appointment', 'lead-appointment') : null);
+        }
+
+        $canManage = $viewer->can('manageProposals', $lead);
+        $salesOwner = $visit->salesperson_name ?? $lead->assignee->name ?? __('Sales manager');
+        if ($visit === null && $lead->status === LeadStatus::AppointmentRun) {
+            $pending = $lead->proposals()->counted()->where('result', ProposalResult::Pending)
+                ->reorder()->orderByRaw('case when follow_up_on is null then 1 else 0 end')->orderBy('follow_up_on')->orderBy('id')->first();
+            if ($pending !== null) {
+                $date = $pending->follow_up_on?->format('M j, Y');
+                $detail = $date === null ? __('Agree the next contact for :estimate.', ['estimate' => $pending->name]) : __('Callback for :estimate on :date.', ['estimate' => $pending->name, 'date' => $date]);
+
+                return self::step('estimate', __('Follow up on the estimate'), $salesOwner, $detail, $canManage ? $journey('estimate', 'estimate-follow-up-'.$pending->id) : null);
+            }
+        }
+        $drafts = $lead->estimates()->doesntHave('proposal')->with(['proposal', 'options'])->get()
+            ->filter(fn (Estimate $estimate): bool => $visit === null || $estimate->belongsToVisit($visit));
+        if ($drafts->count() === 1) {
+            $estimate = $drafts->firstOrFail();
+            $priced = $estimate->options->max('total_cents') > 0;
+            $url = route($priced ? 'leads.estimate.present' : 'leads.estimate', ['lead' => $lead, 'estimate' => $estimate, 'appointment' => $visit?->id]);
+
+            return self::step('estimate', $priced ? __('Present the estimate') : __('Build the estimate'), $salesOwner, $priced ? __('The priced options are ready to show the homeowner.') : __('Add the first room or item of work and its price.'), $canManage ? $url : null);
+        }
+        if ($drafts->isNotEmpty()) {
+            return self::step('estimate', __('Choose the estimate for this visit'), $salesOwner, __('There are multiple drafts for this inquiry.'), $canManage ? $journey('estimate', 'estimates') : null);
+        }
+
+        if ($visit !== null) {
+            $when = $visit->starts_at->copy()->timezone($visit->timezone)->format('M j, g:i A T');
+            $ready = $lead->discovery !== null && count($lead->discovery->answered()) === count($lead->discovery::ANSWERS);
+
+            return self::step($ready ? 'estimate' : 'appointment', $ready ? __('Build the estimate') : __('Review the visit and discovery'), $salesOwner, __('Appointment on :when.', ['when' => $when]), $canManage ? ($ready ? $journey('estimate', 'estimates') : $journey('appointment', 'discovery')) : null);
+        }
+        if ($lead->status === LeadStatus::AppointmentRun) {
+            if (filled($lead->appointments()->wereRun()->reorder('starts_at', 'desc')->orderByDesc('id')->value('no_demo_reason'))) {
+                return self::step('appointment', __('Arrange a return visit'), $salesOwner, __('The visit ended without presenting an estimate. Agree the next visit with the homeowner.'), $viewer->can('bookAppointment', $lead) ? $journey('appointment', 'lead-appointment') : null);
+            }
+
+            return self::step('estimate', __('Review the visit outcome'), $salesOwner, __('Review the recorded estimate results before starting another option or arranging a return visit.'), $canManage ? $journey('estimate', 'estimates') : null);
+        }
+        $gaps = $lead->bookingGaps();
+
+        return self::step('appointment', $gaps === [] ? __('Book the appointment') : __('Complete the booking details'), $owner, __('Confirm the service address and the salesperson with the homeowner.'), $viewer->can('bookAppointment', $lead) ? $journey('appointment', 'lead-appointment') : null);
+    }
+
+    /** @return Step */
+    private static function step(string $stage, string $action, string $owner, string $detail, ?string $url = null): array
+    {
+        return compact('stage', 'action', 'owner', 'detail', 'url');
+    }
+}

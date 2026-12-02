@@ -20,6 +20,8 @@ use App\Models\Location;
 use App\Models\Objection;
 use App\Models\Proposal;
 use App\Models\User;
+use App\Support\Projects\HandoffDraft;
+use App\Support\Projects\WorkFromEstimate;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
@@ -346,6 +348,10 @@ test('the signature and emailed copy keep the promised work and omit the present
 
     $agreement = signFor($this->estimate, $this->frontOnly->id, $this->sam)->fresh();
     expect($agreement->details['scope'])->toMatchArray($scope);
+    $project = $agreement->proposal->project;
+    $handoff = HandoffDraft::for($project);
+    expect($handoff['conditionPrep'])->toBe($scope['preparation'])->and($handoff['exclusions'])->toBe($scope['exclusions'])
+        ->and(WorkFromEstimate::for($project)->scope)->toContain($scope['exclusions'])->not->toContain('Closet finish');
     $this->actingAs($this->sam)->get(route('leads.agreement', [$this->lead, $agreement]))
         ->assertSee('Mask the hardware.')->assertDontSee('Hall closet')->assertDontSee('Closet finish')->assertDontSee('https://example.com/public/example');
     (new SignedAgreementCopy($agreement, $this->sam))->assertSeeInHtml('The sidelights remain untouched.')->assertSeeInText('The sidelights remain untouched.');

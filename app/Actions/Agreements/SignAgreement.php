@@ -72,12 +72,13 @@ class SignAgreement
      * that has started today, in its own timezone, and is still waiting for
      * its answer or was marked run; one the person may answer for.
      */
-    public static function appointmentFor(Lead $lead, User $user): ?Appointment
+    public static function appointmentFor(Lead $lead, User $user, ?int $appointmentId = null): ?Appointment
     {
         $now = now();
 
         return $lead->appointments()
             ->whereIn('state', [AppointmentState::Booked, AppointmentState::Run])
+            ->when($appointmentId !== null, fn ($query) => $query->whereKey($appointmentId)->where('location_id', $lead->location_id)->where('account_id', $lead->account_id))
             ->where('starts_at', '<=', $now)
             ->reorder('starts_at', 'desc')
             ->get()
@@ -104,6 +105,7 @@ class SignAgreement
         ?string $userAgent = null,
         ?int $expectedVersion = null,
         ?array $reviewedScope = null,
+        ?int $appointmentId = null,
     ): Agreement {
         Gate::forUser($actor)->authorize('manageProposals', $lead);
 
@@ -120,7 +122,7 @@ class SignAgreement
         $lines = self::signatureLines($signature);
         $agreement = null;
 
-        $this->changeLeadLifecycle->handle($lead, $expectedVersion, function () use ($lead, $estimate, $option, $signerName, $lines, $actor, $ip, $userAgent, $reviewedScope, &$agreement): bool {
+        $this->changeLeadLifecycle->handle($lead, $expectedVersion, function () use ($lead, $estimate, $option, $signerName, $lines, $actor, $ip, $userAgent, $reviewedScope, $appointmentId, &$agreement): bool {
             $wording = AgreementWording::current() ?? throw ValidationException::withMessages([
                 'signature' => __('There is no agreement wording yet. The Owner adds it in Pricing Settings.'),
             ]);
@@ -141,7 +143,7 @@ class SignAgreement
                 throw ValidationException::withMessages(['signature' => __('This option has no price yet.')]);
             }
 
-            $appointment = self::appointmentFor($lead, $actor) ?? throw ValidationException::withMessages([
+            $appointment = self::appointmentFor($lead, $actor, $appointmentId) ?? throw ValidationException::withMessages([
                 'signature' => __('The customer signs during the appointment, on its day. Otherwise mark the sale on the Lead\'s Estimates card.'),
             ]);
 

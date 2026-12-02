@@ -424,6 +424,7 @@ new #[Title('Workspace')] class extends Component {
         $chosen = $this->projectId === null ? null : Project::query()->find($this->projectId);
         $waited = fn (Project $project): string => $project->sold_at->diffForHumans(now(), ['syntax' => \Carbon\CarbonInterface::DIFF_ABSOLUTE, 'parts' => 1]);
         $inPreProductionSince = $this->inPreProductionSince;
+        $queue = ['queue' => 'production', 'queue_location' => $location?->id];
 
         // Pre-production, in two parts (slice 10, step 10c).
         $preProductionLists = [
@@ -502,7 +503,7 @@ new #[Title('Workspace')] class extends Component {
                     @foreach ($this->awaitingDeposit as $held)
                         <li wire:key="workspace-awaiting-deposit-{{ $held->id }}" class="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0" data-test="workspace-awaiting-deposit-project">
                             <div class="flex min-w-0 flex-1 flex-col">
-                                <flux:link :href="route('projects.show', $held)" wire:navigate class="font-semibold">{{ $held->title }}</flux:link>
+                                <flux:link :href="route('projects.show', ['project' => $held, ...$queue]).'#project-step-payments'" wire:navigate class="font-semibold">{{ $held->title }} · {{ __('Review deposit') }}</flux:link>
                                 <span class="text-sm text-zinc-700">{{ __(':amount deposit asked for; sold :ago ago.', ['amount' => \App\Support\Money::format(Payments::for($held)->requiredDepositCents()), 'ago' => $waited($held)]) }}</span>
                                 <span class="text-sm text-zinc-500">{{ $held->salesperson_name ?? __('No salesperson') }}</span>
                             </div>
@@ -524,7 +525,7 @@ new #[Title('Workspace')] class extends Component {
                     @foreach ($this->toChase as $owed)
                         <li wire:key="workspace-chase-{{ $owed->project->id }}" class="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0" data-test="workspace-chase-project">
                             <div class="flex min-w-0 flex-1 flex-col">
-                                <flux:link :href="route('projects.show', $owed->project)" wire:navigate class="font-semibold">{{ $owed->project->title }}</flux:link>
+                                <flux:link :href="route('projects.show', ['project' => $owed->project, ...$queue]).'#project-step-payments'" wire:navigate class="font-semibold">{{ $owed->project->title }} · {{ __('Review balance') }}</flux:link>
                                 <span class="text-sm text-zinc-700">
                                     {{ trans_choice('{0} :amount owed; the final invoice went out today.|{1} :amount owed; the final invoice went out yesterday.|[2,*] :amount owed; the final invoice went out :count days ago.', (int) $owed->daysSinceFinal(), ['amount' => $owed->balance()]) }}
                                     @if ($owed->isLate())
@@ -551,7 +552,7 @@ new #[Title('Workspace')] class extends Component {
                     @foreach ($this->ambassadorDue as $obligation)
                         <li wire:key="workspace-ambassador-{{ $obligation->id }}" class="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0" data-test="workspace-ambassador-item">
                             <div class="flex min-w-0 flex-1 flex-col">
-                                <flux:link :href="route('projects.show', $obligation->project)" wire:navigate class="font-semibold">{{ $obligation->project->title }}</flux:link>
+                                <flux:link :href="route('projects.show', ['project' => $obligation->project, ...$queue]).'#project-step-ambassador'" wire:navigate class="font-semibold">{{ $obligation->project->title }} · {{ __('Review customer commitment') }}</flux:link>
                                 <span class="text-sm text-zinc-700">
                                     {{ __($obligation->label()) }}:
                                     {{ $obligation->state === ProjectAmbassadorObligation::OPEN ? __('not handled yet') : __('due :day', ['day' => $obligation->deferred_until?->format('M j')]) }}
@@ -577,7 +578,7 @@ new #[Title('Workspace')] class extends Component {
                     @foreach ($this->newFromSales as $project)
                         <li wire:key="workspace-new-{{ $project->id }}" class="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0" data-test="workspace-new-project">
                             <div class="flex min-w-0 flex-col">
-                                <a href="{{ route('projects.show', $project) }}" wire:navigate class="font-semibold text-ink underline decoration-zinc-300 underline-offset-2 hover:decoration-ink">{{ $project->title }}</a>
+                                <a href="{{ route('customers.journey', ['account' => $project->account_id, 'project' => $project->id, 'stage' => 'production', ...$queue]).'#project-step-owner' }}" wire:navigate class="font-semibold text-ink underline decoration-zinc-300 underline-offset-2 hover:decoration-ink">{{ $project->title }} · {{ __('Review assignment') }}</a>
                                 <span class="text-sm text-zinc-700">{{ $project->account->display_name }} &middot; {{ $project->proposal->name }} &middot; <span class="tabular-nums">{{ $project->soldFor() }}</span></span>
                                 <span class="text-sm text-zinc-500">{{ __('Sold by :name, :time ago', ['name' => $project->salesperson_name ?? __('nobody recorded'), 'time' => $waited($project)]) }}</span>
                             </div>
@@ -609,7 +610,7 @@ new #[Title('Workspace')] class extends Component {
                     @foreach ($this->awaitingHandoff as $project)
                         <li wire:key="workspace-awaiting-{{ $project->id }}" class="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0" data-test="workspace-awaiting-project">
                             <div class="flex min-w-0 flex-col">
-                                <a href="{{ route('projects.show', $project) }}" wire:navigate class="font-semibold text-ink underline decoration-zinc-300 underline-offset-2 hover:decoration-ink">{{ $project->title }}</a>
+                                <a href="{{ route('customers.journey', ['account' => $project->account_id, 'project' => $project->id, 'stage' => 'handoff', ...$queue]) }}" wire:navigate class="font-semibold text-ink underline decoration-zinc-300 underline-offset-2 hover:decoration-ink">{{ $project->title }} · {{ __('Review handoff') }}</a>
                                 <span class="text-sm text-zinc-700">{{ $project->account->display_name }} &middot; {{ $project->proposal->name }} &middot; <span class="tabular-nums">{{ $project->soldFor() }}</span></span>
                                 <span class="text-sm text-zinc-500">{{ __('Sold by :name, :time ago', ['name' => $project->salesperson_name ?? __('nobody recorded'), 'time' => $waited($project)]) }}</span>
                             </div>
@@ -635,11 +636,17 @@ new #[Title('Workspace')] class extends Component {
                         @foreach ($list['projects'] as $project)
                             @php
                                 $since = $inPreProductionSince[$project->id] ?? $project->production_manager_assigned_at;
+                                $stage = $list['key'] === 'complete' ? 'completion' : 'production';
+                                $anchor = match ($list['key']) {
+                                    'getting-ready' => $project->welcome_call_on === null ? '#project-step-welcome' : '#project-step-timeframe',
+                                    'complete' => '',
+                                    default => '#project-step-work',
+                                };
                             @endphp
 
                             <li wire:key="workspace-pre-{{ $project->id }}" class="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0" data-test="workspace-pre-project">
                                 <div class="flex min-w-0 flex-col">
-                                    <a href="{{ route('projects.show', $project) }}" wire:navigate class="font-semibold text-ink underline decoration-zinc-300 underline-offset-2 hover:decoration-ink">{{ $project->title }}</a>
+                                    <a href="{{ route('customers.journey', ['account' => $project->account_id, 'project' => $project->id, 'stage' => $stage, ...$queue]).$anchor }}" wire:navigate class="font-semibold text-ink underline decoration-zinc-300 underline-offset-2 hover:decoration-ink">{{ $project->title }}</a>
                                     <span class="text-sm text-zinc-700">{{ $project->account->display_name }} &middot; {{ $project->proposal->name }} &middot; <span class="tabular-nums">{{ $project->soldFor() }}</span></span>
                                     <span class="text-sm text-zinc-500" data-test="workspace-production-manager">
                                         {{ $project->production_manager_id === Auth::id() ? __('Yours') : $project->production_manager_name }}

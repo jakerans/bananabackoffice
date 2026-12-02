@@ -57,6 +57,7 @@ test('the salesperson writes discovery down during the appointment, and anyone w
         ->call('edit')
         ->set('discovery', discoveryAnswers(['expectations' => '  ']))
         ->call('save')
+        ->assertDispatched('lead-changed')
         ->assertHasNoErrors()
         ->assertSee('4 of 5 written down')
         ->assertSeeInOrder(['Wants', 'A fresh look before the holidays.', 'Budget', 'Around $8,000.', 'Timeline'])
@@ -83,7 +84,7 @@ test('discovery shows on the lead, beside the estimate, and in the Workspace', f
     $this->actingAs($this->sam)->get(route('leads.estimate', [$this->lead, $this->estimate]))->assertOk()->assertSee('Around $8,000.');
     $this->actingAs($this->sam)->get(route('sales.workspace'))->assertOk()
         ->assertSee('Discovery: 5 of 5 written down')
-        ->assertSee(route('leads.show', $this->lead).'#discovery', false);
+        ->assertSee(route('customers.journey', ['account' => $this->lead->account_id, 'lead' => $this->lead->id, 'stage' => 'appointment', 'appointment' => $this->appointment->id]).'#discovery');
 });
 
 test('saving the same answers again changes nothing, and an answer that is too long is refused', function () {

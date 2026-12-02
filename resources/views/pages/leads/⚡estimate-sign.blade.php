@@ -53,8 +53,12 @@ new #[Title('Customer agreement')] #[Layout('layouts::presentation')] class exte
     /** Why the tax could not be checked with QuickBooks, when it could not (slice 38, step 38b). */
     public ?string $taxWaiting = null;
 
+    #[Locked]
+    public ?int $visitId = null;
+
     public function mount(Lead $lead, Estimate $estimate, EstimateOption $option): void
     {
+        $this->visitId = \App\Support\Sales\VisitContext::fromQuery($lead);
         $this->leadId = $lead->id;
         $this->estimateId = $estimate->id;
         $this->optionId = $option->id;
@@ -62,6 +66,14 @@ new #[Title('Customer agreement')] #[Layout('layouts::presentation')] class exte
         $this->reviewedScope = $estimate->presentationScope();
 
         $this->checkTax();
+    }
+
+    public function hydrate(): void
+    {
+        $this->authorize('view', $this->estimate);
+        if ($this->visitId !== null) {
+            \App\Support\Sales\VisitContext::assertVisit($this->estimate->lead, $this->visitId);
+        }
     }
 
     /**
@@ -105,7 +117,7 @@ new #[Title('Customer agreement')] #[Layout('layouts::presentation')] class exte
     #[Computed]
     public function appointment(): ?Appointment
     {
-        return SignAgreement::appointmentFor($this->lead, $this->user());
+        return SignAgreement::appointmentFor($this->lead, $this->user(), $this->visitId);
     }
 
     /**
@@ -159,6 +171,7 @@ new #[Title('Customer agreement')] #[Layout('layouts::presentation')] class exte
             request()->userAgent(),
             $this->knownLifecycleVersion,
             $this->reviewedScope,
+            $this->visitId,
         );
 
         Flux::toast(variant: 'success', text: __('Signed. The estimate is sold for :option, and the Project is made.', ['option' => $this->option->name]));
@@ -179,7 +192,7 @@ new #[Title('Customer agreement')] #[Layout('layouts::presentation')] class exte
     <main class="mx-auto flex w-full max-w-4xl flex-col gap-8 px-4 py-6 sm:px-6 sm:py-8">
         <header class="flex flex-col items-start gap-3">
             <flux:button
-                :href="route('leads.estimate.present', [$leadId, $estimateId])"
+                :href="route('leads.estimate.present', [$leadId, $estimateId, 'appointment' => $visitId])"
                 wire:navigate
                 variant="ghost"
                 size="sm"

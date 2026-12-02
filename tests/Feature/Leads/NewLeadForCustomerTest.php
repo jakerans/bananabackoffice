@@ -55,6 +55,10 @@ test('a customer\'s page offers a new lead, which starts from what is already kn
         ->assertSet('addressMode', 'manual')
         ->assertSet('addressLine1', '14 Oak Street')
         ->assertSet('addressPostalCode', '30301');
+
+    $this->get(route('customers.journey', $this->account))
+        ->assertOk()->assertSee('Start a new inquiry')
+        ->assertSeeHtml(route('leads.create', ['customer' => $this->account->id]));
 });
 
 test('the lead is recorded as usual and is linked to the customer, person and property as it is saved', function () {
@@ -99,6 +103,8 @@ test('choosing another contact starts the inquiry from them, and it can still be
         // This time he called from a different number.
         ->set('phone', '555-000-1111')
         ->set('customerPropertyId', null)
+        ->assertSet('addressLine1', '')
+        ->assertSet('addressPostalCode', '')
         ->set('projectSizeId', projectSizeId())
         ->set('serviceIds', oneService())
         ->set('channelId', LeadChannel::query()->where('name', 'Phone Call')->sole()->id)

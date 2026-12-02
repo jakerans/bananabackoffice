@@ -24,7 +24,7 @@
 @if ($result === 'sold' && $options !== null)
     {{-- An estimate is sold for the option the customer chose, at its price (step 31e; decision 207). --}}
     <div class="flex flex-col gap-1">
-        <flux:radio.group wire:model="{{ $model }}.optionId" :label="__('Which option did the customer choose?')" data-test="result-option">
+        <flux:radio.group wire:model.live="{{ $model }}.optionId" :label="__('Which option did the customer choose?')" data-test="result-option">
             @foreach ($options as $option)
                 <flux:radio :value="(string) $option->id" :label="$option->name.', '.\App\Support\Money::format($option->total_cents)" wire:key="{{ $model }}-option-{{ $option->id }}" data-test="result-option-{{ $option->id }}" />
             @endforeach
@@ -38,7 +38,7 @@
     <x-proposal.ambassador-fields :model="$model" :errorPrefix="$errorPrefix" :values="$values" />
 @elseif ($result === 'sold')
     <div class="flex flex-col gap-1">
-        <flux:input wire:model="{{ $model }}.soldAmount" inputmode="decimal" :label="__('Sold for, in dollars')" :placeholder="$price" data-test="result-sold-amount" />
+        <flux:input wire:model.live.debounce.600ms="{{ $model }}.soldAmount" inputmode="decimal" :label="__('Sold for, in dollars')" :placeholder="$price" data-test="result-sold-amount" />
         <flux:text class="text-sm">{{ __('Leave it empty if it sold for the price.') }}</flux:text>
         @unless ($own)
             <flux:error :name="$errorPrefix.'soldAmount'" />
@@ -63,7 +63,7 @@
     </div>
 
     @if ($reason?->asks_for_competitor)
-        <flux:input wire:model="{{ $model }}.lostTo" :label="__('Which contractor, if known')" data-test="result-lost-to" />
+        <flux:input wire:model.live.debounce.600ms="{{ $model }}.lostTo" :label="__('Which contractor, if known')" data-test="result-lost-to" />
     @endif
 @endif
 
@@ -81,9 +81,14 @@
     </div>
 @endif
 
+@if ($result === 'pending')
+    <flux:input wire:model.live.blur="{{ $model }}.followUpOn" type="date" :label="__('Promised callback date (optional)')" :description="__('The current salesperson owns this callback while the lead is with Sales.')" />
+    @unless ($own)<flux:error :name="$errorPrefix.'followUpOn'" />@endunless
+@endif
+
 @if ($result !== '')
     <div class="flex flex-col gap-1">
-        <flux:textarea wire:model="{{ $model }}.note" rows="2" :label="$noteRequired ? __('Note (required)') : __('Note (optional)')" data-test="result-note" />
+        <flux:textarea wire:model.live.debounce.600ms="{{ $model }}.note" rows="2" :label="$noteRequired ? __('Note (required)') : __('Note (optional)')" data-test="result-note" />
         <flux:error :name="$errorPrefix.'resultNote'" />
     </div>
 @endif

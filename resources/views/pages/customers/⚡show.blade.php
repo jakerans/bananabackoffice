@@ -108,6 +108,8 @@ new #[Title('Customer')] class extends AddressCapturePage {
             'account' => $account,
             'lead' => request()->integer('lead'),
             'project' => request()->integer('project'),
+            'appointment' => request()->integer('appointment'),
+            ...\App\Support\Projects\ProjectQueueReturn::parameters(request()->query(), Auth::user()),
             'stage' => is_string(request()->query('stage')) ? request()->query('stage') : null,
         ]));
 

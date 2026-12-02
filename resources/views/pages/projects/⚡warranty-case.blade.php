@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Models\WarrantyCase;
 use App\Models\WarrantyCost;
 use App\Support\Money;
+use App\Support\Projects\ProjectQueueReturn;
 use App\Support\Projects\RoughTimeframe;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
@@ -32,6 +33,10 @@ new #[Title('Warranty case')] class extends Component {
 
     #[Locked]
     public int $caseId;
+
+    /** @var array<string, string> */
+    #[Locked]
+    public array $queueContext = [];
 
     public string $warrantyCostKind = '';
 
@@ -74,6 +79,7 @@ new #[Title('Warranty case')] class extends Component {
         $this->authorize('view', $warrantyCase);
 
         $this->caseId = $warrantyCase->id;
+        $this->queueContext = ProjectQueueReturn::parameters(request()->query(), Auth::user());
     }
 
     /**
@@ -325,7 +331,10 @@ new #[Title('Warranty case')] class extends Component {
     @endphp
 
     <div>
-        <flux:link :href="route('projects.show', $project)" wire:navigate class="text-sm">&larr; {{ $project->title }}</flux:link>
+        @if ($back = ProjectQueueReturn::link($queueContext))
+            <flux:link :href="$back['url']" wire:navigate class="me-3 text-sm">&larr; {{ __('Back to :queue', ['queue' => $back['label']]) }}</flux:link>
+        @endif
+        <flux:link :href="route('projects.show', ['project' => $project, ...$queueContext]).'#project-step-warranty'" wire:navigate class="text-sm">{{ $project->title }}</flux:link>
     </div>
 
     <div class="flex flex-wrap items-start justify-between gap-3">

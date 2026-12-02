@@ -4,6 +4,7 @@
     $centers = $shell->centers();
     $externalSurfaces = $shell->externalSurfaces();
     $context = $shell->locationContext();
+    $tasks = $context === null ? [] : (new \App\Support\Attention\MyWorkToday(auth()->user(), $context))->tasks();
 @endphp
 
 <x-layouts::app :title="__('Home')">
@@ -37,6 +38,44 @@
         @endif
 
         @if (count($centers) + count($externalSurfaces) > 0)
+            @canany([\App\Enums\Permission::WorkLeadQueue, \App\Enums\Permission::SalesAccess, \App\Enums\Permission::ProductionAccess, \App\Enums\Permission::FinanceAccess])
+                <section aria-labelledby="my-work-heading" class="flex flex-col gap-3 rounded-xl border border-zinc-200 bg-card p-5">
+                    <h2 id="my-work-heading" class="font-nav text-lg font-bold text-ink">{{ __('My work today') }}</h2>
+                    @if ($tasks !== [])
+                        <ul class="divide-y divide-zinc-200">
+                            @foreach ($tasks as $task)
+                                <li class="flex flex-wrap items-center justify-between gap-2 py-2">
+                                    <div>
+                                        <div class="font-semibold">{{ $task['customer'] }}</div>
+                                        <flux:text size="sm">{{ $task['detail'] }}</flux:text>
+                                    </div>
+                                    <flux:button size="sm" :href="$task['url']" wire:navigate>{{ $task['action'] }}</flux:button>
+                                </li>
+                            @endforeach
+                        </ul>
+                    @endif
+                    <div class="flex flex-wrap gap-2">
+                        @can(\App\Enums\Permission::WorkLeadQueue)
+                            <flux:button :href="route('marketing.call_center.queue')" wire:navigate>{{ __('Work the call queue') }}</flux:button>
+                        @endcan
+                        @can(\App\Enums\Permission::SalesAccess)
+                            <flux:button :href="route('sales.workspace')" wire:navigate>{{ __('Open today’s sales visits') }}</flux:button>
+                        @endcan
+                        @can(\App\Enums\Permission::ProductionAccess)
+                            <flux:button :href="route('production.workspace', ['location' => $context?->location?->id])" wire:navigate>{{ __('Open production jobs') }}</flux:button>
+                        @endcan
+                        @can(\App\Enums\Permission::FinanceAccess)
+                            <flux:button :href="route('finance.receivables', ['location' => $context?->location?->id])" wire:navigate>{{ __('Review customer receivables') }}</flux:button>
+                        @endcan
+                        @can(\App\Enums\Permission::ManageLeads)
+                            @can(\App\Enums\Permission::ViewAccounts)
+                                <flux:button :href="route('customers', ['intake' => 1])" wire:navigate>{{ __('Find a customer or start an inquiry') }}</flux:button>
+                            @endcan
+                        @endcan
+                    </div>
+                </section>
+            @endcanany
+
             {{-- The morning briefing (slice 26, step 26c), then Needs Attention (step 26b): the person's own items, then a manager's Locations. --}}
             <x-attention.briefing />
 

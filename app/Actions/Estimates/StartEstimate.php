@@ -15,6 +15,7 @@ use App\Models\ProductionRate;
 use App\Models\TaxRate;
 use App\Models\User;
 use App\Support\Money;
+use App\Support\Sales\VisitContext;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -37,7 +38,7 @@ class StartEstimate
      * @throws AuthorizationException
      * @throws ValidationException
      */
-    public function handle(Lead $lead, ?string $type, User $actor): Estimate
+    public function handle(Lead $lead, ?string $type, User $actor, ?int $appointmentId = null): Estimate
     {
         Gate::forUser($actor)->authorize('create', [Estimate::class, $lead]);
 
@@ -53,12 +54,17 @@ class StartEstimate
             throw ValidationException::withMessages(['estimateType' => __('There are no production rates to estimate with yet. Owner or Leadership sets them up in Settings > Pricing Settings.')]);
         }
 
-        return DB::transaction(function () use ($lead, $estimateType, $book, $actor): Estimate {
+        return DB::transaction(function () use ($lead, $estimateType, $book, $actor, $appointmentId): Estimate {
+            if ($appointmentId !== null) {
+                VisitContext::assertVisit($lead, $appointmentId);
+            }
+
             $tax = TaxRate::query()->where('price_book_id', $book->id)->where('is_active', true)->where('is_default', true)->orderBy('sort_order')->orderBy('id')->first();
 
             $estimate = new Estimate;
             $estimate->forceFill([
                 'lead_id' => $lead->id,
+                'appointment_id' => $appointmentId,
                 'location_id' => $lead->location_id,
                 'price_book_id' => $book->id,
                 'estimate_type' => $estimateType,

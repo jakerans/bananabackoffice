@@ -86,6 +86,7 @@ new class extends Component {
         $this->editing = false;
         unset($this->lead);
 
+        $this->dispatch('lead-changed');
         Flux::toast(variant: 'success', text: __('Discovery saved.'));
     }
 }; ?>

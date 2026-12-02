@@ -132,7 +132,8 @@ new #[Title('Workspace')] class extends Component {
     #[Computed]
     public function days(): Collection
     {
-        $appointments = $this->visible()
+        $appointments = $this->visible()->select('appointments.*')
+            ->selectSub(\Illuminate\Support\Facades\DB::table('appointment_report_drafts')->select('revision')->whereColumn('appointment_id', 'appointments.id')->where('user_id', $this->user->id), 'my_draft_revision')
             ->whereIn('state', [AppointmentState::Booked, AppointmentState::Run, AppointmentState::NoShow])
             ->whereBetween('starts_at', [now()->subDay(), now()->addDays(self::DAYS_AHEAD + 1)])
             ->with(['account', 'property', 'location', 'lead.account' => fn ($accounts) => $accounts->visibleTo($this->user), 'lead.discovery', 'lead.estimates.options', 'lead.estimates.proposal.agreement', 'lead.estimates.proposal.option'])
@@ -168,6 +169,25 @@ new #[Title('Workspace')] class extends Component {
             ->orderBy('starts_at')
             ->get()
             ->filter(fn (Appointment $appointment): bool => $appointment->starts_at->copy()->timezone($appointment->timezone)->startOfDay()->lt($this->today($appointment)))
+            ->values();
+    }
+
+    /** @return Collection<int, \App\Models\Proposal> Open callbacks owned by the salesperson selected on Today. */
+    #[Computed]
+    public function callbacks(): Collection
+    {
+        $managed = $this->managed;
+        $actor = $this->user;
+
+        return \App\Models\Proposal::query()->counted()->where('result', ProposalResult::Pending)
+            ->whereNotNull('follow_up_on')->whereDate('follow_up_on', '<=', now()->addDays(self::DAYS_AHEAD + 1))
+            ->whereHas('lead', function (Builder $lead) use ($managed, $actor): void {
+                $lead->visibleTo($actor)->whereIn('status', [LeadStatus::AppointmentRun, LeadStatus::AppointmentBooked, LeadStatus::Sold])
+                    ->where(fn (Builder $who) => $who->where('assigned_user_id', $actor->id)->orWhereIn('location_id', $managed))
+                    ->when($this->salespersonId !== null, fn (Builder $query) => $query->where('assigned_user_id', $this->salespersonId));
+            })
+            ->with(['lead.account', 'lead.assignee', 'lead.location'])->orderBy('follow_up_on')->orderBy('id')->get()
+            ->filter(fn (\App\Models\Proposal $proposal): bool => $actor->can('manageProposals', $proposal->lead) && $proposal->follow_up_on?->toDateString() <= \App\Support\Proposals\ProposalValidity::today($proposal->lead->location)->addDays(self::DAYS_AHEAD)->toDateString())
             ->values();
     }
 
@@ -272,6 +292,23 @@ new #[Title('Workspace')] class extends Component {
         @endif
     </div>
 
+    @if ($this->callbacks->isNotEmpty())
+        <section class="space-y-3 rounded-xl border border-zinc-200 bg-card p-4" data-test="sales-callbacks">
+            <flux:heading level="2">{{ __('Customer callbacks') }}</flux:heading>
+            <ul class="space-y-3">
+                @foreach ($this->callbacks as $callback)
+                    @php
+                        $customer = $callback->lead;
+                    @endphp
+                    <li wire:key="callback-{{ $callback->id }}" class="flex flex-wrap items-center justify-between gap-2">
+                        <div><strong>{{ $customer->displayName() }}</strong><flux:text>{{ $callback->follow_up_on->format('D, M j') }} · {{ $customer->assignee?->name }} · {{ $customer->location?->name }}</flux:text></div>
+                        <flux:button size="sm" :href="($customer->account && $this->user->can('viewJourney', $customer->account) ? route('customers.journey', ['account' => $customer->account_id, 'lead' => $customer->id, 'stage' => 'estimate']) : route('leads.show', $customer)).'#estimate-follow-up-'.$callback->id" wire:navigate>{{ __('Open callback') }}</flux:button>
+                    </li>
+                @endforeach
+            </ul>
+        </section>
+    @endif
+
     @if ($this->earlierReports->isNotEmpty())
         <div class="flex flex-col gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4" data-test="earlier-reports">
             <flux:heading level="2">{{ __('Reports still due from earlier days') }}</flux:heading>
@@ -300,13 +337,17 @@ new #[Title('Workspace')] class extends Component {
                 @php
                     $lead = $appointment->lead;
                     $canOpenCustomer = $lead?->account !== null;
-                    $visitStarted = $lead?->discovery !== null || ($lead?->estimates->isNotEmpty() ?? false);
+                    $visitEstimates = $lead?->estimates->filter(fn (Estimate $estimate) => $estimate->belongsToVisit($appointment));
+                    $hasVisitEstimate = $visitEstimates?->isNotEmpty() ?? false;
+                    $discovery = $lead?->discovery;
+                    $visitStarted = $hasVisitEstimate || ($discovery !== null && (! $appointment->followsAnother() || $discovery->updated_at?->gte($appointment->starts_at)));
                     $visitUrl = $canOpenCustomer
-                        ? route('customers.journey', ['account' => $lead->account_id, 'lead' => $lead->id, 'stage' => $lead->estimates->isNotEmpty() ? 'estimate' : 'appointment'])
+                        ? route('customers.journey', ['account' => $lead->account_id, 'lead' => $lead->id, 'stage' => $hasVisitEstimate ? 'estimate' : 'appointment', 'appointment' => $appointment->id])
                         : route('leads.show', $appointment->lead_id);
                     [$standing, $standingColor] = $this->standing($appointment);
                     $local = $appointment->starts_at->copy()->timezone($appointment->timezone);
-                    $finishReport = $this->reportDue($appointment) && ($appointment->ends_at->isPast() || ! $appointment->stands());
+                    $hasDraft = (int) $appointment->getAttribute('my_draft_revision') > 0;
+                    $finishReport = $this->reportDue($appointment) && ($hasDraft || $appointment->ends_at->isPast() || ! $appointment->stands());
                 @endphp
                 <article wire:key="appointment-{{ $appointment->id }}" class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-4 sm:p-5" data-test="workspace-appointment-{{ $appointment->id }}">
                     <div class="flex flex-wrap items-start justify-between gap-3">
@@ -314,6 +355,7 @@ new #[Title('Workspace')] class extends Component {
                             <div class="flex flex-wrap items-center gap-2">
                                 <span class="font-nav text-lg font-bold tabular-nums text-ink">{{ $local->format('g:i A') }}</span>
                                 <flux:badge size="sm" :color="$standingColor" data-test="appointment-standing">{{ $standing }}</flux:badge>
+                                @if ($appointment->followsAnother())<span class="text-sm text-zinc-600">{{ __('Return visit') }}</span>@endif
                             </div>
                             <flux:link :href="$visitUrl" wire:navigate class="mt-1 block text-base font-medium">
                                 {{ $appointment->account?->display_name ?? $lead?->displayName() ?? __('Lead #:id', ['id' => $appointment->lead_id]) }}
@@ -332,7 +374,7 @@ new #[Title('Workspace')] class extends Component {
 
                         @if ($this->reportDue($appointment))
                             <flux:button size="sm" :variant="$finishReport || ! $canOpenCustomer ? 'primary' : 'outline'" :href="route('leads.report', [$appointment->lead_id, $appointment->id])" wire:navigate data-test="workspace-report-{{ $appointment->id }}">
-                                {{ $appointment->rest_of_report_due ? __('Finish the report') : __('After-action report') }}
+                                {{ $hasDraft ? __('Resume visit report') : ($appointment->rest_of_report_due ? __('Finish the report') : __('After-action report')) }}
                             </flux:button>
                         @endif
                     </div>
@@ -349,23 +391,23 @@ new #[Title('Workspace')] class extends Component {
                                     <flux:badge size="sm" :color="$stageColor" data-test="estimate-stage">{{ $stage }}</flux:badge>
                                 </div>
                                 <div class="flex flex-wrap gap-2">
-                                    <flux:button size="sm" :href="route('leads.estimate', [$appointment->lead_id, $estimate])" wire:navigate>{{ __('Open') }}</flux:button>
+                                    <flux:button size="sm" :href="route('leads.estimate', [$appointment->lead_id, $estimate, 'appointment' => $appointment->id])" wire:navigate>{{ __('Open estimate') }}</flux:button>
                                     @if ((int) $estimate->options->max('total_cents') > 0 && ! $estimate->isSettled())
-                                        <flux:button size="sm" variant="primary" :href="route('leads.estimate.present', [$appointment->lead_id, $estimate])" wire:navigate data-test="workspace-present-{{ $estimate->id }}">{{ __('Present') }}</flux:button>
+                                        <flux:button size="sm" :href="route('leads.estimate.present', [$appointment->lead_id, $estimate, 'appointment' => $appointment->id])" wire:navigate data-test="workspace-present-{{ $estimate->id }}">{{ __('Present') }}</flux:button>
                                     @endif
                                 </div>
                             </div>
                         @empty
                             <div class="flex flex-wrap items-center justify-between gap-2" data-test="workspace-no-estimate">
                                 <flux:text class="text-sm">{{ __('No estimate yet.') }}</flux:text>
-                                <flux:button size="sm" :href="route('leads.show', $appointment->lead_id)" wire:navigate>{{ __('Start one on the lead') }}</flux:button>
+                                <flux:button size="sm" :href="$canOpenCustomer ? route('customers.journey', ['account' => $lead->account_id, 'lead' => $lead->id, 'stage' => 'estimate', 'appointment' => $appointment->id]).'#estimates' : route('leads.show', $lead).'#estimates'" wire:navigate>{{ __('Create estimate') }}</flux:button>
                             </div>
                         @endforelse
 
                         {{-- Discovery, written during the appointment (step 34b). --}}
                         <div class="flex flex-wrap items-center justify-between gap-2" data-test="workspace-discovery-{{ $appointment->id }}">
                             <flux:text class="text-sm">{{ __('Discovery: :count of 5 written down', ['count' => count($lead?->discovery?->answered() ?? [])]) }}</flux:text>
-                            <flux:button size="sm" variant="ghost" :href="route('leads.show', $appointment->lead_id).'#discovery'" wire:navigate>{{ __('Discovery') }}</flux:button>
+                            <flux:button size="sm" variant="ghost" :href="$canOpenCustomer ? route('customers.journey', ['account' => $lead->account_id, 'lead' => $lead->id, 'stage' => 'appointment', 'appointment' => $appointment->id]).'#discovery' : route('leads.show', $lead).'#discovery'" wire:navigate>{{ __('Discovery') }}</flux:button>
                         </div>
                     </div>
                 </article>

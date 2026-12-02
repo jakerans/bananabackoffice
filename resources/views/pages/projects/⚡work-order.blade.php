@@ -7,6 +7,7 @@ use App\Models\Project;
 use App\Models\WorkPackage;
 use App\Models\WorkPackageWindow;
 use App\Support\Money;
+use App\Support\Projects\ProjectQueueReturn;
 use App\Support\Projects\RoughTimeframe;
 use App\Support\Projects\WorkOrder;
 use Flux\Flux;
@@ -33,6 +34,9 @@ new #[Title('Work order')] class extends Component {
     #[Locked]
     public int $packageId;
 
+    #[Locked]
+    public string $returnUrl;
+
     public string $workOrderMethod = '';
 
     /** The day it was sent, as "2026-10-14". */
@@ -44,6 +48,11 @@ new #[Title('Work order')] class extends Component {
 
         $this->projectId = $project->id;
         $this->packageId = $workPackage->id;
+        $context = ProjectQueueReturn::parameters(request()->query(), Auth::user());
+        $source = request()->query('via') === 'journey' && Auth::user()->can('viewOnJourney', [$project, $project->account_id])
+            ? route('customers.journey', ['account' => $project->account_id, 'project' => $project->id, 'stage' => 'production', ...$context])
+            : route('projects.show', ['project' => $project, ...$context]);
+        $this->returnUrl = $source.'#work-package-'.$workPackage->id;
     }
 
     #[Computed]
@@ -105,13 +114,13 @@ new #[Title('Work order')] class extends Component {
     @endphp
 
     <div class="flex flex-wrap items-center justify-between gap-3 print:hidden">
-        <flux:link :href="route('projects.show', $project)" wire:navigate class="text-sm">&larr; {{ $project->title }}</flux:link>
+        <flux:link :href="$returnUrl" wire:navigate class="text-sm">&larr; {{ __('Back to :job', ['job' => $project->title]) }}</flux:link>
 
         @if ($order !== null)
             <div class="flex flex-wrap gap-2">
                 <flux:button icon="printer" onclick="window.print()" data-test="print-work-order">{{ __('Print') }}</flux:button>
                 @if ($this->mayRecord)
-                    <flux:button variant="primary" wire:click="openSent" :disabled="! $order->canBeSent()" data-test="record-work-order-sent">{{ __('Work order sent') }}</flux:button>
+                    <flux:button variant="primary" wire:click="openSent" :disabled="! $order->canBeSent()" data-test="record-work-order-sent">{{ __('Record that the work order was sent') }}</flux:button>
                 @endif
             </div>
         @endif

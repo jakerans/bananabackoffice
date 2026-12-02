@@ -17,6 +17,7 @@ use App\Models\WorkPackageWindow;
 use App\Support\Customers\CustomerActivity;
 use App\Support\Money;
 use App\Support\Projects\Payments;
+use App\Support\Projects\ProjectQueueReturn;
 use App\Support\Projects\Readiness;
 use App\Support\Projects\RoughTimeframe;
 use Carbon\CarbonImmutable;
@@ -82,6 +83,10 @@ new #[Title('Project')] class extends Component {
     #[Locked]
     public ?int $journeyAccountId = null;
 
+    /** @var array<string, string> */
+    #[Locked]
+    public array $queueContext = [];
+
     public string $projectTitle = '';
 
     public ?int $productionManagerId = null;
@@ -107,6 +112,7 @@ new #[Title('Project')] class extends Component {
     public function mount(Project $project, bool $journeyMode = false, ?int $journeyAccountId = null): void
     {
         $this->authorize('view', $project);
+        $this->queueContext = ProjectQueueReturn::parameters(request()->query(), Auth::user());
 
         $this->projectId = $project->id;
         $this->journeyMode = $journeyMode;
@@ -257,6 +263,7 @@ new #[Title('Project')] class extends Component {
         $takeProject->handle($this->project, Auth::user());
 
         unset($this->project, $this->activity);
+        $this->dispatch('project-readiness-changed');
 
         Flux::toast(variant: 'success', text: __('It is yours. This project is now in pre-production.'));
     }
@@ -268,6 +275,7 @@ new #[Title('Project')] class extends Component {
         abort_if($project->production_manager_id !== null, 409, __('Reload to see the current handoff.'));
         $assign->handle($project, $this->productionManagerId, null, Auth::user());
         unset($this->project, $this->activity);
+        $this->dispatch('project-readiness-changed');
     }
 
     /**
@@ -455,8 +463,11 @@ new #[Title('Project')] class extends Component {
 
     @unless ($journeyMode)
     <div class="flex flex-wrap items-center gap-4">
+        @if ($back = ProjectQueueReturn::link($queueContext))
+            <flux:link :href="$back['url']" wire:navigate class="text-sm">&larr; {{ __('Back to :queue', ['queue' => $back['label']]) }}</flux:link>
+        @endif
         @can('viewOnJourney', [$project, $project->account_id])
-            <flux:link :href="route('customers.journey', ['account' => $project->account, 'project' => $project->id])" wire:navigate class="text-sm">&larr; {{ __('Customer timeline') }}</flux:link>
+            <flux:link :href="route('customers.journey', ['account' => $project->account, 'project' => $project->id, ...$queueContext])" wire:navigate class="text-sm">{{ __('Customer timeline') }}</flux:link>
         @endcan
         @if (Auth::user()->hasPermissionAt(Permission::ProductionAccess, $project->location))
             <flux:link :href="route('production.workspace', ['location' => $project->location_id])" wire:navigate class="text-sm" data-test="project-workspace-link">&larr; {{ __('Workspace') }}</flux:link>
@@ -675,7 +686,7 @@ new #[Title('Project')] class extends Component {
                     <flux:subheading>{{ __('What this job has and still needs before it is scheduled.') }}</flux:subheading>
                 </div>
 
-                <div class="flex flex-wrap items-start justify-between gap-3" data-test="project-welcome-call">
+                <div id="project-step-welcome" class="flex scroll-mt-20 flex-wrap items-start justify-between gap-3" data-test="project-welcome-call">
                     <div class="flex min-w-0 flex-1 flex-col gap-1">
                         <div class="text-sm font-medium text-zinc-500">{{ __('Welcome call') }}</div>
 
@@ -725,7 +736,7 @@ new #[Title('Project')] class extends Component {
                     @endcan
                 </div>
 
-                <div class="flex items-start justify-between gap-3 border-t border-zinc-200 pt-5" data-test="project-timeframe">
+                <div id="project-step-timeframe" class="flex scroll-mt-20 items-start justify-between gap-3 border-t border-zinc-200 pt-5" data-test="project-timeframe">
                     <div class="flex min-w-0 flex-1 flex-col gap-1">
                         <div class="text-sm font-medium text-zinc-500">{{ __('Rough timeframe') }}</div>
 
@@ -777,7 +788,7 @@ new #[Title('Project')] class extends Component {
             {{-- Work Packages and the dates offered to the customer (slice 11, step 11a): once the job is ready to schedule, and kept in view after. --}}
             <div id="project-step-work" class="scroll-mt-20">
                 @if ($readiness->isReadyToSchedule() || $project->workPackages()->exists())
-                    <livewire:pages::projects.work :project="$project" :journey-account-id="$journeyAccountId" :key="'work-'.$project->id" />
+                    <livewire:pages::projects.work :project="$project" :journey-account-id="$journeyAccountId" :queue-context="$queueContext" :key="'work-'.$project->id" />
                 @endif
             </div>
         @endif
@@ -791,13 +802,19 @@ new #[Title('Project')] class extends Component {
     </div>
 
     {{-- Credits, refunds and write-offs (slice 24). --}}
-    <livewire:pages::projects.adjustments :project="$project" :key="'adjustments-'.$project->id" />
+    <div id="project-step-adjustments" class="scroll-mt-20">
+        <livewire:pages::projects.adjustments :project="$project" :key="'adjustments-'.$project->id" />
+    </div>
 
     {{-- The Brand Ambassador package (slice 21). --}}
-    <livewire:pages::projects.ambassador :project="$project" :key="'ambassador-'.$project->id" />
+    <div id="project-step-ambassador" class="scroll-mt-20">
+        <livewire:pages::projects.ambassador :project="$project" :key="'ambassador-'.$project->id" />
+    </div>
 
     {{-- Warranty cases (slice 22). --}}
-    <livewire:pages::projects.warranty :project="$project" :key="'warranty-'.$project->id" />
+    <div id="project-step-warranty" class="scroll-mt-20">
+        <livewire:pages::projects.warranty :project="$project" :key="'warranty-'.$project->id" />
+    </div>
 
     {{-- Job costing (slice 19): finance-sensitive, only for those who may see payouts. --}}
     @can('viewPayouts', $project)

@@ -2,6 +2,7 @@
 
 namespace App\Support\Projects;
 
+use App\Models\Estimate;
 use App\Models\EstimateArea;
 use App\Models\EstimateLineItem;
 use App\Models\EstimateOption;
@@ -24,7 +25,7 @@ class HandoffDraft
     /**
      * The answers it can start, by question; empty where there is nothing to start from.
      *
-     * @return array{includedScope: string, customerPriorities: string}
+     * @return array{includedScope: string, customerPriorities: string, exclusions: string, conditionPrep: string}
      */
     public static function for(Project $project): array
     {
@@ -32,10 +33,24 @@ class HandoffDraft
         $option = $optionId === null ? null : EstimateOption::query()->with(['areas.surfaces', 'lineItems'])->find($optionId);
         $discovery = LeadDiscovery::query()->where('lead_id', $project->lead_id)->first();
 
+        $signed = self::signedScope($project);
+        $rooms = $option === null ? '' : self::scope($option);
+        $withRecap = trim(($signed['recap'] ?? '')."\n".$rooms);
+
         return [
-            'includedScope' => $option === null ? '' : self::scope($option),
+            'includedScope' => mb_strlen($withRecap) <= ProjectHandoff::ANSWER_LENGTH ? $withRecap : $rooms,
             'customerPriorities' => $discovery === null ? '' : self::priorities($discovery),
+            'exclusions' => $signed['exclusions'] ?? '',
+            'conditionPrep' => $signed['preparation'] ?? '',
         ];
+    }
+
+    /** @return array<string, string> The original promises in the signed agreement, including on an already edited handoff. */
+    public static function signedScope(Project $project): array
+    {
+        $scope = $project->proposal->agreement?->details['scope'] ?? [];
+
+        return array_intersect_key($scope, Estimate::PRESENTATION_SCOPE);
     }
 
     /**
@@ -60,7 +75,7 @@ class HandoffDraft
             $lines->push(__('Also: :items', ['items' => $items->map(fn (EstimateLineItem $item): string => $item->name)->implode('; ')]));
         }
 
-        return Str::limit($lines->implode("\n"), ProjectHandoff::ANSWER_LENGTH, '');
+        return self::shortAnswer($lines->implode("\n"));
     }
 
     /**
@@ -74,6 +89,11 @@ class HandoffDraft
             $lines[] = __(LeadDiscovery::ANSWERS[$column]).': '.$answer;
         }
 
-        return Str::limit(implode("\n", $lines), ProjectHandoff::ANSWER_LENGTH, '');
+        return self::shortAnswer(implode("\n", $lines));
+    }
+
+    private static function shortAnswer(string $answer): string
+    {
+        return mb_strlen($answer) <= ProjectHandoff::ANSWER_LENGTH ? $answer : mb_substr($answer, 0, ProjectHandoff::ANSWER_LENGTH - 1).'…';
     }
 }

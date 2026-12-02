@@ -14,6 +14,12 @@ notes reachable from the same customer. Staff can still open the original
 record directly. The Sales Center opens on Today for salespeople doing visits;
 the management boards remain available from their center tabs.
 
+Home opens with **My work today**. The work list, customer timeline and
+department queues are the entry points for daily work, work with one
+customer, and work across customers. Schedule and receivables entries open
+the relevant task and retain an authorized return destination. Returning to
+a customer for another inquiry requires confirming the property.
+
 The target parent Centers are **Marketing, Sales, Production, Finance and
 Company**. Customers and other canonical records remain shared pages presented
 inside the Centers that use them. Color Studio is an external/customer surface,

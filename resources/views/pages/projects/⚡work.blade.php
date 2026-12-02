@@ -44,6 +44,10 @@ new class extends Component {
     #[Locked]
     public ?int $journeyAccountId = null;
 
+    /** @var array<string, string> */
+    #[Locked]
+    public array $queueContext = [];
+
     /** The package the open dialog is about, or nothing for a new one. */
     #[Locked]
     public ?int $packageId = null;
@@ -112,12 +116,13 @@ new class extends Component {
 
     public string $windowLastDay = '';
 
-    public function mount(Project $project, ?int $journeyAccountId = null): void
+    public function mount(Project $project, ?int $journeyAccountId = null, array $queueContext = []): void
     {
         $this->authorize('view', $project);
 
         $this->projectId = $project->id;
         $this->journeyAccountId = $journeyAccountId;
+        $this->queueContext = \App\Support\Projects\ProjectQueueReturn::parameters($queueContext, Auth::user());
         if ($journeyAccountId !== null) {
             $this->authorize('viewOnJourney', [$project, $journeyAccountId]);
         }
@@ -477,7 +482,7 @@ new class extends Component {
 
         $changeWorkPackages->proposeWindow($this->project, $this->packageId ?? abort(409, __('Choose the work package again. Reload the page.')), $this->windowFirstDay, $this->windowLastDay, Auth::user());
 
-        $this->saved('work-window', __('Dates offered. They are not booked until the customer confirms.'));
+        $this->saved('work-window', __('Dates recorded. Waiting for the homeowner to confirm.'));
     }
 
     public function openWithdraw(int $windowId): void
@@ -746,7 +751,7 @@ new class extends Component {
     @else
         <ul class="flex flex-col divide-y divide-zinc-200" data-test="work-packages">
             @foreach ($packages as $shown)
-                <li wire:key="work-package-{{ $shown->id }}" class="flex flex-col gap-3 py-4 first:pt-0 last:pb-0" data-test="work-package">
+                <li id="work-package-{{ $shown->id }}" wire:key="work-package-{{ $shown->id }}" class="flex scroll-mt-20 flex-col gap-3 py-4 first:pt-0 last:pb-0" data-test="work-package">
                     <div class="flex items-start justify-between gap-3">
                         <div class="flex min-w-0 flex-1 flex-col gap-1">
                             <span class="font-semibold text-ink" data-test="work-package-name">{{ $shown->name }}</span>
@@ -830,7 +835,7 @@ new class extends Component {
 
                                 @if ($this->seesPayouts)
                                     <div class="flex shrink-0 flex-wrap justify-end gap-1">
-                                        <flux:button size="sm" :href="route('projects.work-order', [$project, $shown])" wire:navigate icon="document-text" data-test="open-work-order">{{ __('Work order') }}</flux:button>
+                                    <flux:button size="sm" :href="route('projects.work-order', ['project' => $project, 'workPackage' => $shown, 'via' => $journeyAccountId === null ? null : 'journey', ...$queueContext])" wire:navigate icon="document-text" data-test="open-work-order">{{ __('Work order') }}</flux:button>
                                     </div>
                                 @endif
 
@@ -980,7 +985,7 @@ new class extends Component {
                                     <span class="text-ink">{{ $window->words() }}</span>
                                     <span class="text-sm text-zinc-500">
                                         {{ trans_choice(':count working day|:count working days', $days) }}@if ($days < $shown->working_days) &middot; <span class="text-amber-700" data-test="work-window-short">{{ __('shorter than the :count this work needs', ['count' => $shown->working_days]) }}</span>@endif
-                                        &middot; {{ __('offered by :name', ['name' => $window->proposed_by_name ?? __('Unknown')]) }}
+                                        &middot; {{ __('offered by :name', ['name' => $window->proposed_by_name ?? __('Unknown')]) }} · <x-local-time :at="$window->created_at" />
                                     </span>
                                 </div>
 
@@ -997,7 +1002,7 @@ new class extends Component {
 
                         @if ($mayChange)
                             <div>
-                                <flux:button size="sm" icon="plus" wire:click="openWindow({{ $shown->id }})" data-test="offer-work-window">{{ __('Offer dates') }}</flux:button>
+                                <flux:button size="sm" icon="plus" wire:click="openWindow({{ $shown->id }})" data-test="offer-work-window">{{ __('Record dates offered') }}</flux:button>
                             </div>
                         @endif
                     </div>
@@ -1028,6 +1033,7 @@ new class extends Component {
 
                 <flux:input wire:model="package.name" maxlength="{{ WorkPackage::NAME_LENGTH }}" :label="__('Name')" data-test="work-package-name-input" />
 
+                <x-project.signed-scope :project="$project" />
                 <flux:textarea wire:model="package.scope" rows="4" maxlength="{{ WorkPackage::SCOPE_LENGTH }}" :label="__('What the work is')" data-test="work-package-scope-input" />
 
                 {{-- Work given out: a change of scope is a revision they accept (slice 18, step 18b). --}}
@@ -1263,12 +1269,15 @@ new class extends Component {
                 <flux:error name="work" />
 
                 <div>
-                    <flux:heading size="lg">{{ __('Offer dates to the customer') }}</flux:heading>
+                    <flux:heading size="lg">{{ __('Record dates offered to the homeowner') }}</flux:heading>
                     <flux:subheading>
                         {{ $chosen === null
                             ? __('The first and the last working day.')
-                            : __('For :name, which takes :days. The first and the last working day. Backoffice sends the customer nothing.', ['name' => $chosen->name, 'days' => trans_choice(':count working day|:count working days', $chosen->working_days)]) }}
+                            : __('For :name, which takes :days. Contact the homeowner first, then record the dates you offered.', ['name' => $chosen->name, 'days' => trans_choice(':count working day|:count working days', $chosen->working_days)]) }}
                     </flux:subheading>
+                    @if ($project->contact?->displayPhone())
+                        <flux:link :href="'tel:'.($project->contact->phone_normalized ?? $project->contact->phone)">{{ __('Call :name', ['name' => $project->contact->fullName()]) }} · {{ $project->contact->displayPhone() }}</flux:link>
+                    @endif
                 </div>
 
                 <div class="grid gap-4 sm:grid-cols-2">
@@ -1281,7 +1290,7 @@ new class extends Component {
                         <flux:button type="button" variant="ghost">{{ __('Cancel') }}</flux:button>
                     </flux:modal.close>
 
-                    <flux:button type="submit" variant="primary" data-test="save-work-window">{{ __('Offer these dates') }}</flux:button>
+                    <flux:button type="submit" variant="primary" data-test="save-work-window">{{ __('Record these dates') }}</flux:button>
                 </div>
             </form>
         </flux:modal>

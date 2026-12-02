@@ -64,6 +64,16 @@ function inquiryOf(Lead $lead): array
 |--------------------------------------------------------------------------
 */
 
+test('resolving a customer from a booking blocker returns to the new customer’s appointment stage', function () {
+    $location = Location::factory()->create();
+    $agent = User::factory()->withRoleAt(Role::CallCenterAgent, $location)->create();
+    $lead = inquiryFrom($location);
+
+    $page = Livewire::actingAs($agent)->withQueryParams(['from' => 'appointment'])->test('pages::leads.customer', ['lead' => $lead])
+        ->assertSee('Back to booking')->call('save')->assertHasNoErrors();
+    $page->assertRedirect(route('customers.journey', ['account' => $lead->fresh()->account_id, 'lead' => $lead->id, 'stage' => 'appointment']));
+});
+
 test('a lead with no match becomes a new household without retyping anything', function () {
     $lakeview = Location::factory()->create();
     $consultant = User::factory()->withRoleAt(Role::SalesConsultant, $lakeview)->create();

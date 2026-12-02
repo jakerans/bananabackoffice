@@ -105,18 +105,28 @@ new class extends Component {
     #[Locked]
     public ?int $journeyAccountId = null;
 
-    public function mount(Lead $lead, ?int $journeyAccountId = null): void
+    #[Locked]
+    public ?int $journeyAppointmentId = null;
+
+    public function mount(Lead $lead, ?int $journeyAccountId = null, ?int $journeyAppointmentId = null): void
     {
         $this->authorize('view', $lead);
 
         $this->leadId = $lead->id;
         $this->journeyAccountId = $journeyAccountId;
+        if ($journeyAppointmentId !== null) {
+            \App\Support\Sales\VisitContext::assertVisit($lead, $journeyAppointmentId);
+        }
+        $this->journeyAppointmentId = $journeyAppointmentId;
     }
 
     public function hydrate(): void
     {
         $this->authorize('view', $this->lead);
         abort_if($this->journeyAccountId !== null && $this->lead->account_id !== $this->journeyAccountId, 404);
+        if ($this->journeyAppointmentId !== null) {
+            \App\Support\Sales\VisitContext::assertVisit($this->lead, $this->journeyAppointmentId);
+        }
     }
 
     /**
@@ -275,9 +285,9 @@ new class extends Component {
      */
     public function start(StartEstimate $startEstimate): void
     {
-        $estimate = $startEstimate->handle($this->lead, $this->estimateType, Auth::user());
+        $estimate = $startEstimate->handle($this->lead, $this->estimateType, Auth::user(), $this->journeyAppointmentId);
 
-        $this->redirectRoute('leads.estimate', ['lead' => $this->leadId, 'estimate' => $estimate->id], navigate: true);
+        $this->redirectRoute('leads.estimate', ['lead' => $this->leadId, 'estimate' => $estimate->id, 'appointment' => $this->journeyAppointmentId], navigate: true);
     }
 
     /**
@@ -365,7 +375,7 @@ new class extends Component {
         }
 
         $this->proposalResult = $result;
-        $this->result = self::NO_RESULT;
+        $this->result = [...self::NO_RESULT, 'followUpOn' => $proposal->follow_up_on?->toDateString() ?? ''];
 
         Flux::modal('proposal-result')->show();
     }
@@ -641,7 +651,7 @@ new class extends Component {
     }
 }; ?>
 
-<div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="estimates">
+<div id="estimates" class="flex scroll-mt-20 flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="estimates">
         @php
             $lead = $this->lead;
             $when = fn (Appointment $appointment): string => $appointment->starts_at->copy()->timezone($appointment->timezone)->format('D, M j, Y \a\t g:i A T');
@@ -662,7 +672,7 @@ new class extends Component {
                             <flux:select.option :value="$type->value">{{ $type->label() }}</flux:select.option>
                         @endforeach
                     </flux:select>
-                    <flux:button type="submit" size="sm" variant="primary" icon="plus" data-test="start-estimate">{{ __('New estimate') }}</flux:button>
+                    <flux:button type="submit" size="sm" :variant="$journeyAccountId !== null && $this->entries !== [] ? 'outline' : 'primary'" icon="plus" data-test="start-estimate">{{ __('New estimate') }}</flux:button>
                 </form>
             @endcan
         </div>
@@ -749,11 +759,11 @@ new class extends Component {
         @if ($this->entries !== [])
             <ul class="flex flex-col gap-4">
                 @foreach ($this->entries as ['estimate' => $estimate, 'proposal' => $proposal])
-                    <li wire:key="{{ $estimate === null ? 'proposal-'.$proposal->id : 'estimate-'.$estimate->id }}" class="flex flex-col gap-1 border-t border-zinc-200 pt-4 first:border-t-0 first:pt-0" data-test="{{ $estimate === null ? 'proposal' : 'estimate-'.$estimate->id }}">
+                    <li @if ($proposal !== null) id="estimate-follow-up-{{ $proposal->id }}" @endif wire:key="{{ $estimate === null ? 'proposal-'.$proposal->id : 'estimate-'.$estimate->id }}" class="flex scroll-mt-20 flex-col gap-1 border-t border-zinc-200 pt-4 first:border-t-0 first:pt-0" data-test="{{ $estimate === null ? 'proposal' : 'estimate-'.$estimate->id }}">
                         @php($struck = $proposal?->isAddedInError() ?? false)
                         <div class="flex flex-wrap items-baseline justify-between gap-x-4">
                             @if ($estimate !== null)
-                                <flux:link :href="route('leads.estimate', ['lead' => $lead->id, 'estimate' => $estimate->id])" wire:navigate class="font-semibold" data-test="proposal-name">{{ __(':type estimate', ['type' => $estimate->estimate_type->label()]) }}</flux:link>
+                                <flux:link :href="route('leads.estimate', ['lead' => $lead->id, 'estimate' => $estimate->id, 'appointment' => $journeyAppointmentId])" wire:navigate class="font-semibold" data-test="proposal-name">{{ __(':type estimate', ['type' => $estimate->estimate_type->label()]) }} · #{{ $estimate->id }}</flux:link>
                             @else
                                 <span @class(['font-semibold', 'text-ink' => ! $struck, 'text-zinc-500 line-through' => $struck]) data-test="proposal-name">{{ $proposal->name }}</span>
                             @endif
@@ -766,6 +776,10 @@ new class extends Component {
                                     <li wire:key="estimate-option-{{ $option->id }}" @class(['font-semibold text-ink' => $proposal?->estimate_option_id === $option->id])>{{ $option->name }} · <span class="tabular-nums">{{ Money::format($option->total_cents) }}</span></li>
                                 @endforeach
                             </ul>
+                        @endif
+
+                        @if ($proposal?->isOpen() && $proposal->follow_up_on !== null)
+                            <div class="scroll-mt-20 text-sm font-medium">{{ __('Callback :day · :owner', ['day' => $proposal->follow_up_on->format('D, M j'), 'owner' => $lead->assignee?->name ?? __('Unassigned')]) }}</div>
                         @endif
 
                         <div data-test="proposal-result">
@@ -891,7 +905,7 @@ new class extends Component {
                                     @if ($proposal->isOpen() && ($lead->isWithSales() || $lead->status === LeadStatus::Sold))
                                         <flux:button size="sm" variant="primary" wire:click="openResult({{ $proposal->id }}, 'sold')" data-test="proposal-sold">{{ __('Sold') }}</flux:button>
                                         <flux:button size="sm" wire:click="openResult({{ $proposal->id }}, 'lost')" data-test="proposal-lost">{{ __('Lost') }}</flux:button>
-                                        <flux:button size="sm" wire:click="openResult({{ $proposal->id }}, 'pending')" data-test="proposal-pending">{{ __('Still pending') }}</flux:button>
+                                        <flux:button size="sm" wire:click="openResult({{ $proposal->id }}, 'pending')" data-test="proposal-pending">{{ $proposal->follow_up_on === null ? __('Still pending') : __('Record callback') }}</flux:button>
                                     @endif
 
                                     @if ($proposal->isOpen() && $lead->status !== LeadStatus::Lost)

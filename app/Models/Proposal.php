@@ -51,6 +51,7 @@ use LogicException;
  * @property string|null $objection_name
  * @property string|null $result_note
  * @property Carbon|null $valid_until The last day it is valid, in its Location's calendar (decision 137). Its salesperson keeps the Lead until the last pending one expires.
+ * @property Carbon|null $follow_up_on The promised callback day for an open estimate, in the Location's calendar.
  * @property Carbon|null $added_in_error_at
  * @property int|null $added_in_error_by
  * @property string|null $added_in_error_by_name
@@ -93,6 +94,7 @@ class Proposal extends Model
             'result' => ProposalResult::class,
             'result_at' => 'datetime',
             'valid_until' => 'date',
+            'follow_up_on' => 'date',
             'added_in_error_at' => 'datetime',
             'price_from_cents' => 'integer',
         ];

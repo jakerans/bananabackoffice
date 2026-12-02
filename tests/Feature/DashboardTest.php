@@ -1,7 +1,12 @@
 <?php
 
+use App\Enums\LeadStatus;
+use App\Enums\ProjectProductionState;
+use App\Enums\ProposalResult;
 use App\Enums\Role;
+use App\Models\Appointment;
 use App\Models\Location;
+use App\Models\Proposal;
 use App\Models\User;
 use App\Support\Access\CurrentLocation;
 
@@ -73,6 +78,19 @@ test('the location switcher lists only authorized locations', function () {
         ->assertDontSee('All Locations');
 });
 
+test('my work today offers the jobs the person can do in the selected location', function () {
+    $north = Location::factory()->create();
+    $south = Location::factory()->create();
+    $person = User::factory()->withRoleAt(Role::CallCenterAgent, $north)->withRoleAt(Role::ProductionManager, $south)->create();
+
+    $this->actingAs($person)->withSession([CurrentLocation::SESSION_KEY => $north->id])->get(route('dashboard'))
+        ->assertSee('My work today')->assertSee('Work the call queue')->assertSee('Find a customer or start an inquiry')
+        ->assertDontSee('Open production jobs')->assertDontSee('Review customer receivables');
+    $this->withSession([CurrentLocation::SESSION_KEY => $south->id])->get(route('dashboard'))
+        ->assertSee('Open production jobs')->assertSeeHtml(route('production.workspace', ['location' => $south->id]))
+        ->assertDontSee('Work the call queue')->assertDontSee('Find a customer or start an inquiry');
+});
+
 test('the location switcher offers all locations only with a company-wide grant', function () {
     Location::factory()->create(['name' => 'Lakeview']);
 
@@ -82,6 +100,42 @@ test('the location switcher offers all locations only with a company-wide grant'
         ->get(route('dashboard'))
         ->assertOk()
         ->assertSee('All Locations');
+});
+
+test('today opens the salesperson’s exact visit and due callback at the selected location', function () {
+    $this->travelTo('2026-12-02 14:00:00');
+    $north = Location::factory()->create(['timezone' => 'America/New_York']);
+    $south = Location::factory()->create();
+    $rep = User::factory()->withRoleAt(Role::SalesConsultant, $north)->withRoleAt(Role::SalesConsultant, $south)->create();
+    $lead = bookableLead($north, $rep, ['status' => LeadStatus::AppointmentBooked]);
+    $visit = Appointment::factory()->forLead($lead)->with($rep)->at(now()->addHour())->create();
+    $other = bookableLead($south, $rep, ['status' => LeadStatus::AppointmentBooked]);
+    $elsewhere = Appointment::factory()->forLead($other)->with($rep)->at(now()->addHour())->create();
+    $pending = bookableLead($north, $rep, ['status' => LeadStatus::AppointmentRun]);
+    $callback = Proposal::factory()->forLead($pending)->create(['follow_up_on' => '2026-12-01', 'result' => ProposalResult::Pending]);
+    $later = Proposal::factory()->forLead($pending)->create(['follow_up_on' => '2026-12-03', 'result' => ProposalResult::Pending]);
+
+    $this->actingAs($rep)->withSession([CurrentLocation::SESSION_KEY => $north->id])->get(route('dashboard'))->assertOk()
+        ->assertSee('Review the visit and discovery')->assertSee('appointment='.$visit->id.'#discovery')
+        ->assertSee('Call about the estimate')->assertSee('#estimate-follow-up-'.$callback->id)
+        ->assertDontSee('appointment='.$elsewhere->id.'#discovery')->assertDontSee('#estimate-follow-up-'.$later->id);
+});
+
+test('production sees its released assigned work and finance can open final billing at the selected branch', function () {
+    $location = Location::factory()->create();
+    $rep = User::factory()->withRoleAt(Role::SalesConsultant, $location)->create();
+    $pm = User::factory()->withRoleAt(Role::ProductionManager, $location)->create();
+    $finance = User::factory()->withRoleAt(Role::Finance, $location)->create();
+    $ready = soldProject($location, $rep, ['title' => 'Ready exterior', 'production_manager_id' => $pm->id, 'production_state' => ProjectProductionState::PreProduction, 'awaiting_deposit' => false]);
+    completeHandoff($ready, $rep);
+    $held = soldProject($location, $rep, ['title' => 'Held fence', 'production_manager_id' => $pm->id, 'awaiting_deposit' => true]);
+    completeHandoff($held, $rep);
+    $finished = soldProject($location, $rep, ['title' => 'Signed interior', 'production_state' => ProjectProductionState::SignedOff]);
+
+    $this->actingAs($pm)->get(route('dashboard'))->assertOk()->assertSee('Call the homeowner')
+        ->assertSee('Ready exterior')->assertSee('#project-step-welcome')->assertDontSee('Held fence')->assertDontSee('Review final billing');
+    $this->actingAs($finance)->get(route('dashboard'))->assertOk()->assertSee('Review final billing')
+        ->assertSeeHtml(route('projects.show', $finished).'#project-step-payments')->assertDontSee('Call the homeowner');
 });
 
 test('a deactivated location is not offered in the location switcher', function () {

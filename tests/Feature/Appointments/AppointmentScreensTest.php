@@ -54,6 +54,8 @@ test('a lead that is not ready says what is missing and offers no booking', func
         ->assertSee('No appointment can be booked yet.')
         ->assertSee('Qualify this lead first.')
         ->assertSee('Link this lead to a customer first.')
+        ->assertSeeHtml(route('leads.customer', ['lead' => $lead, 'from' => 'appointment']))
+        ->assertSeeHtml(route('leads.show', ['lead' => $lead, 'from' => 'appointment']).'#booking-qualification')
         ->assertDontSeeHtml('data-test="book-appointment"')
         // Whatever the browser sends, the booking is refused with the reason.
         ->call('openBook')
@@ -64,6 +66,21 @@ test('a lead that is not ready says what is missing and offers no booking', func
         ->assertSee('An appointment cannot be booked for this lead yet. It still needs: to be qualified; a customer; a property.');
 
     expect(Appointment::query()->count())->toBe(0);
+});
+
+test('a specific older visit shows its outcome without allowing changes to another visit', function () {
+    $lead = bookableLead($this->lakeview);
+    $earlier = Appointment::factory()->forLead($lead)->cancelled()->create(['salesperson_name' => 'Earlier salesperson']);
+    $next = Appointment::factory()->forLead($lead)->with($this->sam)->create();
+    $context = ['lead' => $lead, 'journeyAccountId' => $lead->account_id, 'journeyAppointmentId' => $earlier->id];
+
+    Livewire::actingAs($this->manager)->test('pages::leads.appointment', $context)
+        ->assertSee('Earlier salesperson')->assertSee('Cancelled')->assertDontSee('Sam Sales')
+        ->assertDontSeeHtml('data-test="cancel-appointment"')->call('openCancel')->assertStatus(409);
+    expect($next->fresh()->stands())->toBeTrue();
+
+    $earlier->forceFill(['location_id' => $this->harbor->id])->save();
+    Livewire::actingAs($this->manager)->test('pages::leads.appointment', $context)->assertNotFound();
 });
 
 test('a manager books an appointment from the card and the lead page is told', function () {

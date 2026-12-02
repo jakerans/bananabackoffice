@@ -27,6 +27,7 @@ use Illuminate\Support\Carbon;
  *
  * @property int $id
  * @property int $lead_id
+ * @property int|null $appointment_id The visit this estimate was started for.
  * @property int $location_id
  * @property int|null $price_book_id The price book it was priced from.
  * @property EstimateType $estimate_type
@@ -72,6 +73,23 @@ class Estimate extends Model
     public function presentationScope(): array
     {
         return array_intersect_key($this->homeowner_presentation ?? [], self::PRESENTATION_SCOPE);
+    }
+
+    public function belongsToVisit(Appointment $appointment): bool
+    {
+        if ($this->lead_id !== $appointment->lead_id || $this->isSettled()) {
+            return false;
+        }
+
+        if ($this->appointment_id !== null) {
+            return $this->appointment_id === $appointment->id;
+        }
+
+        if ($this->proposal !== null || $this->created_at === null || $this->created_at->gt($appointment->ends_at)) {
+            return false;
+        }
+
+        return ! $appointment->followsAnother() || $this->created_at->gte($appointment->starts_at);
     }
 
     /**

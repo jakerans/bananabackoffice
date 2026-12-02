@@ -6,6 +6,8 @@ use App\Enums\ProjectProductionState;
 use App\Models\Project;
 use App\Models\ProjectCompletionStep;
 use App\Models\PunchItem;
+use App\Support\Projects\Payments;
+use App\Support\Projects\ProjectQueueReturn;
 use App\Models\Subcontractor;
 use App\Support\Projects\RoughTimeframe;
 use App\Support\Subcontractors\TrackRecord;
@@ -28,6 +30,10 @@ use Livewire\Component;
 new class extends Component {
     #[Locked]
     public int $projectId;
+
+    /** @var array<string, string> */
+    #[Locked]
+    public array $queueContext = [];
 
     /** Which step the open dialog records: inspection, walkthrough or signoff. */
     #[Locked]
@@ -62,6 +68,7 @@ new class extends Component {
         $this->authorize('view', $project);
 
         $this->projectId = $project->id;
+        $this->queueContext = ProjectQueueReturn::parameters(request()->query(), Auth::user());
         $this->journeyAccountId = $journeyAccountId;
     }
 
@@ -240,7 +247,7 @@ new class extends Component {
     <flux:error name="completion" />
 
     <ol class="flex flex-col divide-y divide-zinc-200">
-        <li class="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0" data-test="completion-inspection">
+        <li id="completion-inspection" class="flex scroll-mt-20 flex-wrap items-start justify-between gap-3 py-3 first:pt-0" data-test="completion-inspection">
             <div class="flex min-w-0 flex-1 flex-col">
                 <span class="font-semibold text-ink">{{ __('1. Internal inspection') }}</span>
                 <span class="text-sm text-zinc-700">{{ $inspection === null ? __('Not done yet.') : __('Done on :day by :name.', ['day' => $inspection->day->format('M j, Y'), 'name' => $inspection->person]) }}</span>
@@ -250,7 +257,7 @@ new class extends Component {
             @endif
         </li>
 
-        <li class="flex flex-col gap-2 py-3" data-test="completion-walkthrough">
+        <li id="completion-walkthrough" class="flex scroll-mt-20 flex-col gap-2 py-3" data-test="completion-walkthrough">
             <div class="flex flex-wrap items-start justify-between gap-3">
                 <div class="flex min-w-0 flex-1 flex-col">
                     <span class="font-semibold text-ink">{{ __('2. Customer walkthrough') }}</span>
@@ -294,7 +301,7 @@ new class extends Component {
             @endif
         </li>
 
-        <li class="flex flex-col gap-1 py-3 last:pb-0" data-test="completion-signoff">
+        <li id="completion-signoff" class="flex scroll-mt-20 flex-col gap-1 py-3 last:pb-0" data-test="completion-signoff">
             <div class="flex flex-wrap items-start justify-between gap-3">
                 <div class="flex min-w-0 flex-1 flex-col">
                     <span class="font-semibold text-ink">{{ __('3. Customer signoff') }}</span>
@@ -314,6 +321,22 @@ new class extends Component {
             @endforeach
         </li>
     </ol>
+
+    @if ($project->production_state === ProjectProductionState::SignedOff)
+        @php
+            $billing = Payments::for($project);
+        @endphp
+        <div class="flex flex-col items-start gap-2 rounded-xl border border-zinc-200 p-4" data-test="project-closeout">
+            <flux:heading level="3">{{ __('After signoff') }}</flux:heading>
+            <flux:text>{{ $billing->final() === null ? __('Final invoice still to review at :location.', ['location' => $project->location->name]) : __('Final invoice: :state.', ['state' => __($billing->stateLabel())]) }}</flux:text>
+            @can('recordPayments', $project)
+                <flux:link :href="route('projects.show', ['project' => $project, ...$queueContext]).'#project-step-payments'" wire:navigate>{{ __('Review billing for this job') }}</flux:link>
+            @endcan
+            @can('openWarranty', $project)
+                <flux:link :href="route('projects.show', ['project' => $project, ...$queueContext]).'#project-step-warranty'" wire:navigate>{{ __('View or report a warranty concern') }}</flux:link>
+            @endcan
+        </div>
+    @endif
 
     @can('managePreProduction', $project)
         <flux:modal name="completion-step" class="w-full max-w-lg">
