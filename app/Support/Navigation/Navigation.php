@@ -4,6 +4,7 @@ namespace App\Support\Navigation;
 
 use App\Enums\NavigationState;
 use App\Enums\Permission;
+use App\Enums\Role;
 use App\Models\User;
 use Illuminate\Contracts\Auth\Access\Gate;
 use Illuminate\Support\Arr;
@@ -98,10 +99,14 @@ class Navigation
      */
     public function landingFor(User $user, NavigationItem $center): ?NavigationItem
     {
-        $candidates = array_filter([$center->primaryChild(), ...$center->children]);
+        if ($center->id === 'sales' && $user->holdsRole(Role::SalesConsultant) && ! $this->gate->forUser($user)->allows(Permission::ManageAppointments)) {
+            $primary = $this->find('sales.workspace.today');
+        } else {
+            $primary = $center->primaryChild();
+        }
 
         return Arr::first(
-            $candidates,
+            array_filter([$primary, ...$center->children]),
             fn (NavigationItem $section): bool => $section->isReachable() && $this->allows($user, $section),
         );
     }

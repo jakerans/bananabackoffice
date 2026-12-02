@@ -11,7 +11,7 @@
         @if ($path->next() !== null)
             <flux:button size="sm" variant="primary" icon:trailing="arrow-down" :href="'#'.$path->next()['anchor']" data-test="project-path-next">{{ __('Next: :step', ['step' => $path->next()['label']]) }}</flux:button>
         @else
-            <flux:badge color="emerald" data-test="project-path-finished">{{ __('Every step is done') }}</flux:badge>
+            <flux:badge color="emerald" data-test="project-path-finished">{{ __('Production and customer payment complete') }}</flux:badge>
         @endif
     </div>
 

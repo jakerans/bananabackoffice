@@ -3,12 +3,39 @@
 How this file is used: [../collaboration.md](../collaboration.md), "Review handoff".
 No secrets or customer information belong here.
 
-**Updated:** 2026-11-23 · **Branch:** `main`
+**Updated:** 2026-12-02
 
 **State:** production is deployed (2026-11-03) and first use goes ahead now;
 the restore drill waits until later (decision 217). The plan:
 [../slice-30-production-readiness-plan.md](../slice-30-production-readiness-plan.md),
 "Step 30c: the plan", 30c-5.
+
+## Reviewing the customer timeline and sales visit
+
+The directory opens a customer's current stage. The selected inquiry or job
+stays attached to stage links and notes. The salesperson can prepare the
+homeowner's scope, show priced options, and continue to the report and
+handoff. A reference to a local project, review or warranty requires an
+approved public page supplied by staff.
+
+1. Open **Sales > Today** as a sales consultant with a booked visit. Choose
+   **Start visit** or **Resume visit**. Open the same customer through the
+   customer directory and check which stage is marked current.
+2. Select **Appointment**, then **Estimate**. Open an estimate, add a
+   homeowner recap, and start the presentation. With two priced options,
+   compare them, select one, and review the signing screen on a tablet.
+3. Use a customer with two inquiries or jobs. Switch between them. Confirm
+   the property, contact, notes and current stage belong to the selected work.
+4. On a sold job, open **Sales handoff**. Check the deposit status and open
+   **Production**. Once released and handed off, a production manager can
+   contact the customer, record the welcome call and advance the work.
+   Open **Completion** for the walkthrough and signoff after work finishes.
+
+An isolated Chrome check used fictitious records at 1024 by 768 and 390 by
+844. Switching stages kept the current-stage marker in place, the comparison
+changed price and scope with the selected option, the internal note stayed
+private, and both pages fit the phone width. A team member's first uncoached
+visit remains the test of how much instruction the workflow needs.
 
 ## Backups
 

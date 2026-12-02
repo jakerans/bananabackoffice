@@ -146,13 +146,13 @@ test('the report asks only what the answers so far make necessary', function () 
         ->assertSeeHtml('data-test="report-submit"');
 });
 
-test('a no-show is reported and the page goes back to the lead', function () {
+test('a no-show returns to the customer appointment stage', function () {
     reportPage($this->sam, $this->lead, $this->appointment)
         ->set('outcome', 'no_show')
         ->set('note', 'Nobody home.')
         ->call('submit')
         ->assertHasNoErrors()
-        ->assertRedirect(route('leads.show', $this->lead));
+        ->assertRedirect(route('customers.journey', ['account' => $this->lead->account_id, 'lead' => $this->lead, 'stage' => 'appointment']));
 
     expect($this->appointment->fresh()->state)->toBe(AppointmentState::NoShow);
     expect($this->appointment->fresh()->state_note)->toBe('Nobody home.');
@@ -169,12 +169,31 @@ test('run, the estimate presented and sold: the whole report in one save', funct
         ->set('note', 'Signed on the spot.')
         ->call('submit')
         ->assertHasNoErrors()
-        ->assertRedirect(route('leads.show', $this->lead));
+        ->assertRedirect(route('customers.journey', ['account' => $this->lead->account_id, 'lead' => $this->lead, 'project' => $this->lead->projects()->sole(), 'stage' => 'handoff']));
 
     expect($this->appointment->fresh()->state)->toBe(AppointmentState::Run);
     expect($this->appointment->fresh()->state_note)->toBe('Signed on the spot.');
     expect(Proposal::query()->sole()->only(['estimate_id', 'estimate_option_id', 'sold_cents']))->toBe(['estimate_id' => $this->exterior->id, 'estimate_option_id' => $this->wholeExterior->id, 'sold_cents' => 845000]);
     expect($this->lead->fresh()->status)->toBe(LeadStatus::Sold);
+});
+
+test('two sales at one visit return to the lead to choose which job to hand over', function () {
+    $garage = estimateFor($this->lead, $this->sam, ['Garage' => '1200']);
+
+    reportPage($this->sam, $this->lead, $this->appointment)
+        ->set('outcome', 'run')
+        ->set('presented', 'yes')
+        ->set('estimates.'.$this->exterior->id.'.presented', true)
+        ->set('estimates.'.$this->exterior->id.'.result', 'sold')
+        ->set('estimates.'.$this->exterior->id.'.optionId', (string) $this->wholeExterior->id)
+        ->set('estimates.'.$garage->id.'.presented', true)
+        ->set('estimates.'.$garage->id.'.result', 'sold')
+        ->set('estimates.'.$garage->id.'.optionId', (string) $garage->options->sole()->id)
+        ->call('submit')
+        ->assertHasNoErrors()
+        ->assertRedirect(route('customers.journey', ['account' => $this->lead->account_id, 'lead' => $this->lead, 'stage' => 'handoff']));
+
+    expect($this->lead->projects()->count())->toBe(2);
 });
 
 test('a refusal lands on the estimate it is about, and nothing is saved', function () {
@@ -253,7 +272,7 @@ test('on a return visit the report lists what is still pending and can sell it',
         ->set('existing.'.$exterior->id.'.soldAmount', '8,000')
         ->call('submit')
         ->assertHasNoErrors()
-        ->assertRedirect(route('leads.show', $this->lead));
+        ->assertRedirect(route('customers.journey', ['account' => $this->lead->account_id, 'lead' => $this->lead, 'project' => $exterior->fresh()->project, 'stage' => 'handoff']));
 
     expect($exterior->fresh()->result)->toBe(ProposalResult::Sold);
     expect($exterior->fresh()->sold_cents)->toBe(800000);

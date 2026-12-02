@@ -23,6 +23,13 @@ class ProjectPolicy
         return $user->hasPermissionAt(Permission::ViewProjects, $project->location);
     }
 
+    /** Recheck the job and customer together when a nested timeline panel updates. */
+    public function viewOnJourney(User $user, Project $project, int $accountId): bool
+    {
+        return $project->account_id === $accountId
+            && Project::query()->whereKey($project->id)->visibleOnJourneyTo($user)->exists();
+    }
+
     /**
      * Determine whether the user can change the Project's title and
      * description (decision 130).

@@ -44,7 +44,7 @@ class AuditLine
             $subject instanceof Location => ['label' => $subject->name, 'url' => route('settings.locations')],
             $subject instanceof Lead => ['label' => $subject->displayName() ?? __('Lead #:id', ['id' => $id]), 'url' => route('leads.show', $subject)],
             $subject instanceof Project => ['label' => $subject->title, 'url' => route('projects.show', $subject)],
-            $subject instanceof Account => ['label' => $subject->display_name, 'url' => route('customers.show', $subject)],
+            $subject instanceof Account => ['label' => $subject->display_name, 'url' => route('customers.journey', $subject)],
             $subject instanceof Contact => ['label' => $subject->fullName() ?? $fallback, 'url' => null],
             $subject instanceof Property => ['label' => $subject->address, 'url' => null],
             $subject instanceof Subcontractor => ['label' => $subject->business_name, 'url' => route('production.subcontractors.show', $subject)],

@@ -279,7 +279,7 @@ new #[Title('Customers')] class extends Component {
 
                         <flux:table.row :key="'row-'.$customer->id">
                             <flux:table.cell variant="strong" class="min-w-40 whitespace-normal">
-                                <a href="{{ route('customers.show', $customer) }}" wire:navigate class="underline decoration-zinc-300 underline-offset-2 hover:decoration-ink">
+                                <a href="{{ route('customers.journey', $customer) }}" wire:navigate class="underline decoration-zinc-300 underline-offset-2 hover:decoration-ink">
                                     {{ $customer->display_name }}
                                 </a>
                                 <div class="mt-1 flex flex-wrap gap-1">
@@ -327,7 +327,7 @@ new #[Title('Customers')] class extends Component {
 
                 <li wire:key="card-{{ $customer->id }}" class="rounded-xl border border-zinc-200 bg-card p-4">
                     <div class="flex items-start justify-between gap-3">
-                        <a href="{{ route('customers.show', $customer) }}" wire:navigate class="font-semibold text-ink underline decoration-zinc-300 underline-offset-2">
+                        <a href="{{ route('customers.journey', $customer) }}" wire:navigate class="font-semibold text-ink underline decoration-zinc-300 underline-offset-2">
                             {{ $customer->display_name }}
                         </a>
                         <x-account-type :type="$customer->type" />

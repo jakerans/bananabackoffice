@@ -95,6 +95,9 @@ new #[Title('Your estimate')] #[Layout('layouts::presentation')] class extends C
     @php
         $estimate = $this->estimate;
         $options = $this->options;
+        $scope = $estimate->presentationScope();
+        $reference = $estimate->homeowner_presentation ?? [];
+        $referenceLabel = Estimate::PRESENTATION_REFERENCES[$reference['reference_kind'] ?? ''] ?? null;
     @endphp
 
     {{-- The quick buttons stay at the top while the homeowner scrolls; on a phone they scroll sideways in one row. --}}
@@ -132,6 +135,68 @@ new #[Title('Your estimate')] #[Layout('layouts::presentation')] class extends C
                 </flux:text>
             </div>
         </header>
+
+        @if ($scope !== [])
+            <div class="grid gap-5 rounded-2xl border border-zinc-200 bg-card p-6 sm:p-8" data-test="homeowner-scope">
+                @foreach (Estimate::PRESENTATION_SCOPE as $field => $label)
+                    @if (isset($scope[$field]))
+                        <section>
+                            <flux:heading level="2" size="lg">{{ __($label) }}</flux:heading>
+                            <p class="mt-1 whitespace-pre-line break-words text-base text-zinc-700">{{ $scope[$field] }}</p>
+                        </section>
+                    @endif
+                @endforeach
+            </div>
+        @endif
+
+        @if (isset($reference['reference_url']) && $referenceLabel !== null)
+            <div>
+                <flux:link :href="$reference['reference_url']" target="_blank" rel="noopener noreferrer" icon:trailing="arrow-top-right-on-square">
+                    {{ __($referenceLabel) }}
+                </flux:link>
+            </div>
+        @endif
+
+        @if ($options->count() > 1)
+            <details class="rounded-xl border border-zinc-200 bg-card p-5" data-test="compare-options"
+                x-data="{ first: '{{ $options[0]['option']->id }}', second: '{{ $options[1]['option']->id }}' }">
+                <summary class="cursor-pointer font-semibold text-ink">{{ __('Compare two options') }}</summary>
+                <div class="mt-4 grid gap-5 sm:grid-cols-2">
+                    @foreach (['first' => 'First option', 'second' => 'Second option'] as $side => $label)
+                        <div class="min-w-0">
+                            <label class="flex flex-col gap-1 font-medium">
+                                {{ __($label) }}
+                                <select x-model="{{ $side }}" class="min-h-11 rounded-lg border border-zinc-300 px-3 text-ink">
+                                    @foreach ($options as $entry)
+                                        <option value="{{ $entry['option']->id }}" :disabled="{{ $side === 'first' ? 'second' : 'first' }} === '{{ $entry['option']->id }}'">{{ $entry['option']->name }}</option>
+                                    @endforeach
+                                </select>
+                            </label>
+                            @foreach ($options as $entry)
+                                @php
+                                    $comparison = $entry['option'];
+                                    $areas = $comparison->areas->reject(fn ($area) => $comparison->closets_out && $area->is_closet);
+                                    $includedItems = $comparison->lineItems->filter(fn ($item, $index) => ! ($comparison->closets_out && $item->is_closet) && $entry['priced']->lineItems[$index]->isCounted);
+                                @endphp
+                                <div x-cloak x-show="{{ $side }} === '{{ $comparison->id }}'" class="mt-3 space-y-2">
+                                    <span class="font-display text-2xl tabular-nums">{{ Money::format($entry['priced']->totalCents) }}</span>
+                                    @if ($comparison->description)
+                                        <p class="whitespace-pre-line text-sm">{{ $comparison->description }}</p>
+                                    @endif
+                                    @if ($areas->isNotEmpty())
+                                        <p class="text-sm"><strong>{{ __('Rooms and areas') }}</strong><br>{{ $areas->pluck('name')->join(', ') }}</p>
+                                    @endif
+                                    @if ($includedItems->isNotEmpty())
+                                        <p class="text-sm"><strong>{{ __('Included details') }}</strong><br>{{ $includedItems->pluck('name')->join(', ') }}</p>
+                                    @endif
+                                    <a class="text-sm text-wall-teal underline" href="#option-{{ $comparison->id }}">{{ __('View full option') }}</a>
+                                </div>
+                            @endforeach
+                        </div>
+                    @endforeach
+                </div>
+            </details>
+        @endif
 
         @foreach ($options as $entry)
             @php

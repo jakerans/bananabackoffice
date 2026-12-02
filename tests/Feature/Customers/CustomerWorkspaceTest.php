@@ -272,3 +272,39 @@ test('the workspace returns only to an authorized customer or lead context', fun
         ->assertSee('href="'.route('customers.show', $account).'"', false)
         ->assertDontSee('href="'.route('leads.show', $hidden).'"', false);
 });
+
+test('a note from a repeat customer’s selected job stays on that inquiry and returns to the same stage', function () {
+    $branch = Location::factory()->create();
+    $rep = User::factory()->withRoleAt(Role::SalesConsultant, $branch)->create();
+    $job = soldProject($branch, $rep);
+    $account = $job->account;
+    $newer = Lead::factory()->at($branch)->from($account)->create(['received_at' => now()->addDay()]);
+    $context = ['lead' => $job->lead_id, 'project' => $job->id, 'stage' => 'handoff'];
+
+    $this->actingAs($rep)->get(route('customers.journey', ['account' => $account, ...$context]))
+        ->assertOk()->assertSee(route('customers.workspace', ['account' => $account, ...$context, 'from' => 'journey']));
+
+    Livewire::actingAs($rep)->withQueryParams([...$context, 'from' => 'journey'])->test('pages::customers.workspace', ['account' => $account])
+        ->assertSet('noteLeadId', (string) $job->lead_id)
+        ->set('noteBody', 'Check the garage ceiling on the return visit.')->call('addNote')->assertHasNoErrors()
+        ->assertSee(route('customers.journey', ['account' => $account, ...$context]));
+
+    expect(Note::query()->where('body', 'Check the garage ceiling on the return visit.')->sole()->notable_id)->toBe($job->lead_id);
+
+    Livewire::actingAs($rep)->withQueryParams(['from' => 'journey'])->test('pages::customers.workspace', ['account' => $account])
+        ->assertSet('noteLeadId', '')->assertSee('#'.$newer->id);
+});
+
+test('an activity link rejects hidden or unrelated records and a project paired with the wrong inquiry', function () {
+    $branch = Location::factory()->create();
+    $rep = User::factory()->withRoleAt(Role::SalesConsultant, $branch)->create();
+    $job = soldProject($branch, $rep);
+    $another = soldProject($branch, $rep);
+    $visible = Lead::factory()->at($branch)->from($job->account)->create();
+    $hidden = Lead::factory()->at(Location::factory()->create())->from($job->account)->create();
+
+    foreach ([['project' => $another->id], ['lead' => $hidden->id], ['lead' => $visible->id, 'project' => $job->id]] as $invalid) {
+        $this->actingAs($rep)->get(route('customers.workspace', ['account' => $job->account_id, 'from' => 'journey', ...$invalid]))
+            ->assertNotFound();
+    }
+});

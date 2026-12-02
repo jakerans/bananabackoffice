@@ -80,6 +80,10 @@ grant instead of as two separate lists.
   make its related Customer, Contact or Property visible under the documented
   policy. Seeing that shared record never reveals other Leads, Projects,
   Locations or relationships the viewer cannot independently access.
+- **Customer journey access follows the selected work.** A production user may open
+  the timeline for a job they can see after deposit release. Each timeline
+  section enforces its existing record and action permissions. The customer's
+  other inquiries, jobs and sales notes each require their own authorization.
 - **Sensitive financial data needs its own permission boundary.** Customer access
   does not imply access to GP, commissions, subcontractor payouts, job-cost detail
   or other finance-sensitive fields. The Contact Center target explicitly excludes

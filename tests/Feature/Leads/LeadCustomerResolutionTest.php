@@ -570,7 +570,7 @@ test('a linked lead shows its customer, and the link can be changed or removed w
         ->get(route('leads.show', $lead))
         ->assertOk()
         ->assertSeeInOrder(['Customer', 'Maria Lopez', 'Residential', 'Home — 14 Oak St'])
-        ->assertSee('href="'.route('customers.show', $account).'"', false)
+        ->assertSee('href="'.route('customers.journey', ['account' => $account, 'lead' => $lead]).'"', false)
         ->assertSee('Change')
         ->assertSee('Remove link');
 

@@ -135,7 +135,7 @@ new #[Title('Workspace')] class extends Component {
         $appointments = $this->visible()
             ->whereIn('state', [AppointmentState::Booked, AppointmentState::Run, AppointmentState::NoShow])
             ->whereBetween('starts_at', [now()->subDay(), now()->addDays(self::DAYS_AHEAD + 1)])
-            ->with(['account', 'property', 'location', 'lead.discovery', 'lead.estimates.options', 'lead.estimates.proposal.agreement', 'lead.estimates.proposal.option'])
+            ->with(['account', 'property', 'location', 'lead.account' => fn ($accounts) => $accounts->visibleTo($this->user), 'lead.discovery', 'lead.estimates.options', 'lead.estimates.proposal.agreement', 'lead.estimates.proposal.option'])
             ->orderBy('starts_at')
             ->orderBy('id')
             ->get();
@@ -299,8 +299,14 @@ new #[Title('Workspace')] class extends Component {
             @foreach ($appointments as $appointment)
                 @php
                     $lead = $appointment->lead;
+                    $canOpenCustomer = $lead?->account !== null;
+                    $visitStarted = $lead?->discovery !== null || ($lead?->estimates->isNotEmpty() ?? false);
+                    $visitUrl = $canOpenCustomer
+                        ? route('customers.journey', ['account' => $lead->account_id, 'lead' => $lead->id, 'stage' => $lead->estimates->isNotEmpty() ? 'estimate' : 'appointment'])
+                        : route('leads.show', $appointment->lead_id);
                     [$standing, $standingColor] = $this->standing($appointment);
                     $local = $appointment->starts_at->copy()->timezone($appointment->timezone);
+                    $finishReport = $this->reportDue($appointment) && ($appointment->ends_at->isPast() || ! $appointment->stands());
                 @endphp
                 <article wire:key="appointment-{{ $appointment->id }}" class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-4 sm:p-5" data-test="workspace-appointment-{{ $appointment->id }}">
                     <div class="flex flex-wrap items-start justify-between gap-3">
@@ -309,7 +315,7 @@ new #[Title('Workspace')] class extends Component {
                                 <span class="font-nav text-lg font-bold tabular-nums text-ink">{{ $local->format('g:i A') }}</span>
                                 <flux:badge size="sm" :color="$standingColor" data-test="appointment-standing">{{ $standing }}</flux:badge>
                             </div>
-                            <flux:link :href="route('leads.show', $appointment->lead_id)" wire:navigate class="mt-1 block text-base font-medium">
+                            <flux:link :href="$visitUrl" wire:navigate class="mt-1 block text-base font-medium">
                                 {{ $appointment->account?->display_name ?? $lead?->displayName() ?? __('Lead #:id', ['id' => $appointment->lead_id]) }}
                             </flux:link>
                             @if ($appointment->property !== null)
@@ -320,8 +326,12 @@ new #[Title('Workspace')] class extends Component {
                             @endif
                         </div>
 
+                        @if ($appointment->stands() && $canOpenCustomer)
+                            <flux:button size="sm" :variant="$finishReport ? 'outline' : 'primary'" :href="$visitUrl" wire:navigate data-test="workspace-visit-{{ $appointment->id }}">{{ $visitStarted ? __('Resume visit') : __('Start visit') }}</flux:button>
+                        @endif
+
                         @if ($this->reportDue($appointment))
-                            <flux:button size="sm" variant="primary" :href="route('leads.report', [$appointment->lead_id, $appointment->id])" wire:navigate data-test="workspace-report-{{ $appointment->id }}">
+                            <flux:button size="sm" :variant="$finishReport || ! $canOpenCustomer ? 'primary' : 'outline'" :href="route('leads.report', [$appointment->lead_id, $appointment->id])" wire:navigate data-test="workspace-report-{{ $appointment->id }}">
                                 {{ $appointment->rest_of_report_due ? __('Finish the report') : __('After-action report') }}
                             </flux:button>
                         @endif

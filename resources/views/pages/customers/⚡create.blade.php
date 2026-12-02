@@ -109,7 +109,7 @@ new #[Title('New customer')] class extends Component {
             throw $exception;
         }
 
-        $this->redirectRoute('customers.show', $account, navigate: true);
+        $this->redirectRoute('customers.journey', $account, navigate: true);
     }
 }; ?>
 

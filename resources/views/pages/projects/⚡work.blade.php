@@ -41,6 +41,9 @@ new class extends Component {
     #[Locked]
     public int $projectId;
 
+    #[Locked]
+    public ?int $journeyAccountId = null;
+
     /** The package the open dialog is about, or nothing for a new one. */
     #[Locked]
     public ?int $packageId = null;
@@ -109,11 +112,23 @@ new class extends Component {
 
     public string $windowLastDay = '';
 
-    public function mount(Project $project): void
+    public function mount(Project $project, ?int $journeyAccountId = null): void
     {
         $this->authorize('view', $project);
 
         $this->projectId = $project->id;
+        $this->journeyAccountId = $journeyAccountId;
+        if ($journeyAccountId !== null) {
+            $this->authorize('viewOnJourney', [$project, $journeyAccountId]);
+        }
+    }
+
+    public function hydrate(): void
+    {
+        $this->authorize('view', $this->project);
+        if ($this->journeyAccountId !== null) {
+            $this->authorize('viewOnJourney', [$this->project, $this->journeyAccountId]);
+        }
     }
 
     /**
@@ -909,7 +924,7 @@ new class extends Component {
 
                             {{-- Before, progress and after photos (slice 16, step 16c). --}}
                             <div class="border-t border-emerald-200 pt-2">
-                                <livewire:pages::projects.photos :attachable="$shown" :key="'photos-package-'.$shown->id" />
+                                <livewire:pages::projects.photos :attachable="$shown" :journey-account-id="$journeyAccountId" :key="'photos-package-'.$shown->id" />
                             </div>
 
                             {{-- The scorecard, once the work has finished (slice 14, step 14c). Seen by those who may see the subcontractor. --}}

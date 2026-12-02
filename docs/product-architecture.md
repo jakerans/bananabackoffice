@@ -1402,6 +1402,25 @@ Decision 133 adds the Finance operating rules:
 
 11. CUSTOMER / CONTACT WORKSPACE
 
+**Customer timeline (Jacob, 2026-12-02).** Staff open a customer once and follow
+the selected inquiry or job through Lead, Appointment, Estimate, Handoff,
+Production and Completion. Connected, labelled dots open individual stage
+views. Staff can revisit earlier stages. The current stage comes from the
+underlying records and existing permissions govern each action.
+
+One account can have several properties, inquiries and sold jobs. Coming from
+a particular visit or job keeps that context. When the customer has multiple
+visible choices, the directory entry offers a chooser. Central contact details
+and activity remain available separately. The centers continue to hold the
+company-wide and branch work lists.
+
+**In-home sales.** A salesperson's Sales Center opens on Today. An appointment
+starts or resumes a visit. The homeowner presentation uses explicitly authored
+customer-facing material, selectable estimate options, and a rep-guided
+comparison. Internal notes and discovery answers are private. The signed
+agreement preserves the scope shown at signing. After signing, staff can
+continue the report and handoff for the same sale.
+
 Full-page workspace, not a small drawer.
 Open from any Center/global context.
 Back button returns to prior context.

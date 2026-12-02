@@ -23,6 +23,15 @@ class AccountPolicy
     }
 
     /**
+     * A project-only role can follow its own jobs without opening this
+     * customer's directory record or learning about their other inquiries.
+     */
+    public function viewJourney(User $user, Account $account): bool
+    {
+        return $this->view($user, $account) || $account->projects()->visibleOnJourneyTo($user)->exists();
+    }
+
+    /**
      * Determine whether the user can create a customer that has no Lead.
      *
      * Such a customer is visible to company-wide staff alone, so only they may

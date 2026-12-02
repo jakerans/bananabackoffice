@@ -329,13 +329,7 @@ new #[Title('Workspace')] class extends Component {
             return new Collection;
         }
 
-        return User::query()
-            ->where('is_active', true)
-            ->with('accessGrants')
-            ->orderBy('name')
-            ->get()
-            ->filter(fn (User $user): bool => $user->holdsRoleAt(Role::ProductionManager, $location))
-            ->values();
+        return AssignProductionManager::candidates($location);
     }
 
     /**

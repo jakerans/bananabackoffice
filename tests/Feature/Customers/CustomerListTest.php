@@ -45,6 +45,7 @@ test('customers are listed by name with their type, primary contact and properti
     Account::factory()->commercial('Zebra Storage')->create();
 
     allCustomers($this->owner)
+        ->assertSeeHtml('href="'.route('customers.journey', $household).'"')
         ->assertSeeInOrder(['Bakery on Main', 'Commercial', 'Pat Baker'])
         ->assertSeeInOrder(['Bakery on Main', 'Maria Lopez', 'Zebra Storage'])
         // The first property by its label and short street; the city and ZIP code are left for the customer's page.

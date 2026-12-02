@@ -46,6 +46,10 @@ test('the salesperson sees today, then the coming days, with each estimate and w
     $this->actingAs($this->sam)->get(route('sales.workspace'))->assertOk()
         ->assertSeeInOrder(['Today', '3:00 PM', 'Upcoming', 'Residential Exterior estimate', '$3,200 to $8,450', 'Built, not presented', 'Tomorrow', '10:00 AM', 'No estimate yet.'])
         ->assertSee(route('leads.estimate.present', [$this->today, $this->estimate]), false)
+        ->assertSee(route('customers.journey', ['account' => $this->today->account_id, 'lead' => $this->today, 'stage' => 'estimate']))
+        ->assertSee('Resume visit')
+        ->assertSee(route('customers.journey', ['account' => $this->tomorrow->account_id, 'lead' => $this->tomorrow, 'stage' => 'appointment']))
+        ->assertSee('Start visit')
         ->assertSee('data-test="workspace-appointment-'.$this->todayAppointment->id.'"', false)
         ->assertDontSee('data-test="workspace-appointment-'.$this->laterAppointment->id.'"', false)
         // Someone else's appointment is not theirs to see.

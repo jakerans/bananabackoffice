@@ -90,13 +90,13 @@ test('a production manager is shown what they need without the lead or the custo
         ->assertSee('123 Oak St')
         ->assertSee('Whole exterior')
         ->assertDontSeeHtml('data-test="project-lead-link"')
-        ->assertDontSeeHtml(route('customers.show', $this->lead->account_id))
+        ->assertDontSeeHtml('href="'.route('customers.show', $this->lead->account_id).'"')
         ->assertDontSeeHtml('data-test="edit-project"');
 
     // The salesperson can go back to both.
     projectPage($this->sam, $this->project)
         ->assertSeeHtml('data-test="project-lead-link"')
-        ->assertSeeHtml(route('customers.show', $this->lead->account_id));
+        ->assertSeeHtml(route('customers.journey', ['account' => $this->lead->account_id, 'project' => $this->project->id]));
 });
 
 test('a manager edits the title from the page, and nobody else is offered it', function () {

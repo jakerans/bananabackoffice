@@ -1345,8 +1345,11 @@ new #[Title('Lead')] class extends AddressCapturePage {
 }; ?>
 
 <section class="mx-auto flex w-full max-w-4xl flex-col gap-6">
-    <div>
+    <div class="flex flex-wrap items-center gap-4">
         <flux:link :href="route('leads')" wire:navigate class="text-sm">&larr; {{ __('Leads') }}</flux:link>
+        @if ($lead->account !== null && auth()->user()->can('view', $lead->account))
+            <flux:link :href="route('customers.journey', ['account' => $lead->account, 'lead' => $lead->id, 'stage' => 'lead'])" wire:navigate class="text-sm">{{ __('Customer timeline') }}</flux:link>
+        @endif
     </div>
 
     <div class="flex flex-wrap items-start justify-between gap-4">
@@ -1787,7 +1790,7 @@ new #[Title('Lead')] class extends AddressCapturePage {
                         <dt class="text-sm text-zinc-500">{{ __('Customer') }}</dt>
                         <dd class="flex flex-wrap items-center gap-2 text-ink" data-test="lead-customer-name">
                             @can('view', $lead->account)
-                                <a href="{{ route('customers.show', $lead->account) }}" wire:navigate class="font-semibold underline decoration-zinc-300 underline-offset-2 hover:decoration-ink">{{ $lead->account->display_name }}</a>
+                                <a href="{{ route('customers.journey', ['account' => $lead->account, 'lead' => $lead]) }}" wire:navigate class="font-semibold underline decoration-zinc-300 underline-offset-2 hover:decoration-ink">{{ $lead->account->display_name }}</a>
                                 <x-account-type :type="$lead->account->type" />
                                 <a
                                     href="{{ route('customers.workspace', ['account' => $lead->account, 'from' => 'lead', 'lead' => $lead->id]) }}"

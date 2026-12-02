@@ -17,7 +17,6 @@ use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
-use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -27,11 +26,17 @@ new #[Title('Customer activity & notes')] class extends Component {
     #[Locked]
     public Account $account;
 
-    #[Url(as: 'from')]
+    #[Locked]
     public string $returnContext = 'customer';
 
-    #[Url(as: 'lead')]
+    #[Locked]
     public ?int $returnLeadId = null;
+
+    #[Locked]
+    public ?int $returnProjectId = null;
+
+    #[Locked]
+    public ?string $returnStage = null;
 
     public string $noteBody = '';
 
@@ -46,12 +51,40 @@ new #[Title('Customer activity & notes')] class extends Component {
 
         $this->account = $account;
 
-        if ($this->returnContext !== 'lead' || $this->returnLead() === null) {
-            $this->returnContext = 'customer';
-            $this->returnLeadId = null;
+        $from = request()->query('from');
+        if ($from === 'journey') {
+            $this->returnContext = 'journey';
+            $this->returnLeadId = $this->contextId('lead');
+            $this->returnProjectId = $this->contextId('project');
+            $stage = request()->query('stage');
+            abort_unless($stage === null || in_array($stage, ['lead', 'appointment', 'estimate', 'handoff', 'production', 'completion'], true), 404);
+            $this->returnStage = $stage;
+            $this->checkJourneyContext();
+        } elseif ($from === 'lead') {
+            $lead = $this->visibleLeads->find(request()->integer('lead'));
+            if ($lead !== null) {
+                $this->returnContext = 'lead';
+                $this->returnLeadId = $lead->id;
+            }
         }
 
-        $this->noteLeadId = (string) ($this->writableLeads->first()?->id ?? '');
+        $sourceLead = $this->returnLeadId ?? $this->journeyProject?->lead_id;
+        $this->noteLeadId = (string) ($sourceLead === null
+            ? ($this->writableLeads->count() === 1 ? $this->writableLeads->first()->id : '')
+            : ($this->writableLeads->find($sourceLead)?->id ?? ''));
+    }
+
+    private function contextId(string $key): ?int
+    {
+        $value = request()->query($key);
+        if ($value === null) {
+            return null;
+        }
+
+        $id = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        abort_if($id === false, 404);
+
+        return $id;
     }
 
     /**
@@ -60,6 +93,15 @@ new #[Title('Customer activity & notes')] class extends Component {
     public function hydrate(): void
     {
         $this->authorize('view', $this->account);
+        $this->checkJourneyContext();
+    }
+
+    private function checkJourneyContext(): void
+    {
+        if ($this->returnContext === 'journey') {
+            abort_if($this->returnLeadId !== null && $this->visibleLeads->find($this->returnLeadId) === null, 404);
+            abort_if($this->returnProjectId !== null && $this->journeyProject === null, 404);
+        }
     }
 
     /**
@@ -212,9 +254,25 @@ new #[Title('Customer activity & notes')] class extends Component {
     }
 
     #[Computed]
+    public function journeyProject(): ?Project
+    {
+        if ($this->returnProjectId === null) {
+            return null;
+        }
+
+        return $this->account->projects()->visibleOnJourneyTo(Auth::user())
+            ->when($this->returnLeadId !== null, fn (Builder $query) => $query->where('lead_id', $this->returnLeadId))
+            ->find($this->returnProjectId);
+    }
+
+    #[Computed]
     public function backUrl(): string
     {
-        $lead = $this->returnLead();
+        $lead = $this->returnLeadId === null ? null : $this->visibleLeads->find($this->returnLeadId);
+
+        if ($this->returnContext === 'journey') {
+            return route('customers.journey', ['account' => $this->account, 'lead' => $lead?->id, 'project' => $this->journeyProject?->id, 'stage' => $this->returnStage]);
+        }
 
         if ($this->returnContext === 'lead' && $lead !== null) {
             return route('leads.show', $lead);
@@ -278,17 +336,6 @@ new #[Title('Customer activity & notes')] class extends Component {
         return $note->setRelation('notable', $this->visibleLead($note->notable_id));
     }
 
-    private function returnLead(): ?Lead
-    {
-        if ($this->returnLeadId === null) {
-            return null;
-        }
-
-        return $this->account->leads()
-            ->visibleTo(Auth::user())
-            ->whereKey($this->returnLeadId)
-            ->first();
-    }
 }; ?>
 
 <section class="mx-auto flex w-full max-w-6xl flex-col gap-6">
@@ -314,10 +361,10 @@ new #[Title('Customer activity & notes')] class extends Component {
 
             @if ($this->writableLeads->isNotEmpty())
                 <form wire:submit="addNote" class="flex flex-col gap-3">
-                    <flux:select wire:model="noteLeadId" :label="__('Context')" data-test="note-context">
+                    <flux:select wire:model="noteLeadId" :label="__('Lead for this note')" :placeholder="__('Choose a lead')" data-test="note-context">
                         @foreach ($this->writableLeads as $lead)
                             <flux:select.option :value="$lead->id" wire:key="note-context-{{ $lead->id }}">
-                                {{ $this->leadLabel($lead) }} · {{ $lead->location?->name ?? __('Unrouted') }}
+                                #{{ $lead->id }} · {{ $lead->primaryService()?->name ?? __('Lead') }} · {{ $lead->location?->name ?? __('Unrouted') }} · {{ $lead->received_at->format('M j, Y') }}
                             </flux:select.option>
                         @endforeach
                     </flux:select>

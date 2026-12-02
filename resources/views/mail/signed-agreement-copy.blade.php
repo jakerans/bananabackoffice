@@ -46,6 +46,11 @@
                                         <p style="{{ $text }}white-space:pre-line;">{{ $details['option']['description'] }}</p>
                                     @endif
 
+                                    @foreach (($details['scope'] ?? []) as $field => $content)
+                                        <p style="{{ $heading }}">{{ __(\App\Models\Estimate::PRESENTATION_SCOPE[$field]) }}</p>
+                                        <p style="{{ $text }}white-space:pre-line;">{{ $content }}</p>
+                                    @endforeach
+
                                     @if ($details['areas'] !== [])
                                         <p style="{{ $heading }}">{{ __('Rooms and areas') }}</p>
                                         <p style="{{ $text }}">{{ implode(', ', $details['areas']) }}</p>

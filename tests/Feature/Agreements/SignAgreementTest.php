@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Agreements\SignAgreement;
+use App\Actions\Estimates\SaveHomeownerPresentation;
 use App\Actions\Proposals\CorrectProposalResult;
 use App\Actions\Proposals\RecordProposalResult;
 use App\Enums\AppointmentState;
@@ -8,10 +9,13 @@ use App\Enums\AuditAction;
 use App\Enums\LeadStatus;
 use App\Enums\ProposalResult;
 use App\Enums\Role;
+use App\Mail\SignedAgreementCopy;
 use App\Models\Agreement;
 use App\Models\AgreementWording;
 use App\Models\AuditEvent;
 use App\Models\Estimate;
+use App\Models\EstimateArea;
+use App\Models\EstimateLineItem;
 use App\Models\Location;
 use App\Models\Objection;
 use App\Models\Proposal;
@@ -121,6 +125,7 @@ test('the signed agreement shows what was signed, the wording and the signature,
     AgreementWording::factory()->create(['title' => 'A NEWER AGREEMENT']);
 
     $this->actingAs($this->sam)->get(route('leads.agreement', [$this->lead, $agreement]))->assertOk()
+        ->assertSee(route('customers.journey', ['account' => $this->lead->account_id, 'lead' => $this->lead, 'project' => $agreement->proposal->project, 'stage' => 'handoff']))
         ->assertSeeInOrder(['CUSTOMER AGREEMENT', 'Signed by Pat Customer on Oct 8, 2026 at 3:30 PM EDT. Presented by Sam Sales.', 'Front only', '$3,200', 'Deposit due on acceptance: $1,600 (50% of the price before tax).', '1. SCOPE OF WORK', 'Accepted and signed'])
         ->assertSee('d="M60.0 100.0 L90.0 120.0', false)
         ->assertSee('version 1 of the wording')
@@ -239,7 +244,7 @@ test('an estimate presented at an earlier visit is signed for at the return visi
 
 test('after signing, the report asks only the rest: other estimates and notes', function () {
     $other = estimateFor($this->lead->fresh(), $this->sam, ['Fence' => '900']);
-    signFor($this->estimate, $this->frontOnly->id, $this->sam);
+    $agreement = signFor($this->estimate, $this->frontOnly->id, $this->sam);
 
     $this->actingAs($this->sam)->get(route('leads.show', $this->lead))->assertOk()
         ->assertSee('data-test="rest-of-report"', false)
@@ -257,7 +262,7 @@ test('after signing, the report asks only the rest: other estimates and notes', 
         ->set('note', 'Signed for the front; thinking about the fence.')
         ->call('submit')
         ->assertHasNoErrors()
-        ->assertRedirect(route('leads.show', $this->lead));
+        ->assertRedirect(route('customers.journey', ['account' => $this->lead->account_id, 'lead' => $this->lead, 'project' => $agreement->proposal->project, 'stage' => 'handoff']));
 
     $appointment = $this->appointment->fresh();
 
@@ -325,6 +330,38 @@ test('a signed agreement is never deleted', function () {
     $agreement = signFor($this->estimate, $this->frontOnly->id, $this->sam);
 
     expect(fn () => $agreement->delete())->toThrow(LogicException::class);
+});
+
+test('the signature and emailed copy keep the promised work and omit the presentation reference and excluded closets', function () {
+    $scope = ['recap' => 'Refresh the entrance.', 'preparation' => 'Mask the hardware.', 'exclusions' => 'The sidelights remain untouched.'];
+    app(SaveHomeownerPresentation::class)->handle($this->estimate, [
+        ...$scope,
+        'reference_kind' => 'project',
+        'reference_url' => 'https://example.com/public/example',
+        'approved' => true,
+    ], $this->sam);
+    EstimateArea::factory()->for($this->frontOnly, 'option')->create(['name' => 'Hall closet', 'is_closet' => true]);
+    EstimateLineItem::factory()->for($this->frontOnly, 'option')->create(['name' => 'Closet finish', 'is_closet' => true]);
+    $this->frontOnly->forceFill(['closets_out' => true])->save();
+
+    $agreement = signFor($this->estimate, $this->frontOnly->id, $this->sam)->fresh();
+    expect($agreement->details['scope'])->toMatchArray($scope);
+    $this->actingAs($this->sam)->get(route('leads.agreement', [$this->lead, $agreement]))
+        ->assertSee('Mask the hardware.')->assertDontSee('Hall closet')->assertDontSee('Closet finish')->assertDontSee('https://example.com/public/example');
+    (new SignedAgreementCopy($agreement, $this->sam))->assertSeeInHtml('The sidelights remain untouched.')->assertSeeInText('The sidelights remain untouched.');
+});
+
+test('if the common scope changes during signing the homeowner can review it before accepting', function () {
+    $this->actingAs($this->sam);
+    $page = Livewire::test('pages::leads.estimate-sign', ['lead' => $this->lead, 'estimate' => $this->estimate, 'option' => $this->frontOnly]);
+    app(SaveHomeownerPresentation::class)->handle($this->estimate, ['exclusions' => 'Garage doors are excluded.'], $this->manager);
+    $page->set('signerName', 'Pat Customer')->set('agreed', true)->call('sign', drawnSignature())
+        ->assertHasErrors(['signature'])->assertSee('Reload this agreement');
+    expect(Agreement::query()->count())->toBe(0);
+    Livewire::test('pages::leads.estimate-sign', ['lead' => $this->lead->fresh(), 'estimate' => $this->estimate->fresh(), 'option' => $this->frontOnly->fresh()])
+        ->assertSee('Garage doors are excluded.')->set('signerName', 'Pat Customer')->set('agreed', true)
+        ->call('sign', drawnSignature())->assertHasNoErrors();
+    expect(Agreement::query()->sole()->details['scope'])->toBe(['exclusions' => 'Garage doors are excluded.']);
 });
 
 test('the audit log reads "Agreement signed"', function () {

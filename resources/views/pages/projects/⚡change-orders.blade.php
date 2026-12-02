@@ -32,6 +32,9 @@ new class extends Component {
     #[Locked]
     public int $projectId;
 
+    #[Locked]
+    public ?int $journeyAccountId = null;
+
     public string $changeDescription = '';
 
     public string $changePrice = '';
@@ -54,11 +57,23 @@ new class extends Component {
 
     public string $withdrawReason = '';
 
-    public function mount(Project $project): void
+    public function mount(Project $project, ?int $journeyAccountId = null): void
     {
         $this->authorize('view', $project);
 
         $this->projectId = $project->id;
+        $this->journeyAccountId = $journeyAccountId;
+        if ($journeyAccountId !== null) {
+            $this->authorize('viewOnJourney', [$project, $journeyAccountId]);
+        }
+    }
+
+    public function hydrate(): void
+    {
+        $this->authorize('view', $this->project);
+        if ($this->journeyAccountId !== null) {
+            $this->authorize('viewOnJourney', [$this->project, $this->journeyAccountId]);
+        }
     }
 
     /**

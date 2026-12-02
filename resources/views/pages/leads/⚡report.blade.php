@@ -216,7 +216,26 @@ new #[Title('After-action report')] class extends Component {
             default => __('Report saved.'),
         });
 
-        $this->redirectRoute('leads.show', $lead, navigate: true);
+        if ($lead->account === null || Auth::user()->cannot('view', $lead->account)) {
+            $this->redirectRoute('leads.show', $lead, navigate: true);
+
+            return;
+        }
+
+        $projects = $lead->projects()->standing()
+            ->whereIn('proposal_id', $this->appointment->proposals()->select('proposals.id')->reorder())
+            ->pluck('id');
+
+        $this->redirectRoute('customers.journey', [
+            'account' => $lead->account_id,
+            'lead' => $lead->id,
+            'project' => $projects->count() === 1 ? $projects->first() : null,
+            'stage' => match (true) {
+                $projects->isNotEmpty() => 'handoff',
+                $this->presented === 'yes' => 'estimate',
+                default => 'appointment',
+            },
+        ], navigate: true);
     }
 }; ?>
 

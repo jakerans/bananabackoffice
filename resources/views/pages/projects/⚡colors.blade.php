@@ -33,6 +33,9 @@ new class extends Component {
     #[Locked]
     public int $projectId;
 
+    #[Locked]
+    public ?int $journeyAccountId = null;
+
     /** The line the open dialog is about, or nothing for a new one. */
     #[Locked]
     public ?int $lineId = null;
@@ -58,11 +61,23 @@ new class extends Component {
     /** The day the customer approved, as "2026-10-14". */
     public string $approvedOn = '';
 
-    public function mount(Project $project): void
+    public function mount(Project $project, ?int $journeyAccountId = null): void
     {
         $this->authorize('view', $project);
 
         $this->projectId = $project->id;
+        $this->journeyAccountId = $journeyAccountId;
+        if ($journeyAccountId !== null) {
+            $this->authorize('viewOnJourney', [$project, $journeyAccountId]);
+        }
+    }
+
+    public function hydrate(): void
+    {
+        $this->authorize('view', $this->project);
+        if ($this->journeyAccountId !== null) {
+            $this->authorize('viewOnJourney', [$this->project, $this->journeyAccountId]);
+        }
     }
 
     /**

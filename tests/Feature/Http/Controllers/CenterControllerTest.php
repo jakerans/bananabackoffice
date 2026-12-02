@@ -108,7 +108,7 @@ test('a center is forbidden in a location where the staff member lacks its permi
     $this->actingAs($user)
         ->withSession([CurrentLocation::SESSION_KEY => $lakeview->id])
         ->get(route('sales.home'))
-        ->assertRedirect(route('sales.performance'));
+        ->assertRedirect(route('sales.workspace'));
 
     $this->withSession([CurrentLocation::SESSION_KEY => $riverside->id])
         ->get(route('sales.home'))

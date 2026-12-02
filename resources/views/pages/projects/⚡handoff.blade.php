@@ -45,11 +45,15 @@ new #[Title('Handoff to Production')] class extends Component {
     #[Locked]
     public array $prefilled = [];
 
-    public function mount(Project $project): void
+    #[Locked]
+    public ?int $journeyAccountId = null;
+
+    public function mount(Project $project, ?int $journeyAccountId = null): void
     {
         $this->authorize('completeHandoff', $project);
 
         $this->projectId = $project->id;
+        $this->journeyAccountId = $journeyAccountId;
 
         $saved = $project->handoff;
 
@@ -75,6 +79,15 @@ new #[Title('Handoff to Production')] class extends Component {
             $this->handoff['colorsDetails'] = (string) $saved->colors_details;
             $this->handoff['otherNotes'] = (string) $saved->other_notes;
             $this->handoff['companyCamUrl'] = (string) $saved->company_cam_url;
+        }
+    }
+
+    public function hydrate(): void
+    {
+        $this->authorize('completeHandoff', $this->project);
+
+        if ($this->journeyAccountId !== null) {
+            $this->authorize('viewOnJourney', [$this->project, $this->journeyAccountId]);
         }
     }
 
@@ -106,15 +119,21 @@ new #[Title('Handoff to Production')] class extends Component {
         $this->authorize('completeHandoff', $this->project);
         $this->resetValidation();
 
-        $first = $this->project->handoff === null;
+        $handoff = $completeProjectHandoff->handle($this->project, $this->handoff, Auth::user());
+        $project = $this->project->refresh();
 
-        $completeProjectHandoff->handle($this->project, $this->handoff, Auth::user());
+        Flux::toast(variant: 'success', text: match (true) {
+            ! $handoff->wasRecentlyCreated => __('Handoff answers saved.'),
+            $project->awaiting_deposit => __('Handoff complete. Waiting for the deposit.'),
+            default => __('Handoff complete. Production can take this project now.'),
+        });
 
-        Flux::toast(variant: 'success', text: $first
-            ? __('Handoff complete. Production can take this project now.')
-            : __('Handoff answers saved.'));
-
-        $this->redirectRoute('projects.show', $this->projectId, navigate: true);
+        $this->redirectRoute('customers.journey', [
+            'account' => $project->account_id,
+            'lead' => Auth::user()->can('view', $project->lead) ? $project->lead_id : null,
+            'project' => $project->id,
+            'stage' => $project->awaiting_deposit ? 'handoff' : 'production',
+        ], navigate: true);
     }
 }; ?>
 
@@ -134,12 +153,14 @@ new #[Title('Handoff to Production')] class extends Component {
         ];
     @endphp
 
+    @if ($journeyAccountId === null)
     <div>
-        <flux:link :href="route('projects.show', $project)" wire:navigate class="text-sm">&larr; {{ $project->title }}</flux:link>
+        <flux:link :href="route('customers.journey', ['account' => $project->account_id, 'lead' => Auth::user()->can('view', $project->lead) ? $project->lead_id : null, 'project' => $project, 'stage' => 'handoff'])" wire:navigate class="text-sm">&larr; {{ __('Customer journey') }}</flux:link>
     </div>
+    @endif
 
     <div>
-        <flux:heading size="xl" level="1">{{ $project->handoff === null ? __('Handoff to Production') : __('Change the handoff answers') }}</flux:heading>
+        <flux:heading size="xl" :level="$journeyAccountId === null ? 1 : 2">{{ $project->handoff === null ? __('Handoff to Production') : __('Change the handoff answers') }}</flux:heading>
         <flux:subheading>
             {{ $project->handoff === null
                 ? __('Production cannot take this project until these are answered. Every question needs an answer; "None" is an answer.')

@@ -4838,6 +4838,19 @@ The detail: [slice-44-colors-plan.md](slice-44-colors-plan.md).
 4. **Hover explanations are not started:** they need the list of terms and
    figures Jacob wants explained.
 
+## Customer timeline and guided sales visit (2026-12-02)
+
+Jacob approved guided visits and a homeowner-facing presentation, and asked
+for a customer record with a connected dot for each stage from lead through
+job completion. Selecting a dot opens that stage's work while retaining the
+customer. The wider department tabs remain available. The selected inquiry or
+sold job identifies the work when a customer has more than one. Section 11
+of [the product architecture](product-architecture.md) records the navigation.
+Decision 197's largest-first guided presentation now also supports comparing
+two options chosen by the rep. The estimate can include customer-facing scope
+and an expressly selected public reference. Private field notes and job files
+remain internal.
+
 ## Future decisions already constrained by the brief
 
 - Estimates hold any number of named, ordered options. No fixed tiers.

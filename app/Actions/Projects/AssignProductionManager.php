@@ -6,10 +6,12 @@ use App\Actions\Audit\RecordAuditEvent;
 use App\Enums\AuditAction;
 use App\Enums\ProjectProductionState;
 use App\Enums\Role;
+use App\Models\Location;
 use App\Models\Project;
 use App\Models\User;
 use App\Notifications\ProjectNotice;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -23,6 +25,19 @@ class AssignProductionManager
     public const string TAKEN = 'taken';
 
     public function __construct(private RecordAuditEvent $recordAuditEvent) {}
+
+    /** @return Collection<int, User> */
+    public static function candidates(Location $location): Collection
+    {
+        return User::query()
+            ->where('is_active', true)
+            ->whereHas('accessGrants', fn ($query) => $query->where('role', Role::ProductionManager))
+            ->with('accessGrants')
+            ->orderBy('name')
+            ->get()
+            ->filter(fn (User $user): bool => $user->holdsRoleAt(Role::ProductionManager, $location))
+            ->values();
+    }
 
     /**
      * Make someone the Production Manager of a Project, or change who it is
@@ -66,6 +81,12 @@ class AssignProductionManager
      */
     public function place(Project $project, User $manager, string $how, ?string $note, User $actor): void
     {
+        if ($project->awaiting_deposit && $project->production_manager_id === null) {
+            throw ValidationException::withMessages([
+                'productionManagerId' => __('This job is waiting for its deposit before Production can take it.'),
+            ]);
+        }
+
         if (! $project->hasHandoff()) {
             throw ValidationException::withMessages([
                 'productionManagerId' => __('The salesperson has not completed the handoff yet. Production takes a project once they have.'),

@@ -10,6 +10,7 @@ use App\Actions\Estimates\SaveEstimateArea;
 use App\Actions\Estimates\SaveEstimateLineItem;
 use App\Actions\Estimates\SaveEstimateOption;
 use App\Actions\Estimates\SaveEstimateSurface;
+use App\Actions\Estimates\SaveHomeownerPresentation;
 use App\Actions\QuickBooks\SyncEstimateToQuickBooks;
 use App\Enums\AreaShape;
 use App\Enums\EstimateType;
@@ -88,6 +89,9 @@ new #[Title('Estimate')] class extends Component {
 
     /** @var array{name: string, description: string} */
     public array $optionForm = ['name' => '', 'description' => ''];
+
+    /** @var array<string, mixed> The text and public reference the rep chooses to share with the homeowner. */
+    public array $presentationForm = [];
 
     /** @var list<int|string> */
     public array $discountIds = [];
@@ -278,6 +282,23 @@ new #[Title('Estimate')] class extends Component {
         $this->asForm('optionForm', fn () => $saveEstimateOption->handle($this->estimate, $this->option, $this->optionForm, $this->user()));
         $this->changed();
         Flux::modal('estimate-option')->close();
+    }
+
+    public function editPresentation(): void
+    {
+        $this->authorize('update', $this->estimate);
+        $this->resetValidation();
+        $this->presentationForm = $this->estimate->homeowner_presentation ?? [];
+        $this->presentationForm['approved'] = false;
+        Flux::modal('homeowner-presentation')->show();
+    }
+
+    public function savePresentation(SaveHomeownerPresentation $savePresentation): void
+    {
+        $this->asForm('presentationForm', fn () => $savePresentation->handle($this->estimate, $this->presentationForm, $this->user()));
+        unset($this->estimate);
+        Flux::modal('homeowner-presentation')->close();
+        Flux::toast(variant: 'success', text: __('Homeowner presentation saved.'));
     }
 
     public function copyOption(SaveEstimateOption $saveEstimateOption): void
@@ -761,7 +782,11 @@ new #[Title('Estimate')] class extends Component {
     @endphp
 
     <div class="flex flex-col gap-2">
-        <flux:link :href="route('leads.show', $leadId)" wire:navigate class="text-sm">{{ __('Back to the lead') }}</flux:link>
+        @if ($estimate->lead->account !== null && auth()->user()->can('view', $estimate->lead->account))
+            <flux:link :href="route('customers.journey', ['account' => $estimate->lead->account, 'lead' => $leadId, 'stage' => 'estimate'])" wire:navigate class="text-sm">&larr; {{ __('Customer timeline') }}</flux:link>
+        @else
+            <flux:link :href="route('leads.show', $leadId)" wire:navigate class="text-sm">{{ __('Back to the lead') }}</flux:link>
+        @endif
         <div class="flex flex-wrap items-end justify-between gap-3">
             <div>
                 <flux:heading size="xl" level="1">{{ __(':type estimate', ['type' => $estimate->estimate_type->label()]) }}</flux:heading>
@@ -774,6 +799,7 @@ new #[Title('Estimate')] class extends Component {
             <div class="flex flex-wrap gap-2">
                 <flux:button size="sm" variant="primary" icon="presentation-chart-bar" :href="route('leads.estimate.present', [$leadId, $estimateId])" wire:navigate data-test="present">{{ __('Present') }}</flux:button>
                 @if ($editable)
+                    <flux:button size="sm" wire:click="editPresentation">{{ __('Prepare presentation') }}</flux:button>
                     <flux:modal.trigger name="estimate-reprice">
                         <flux:button size="sm" icon="arrow-path" data-test="reprice">{{ __('Reprice with today\'s prices') }}</flux:button>
                     </flux:modal.trigger>
@@ -1062,6 +1088,33 @@ new #[Title('Estimate')] class extends Component {
     </div>
 
     @if ($editable)
+        <flux:modal name="homeowner-presentation" class="w-full max-w-xl">
+            <form wire:submit="savePresentation" class="flex flex-col gap-5">
+                <div>
+                    <flux:heading size="lg">{{ __('Prepare the homeowner presentation') }}</flux:heading>
+                    <flux:subheading>{{ __('These optional details apply to every option. The homeowner sees them on the tablet and in the signed agreement.') }}</flux:subheading>
+                </div>
+                @foreach (Estimate::PRESENTATION_SCOPE as $field => $label)
+                    <flux:textarea wire:model="presentationForm.{{ $field }}" :label="__($label)" rows="2" maxlength="1200" wire:key="presentation-field-{{ $field }}" />
+                @endforeach
+                <fieldset class="flex flex-col gap-3 rounded-lg border border-zinc-200 p-4">
+                    <legend class="px-1 font-medium">{{ __('Public reference (optional)') }}</legend>
+                    <flux:select wire:model="presentationForm.reference_kind" :label="__('What would you like to show?')">
+                        <flux:select.option value="">{{ __('No reference') }}</flux:select.option>
+                        @foreach (Estimate::PRESENTATION_REFERENCES as $kind => $label)
+                            <flux:select.option :value="$kind">{{ __($label) }}</flux:select.option>
+                        @endforeach
+                    </flux:select>
+                    <flux:input wire:model="presentationForm.reference_url" type="url" :label="__('Public link')" placeholder="https://" :description="__('Use a published page approved for this location. References appear only in the presentation.')" />
+                    <flux:checkbox wire:model="presentationForm.approved" :label="__('I verified this page is public and approved to share with this homeowner.')" />
+                </fieldset>
+                <div class="flex justify-end gap-2">
+                    <flux:modal.close><flux:button type="button">{{ __('Cancel') }}</flux:button></flux:modal.close>
+                    <flux:button type="submit" variant="primary">{{ __('Save presentation') }}</flux:button>
+                </div>
+            </form>
+        </flux:modal>
+
         <flux:modal name="estimate-option" class="w-full max-w-lg">
             <form wire:submit="saveOption" class="flex flex-col gap-5">
                 <flux:heading size="lg">{{ __('Name and describe this option') }}</flux:heading>

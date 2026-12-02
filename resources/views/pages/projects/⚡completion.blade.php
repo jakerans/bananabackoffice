@@ -54,11 +54,24 @@ new class extends Component {
 
     public string $punchDoneOn = '';
 
-    public function mount(Project $project): void
+    #[Locked]
+    public ?int $journeyAccountId = null;
+
+    public function mount(Project $project, ?int $journeyAccountId = null): void
     {
         $this->authorize('view', $project);
 
         $this->projectId = $project->id;
+        $this->journeyAccountId = $journeyAccountId;
+    }
+
+    public function hydrate(): void
+    {
+        $this->authorize('view', $this->project);
+
+        if ($this->journeyAccountId !== null) {
+            $this->authorize('viewOnJourney', [$this->project, $this->journeyAccountId]);
+        }
     }
 
     public function updated(string $property): void
@@ -269,7 +282,7 @@ new class extends Component {
                                 @endif
                             </div>
                             {{-- What was found, and it fixed (slice 16, step 16c). --}}
-                            <livewire:pages::projects.photos :attachable="$item" :key="'photos-punch-'.$item->id" />
+                            <livewire:pages::projects.photos :attachable="$item" :journey-account-id="$journeyAccountId" :key="'photos-punch-'.$item->id" />
                         </div>
                     @empty
                         <flux:text class="text-sm" data-test="punch-none">{{ __('Nothing to touch up.') }}</flux:text>
@@ -277,7 +290,7 @@ new class extends Component {
                 </div>
 
                 {{-- Photos taken at the walkthrough (slice 16, step 16c). --}}
-                <livewire:pages::projects.photos :attachable="$project" title="Walkthrough photos" :key="'photos-walkthrough-'.$project->id" />
+                <livewire:pages::projects.photos :attachable="$project" title="Walkthrough photos" :journey-account-id="$journeyAccountId" :key="'photos-walkthrough-'.$project->id" />
             @endif
         </li>
 

@@ -269,6 +269,7 @@ test('a salesperson sees their own appointments and a manager sees their locatio
     Livewire::actingAs($this->sam)->test('pages::sales.calendar')
         ->assertSee('Your upcoming appointments')
         ->assertSee('Sam Customer')
+        ->assertSee(route('customers.journey', ['account' => $sams->account_id, 'lead' => $sams, 'stage' => 'appointment']))
         ->assertSee('3:00 PM to 4:30 PM EDT')
         ->assertDontSee('Colleague Customer')
         ->assertDontSee('Harbor Customer')

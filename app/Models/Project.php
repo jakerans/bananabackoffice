@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\ColorReadiness;
+use App\Enums\Permission;
 use App\Enums\ProjectProductionState;
 use App\Support\Attachments\HasPhotos;
 use App\Support\Attachments\KeepsPhotos;
@@ -381,6 +382,23 @@ class Project extends Model implements HasPhotos
     protected function releasedToProduction(Builder $query): void
     {
         $query->where('projects.awaiting_deposit', false);
+    }
+
+    /**
+     * Jobs that may be opened from the customer journey. Production-only
+     * staff join a job after release; sales, managers and Finance see the deposit hold.
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function visibleOnJourneyTo(Builder $query, User $user): void
+    {
+        $locations = $user->locationsWhere(Permission::ViewProjects);
+        $beforeRelease = $locations->filter(fn (Location $location): bool => $user->hasPermissionAt(Permission::ViewLeads, $location)
+            || $user->hasPermissionAt(Permission::FinanceAccess, $location));
+
+        $query->whereIn('projects.location_id', $locations->modelKeys())
+            ->where(fn (Builder $jobs) => $jobs->releasedToProduction()->orWhereIn('projects.location_id', $beforeRelease->modelKeys()));
     }
 
     /**

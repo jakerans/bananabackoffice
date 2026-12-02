@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Projects\AssignProductionManager;
 use App\Actions\Projects\EditProject;
 use App\Actions\Projects\RecordWelcomeCall;
 use App\Actions\Projects\SetProjectTimeframe;
@@ -75,7 +76,15 @@ new #[Title('Project')] class extends Component {
     #[Locked]
     public int $projectId;
 
+    #[Locked]
+    public bool $journeyMode = false;
+
+    #[Locked]
+    public ?int $journeyAccountId = null;
+
     public string $projectTitle = '';
+
+    public ?int $productionManagerId = null;
 
     public string $projectDescription = '';
 
@@ -95,17 +104,25 @@ new #[Title('Project')] class extends Component {
 
     public string $timeframeReason = '';
 
-    public function mount(Project $project): void
+    public function mount(Project $project, bool $journeyMode = false, ?int $journeyAccountId = null): void
     {
         $this->authorize('view', $project);
 
         $this->projectId = $project->id;
+        $this->journeyMode = $journeyMode;
+        $this->journeyAccountId = $journeyMode ? ($journeyAccountId ?? $project->account_id) : null;
     }
 
     #[Computed]
     public function project(): Project
     {
-        return Project::query()->with(['location', 'account', 'contact', 'property', 'services', 'proposal.agreement', 'lead', 'handoff', 'timeframes'])->findOrFail($this->projectId);
+        $project = Project::query()
+            ->when($this->journeyMode, fn ($jobs) => $jobs->where('account_id', $this->journeyAccountId)->visibleOnJourneyTo(Auth::user()))
+            ->with(['location', 'account', 'contact', 'property', 'services', 'proposal.agreement', 'lead', 'handoff', 'timeframes'])
+            ->findOrFail($this->projectId);
+        $this->authorize('view', $project);
+
+        return $project;
     }
 
     /**
@@ -242,6 +259,15 @@ new #[Title('Project')] class extends Component {
         unset($this->project, $this->activity);
 
         Flux::toast(variant: 'success', text: __('It is yours. This project is now in pre-production.'));
+    }
+
+    public function assignFirstManager(AssignProductionManager $assign): void
+    {
+        $project = $this->project;
+        $this->authorize('assignProductionManager', $project);
+        abort_if($project->production_manager_id !== null, 409, __('Reload to see the current handoff.'));
+        $assign->handle($project, $this->productionManagerId, null, Auth::user());
+        unset($this->project, $this->activity);
     }
 
     /**
@@ -427,13 +453,19 @@ new #[Title('Project')] class extends Component {
         $when = fn (Appointment $appointment): string => $appointment->starts_at->copy()->timezone($appointment->timezone)->format('D, M j, Y \a\t g:i A T');
     @endphp
 
-    @if (Auth::user()->hasPermissionAt(Permission::ProductionAccess, $project->location))
-        <div>
+    @unless ($journeyMode)
+    <div class="flex flex-wrap items-center gap-4">
+        @can('viewOnJourney', [$project, $project->account_id])
+            <flux:link :href="route('customers.journey', ['account' => $project->account, 'project' => $project->id])" wire:navigate class="text-sm">&larr; {{ __('Customer timeline') }}</flux:link>
+        @endcan
+        @if (Auth::user()->hasPermissionAt(Permission::ProductionAccess, $project->location))
             <flux:link :href="route('production.workspace', ['location' => $project->location_id])" wire:navigate class="text-sm" data-test="project-workspace-link">&larr; {{ __('Workspace') }}</flux:link>
-        </div>
-    @endif
+        @endif
+    </div>
+    @endunless
 
     <div class="flex flex-wrap items-start justify-between gap-4">
+        @unless ($journeyMode)
         <div class="flex flex-col gap-2">
             <flux:heading size="xl" level="1" data-test="project-title">{{ $project->title }}</flux:heading>
 
@@ -459,14 +491,30 @@ new #[Title('Project')] class extends Component {
                 <span class="text-sm text-zinc-600">{{ $project->location->name }}</span>
             </div>
         </div>
+        @endunless
 
-        <div class="flex flex-wrap gap-2">
+        <div id="project-step-owner" class="flex scroll-mt-20 flex-wrap gap-2">
             @can('take', $project)
                 <flux:button variant="primary" wire:click="take" data-test="take-project">{{ __('Take this project') }}</flux:button>
             @endcan
+            @can('assignProductionManager', $project)
+                @if ($project->handoff !== null && ! $project->awaiting_deposit && $project->production_manager_id === null)
+                    <form wire:submit="assignFirstManager" class="flex flex-wrap items-end gap-2">
+                        <flux:select wire:model="productionManagerId" :label="__('Production manager')">
+                            <flux:select.option value="">{{ __('Choose a manager') }}</flux:select.option>
+                            @foreach (AssignProductionManager::candidates($project->location) as $candidate)
+                                <flux:select.option :value="$candidate->id" wire:key="candidate-{{ $candidate->id }}">{{ $candidate->name }}</flux:select.option>
+                            @endforeach
+                        </flux:select>
+                        <flux:button type="submit">{{ __('Assign to job') }}</flux:button>
+                    </form>
+                @endif
+            @endcan
 
             @can('update', $project)
+                @unless ($journeyMode)
                 <flux:button icon="pencil-square" wire:click="openEdit" data-test="edit-project">{{ __('Edit title') }}</flux:button>
+                @endunless
             @endcan
         </div>
     </div>
@@ -495,7 +543,9 @@ new #[Title('Project')] class extends Component {
         @endif
 
         {{-- The whole way through, in order, with what is next (slice 39). --}}
-        <x-project.path :path="\App\Support\Projects\ProductionPath::for($project)" />
+        @unless ($journeyMode)
+            <x-project.path :path="\App\Support\Projects\ProductionPath::for($project)" />
+        @endunless
 
         {{-- Ready to schedule? Worked out from what is recorded; nobody ticks it (slice 10, step 10c). --}}
         @php
@@ -547,6 +597,7 @@ new #[Title('Project')] class extends Component {
             </div>
         </div>
 
+        @unless ($journeyMode)
         <div id="project-step-handoff" class="flex scroll-mt-20 flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="project-handoff">
             <div class="flex flex-wrap items-start justify-between gap-3">
                 <div>
@@ -610,6 +661,7 @@ new #[Title('Project')] class extends Component {
         </div>
 
         {{-- Pre-production: what the job still needs once a Production Manager has it (slice 10, step 10a). --}}
+        @endunless
         @if ($project->production_manager_id !== null)
             @php
                 $timeframe = RoughTimeframe::of($project);
@@ -623,7 +675,7 @@ new #[Title('Project')] class extends Component {
                     <flux:subheading>{{ __('What this job has and still needs before it is scheduled.') }}</flux:subheading>
                 </div>
 
-                <div class="flex items-start justify-between gap-3" data-test="project-welcome-call">
+                <div class="flex flex-wrap items-start justify-between gap-3" data-test="project-welcome-call">
                     <div class="flex min-w-0 flex-1 flex-col gap-1">
                         <div class="text-sm font-medium text-zinc-500">{{ __('Welcome call') }}</div>
 
@@ -642,6 +694,15 @@ new #[Title('Project')] class extends Component {
                                     <flux:badge size="sm" color="rose" data-test="welcome-call-behind">{{ __('Falling behind') }}</flux:badge>
                                 @endif
                             </div>
+                            <div class="text-sm text-ink">
+                                {{ $project->contact?->fullName() ?? $project->account->display_name }} &middot; {{ $project->property->summary() }}
+                            </div>
+                            @if ($project->contact?->displayPhone() !== null)
+                                <flux:link :href="'tel:'.($project->contact->phone_normalized ?? $project->contact->phone)" class="self-start text-sm">{{ __('Call :phone', ['phone' => $project->contact->displayPhone()]) }}</flux:link>
+                            @endif
+                            @if (filled($project->handoff?->promises))
+                                <div class="whitespace-pre-line text-sm">{{ __('Promised at the sale') }} &middot; {{ $project->handoff->promises }}</div>
+                            @endif
                             @if ($callDueAt !== null)
                                 <div class="text-sm text-zinc-500" data-test="welcome-call-due">
                                     @if ($project->deposit_paid_at !== null)
@@ -703,12 +764,12 @@ new #[Title('Project')] class extends Component {
 
             {{-- The Color Specification (slice 10, step 10b). --}}
             <div id="project-step-colors" class="scroll-mt-20">
-                <livewire:pages::projects.colors :project="$project" :key="'colors-'.$project->id" />
+                <livewire:pages::projects.colors :project="$project" :journey-account-id="$journeyAccountId" :key="'colors-'.$project->id" />
             </div>
 
             {{-- The walkthrough, punch list and signoff (slice 14, step 14b): once all the work has finished. --}}
             <div id="project-step-completion" class="scroll-mt-20">
-                @if (in_array($project->production_state, [\App\Enums\ProjectProductionState::WorkComplete, \App\Enums\ProjectProductionState::SignedOff], true))
+                @if (! $journeyMode && in_array($project->production_state, [\App\Enums\ProjectProductionState::WorkComplete, \App\Enums\ProjectProductionState::SignedOff], true))
                     <livewire:pages::projects.completion :project="$project" :key="'completion-'.$project->id" />
                 @endif
             </div>
@@ -716,14 +777,15 @@ new #[Title('Project')] class extends Component {
             {{-- Work Packages and the dates offered to the customer (slice 11, step 11a): once the job is ready to schedule, and kept in view after. --}}
             <div id="project-step-work" class="scroll-mt-20">
                 @if ($readiness->isReadyToSchedule() || $project->workPackages()->exists())
-                    <livewire:pages::projects.work :project="$project" :key="'work-'.$project->id" />
+                    <livewire:pages::projects.work :project="$project" :journey-account-id="$journeyAccountId" :key="'work-'.$project->id" />
                 @endif
             </div>
         @endif
     @endunless
 
     {{-- The customer's change orders (slice 18, step 18a), and their invoices and payments (slice 17), kept in view on a cancelled job too. --}}
-    <livewire:pages::projects.change-orders :project="$project" :key="'change-orders-'.$project->id" />
+    <livewire:pages::projects.change-orders :project="$project" :journey-account-id="$journeyAccountId" :key="'change-orders-'.$project->id" />
+    @unless ($journeyMode)
     <div id="project-step-payments" class="scroll-mt-20">
         <livewire:pages::projects.payments :project="$project" :key="'payments-'.$project->id" />
     </div>
@@ -810,8 +872,8 @@ new #[Title('Project')] class extends Component {
                 <div>
                     <dt class="text-sm text-zinc-500">{{ __('Customer') }}</dt>
                     <dd class="text-ink">
-                        @can('view', $project->account)
-                            <flux:link :href="route('customers.show', $project->account_id)" wire:navigate>{{ $project->account->display_name }}</flux:link>
+                        @can('viewOnJourney', [$project, $project->account_id])
+                            <flux:link :href="route('customers.journey', ['account' => $project->account_id, 'project' => $project->id])" wire:navigate>{{ $project->account->display_name }}</flux:link>
                         @else
                             {{ $project->account->display_name }}
                         @endcan
@@ -886,6 +948,8 @@ new #[Title('Project')] class extends Component {
             </ol>
         </div>
     </div>
+
+    @endunless
 
     {{-- Pre-production dialogs. Kept on the page by what the person may do, so each can close properly. --}}
     @can('managePreProduction', $project)

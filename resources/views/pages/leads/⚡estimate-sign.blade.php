@@ -42,6 +42,10 @@ new #[Title('Customer agreement')] #[Layout('layouts::presentation')] class exte
     #[Locked]
     public int $knownLifecycleVersion = 0;
 
+    /** @var array<string, string> */
+    #[Locked]
+    public array $reviewedScope = [];
+
     public string $signerName = '';
 
     public bool $agreed = false;
@@ -55,6 +59,7 @@ new #[Title('Customer agreement')] #[Layout('layouts::presentation')] class exte
         $this->estimateId = $estimate->id;
         $this->optionId = $option->id;
         $this->knownLifecycleVersion = (int) $lead->lifecycle_version;
+        $this->reviewedScope = $estimate->presentationScope();
 
         $this->checkTax();
     }
@@ -153,6 +158,7 @@ new #[Title('Customer agreement')] #[Layout('layouts::presentation')] class exte
             request()->ip(),
             request()->userAgent(),
             $this->knownLifecycleVersion,
+            $this->reviewedScope,
         );
 
         Flux::toast(variant: 'success', text: __('Signed. The estimate is sold for :option, and the Project is made.', ['option' => $this->option->name]));

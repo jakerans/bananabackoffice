@@ -41,6 +41,9 @@ new #[Title('Customer')] class extends AddressCapturePage {
 
     public Account $account;
 
+    #[Locked]
+    public string $journeyUrl;
+
     /** The connection being edited, or null while adding a new person. */
     #[Locked]
     public ?int $editingLinkId = null;
@@ -101,6 +104,12 @@ new #[Title('Customer')] class extends AddressCapturePage {
         $this->authorize('view', $account);
 
         $this->account = $account;
+        $this->journeyUrl = route('customers.journey', array_filter([
+            'account' => $account,
+            'lead' => request()->integer('lead'),
+            'project' => request()->integer('project'),
+            'stage' => is_string(request()->query('stage')) ? request()->query('stage') : null,
+        ]));
 
         $this->startAddressCapture();
     }
@@ -873,7 +882,7 @@ new #[Title('Customer')] class extends AddressCapturePage {
 
 <section class="mx-auto flex w-full max-w-5xl flex-col gap-6">
     <div>
-        <flux:link :href="route('customers')" wire:navigate class="text-sm">&larr; {{ __('Customers') }}</flux:link>
+        <flux:link :href="$journeyUrl" wire:navigate class="text-sm">&larr; {{ __('Customer journey') }}</flux:link>
     </div>
 
     <div class="flex flex-wrap items-start justify-between gap-4">
@@ -1012,7 +1021,7 @@ new #[Title('Customer')] class extends AddressCapturePage {
                                 <div class="text-sm text-zinc-600" data-test="contact-other-customers">
                                     {{ __('Also a contact of:') }}
                                     @foreach ($this->otherCustomers->get($contact->id) as $other)
-                                        <a href="{{ route('customers.show', $other->account) }}" wire:navigate class="underline decoration-zinc-300 underline-offset-2 hover:decoration-ink">{{ $other->account->display_name }}</a>@if ($other->roleLabels() !== []) ({{ implode(', ', $other->roleLabels()) }})@endif{{ $loop->last ? '' : ', ' }}
+                                        <a href="{{ route('customers.journey', $other->account) }}" wire:navigate class="underline decoration-zinc-300 underline-offset-2 hover:decoration-ink">{{ $other->account->display_name }}</a>@if ($other->roleLabels() !== []) ({{ implode(', ', $other->roleLabels()) }})@endif{{ $loop->last ? '' : ', ' }}
                                     @endforeach
                                 </div>
                             @endif

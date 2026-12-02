@@ -99,7 +99,7 @@ test('a household is created with its primary contact and named after them', fun
         ->set('contactRoles', ['owner', 'billing_contact'])
         ->call('save')
         ->assertHasNoErrors()
-        ->assertRedirect(route('customers.show', Account::query()->sole()));
+        ->assertRedirect(route('customers.journey', Account::query()->sole()));
 
     $account = Account::query()->sole();
 

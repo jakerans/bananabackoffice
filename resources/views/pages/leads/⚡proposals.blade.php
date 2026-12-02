@@ -102,11 +102,21 @@ new class extends Component {
     #[Locked]
     public int $knownLifecycleVersion = 0;
 
-    public function mount(Lead $lead): void
+    #[Locked]
+    public ?int $journeyAccountId = null;
+
+    public function mount(Lead $lead, ?int $journeyAccountId = null): void
     {
         $this->authorize('view', $lead);
 
         $this->leadId = $lead->id;
+        $this->journeyAccountId = $journeyAccountId;
+    }
+
+    public function hydrate(): void
+    {
+        $this->authorize('view', $this->lead);
+        abort_if($this->journeyAccountId !== null && $this->lead->account_id !== $this->journeyAccountId, 404);
     }
 
     /**

@@ -95,7 +95,7 @@ new #[Title('Calendar')] class extends Component {
                     ->whereIn('location_id', $managed)
                     ->orWhere(fn (Builder $own) => $own->where('salesperson_id', $user->id)->whereIn('location_id', $viewable));
             })
-            ->with(['account', 'location'])
+            ->with(['account', 'location', 'lead.account' => fn ($accounts) => $accounts->visibleTo($user)])
             ->orderBy('starts_at')
             ->orderBy('id')
             ->get()
@@ -137,7 +137,7 @@ new #[Title('Calendar')] class extends Component {
     public function days(): Collection
     {
         return $this->upcoming()
-            ->with(['account', 'property', 'location'])
+            ->with(['account', 'property', 'location', 'lead.account' => fn ($accounts) => $accounts->visibleTo(Auth::user())])
             ->orderBy('starts_at')
             ->orderBy('id')
             ->limit(self::LIMIT)
@@ -295,6 +295,12 @@ new #[Title('Calendar')] class extends Component {
 }; ?>
 
 <section class="mx-auto flex w-full max-w-4xl flex-col gap-6">
+    @php
+        $visitUrl = fn (Appointment $appointment): string => $appointment->lead->account !== null
+            ? route('customers.journey', ['account' => $appointment->lead->account_id, 'lead' => $appointment->lead_id, 'stage' => 'appointment'])
+            : route('leads.show', $appointment->lead_id);
+    @endphp
+
     <div>
         <flux:heading size="xl" level="1">{{ __('Calendar') }}</flux:heading>
         <flux:subheading>
@@ -379,7 +385,7 @@ new #[Title('Calendar')] class extends Component {
                     <div wire:key="calendar-cell-{{ $day->toDateString() }}" @class(['flex min-h-24 flex-col gap-1 border-b border-e border-zinc-100 p-1.5', 'bg-zinc-50 text-zinc-400' => ! $inMonth]) data-test="calendar-cell" data-day="{{ $day->toDateString() }}">
                         <span @class(['self-end rounded-full px-1.5 text-xs tabular-nums', 'bg-banana font-bold text-ink' => $day->toDateString() === $today, 'text-zinc-600' => $inMonth && $day->toDateString() !== $today])>{{ $day->day }}</span>
                         @foreach ($held as $appointment)
-                            <a wire:key="calendar-cell-appointment-{{ $appointment->id }}" href="{{ route('leads.show', $appointment->lead_id) }}" wire:navigate
+                            <a wire:key="calendar-cell-appointment-{{ $appointment->id }}" href="{{ $visitUrl($appointment) }}" wire:navigate
                                 @class(['block rounded px-1.5 py-1 leading-tight no-underline', 'bg-emerald-50 text-emerald-900' => $appointment->state === AppointmentState::Booked, 'bg-zinc-100 text-zinc-600' => $appointment->state !== AppointmentState::Booked])
                                 data-test="calendar-cell-appointment">
                                 <span class="block font-semibold tabular-nums">{{ $appointment->starts_at->copy()->timezone($appointment->timezone)->format('g:i A') }}@isset($states[$appointment->state->value]) &middot; {{ $states[$appointment->state->value] }}@endisset</span>
@@ -422,7 +428,7 @@ new #[Title('Calendar')] class extends Component {
                                 <div class="font-medium tabular-nums text-ink">
                                     {{ $startsAt->format('g:i A') }} {{ __('to') }} {{ $endsAt->format('g:i A T') }}
                                 </div>
-                                <a href="{{ route('leads.show', $appointment->lead_id) }}" wire:navigate class="font-semibold text-wall-teal underline">
+                                <a href="{{ $visitUrl($appointment) }}" wire:navigate class="font-semibold text-wall-teal underline">
                                     {{ $appointment->account->display_name }}
                                 </a>
                                 <div class="text-sm text-zinc-700">{{ $appointment->property->summary() }}</div>

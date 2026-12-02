@@ -200,6 +200,29 @@ test('a cancelled project is in none of the lists', function () {
     workspacePage($this->manager)->assertDontSee('2 Elm St')->assertDontSee('3 Pine St')->assertSee('1 Oak St');
 });
 
+test('a manager assigns a released job from its project page', function () {
+    Livewire::actingAs($this->manager)->test('pages::projects.show', ['project' => $this->elm])
+        ->assertSee('Assign to job')
+        ->set('productionManagerId', $this->pam->id)
+        ->call('assignFirstManager')
+        ->assertHasNoErrors()
+        ->assertDontSee('Assign to job');
+
+    expect($this->elm->fresh()->production_manager_id)->toBe($this->pam->id);
+});
+
+test('a project waiting for its deposit cannot be assigned from the project page', function () {
+    $this->elm->forceFill(['awaiting_deposit' => true])->save();
+
+    Livewire::actingAs($this->manager)->test('pages::projects.show', ['project' => $this->elm])
+        ->assertDontSee('Assign to job')
+        ->set('productionManagerId', $this->pat->id)
+        ->call('assignFirstManager')
+        ->assertHasErrors('productionManagerId');
+
+    expect($this->elm->fresh()->production_manager_id)->toBeNull();
+});
+
 test('a production manager takes a ready job from its own page too', function () {
     Livewire::actingAs($this->pam)->test('pages::projects.show', ['project' => $this->elm])
         ->assertSee('Production: New from Sales')

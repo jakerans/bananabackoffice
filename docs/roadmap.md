@@ -2,6 +2,13 @@
 
 ## Where we are
 
+**Customer timeline and guided sales visit (2026-12-02).** Jacob approved
+opening the selected customer's inquiry or job at its current stage, doing
+appointment, estimate, handoff and production work in that context, and
+adding a homeowner presentation to the visit. The department queues and
+calendar continue to manage work across customers. See
+[product architecture, section 11](product-architecture.md).
+
 **Checkpoint A — Secure branded foundation — is approved and merged into `main`
 (2026-10-04).**
 **Current: slices 1 to 4 are built and merged into `main`, and slice 5's rulebook

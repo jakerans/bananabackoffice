@@ -6,6 +6,7 @@ use App\Actions\Estimates\SaveEstimateLineItem;
 use App\Actions\Estimates\SaveEstimateOption;
 use App\Actions\Estimates\SaveEstimateSurface;
 use App\Actions\Estimates\StartEstimate;
+use App\Actions\Leads\SaveDiscovery;
 use App\Enums\DiscountKind;
 use App\Enums\EstimateType;
 use App\Enums\Role;
@@ -22,6 +23,7 @@ use App\Models\TaxRate;
 use App\Models\User;
 use App\Support\Money;
 use App\Support\Pricing\EstimatePricing;
+use Livewire\Livewire;
 
 /*
  * The presentation, step 31d (docs/slice-31-estimating-plan.md; decision
@@ -89,6 +91,45 @@ test('without discounts or tax, the price stands alone', function () {
         ->assertDontSee('Tax included')
         // Nothing comes between the rooms and the price, so there is nothing to add up.
         ->assertDontSee('Rooms and details');
+});
+
+test('a rep prepares only the selected homeowner material and can clear it', function () {
+    app(SaveDiscovery::class)->handle($this->lead, ['wants' => 'Staff-only discovery example'], $this->sam);
+    $this->actingAs($this->sam);
+    $page = Livewire::test('pages::leads.estimate', ['lead' => $this->lead, 'estimate' => $this->estimate])
+        ->call('editPresentation')
+        ->set('presentationForm.recap', 'Refresh the bedroom for the move.')
+        ->set('presentationForm.preparation', 'Cover the oak floor.')
+        ->set('presentationForm.exclusions', 'The built-in shelves are outside this estimate.')
+        ->set('presentationForm.reference_kind', 'project')
+        ->set('presentationForm.reference_url', 'https://example.com/published/bedroom')
+        ->call('savePresentation')->assertHasErrors(['presentationForm.approved'])
+        ->set('presentationForm.approved', true)
+        ->call('savePresentation')->assertHasNoErrors();
+
+    $url = route('leads.estimate.present', [$this->lead, $this->estimate]);
+    $this->get($url)->assertOk()
+        ->assertSee('Refresh the bedroom for the move.')->assertSee('Cover the oak floor.')
+        ->assertSee('The built-in shelves are outside this estimate.')->assertSee('https://example.com/published/bedroom')
+        ->assertDontSee('Staff-only discovery example')->assertSee('Compare two options');
+
+    $page->call('editPresentation')
+        ->set('presentationForm', [])
+        ->call('savePresentation')->assertHasNoErrors();
+    $this->get($url)->assertDontSee('Cover the oak floor.')->assertDontSee('https://example.com/published/bedroom');
+});
+
+test('a presentation refuses an unsafe reference and someone who can only read the estimate', function () {
+    $this->actingAs($this->sam);
+    Livewire::test('pages::leads.estimate', ['lead' => $this->lead, 'estimate' => $this->estimate])
+        ->set('presentationForm', ['reference_kind' => 'review', 'reference_url' => 'javascript:alert(1)', 'approved' => true])
+        ->call('savePresentation')->assertHasErrors(['presentationForm.reference_url']);
+
+    $this->actingAs($this->riley);
+    Livewire::test('pages::leads.estimate', ['lead' => $this->lead, 'estimate' => $this->estimate])
+        ->set('presentationForm.recap', 'Unauthorized edit')
+        ->call('savePresentation')->assertForbidden();
+    expect($this->estimate->fresh()->homeowner_presentation)->toBeNull();
 });
 
 test('each room and each detail shows its own price, and how they come to the option\'s price', function () {

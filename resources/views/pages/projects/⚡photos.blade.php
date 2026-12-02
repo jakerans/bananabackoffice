@@ -34,6 +34,9 @@ new class extends Component {
     #[Locked]
     public int $attachableId;
 
+    #[Locked]
+    public ?int $journeyAccountId = null;
+
     /** What the strip is called: "Photos", "Walkthrough photos". */
     #[Locked]
     public string $title = 'Photos';
@@ -48,13 +51,25 @@ new class extends Component {
 
     public string $photoRemovalReason = '';
 
-    public function mount(Model $attachable, ?string $title = null): void
+    public function mount(Model $attachable, ?string $title = null, ?int $journeyAccountId = null): void
     {
         $this->authorize('view', $attachable);
 
         $this->attachableType = $attachable->getMorphClass();
         $this->attachableId = (int) $attachable->getKey();
         $this->title = $title ?? 'Photos';
+        $this->journeyAccountId = $journeyAccountId;
+        if ($journeyAccountId !== null) {
+            $this->authorize('viewOnJourney', [$this->attachable->photoProject(), $journeyAccountId]);
+        }
+    }
+
+    public function hydrate(): void
+    {
+        $this->authorize('view', $this->attachable);
+        if ($this->journeyAccountId !== null) {
+            $this->authorize('viewOnJourney', [$this->attachable->photoProject(), $this->journeyAccountId]);
+        }
     }
 
     /**

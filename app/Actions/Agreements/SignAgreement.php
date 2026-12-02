@@ -87,6 +87,7 @@ class SignAgreement
 
     /**
      * @param  mixed  $signature  The lines drawn, each a list of [across, down] points from 0 to 1.
+     * @param  array<string, string>|null  $reviewedScope  The homeowner scope when the signature page opened.
      *
      * @throws ValidationException
      * @throws AuthorizationException
@@ -102,6 +103,7 @@ class SignAgreement
         ?string $ip = null,
         ?string $userAgent = null,
         ?int $expectedVersion = null,
+        ?array $reviewedScope = null,
     ): Agreement {
         Gate::forUser($actor)->authorize('manageProposals', $lead);
 
@@ -118,7 +120,7 @@ class SignAgreement
         $lines = self::signatureLines($signature);
         $agreement = null;
 
-        $this->changeLeadLifecycle->handle($lead, $expectedVersion, function () use ($lead, $estimate, $option, $signerName, $lines, $actor, $ip, $userAgent, &$agreement): bool {
+        $this->changeLeadLifecycle->handle($lead, $expectedVersion, function () use ($lead, $estimate, $option, $signerName, $lines, $actor, $ip, $userAgent, $reviewedScope, &$agreement): bool {
             $wording = AgreementWording::current() ?? throw ValidationException::withMessages([
                 'signature' => __('There is no agreement wording yet. The Owner adds it in Pricing Settings.'),
             ]);
@@ -129,6 +131,10 @@ class SignAgreement
 
             if ($estimate->lead_id !== $lead->id || $option === null) {
                 throw ValidationException::withMessages(['signature' => __('This option is not part of this lead\'s estimate.')]);
+            }
+
+            if ($reviewedScope !== null && $estimate->presentationScope() !== $reviewedScope) {
+                throw ValidationException::withMessages(['signature' => __('The project scope changed. Reload this agreement and review the updated scope before signing.')]);
             }
 
             if ($option->total_cents <= 0) {

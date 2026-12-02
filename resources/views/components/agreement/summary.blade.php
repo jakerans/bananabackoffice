@@ -39,6 +39,13 @@
         </div>
     </div>
 
+    @foreach (($details['scope'] ?? []) as $field => $content)
+        <div>
+            <flux:heading level="3">{{ __(\App\Models\Estimate::PRESENTATION_SCOPE[$field]) }}</flux:heading>
+            <p class="mt-1 whitespace-pre-line break-words text-zinc-700">{{ $content }}</p>
+        </div>
+    @endforeach
+
     @if ($details['areas'] !== [])
         <div class="flex flex-col gap-2">
             <flux:heading level="3">{{ __('Rooms and areas') }}</flux:heading>

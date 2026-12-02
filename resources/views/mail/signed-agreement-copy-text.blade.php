@@ -14,6 +14,10 @@
 @if ($details['option']['description'])
 {!! $details['option']['description'] !!}
 @endif
+@foreach (($details['scope'] ?? []) as $field => $content)
+
+{!! __(\App\Models\Estimate::PRESENTATION_SCOPE[$field]) !!}: {!! $content !!}
+@endforeach
 @if ($details['areas'] !== [])
 
 {!! __('Rooms and areas') !!}: {!! implode(', ', $details['areas']) !!}

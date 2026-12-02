@@ -371,12 +371,13 @@ test('the salesperson answers the questions on the page and is taken to the proj
         ->set('handoff.companyCamUrl', 'https://app.companycam.com/projects/4411')
         ->call('save')
         ->assertHasNoErrors()
-        ->assertRedirect(route('projects.show', $this->project));
+        ->assertRedirect(route('customers.journey', ['account' => $this->project->account_id, 'lead' => $this->project->lead_id, 'project' => $this->project, 'stage' => 'production']));
 
     expect($this->project->fresh()->handoff->colors_details)->toBe('SW 7005 Pure White');
 });
 
 test('the page opens on the answers already given, to be changed', function () {
+    $this->project->forceFill(['awaiting_deposit' => true])->save();
     completeHandoff($this->project, $this->sam, ['colorsStatus' => 'chosen', 'colorsDetails' => 'SW 7005']);
 
     handoffPage($this->manager, $this->project->fresh())
@@ -387,7 +388,7 @@ test('the page opens on the answers already given, to be changed', function () {
         ->set('handoff.access', 'Gate code is 7788 now.')
         ->call('save')
         ->assertHasNoErrors()
-        ->assertRedirect(route('projects.show', $this->project));
+        ->assertRedirect(route('customers.journey', ['account' => $this->project->account_id, 'lead' => $this->project->lead_id, 'project' => $this->project, 'stage' => 'handoff']));
 
     expect($this->project->fresh()->handoff->access)->toBe('Gate code is 7788 now.');
 });

@@ -36,6 +36,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon $priced_at When its prices were last taken from the price book.
  * @property int|null $deposit_percent The deposit the salesperson chose, as a percent of the price before tax; null for the Location's policy (slice 38, step 38c).
  * @property int|null $deposit_flat_cents A flat deposit instead; 0 for none.
+ * @property array<string, string>|null $homeowner_presentation Text and public references explicitly chosen for this estimate.
  * @property Carbon|null $quickbooks_tax_at When its tax rate was last taken from QuickBooks (slice 38).
  * @property int|null $created_by
  * @property string $created_by_name
@@ -53,6 +54,25 @@ class Estimate extends Model
 
     /** What the tax is called when QuickBooks worked out its rate from the job's address (slice 38, step 38b). */
     public const string QUICKBOOKS_TAX_NAME = 'Sales tax';
+
+    /** Customer-visible scope shared by every option and kept when an agreement is signed. */
+    public const array PRESENTATION_SCOPE = [
+        'recap' => 'Your project',
+        'preparation' => 'Preparation and protection',
+        'exclusions' => 'Outside the scope of this estimate',
+    ];
+
+    public const array PRESENTATION_REFERENCES = [
+        'project' => 'Local project example',
+        'review' => 'Published customer review',
+        'warranty' => 'Published warranty information',
+    ];
+
+    /** @return array<string, string> */
+    public function presentationScope(): array
+    {
+        return array_intersect_key($this->homeowner_presentation ?? [], self::PRESENTATION_SCOPE);
+    }
 
     /**
      * The estimate types an estimate can be started for. Commercial
@@ -79,6 +99,7 @@ class Estimate extends Model
             'priced_at' => 'datetime',
             'deposit_percent' => 'integer',
             'deposit_flat_cents' => 'integer',
+            'homeowner_presentation' => 'array',
             'quickbooks_tax_at' => 'datetime',
         ];
     }

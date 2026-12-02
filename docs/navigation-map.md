@@ -8,6 +8,12 @@ and MySQL 8.4 CI, and was merged into `main` on 2026-10-07.
 
 ## Canonical target and compatibility migration
 
+**Customer navigation, 2026-12-02.** Customers in the directory open their
+timeline. A single stage is shown at a time, with contact details, activity and
+notes reachable from the same customer. Staff can still open the original
+record directly. The Sales Center opens on Today for salespeople doing visits;
+the management boards remain available from their center tabs.
+
 The target parent Centers are **Marketing, Sales, Production, Finance and
 Company**. Customers and other canonical records remain shared pages presented
 inside the Centers that use them. Color Studio is an external/customer surface,
