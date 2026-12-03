@@ -213,13 +213,31 @@ four answers for slice 45 (45a's three, and 45b's third)
 which terms and figures want a hover explanation; whether each salesperson
 has goals of their own (slice 42).
 
-**Step 45b, the signed walkthrough sheet, is built** (decision 244,
+**Step 45b, the signed walkthrough sheet, is on staging** (decision 244,
+merged 2026-12-03,
 [../slice-45-production-edge-cases-plan.md](../slice-45-production-edge-cases-plan.md),
 "The photo as built"). To look at it, as a job's Production Manager or a
 manager, on a job whose walkthrough is recorded and punch list is done:
 Completion > **Customer signoff**. With **In person**, Record without a file
 is refused; add a photo and Record, and the sheet is on the signoff, opens,
 and is in the job's history. With **By phone**, it records without one.
+
+**Plan check after 45b (decision 122),** against product-architecture.md 6.8
+(Closeout), 7.9 (Overrun / failure) and 13 (My Banana customer portal):
+
+- **In the plan, not built:** the customer signing the final walkthrough
+  themselves (13, "sign proposals/change orders/final walkthroughs"; 45b's
+  question 3); the PCA checklist as a form in the app (6.8, added
+  2026-10-13); and the completion package for a replaced subcontractor
+  (7.9, 45a).
+- **Out of date in the plan:** 6.8's "Not built yet" line still lists
+  financial close and photos, which slice 19 (decision 170) and slice 16
+  built. Left as it is for Jacob's word on correcting old lines.
+- **Built, not in the plan's words:** the sheet is required only in person,
+  may be a PDF, and is not asked for when the customer is not fully
+  satisfied (decision 244).
+- **The next step from the plan** is 45a, the completion package (7.9). It
+  waits for Jacob's three answers in the slice 45 plan.
 
 **The first walkthrough on production (decision 233)** is sorted in
 [../walkthrough-2026-11-23.md](../walkthrough-2026-11-23.md): one bug fixed,
