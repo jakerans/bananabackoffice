@@ -17,17 +17,22 @@ use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
+use Livewire\WithFileUploads;
 
 /**
  * The Completion part of a Project page (docs/slice-14-work-and-closeout-plan.md,
  * step 14b; product-architecture.md, 6.8; decision 155, questions 5 to 8):
  * the internal inspection, the customer walkthrough and its punch list, and
- * the customer's signoff.
+ * the customer's signoff, with the walkthrough sheet they signed (slice 45,
+ * step 45b).
  *
  * Anyone who may see the Project reads it. Its Production Manager, or a
  * manager where it is, records each step once the work is complete.
  */
 new class extends Component {
+    use WithFileUploads;
+
     #[Locked]
     public int $projectId;
 
@@ -50,6 +55,9 @@ new class extends Component {
     public string $signoffMethod = '';
 
     public bool $signoffSatisfied = true;
+
+    /** @var TemporaryUploadedFile|null The walkthrough sheet the customer signed. */
+    public $signedSheet = null;
 
     public string $punchDescription = '';
 
@@ -98,7 +106,7 @@ new class extends Component {
     #[Computed]
     public function steps(): Collection
     {
-        return ProjectCompletionStep::query()->where('project_id', $this->projectId)->with('subcontractor')->orderBy('id')->get();
+        return ProjectCompletionStep::query()->where('project_id', $this->projectId)->with(['subcontractor', 'signedSheets'])->orderBy('id')->get();
     }
 
     /**
@@ -140,6 +148,7 @@ new class extends Component {
         $this->walkthroughSubcontractorId = '';
         $this->signoffMethod = '';
         $this->signoffSatisfied = true;
+        $this->signedSheet = null;
         $this->resetValidation();
 
         Flux::modal('completion-step')->show();
@@ -159,12 +168,15 @@ new class extends Component {
         $this->authorize('managePreProduction', $this->project);
         $this->resetValidation();
 
+        $sheet = $this->signedSheet instanceof TemporaryUploadedFile ? $this->signedSheet : null;
+
         match ($this->stepKind) {
             ProjectCompletionStep::KIND_WALKTHROUGH => $completeProject->walkthrough($this->project, $this->completionDay, $this->completionPerson, $this->walkthroughSubcontractorId === '' ? null : (int) $this->walkthroughSubcontractorId, $this->completionNote, Auth::user()),
-            ProjectCompletionStep::KIND_SIGNOFF => $completeProject->signOff($this->project, $this->completionPerson, $this->signoffMethod, $this->completionDay, $this->signoffSatisfied, $this->completionNote, Auth::user()),
+            ProjectCompletionStep::KIND_SIGNOFF => $completeProject->signOff($this->project, $this->completionPerson, $this->signoffMethod, $this->completionDay, $this->signoffSatisfied, $this->completionNote, Auth::user(), $sheet),
             default => $completeProject->inspect($this->project, $this->completionDay, $this->completionPerson, $this->completionNote, Auth::user()),
         };
 
+        $this->signedSheet = null;
         $this->saved('completion-step', __('Recorded.'));
     }
 
@@ -316,6 +328,9 @@ new class extends Component {
             @if ($mayChange && $walkthrough !== null && $openPunch > 0)
                 <flux:text class="text-sm" data-test="signoff-waits">{{ trans_choice(':count punch item is still open.|:count punch items are still open.', $openPunch) }}</flux:text>
             @endif
+            @foreach ($signoff?->signedSheets ?? [] as $sheet)
+                <a wire:key="signed-sheet-{{ $sheet->id }}" href="{{ route('attachments.open', $sheet) }}" target="_blank" rel="noopener" class="text-sm font-medium text-ink underline decoration-zinc-300 underline-offset-2 hover:decoration-ink" data-test="signed-sheet">{{ __('Signed walkthrough sheet: :name', ['name' => $sheet->original_name]) }}</a>
+            @endforeach
             @foreach ($notSatisfied as $step)
                 <span wire:key="not-satisfied-{{ $step->id }}" class="text-sm text-amber-700" data-test="completion-not-satisfied">{{ __(':name was not fully satisfied on :day: ":note"', ['name' => $step->person, 'day' => $step->day->format('M j, Y'), 'note' => $step->note]) }}</span>
             @endforeach
@@ -363,7 +378,7 @@ new class extends Component {
                 <flux:input wire:model="completionPerson" maxlength="120" :label="$stepKind === 'signoff' ? __('Who signed off') : __('Who')" data-test="completion-person" />
 
                 @if ($stepKind === 'signoff')
-                    <flux:select wire:model="signoffMethod" :label="__('How')" data-test="signoff-method">
+                    <flux:select wire:model.live="signoffMethod" :label="__('How')" data-test="signoff-method">
                         <flux:select.option value="">{{ __('Choose how they signed off') }}</flux:select.option>
                         @foreach (ColorApprovalMethod::cases() as $method)
                             <flux:select.option :value="$method->value" wire:key="signoff-method-{{ $method->value }}">{{ __($method->label()) }}</flux:select.option>
@@ -375,6 +390,15 @@ new class extends Component {
 
                 <flux:input wire:model="completionDay" type="date" :label="__('Day')" class="max-w-52" data-test="completion-day" />
 
+                {{-- Required in person, asked for otherwise (slice 45, step 45b; decision 244). --}}
+                @if ($stepKind === 'signoff' && $signoffSatisfied)
+                    <div class="flex flex-col gap-2" data-test="signed-sheet-field">
+                        <flux:input type="file" wire:model="signedSheet" accept=".pdf,.jpg,.jpeg,.png,.heic,application/pdf,image/jpeg,image/png,image/heic" :label="$signoffMethod === ColorApprovalMethod::InPerson->value ? __('The walkthrough sheet they signed (required)') : __('The walkthrough sheet they signed, if there is one')" :description="__('A photo (JPEG, PNG or HEIC) or a PDF, up to 20 MB.')" data-test="signed-sheet-file" />
+                        <flux:text size="sm" wire:loading wire:target="signedSheet">{{ __('Uploading...') }}</flux:text>
+                        <flux:error name="attachment" />
+                    </div>
+                @endif
+
                 <flux:textarea wire:model="completionNote" rows="2" :label="$stepKind === 'signoff' && ! $signoffSatisfied ? __('What they are not satisfied with (required)') : __('Note (optional)')" data-test="completion-note" />
 
                 <div class="flex justify-end gap-2">
@@ -382,7 +406,7 @@ new class extends Component {
                         <flux:button type="button" variant="ghost">{{ __('Cancel') }}</flux:button>
                     </flux:modal.close>
 
-                    <flux:button type="submit" variant="primary" data-test="save-completion-step">{{ __('Record') }}</flux:button>
+                    <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="signedSheet" data-test="save-completion-step">{{ __('Record') }}</flux:button>
                 </div>
             </form>
         </flux:modal>

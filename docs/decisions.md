@@ -4876,6 +4876,25 @@ as **Sales visits** and **Production jobs**, and link back to the relevant
 list or customer from a detail page. The homeowner experience uses its
 separate presentation layout.
 
+## 244. Step 45b's photo as built: the signed walkthrough sheet on the signoff (2026-12-02)
+
+**Decided by Jacob:** "Yes, build it", to "Build slice 45's walkthrough photo
+next, required for in-person signoffs?" This answers 45b's questions 1 (the
+photo first) and 2. Question 3, a link the customer opens, is not answered.
+Choices made while building:
+
+1. **A signoff in person needs the sheet;** by phone, text or email it is
+   asked for and may be left out. A customer who is not fully satisfied has
+   signed nothing, so none is asked for.
+2. **A photo or a PDF,** as a change order's signed copy is, kept with the
+   signoff and in the job's history. Who may record a signoff attaches it;
+   who may see the job opens it.
+3. **It is kept as it was,** like the signoff: there is no way on the page to
+   replace or remove it. Signoffs recorded before this are unchanged.
+
+The detail: [slice-45-production-edge-cases-plan.md](slice-45-production-edge-cases-plan.md),
+"The photo as built".
+
 ## Future decisions already constrained by the brief
 
 - Estimates hold any number of named, ordered options. No fixed tiers.

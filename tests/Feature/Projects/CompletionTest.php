@@ -12,6 +12,7 @@ use App\Actions\Subcontractors\RecordCompliance;
 use App\Enums\AuditAction;
 use App\Enums\ProjectProductionState;
 use App\Enums\Role;
+use App\Models\Attachment;
 use App\Models\AuditEvent;
 use App\Models\ComplianceRequirement;
 use App\Models\Location;
@@ -21,6 +22,8 @@ use App\Models\Subcontractor;
 use App\Models\User;
 use App\Support\Customers\CustomerActivity;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
@@ -35,10 +38,13 @@ use Livewire\Livewire;
 beforeEach(function () {
     $this->travelTo('2026-10-14 15:00:00');
 
+    Storage::fake('files');
+
     $this->lakeview = Location::factory()->create(['name' => 'Lakeview']);
     $this->manager = User::factory()->withRoleAt(Role::LocationManager, $this->lakeview)->create(['name' => 'Morgan Manager']);
     $this->sam = User::factory()->withRoleAt(Role::SalesConsultant, $this->lakeview)->create(['name' => 'Sam Sales']);
     $this->pat = User::factory()->withRoleAt(Role::ProductionManager, $this->lakeview)->create(['name' => 'Pat Production']);
+    $this->hal = User::factory()->withRoleAt(Role::ProductionManager, Location::factory()->create(['name' => 'Harbor']))->create(['name' => 'Hal Harbor']);
 
     $this->project = soldProject($this->lakeview, $this->sam, ['title' => 'Whole exterior — 1 Oak St']);
     completeHandoff($this->project, $this->sam);
@@ -75,6 +81,11 @@ function walkedThrough($test, ?int $subcontractorId = null): ProjectCompletionSt
     return app(CompleteProject::class)->walkthrough($test->project, '2026-11-23', $subcontractorId === null ? 'Pat Production' : 'Rosa Alvarez', $subcontractorId, null, $test->pat);
 }
 
+function signedSheet(string $name = 'Signed sheet.jpg'): UploadedFile
+{
+    return UploadedFile::fake()->image($name, 40, 30);
+}
+
 test('inspection, walkthrough, punch list and signoff, in that order, and the job is Signed off', function () {
     expect(fn () => walkedThrough($this))->toThrow(ValidationException::class, 'Record the internal inspection first.');
 
@@ -95,7 +106,7 @@ test('inspection, walkthrough, punch list and signoff, in that order, and the jo
 
     expect($item->fresh()->isDone())->toBeTrue();
 
-    app(CompleteProject::class)->signOff($this->project, 'Pat Customer', 'in_person', '2026-11-23', true, null, $this->pat);
+    app(CompleteProject::class)->signOff($this->project, 'Pat Customer', 'in_person', '2026-11-23', true, null, $this->pat, signedSheet());
 
     expect($this->project->fresh()->production_state)->toBe(ProjectProductionState::SignedOff);
     expect(fn () => inspected($this))->toThrow(ValidationException::class, 'The customer has signed off this job.');
@@ -115,6 +126,73 @@ test('a customer not fully satisfied is recorded with what is wrong, and the job
 
     expect($this->project->fresh()->production_state)->toBe(ProjectProductionState::WorkComplete);
     expect(ProjectCompletionStep::query()->where('kind', 'not_satisfied')->sole()->note)->toBe('A drip on the porch railing.');
+});
+
+test('a signoff in person needs the signed walkthrough sheet, kept with it and in the job\'s history', function () {
+    inspected($this);
+    walkedThrough($this);
+
+    expect(fn () => app(CompleteProject::class)->signOff($this->project, 'Pat Customer', 'in_person', '2026-11-23', true, null, $this->pat))
+        ->toThrow(ValidationException::class, 'Add a photo or PDF of the walkthrough sheet they signed.');
+    expect($this->project->fresh()->production_state)->toBe(ProjectProductionState::WorkComplete);
+
+    $step = app(CompleteProject::class)->signOff($this->project, 'Pat Customer', 'in_person', '2026-11-23', true, null, $this->pat, UploadedFile::fake()->create('Signed sheet.pdf', 40, 'application/pdf'));
+
+    $sheet = $step->signedSheets()->sole();
+    expect($sheet->only(['original_name', 'uploaded_by']))->toBe(['original_name' => 'Signed sheet.pdf', 'uploaded_by' => $this->pat->id]);
+    Storage::disk('files')->assertExists($sheet->path);
+
+    $event = AuditEvent::query()->where('action', AuditAction::AttachmentAdded)->sole();
+    expect($event->only(['subject_type', 'subject_id', 'location_id']))->toBe(['subject_type' => 'project', 'subject_id' => $this->project->id, 'location_id' => $this->lakeview->id]);
+    expect($event->values_after)->toMatchArray(['for' => 'Signed walkthrough sheet', 'name' => 'Signed sheet.pdf']);
+
+    $this->actingAs($this->sam)->get(route('attachments.open', $sheet))->assertRedirectContains($sheet->path);
+    $this->actingAs($this->hal)->get(route('attachments.open', $sheet))->assertForbidden();
+});
+
+test('a signoff by phone, text or email is recorded with or without the signed sheet', function (string $method, bool $withSheet) {
+    inspected($this);
+    walkedThrough($this);
+
+    $step = app(CompleteProject::class)->signOff($this->project, 'Pat Customer', $method, '2026-11-23', true, null, $this->pat, $withSheet ? signedSheet() : null);
+
+    expect($this->project->fresh()->production_state)->toBe(ProjectProductionState::SignedOff);
+    expect($step->signedSheets()->count())->toBe($withSheet ? 1 : 0);
+})->with([
+    'phone, without' => ['phone', false],
+    'text, without' => ['text', false],
+    'email, without' => ['email', false],
+    'email, with' => ['email', true],
+]);
+
+test('a signed sheet that is not a PDF or photo is refused, and nothing is recorded', function () {
+    inspected($this);
+    walkedThrough($this);
+
+    expect(fn () => app(CompleteProject::class)->signOff($this->project, 'Pat Customer', 'in_person', '2026-11-23', true, null, $this->pat, UploadedFile::fake()->create('Sheet.docx', 40)))
+        ->toThrow(ValidationException::class, 'Attach a PDF, or a JPEG, PNG or HEIC photo.');
+
+    expect(ProjectCompletionStep::query()->where('kind', 'signoff')->count())->toBe(0);
+    expect(Storage::disk('files')->allFiles())->toBe([]);
+});
+
+test('someone who may not record a signoff stores no signed sheet', function () {
+    inspected($this);
+    walkedThrough($this);
+
+    expect(fn () => app(CompleteProject::class)->signOff($this->project, 'Pat Customer', 'in_person', '2026-11-23', true, null, $this->sam, signedSheet()))->toThrow(AuthorizationException::class);
+
+    expect(Attachment::query()->count())->toBe(0);
+    expect(Storage::disk('files')->allFiles())->toBe([]);
+});
+
+test('a customer not fully satisfied in person needs no signed sheet', function () {
+    inspected($this);
+    walkedThrough($this);
+
+    app(CompleteProject::class)->signOff($this->project, 'Pat Customer', 'in_person', '2026-11-23', false, 'A drip on the porch railing.', $this->pat);
+
+    expect(ProjectCompletionStep::query()->where('kind', 'not_satisfied')->count())->toBe(1);
 });
 
 test('nothing is recorded before the work is complete, nor in the future, nor by those who may not', function () {
@@ -139,6 +217,9 @@ test('nothing is recorded before the work is complete, nor in the future, nor by
 });
 
 test('the page takes the job from inspection to signoff, and the project shows Signed off', function () {
+    // The clock is in November, so Livewire would clear today's uploads as more than a day old.
+    config(['livewire.temporary_file_upload.cleanup' => false]);
+
     Livewire::actingAs($this->pat)->test('pages::projects.show', ['project' => $this->project])->assertSeeHtml('data-test="project-completion"');
 
     $part = Livewire::actingAs($this->pat)->test('pages::projects.completion', ['project' => $this->project])
@@ -168,9 +249,15 @@ test('the page takes the job from inspection to signoff, and the project shows S
         ->call('openStep', 'signoff')
         ->call('saveStep')
         ->assertHasErrors(['signoffMethod'])
+        ->assertSee('The walkthrough sheet they signed, if there is one')
         ->set('signoffMethod', 'in_person')
+        ->assertSee('The walkthrough sheet they signed (required)')
+        ->call('saveStep')
+        ->assertHasErrors(['signedSheet'])
+        ->set('signedSheet', signedSheet())
         ->call('saveStep')
         ->assertHasNoErrors()
+        ->assertSee('Signed walkthrough sheet: Signed sheet.jpg')
         ->assertSeeHtml('data-test="completion-signed-off"')
         ->assertDontSeeHtml('data-test="add-punch-item"');
 

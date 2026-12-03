@@ -2,6 +2,7 @@
 
 namespace App\Actions\Projects;
 
+use App\Actions\Attachments\AttachFile;
 use App\Actions\Audit\RecordAuditEvent;
 use App\Enums\AuditAction;
 use App\Enums\ColorApprovalMethod;
@@ -15,6 +16,7 @@ use App\Support\Projects\RoughTimeframe;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -32,7 +34,7 @@ use Illuminate\Validation\ValidationException;
  */
 class CompleteProject
 {
-    public function __construct(private RecordAuditEvent $recordAuditEvent) {}
+    public function __construct(private RecordAuditEvent $recordAuditEvent, private AttachFile $attachFile) {}
 
     /**
      * The internal inspection was done (question 5): the day and who.
@@ -135,12 +137,20 @@ class CompleteProject
      * is Signed off; not fully satisfied, what is wrong is recorded and the
      * job stays at Work complete.
      *
+     * A signoff given in person needs a photo or scan of the walkthrough sheet
+     * they signed; one given by phone, text or email may carry it (slice 45,
+     * step 45b; decision 244).
+     *
      * @throws ValidationException
      * @throws AuthorizationException
      */
-    public function signOff(Project $project, ?string $signedBy, ?string $method, ?string $day, bool $satisfied, ?string $note, User $actor): ProjectCompletionStep
+    public function signOff(Project $project, ?string $signedBy, ?string $method, ?string $day, bool $satisfied, ?string $note, User $actor, ?UploadedFile $signedSheet = null): ProjectCompletionStep
     {
-        return $this->held($project, $actor, function (Project $project) use ($signedBy, $method, $day, $satisfied, $note, $actor): ProjectCompletionStep {
+        if ($satisfied && $signedSheet !== null) {
+            AttachFile::ensureAccepted($signedSheet);
+        }
+
+        return $this->held($project, $actor, function (Project $project) use ($signedBy, $method, $day, $satisfied, $note, $actor, $signedSheet): ProjectCompletionStep {
             if (self::latest($project, ProjectCompletionStep::KIND_WALKTHROUGH) === null) {
                 throw ValidationException::withMessages(['completion' => __('Record the customer walkthrough first.')]);
             }
@@ -162,9 +172,17 @@ class CompleteProject
                 throw ValidationException::withMessages(['completion' => trans_choice('Tick the :count open punch item done before the customer signs off.|Tick the :count open punch items done before the customer signs off.', $open)]);
             }
 
+            if ($how === ColorApprovalMethod::InPerson && $signedSheet === null) {
+                throw ValidationException::withMessages(['signedSheet' => __('Add a photo or PDF of the walkthrough sheet they signed.')]);
+            }
+
             $step = $this->step($project, ProjectCompletionStep::KIND_SIGNOFF, $day, $signedBy, null, $how, $note, $actor, AuditAction::ProjectSignedOff);
 
             $project->forceFill(['production_state' => ProjectProductionState::SignedOff])->save();
+
+            if ($signedSheet !== null) {
+                $this->attachFile->handle($step, ProjectCompletionStep::SIGNED_SHEET, $signedSheet, 'managePreProduction', $actor);
+            }
 
             return $step;
         });
