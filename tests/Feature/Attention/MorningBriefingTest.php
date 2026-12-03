@@ -50,10 +50,26 @@ test('a salesperson sees their pending proposals, the appointments to confirm an
     expect(briefingLines($this->sam, 'Sales'))->toBe([
         'Customers with a pending estimate' => 1,
         'Appointments to confirm, today to 4 days out' => 1,
-        'Visits waiting for you to say what happened' => 1,
+        'Visit reports due' => 1,
     ])
         ->and(briefingLines($this->sam, 'Production'))->toBe([])
         ->and(briefingLines($this->sam, 'Your Locations'))->toBe([]);
+
+    $sales = collect(MorningBriefing::for($this->sam)['sections'])->firstWhere('title', 'Sales');
+    expect(collect($sales['lines'])->firstWhere('label', 'Visit reports due')['url'])->toBe(route('sales.workspace').'#sales-overdue-reports');
+});
+
+test('Home includes the unfinished report for a signed visit until Sales finishes it', function () {
+    $lead = bookableLead($this->lakeview);
+    $visit = bookAppointment($lead, $this->sam, $this->morgan, '2026-11-03')->appointment;
+    $this->travelTo('2026-11-05 14:00:00');
+    runAppointment($lead, $this->sam);
+    $visit->forceFill(['rest_of_report_due' => true])->save();
+
+    expect(briefingLines($this->sam, 'Sales')['Visit reports due'])->toBe(1);
+
+    $visit->forceFill(['rest_of_report_due' => false])->save();
+    expect(briefingLines($this->sam, 'Sales')['Visit reports due'])->toBe(0);
 });
 
 test('a Production Manager sees their own late jobs, job costing, balances and Brand Ambassador items, and what changed since the morning', function () {

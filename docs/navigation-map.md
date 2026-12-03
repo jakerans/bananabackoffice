@@ -8,6 +8,13 @@ and MySQL 8.4 CI, and was merged into `main` on 2026-10-07.
 
 ## Canonical target and compatibility migration
 
+**Sales visit and handoff, 2026-12-03.** On Home, **Visit reports due** opens
+**Sales visits**. In an overdue row the customer name opens that appointment.
+The rep can present its estimate or finish its report directly from the
+row. An estimate opened from the customer's timeline carries its linked
+visit into the presentation and back to the report. On the timeline,
+**Sales handoff** explains who acts next, including before a job exists.
+
 **Daily navigation, 2026-12-02.** On a wide screen Home and the authorized
 Centers are always visible in the left menu. The selected Center shows its
 available sections and the tools inside the current section. On a phone,

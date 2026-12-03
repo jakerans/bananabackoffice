@@ -127,7 +127,8 @@ test('the signed agreement shows what was signed, the wording and the signature,
     AgreementWording::factory()->create(['title' => 'A NEWER AGREEMENT']);
 
     $this->actingAs($this->sam)->get(route('leads.agreement', [$this->lead, $agreement]))->assertOk()
-        ->assertSee(route('customers.journey', ['account' => $this->lead->account_id, 'lead' => $this->lead, 'project' => $agreement->proposal->project, 'stage' => 'handoff']))
+        ->assertSee(route('leads.report', [$this->lead, $this->appointment]))
+        ->assertSee('Return to staff · Finish visit report')
         ->assertSeeInOrder(['CUSTOMER AGREEMENT', 'Signed by Pat Customer on Oct 8, 2026 at 3:30 PM EDT. Presented by Sam Sales.', 'Front only', '$3,200', 'Deposit due on acceptance: $1,600 (50% of the price before tax).', '1. SCOPE OF WORK', 'Accepted and signed'])
         ->assertSee('d="M60.0 100.0 L90.0 120.0', false)
         ->assertSee('version 1 of the wording')
@@ -247,6 +248,12 @@ test('an estimate presented at an earlier visit is signed for at the return visi
 test('after signing, the report asks only the rest: other estimates and notes', function () {
     $other = estimateFor($this->lead->fresh(), $this->sam, ['Fence' => '900']);
     $agreement = signFor($this->estimate, $this->frontOnly->id, $this->sam);
+    $handoffUrl = route('customers.journey', ['account' => $this->lead->account_id, 'lead' => $this->lead, 'project' => $agreement->proposal->project, 'stage' => 'handoff']);
+    $this->actingAs($this->sam)->get($handoffUrl)->assertOk()->assertSee('Sam Sales still needs to finish the visit report.')->assertSee('Open visit report');
+    $otherRep = User::factory()->withRoleAt(Role::SalesConsultant, $this->lakeview)->create();
+    $this->actingAs($otherRep)->get(route('leads.agreement', [$this->lead, $agreement]))->assertOk()
+        ->assertSee($handoffUrl)->assertDontSee('data-test="return-to-visit-report"', false);
+    $this->get($handoffUrl)->assertOk()->assertSee('Sam Sales still needs to finish the visit report.')->assertDontSee('Open visit report');
 
     $this->actingAs($this->sam)->get(route('leads.show', $this->lead))->assertOk()
         ->assertSee('data-test="rest-of-report"', false)
@@ -267,6 +274,10 @@ test('after signing, the report asks only the rest: other estimates and notes', 
         ->assertRedirect(route('customers.journey', ['account' => $this->lead->account_id, 'lead' => $this->lead, 'project' => $agreement->proposal->project, 'stage' => 'handoff']));
 
     $appointment = $this->appointment->fresh();
+
+    $this->actingAs($this->sam)->get(route('leads.agreement', [$this->lead, $agreement]))->assertOk()
+        ->assertSee($handoffUrl)->assertDontSee('data-test="return-to-visit-report"', false);
+    $this->get($handoffUrl)->assertOk()->assertSee('Visit report saved.')->assertDontSee('Open visit report');
 
     expect($appointment->rest_of_report_due)->toBeFalse()
         ->and($appointment->state_note)->toBe('Signed for the front; thinking about the fence.')

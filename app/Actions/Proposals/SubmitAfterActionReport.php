@@ -157,7 +157,7 @@ class SubmitAfterActionReport
     private function present(Lead $lead, Appointment $appointment, array $new, array $again, User $actor): void
     {
         foreach ($again as $id => $row) {
-            $proposal = $lead->proposals()->counted()->find((int) $id) ?? throw ValidationException::withMessages([
+            $proposal = $lead->proposals()->pendingFromEarlierVisit($appointment)->find((int) $id) ?? throw ValidationException::withMessages([
                 "existing.{$id}.presented" => __('This estimate is no longer here. Reload the page.'),
             ]);
 
@@ -166,9 +166,11 @@ class SubmitAfterActionReport
         }
 
         foreach ($new as $id => $row) {
-            $estimate = $lead->estimates()->find((int) $id) ?? throw ValidationException::withMessages([
-                "estimates.{$id}.estimate" => __('This estimate is no longer here. Reload the page.'),
-            ]);
+            $estimate = $lead->estimates()->where('location_id', $appointment->location_id)
+                ->where(fn ($query) => $query->whereNull('appointment_id')->orWhere('appointment_id', $appointment->id))
+                ->find((int) $id) ?? throw ValidationException::withMessages([
+                    "estimates.{$id}.estimate" => __('This estimate is no longer here. Reload the page.'),
+                ]);
 
             $proposal = $this->presentEstimate->apply($lead, $estimate, [$appointment->id], $actor, "estimates.{$id}.");
 

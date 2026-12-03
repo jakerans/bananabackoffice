@@ -45,7 +45,7 @@ new #[Title('Your estimate')] #[Layout('layouts::presentation')] class extends C
 
     public function mount(Lead $lead, Estimate $estimate): void
     {
-        $this->visitId = \App\Support\Sales\VisitContext::fromQuery($lead);
+        $this->visitId = \App\Support\Sales\VisitContext::fromEstimateQuery($lead, $estimate);
         $this->leadId = $lead->id;
         $this->estimateId = $estimate->id;
     }
@@ -54,7 +54,7 @@ new #[Title('Your estimate')] #[Layout('layouts::presentation')] class extends C
     {
         $this->authorize('view', $this->estimate);
         if ($this->visitId !== null) {
-            \App\Support\Sales\VisitContext::assertVisit($this->estimate->lead, $this->visitId);
+            abort_unless(\App\Support\Sales\VisitContext::estimateVisit($this->estimate->lead, $this->estimate, $this->visitId) === $this->visitId, 404);
         }
     }
 
@@ -79,7 +79,7 @@ new #[Title('Your estimate')] #[Layout('layouts::presentation')] class extends C
             && Gate::forUser($user)->allows('manageProposals', $lead)
             && ! $this->estimate->isSettled()
             && AgreementWording::query()->exists()
-            && SignAgreement::appointmentFor($lead, $user, $this->visitId) !== null;
+            && $this->visitId !== null && SignAgreement::appointmentFor($lead, $user, $this->visitId) !== null;
     }
 
     /**

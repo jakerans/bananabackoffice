@@ -4895,6 +4895,17 @@ Choices made while building:
 The detail: [slice-45-production-edge-cases-plan.md](slice-45-production-edge-cases-plan.md),
 "The photo as built".
 
+## Sales visit continuity and handoff ownership (2026-12-03)
+
+Jacob approved addressing the gaps found in the salesperson walkthrough.
+Give overdue visits direct actions. Carry the estimate's appointment through
+presentation and return to the visit report from either entry point. If an
+older estimate cannot be tied to one visit, keep that choice with staff.
+Show the responsible parties at the Sales handoff stage before a sale, then
+use the actual job, deposit and assignment to explain what happens next.
+These navigation changes use the existing requirements for signing, release
+and the welcome call.
+
 ## Future decisions already constrained by the brief
 
 - Estimates hold any number of named, ordered options. No fixed tiers.

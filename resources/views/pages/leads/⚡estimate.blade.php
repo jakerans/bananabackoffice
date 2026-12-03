@@ -117,7 +117,7 @@ new #[Title('Estimate')] class extends Component {
 
     public function mount(Lead $lead, Estimate $estimate): void
     {
-        $this->visitId = \App\Support\Sales\VisitContext::fromQuery($lead);
+        $this->visitId = \App\Support\Sales\VisitContext::fromEstimateQuery($lead, $estimate);
         $this->leadId = $lead->id;
         $this->estimateId = $estimate->id;
 
@@ -132,7 +132,7 @@ new #[Title('Estimate')] class extends Component {
     {
         $this->authorize('view', $this->estimate);
         if ($this->visitId !== null) {
-            \App\Support\Sales\VisitContext::assertVisit($this->estimate->lead, $this->visitId);
+            abort_unless(\App\Support\Sales\VisitContext::estimateVisit($this->estimate->lead, $this->estimate, $this->visitId) === $this->visitId, 404);
         }
     }
 

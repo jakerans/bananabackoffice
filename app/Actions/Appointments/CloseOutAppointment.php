@@ -107,11 +107,9 @@ class CloseOutAppointment
         // manager answering for them is not held to it.
         if ($appointment->salesperson_id === $actor->id) {
             $earlier = Appointment::query()
-                ->overdueForCloseOutAt(now())
-                ->where('salesperson_id', $actor->id)
+                ->standing()->personalReportsDueAt($actor, now())
                 ->where('starts_at', '<', $appointment->starts_at)
                 ->whereKeyNot($appointment->id)
-                ->whereHas('lead', fn ($leads) => $leads->where('status', LeadStatus::AppointmentBooked))
                 ->orderBy('starts_at')
                 ->first();
 

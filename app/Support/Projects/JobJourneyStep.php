@@ -55,8 +55,7 @@ final readonly class JobJourneyStep
         if ($new && $job->awaiting_deposit) {
             $canRecord = $this->viewer->can('recordPayments', $job);
             $payments = Payments::for($job);
-            $depositId = $payments->deposit()?->id;
-            $pending = $payments->payments->filter(fn (ProjectPayment $payment): bool => $payment->project_invoice_id === $depositId && $payment->isAwaitingApproval());
+            $pending = $payments->depositPaymentsAwaitingApproval();
             if ($pending->isNotEmpty()) {
                 $approval = null;
                 if ($this->viewer->can('approvePayments', $job)) {

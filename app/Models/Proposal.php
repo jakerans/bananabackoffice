@@ -202,6 +202,17 @@ class Proposal extends Model
         $query->whereNull('proposals.added_in_error_at');
     }
 
+    /** @param  Builder<self>  $query */
+    #[Scope]
+    protected function pendingFromEarlierVisit(Builder $query, Appointment $visit): void
+    {
+        $query->counted()->where('proposals.result', ProposalResult::Pending)
+            ->where('proposals.account_id', $visit->account_id)->where('proposals.location_id', $visit->location_id)
+            ->whereHas('appointments', fn (Builder $appointments) => $appointments
+                ->where('appointments.lead_id', $visit->lead_id)->where('appointments.account_id', $visit->account_id)
+                ->where('appointments.location_id', $visit->location_id)->where('appointments.starts_at', '<', $visit->starts_at));
+    }
+
     /**
      * Whether a manager marked it "added in error". It then counts for
      * nothing and has no result.

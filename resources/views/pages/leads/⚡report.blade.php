@@ -83,6 +83,14 @@ new #[Title('After-action report')] class extends Component {
         $this->appointmentId = $appointment->id;
         $this->knownLifecycleVersion = (int) $lead->lifecycle_version;
 
+        $returnedEstimate = null;
+        if (request()->has('estimate')) {
+            $estimateId = filter_var(request()->query('estimate'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            abort_if($estimateId === false, 404);
+            $returnedEstimate = $lead->estimates()->findOrFail($estimateId);
+            abort_unless(VisitContext::estimateVisit($lead, $returnedEstimate, $appointment->id) === $appointment->id, 404);
+        }
+
         // Already answered, or not yet started: there is nothing to report here.
         if (! $this->waiting) {
             if ($lead->account !== null && Auth::user()->can('viewJourney', $lead->account)) {
@@ -123,11 +131,9 @@ new #[Title('After-action report')] class extends Component {
             $this->existing = array_replace($this->existing, array_intersect_key($answers['existing'], $this->existing));
         }
 
-        if (request()->has('estimate')) {
-            $estimateId = filter_var(request()->query('estimate'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-            abort_if($estimateId === false, 404);
-            $estimate = $lead->estimates()->findOrFail($estimateId);
-            $proposal = $this->earlierProposals->firstWhere('estimate_id', $estimate->id);
+        if ($returnedEstimate !== null) {
+            $estimateId = $returnedEstimate->id;
+            $proposal = $this->earlierProposals->firstWhere('estimate_id', $estimateId);
             if (isset($this->estimates[$estimateId]) || $proposal !== null) {
                 $this->outcome = AppointmentState::Run->value;
                 $this->presented = 'yes';
@@ -203,7 +209,8 @@ new #[Title('After-action report')] class extends Component {
     #[Computed]
     public function newEstimates(): Collection
     {
-        return $this->lead->estimates()->with('options')->whereDoesntHave('proposal')->oldest('id')->get();
+        return $this->lead->estimates()->with('options')->whereDoesntHave('proposal')->where('location_id', $this->appointment->location_id)
+            ->where(fn ($query) => $query->whereNull('appointment_id')->orWhere('appointment_id', $this->appointmentId))->oldest('id')->get();
     }
 
     /**
@@ -215,7 +222,7 @@ new #[Title('After-action report')] class extends Component {
     #[Computed]
     public function earlierProposals(): Collection
     {
-        return $this->lead->proposals()->with('estimate.options')->counted()->where('result', ProposalResult::Pending)->get();
+        return $this->lead->proposals()->with('estimate.options')->pendingFromEarlierVisit($this->appointment)->get();
     }
 
     /**

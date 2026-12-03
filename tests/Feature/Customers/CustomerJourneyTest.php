@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Projects\RecordPayments;
 use App\Enums\LeadStatus;
 use App\Enums\ProjectProductionState;
 use App\Enums\Role;
@@ -11,6 +12,7 @@ use App\Models\Project;
 use App\Models\Property;
 use App\Models\Proposal;
 use App\Models\User;
+use Illuminate\Http\UploadedFile;
 use Livewire\Livewire;
 
 function journeyLead(Account $account, Location $location, array $attributes = []): Lead
@@ -22,6 +24,41 @@ function journeyJob(Lead $lead, array $attributes = []): Project
 {
     return Project::factory()->forProposal(Proposal::factory()->forLead($lead)->create())->create($attributes);
 }
+
+test('the handoff preview names the booked salesperson and explains each role before a job exists', function () {
+    $branch = Location::factory()->create(['name' => 'Northside']);
+    $manager = User::factory()->withRoleAt(Role::LocationManager, $branch)->create();
+    $rep = User::factory()->withRoleAt(Role::SalesConsultant, $branch)->create(['name' => 'Sam Sales']);
+    $lead = bookableLead($branch);
+    bookAppointment($lead, $rep, $manager);
+    $this->actingAs($rep)->get(route('customers.journey', ['account' => $lead->account_id, 'lead' => $lead, 'stage' => 'handoff']))
+        ->assertOk()->assertSeeInOrder(['If the homeowner buys', 'Visit report and sales handoff', 'Sam Sales', 'Finance checks any required deposit while Sales prepares the handoff.', 'Production at Northside', 'Welcome call'])
+        ->assertDontSee('Open Production assignment')->assertDontSee('View payments');
+});
+
+test('handoff ownership distinguishes the deposit hold, an unclaimed released job, and the actual manager who welcomes the homeowner', function () {
+    $branch = Location::factory()->create(['name' => 'Northside']);
+    $rep = User::factory()->withRoleAt(Role::SalesConsultant, $branch)->create(['name' => 'Sam Sales']);
+    $pm = User::factory()->withRoleAt(Role::ProductionManager, $branch)->create(['name' => 'Pat Production']);
+    $other = User::factory()->withRoleAt(Role::ProductionManager, $branch)->create(['name' => 'Unassigned Manager']);
+    $finance = User::factory()->withRoleAt(Role::Finance, $branch)->create();
+    $job = soldProject($branch, $rep, ['awaiting_deposit' => true]);
+    $url = route('customers.journey', ['account' => $job->account_id, 'project' => $job, 'stage' => 'handoff']);
+    $this->actingAs($rep)->get($url)->assertOk()->assertSee('Waiting for the required deposit to be collected or waived.')->assertSee('Sales can complete the handoff in the meantime.')
+        ->assertDontSee('View payments')->assertDontSee($pm->name)->assertDontSee($other->name);
+    $this->actingAs($finance)->get($url)->assertOk()->assertSee('View payments')->assertDontSee('Open visit report');
+    $record = app(RecordPayments::class);
+    $invoice = $record->recordInvoice($job, 'deposit', 'D100', '2,500', '2026-11-02', $finance);
+    $record->recordPayment($job, $invoice->id, '2,500', 'check', '2026-11-02', 'check100', UploadedFile::fake()->image('Receipt.jpg'), $finance);
+    $this->actingAs($rep)->get($url)->assertOk()->assertSee('Payment recorded. Finance must verify it against the bank before it counts toward the deposit.')->assertDontSee('check100');
+    completeHandoff($job, $rep);
+    $this->actingAs($rep)->get($url)->assertOk()->assertSee('Handoff completed by Sam Sales.')->assertDontSee('Sales can complete the handoff in the meantime.');
+    $job->forceFill(['awaiting_deposit' => false])->save();
+    $this->actingAs($rep)->get($url)->assertOk()->assertSee('Handoff completed by Sam Sales.')->assertSee('No deposit hold on this job.')->assertSee('Unassigned.')->assertDontSee('Open Production assignment');
+    $this->actingAs($pm)->get($url)->assertOk()->assertSee('Open Production assignment');
+    $job->forceFill(['production_manager_id' => $pm->id, 'production_manager_name' => $pm->name, 'production_state' => ProjectProductionState::PreProduction, 'welcome_call_on' => '2026-11-02'])->save();
+    $this->actingAs($rep)->get($url)->assertOk()->assertSee('Pat Production is the Production Manager for this job.')->assertSee('Recorded for Nov 2, 2026.')->assertDontSee($other->name);
+});
 
 test('the only inquiry opens on its current stage and the appointment and estimate cards are reachable from the same contact', function () {
     $owner = User::factory()->withRoleEverywhere(Role::Owner)->create();

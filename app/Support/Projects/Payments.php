@@ -272,6 +272,14 @@ final class Payments
         return $this->invoices->firstWhere('kind', ProjectInvoice::KIND_DEPOSIT);
     }
 
+    /** @return Collection<int, ProjectPayment> */
+    public function depositPaymentsAwaitingApproval(): Collection
+    {
+        $depositId = $this->deposit()?->id;
+
+        return $this->payments->filter(fn (ProjectPayment $payment): bool => $payment->project_invoice_id === $depositId && $payment->isAwaitingApproval());
+    }
+
     public function final(): ?ProjectInvoice
     {
         return $this->invoices->firstWhere('kind', ProjectInvoice::KIND_FINAL);

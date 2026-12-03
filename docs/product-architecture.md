@@ -1432,6 +1432,17 @@ Center's pages, and label the path back to the originating work. Give queue
 and report pages task-specific names. Home prioritizes the person's daily
 work. The homeowner's presentation and signing screens retain their own layout.
 
+**Continuing a sales visit (Jacob, 2026-12-03).** Home's visit-report count
+opens Sales visits. The rep can present an available estimate or finish
+the report for a specific overdue visit. Opening the same estimate from
+the customer also leads back to that visit's report. A presentation by
+itself records neither the homeowner's decision nor the sale. After signing,
+the rep returns to the outstanding report when there is one. The handoff
+stage explains that Sales supplies the job details, Finance handles deposit
+review when needed, and the location's Production team can take the job
+once handoff and deposit clearance are complete. The assigned Production
+Manager owns the welcome call.
+
 Each new feature identifies its responsible role, customer stage, entry
 condition and destination after save. Name actions that actually send
 customer communication separately from actions that record a conversation.

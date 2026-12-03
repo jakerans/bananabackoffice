@@ -2,6 +2,13 @@
 
 ## Where we are
 
+**Sales visit through Production handoff (2026-12-03).** From Home, Sales can
+open the visits behind an overdue report count. A prior visit links directly
+to its customer, its available presentations and its report. Opening the
+estimate from the customer directory also keeps the visit attached. The
+handoff stage explains the next person's responsibility before and after
+the sale. See the [staging walkthrough](review/current.md).
+
 **Everyday navigation (2026-12-02).** The left menu exposes authorized
 Centers at sign-in and throughout staff pages. Home prioritizes daily work.
 Sales visits, Production jobs and department performance pages identify the

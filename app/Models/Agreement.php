@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\Permission;
 use App\Support\Queue\CallingHours;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -113,6 +114,19 @@ class Agreement extends Model
     public function appointment(): BelongsTo
     {
         return $this->belongsTo(Appointment::class);
+    }
+
+    /** The signing visit within the current customer's accessible sales records. */
+    public function visibleSigningVisit(Lead $lead, User $viewer): ?Appointment
+    {
+        if ($this->isVoid() || $this->lead_id !== $lead->id || ! $viewer->can('view', $lead)) {
+            return null;
+        }
+
+        $visit = $this->appointment;
+
+        return $visit->lead_id === $lead->id && $visit->account_id === $lead->account_id
+            && $viewer->hasPermissionAt(Permission::ViewLeads, $visit->location) ? $visit : null;
     }
 
     /**

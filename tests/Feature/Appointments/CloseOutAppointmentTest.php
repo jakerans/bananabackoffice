@@ -505,7 +505,7 @@ test('every page tells a salesperson about appointments of theirs that are over 
         ->assertOk()
         ->assertSee('data-test="close-out-prompt"', false)
         ->assertSee('You have 1 appointment to close out.')
-        ->assertSee('Close out now');
+        ->assertSee('Open visit report');
 
     $this->actingAs($this->sam)->get(route('leads.show', $this->lead))->assertSee('You have 1 appointment to close out.');
 
@@ -523,6 +523,22 @@ test('every page tells a salesperson about appointments of theirs that are over 
     $this->actingAs($this->sam)->get(route('sales.calendar'))->assertOk()->assertDontSee('data-test="close-out-prompt"', false);
 });
 
+test('a reassigned lead no longer appears in the old salesperson’s report prompt or blocks their next visit', function () {
+    $later = bookableLead($this->lakeview);
+    $this->travelTo('2026-10-08 20:00:00');
+    $visit = bookAppointment($later, $this->sam, $this->manager, '2026-10-08', '17:00', 30)->appointment;
+    $this->lead->forceFill(['assigned_user_id' => $this->riley->id])->save();
+    $this->travelTo('2026-10-08 22:00:00');
+
+    Livewire::actingAs($this->sam)->test('pages::sales.close-out-prompt')
+        ->assertSee('You have 1 appointment to close out.')
+        ->assertSeeHtml('href="'.route('leads.report', [$later, $visit]).'"')
+        ->assertDontSeeHtml('href="'.route('leads.report', [$this->lead, $this->appointment]).'"');
+
+    closeOut($later->fresh(), $this->sam);
+    expect($visit->fresh()->state)->toBe(AppointmentState::Run);
+});
+
 test('the prompt counts every appointment waiting and opens the oldest first', function () {
     $later = bookableLead($this->lakeview);
     $this->travelTo('2026-10-08 20:00:00');
@@ -531,6 +547,9 @@ test('the prompt counts every appointment waiting and opens the oldest first', f
 
     Livewire::actingAs($this->sam)->test('pages::sales.close-out-prompt')
         ->assertSee('You have 2 appointments to close out.')
+        ->assertSee('Open oldest visit report')
+        ->assertSee('View all sales visits')
+        ->assertSeeHtml('href="'.route('sales.workspace').'#sales-overdue-reports"')
         ->assertSeeHtml('href="'.route('leads.report', [$this->lead, $this->appointment]).'"')
         ->assertDontSee('Pat Customer');
 });

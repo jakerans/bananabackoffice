@@ -86,16 +86,12 @@ final class MorningBriefing
             ->where('starts_at', '<', $morning->addDays(self::CONFIRM_DAYS + 1)->utc())
             ->count();
 
-        $toCloseOut = Appointment::query()
-            ->overdueForCloseOutAt(now())
-            ->where('salesperson_id', $user->id)
-            ->whereHas('lead', fn (Builder $leads) => $leads->where('status', LeadStatus::AppointmentBooked))
-            ->count();
+        $toCloseOut = Appointment::query()->personalReportsDueAt($user, now())->count();
 
         return ['title' => 'Sales', 'lines' => [
             ['label' => 'Customers with a pending estimate', 'count' => $pending, 'url' => route('leads')],
             ['label' => 'Appointments to confirm, today to '.self::CONFIRM_DAYS.' days out', 'count' => $toConfirm, 'url' => route('sales.calendar')],
-            ['label' => 'Visits waiting for you to say what happened', 'count' => $toCloseOut, 'url' => route('sales.calendar')],
+            ['label' => 'Visit reports due', 'count' => $toCloseOut, 'url' => route('sales.workspace').'#sales-overdue-reports'],
         ]];
     }
 

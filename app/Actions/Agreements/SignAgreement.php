@@ -23,6 +23,7 @@ use App\Models\Proposal;
 use App\Models\User;
 use App\Support\Agreements\AgreementDetails;
 use App\Support\Money;
+use App\Support\Sales\VisitContext;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
@@ -78,7 +79,8 @@ class SignAgreement
 
         return $lead->appointments()
             ->whereIn('state', [AppointmentState::Booked, AppointmentState::Run])
-            ->when($appointmentId !== null, fn ($query) => $query->whereKey($appointmentId)->where('location_id', $lead->location_id)->where('account_id', $lead->account_id))
+            ->where('location_id', $lead->location_id)->where('account_id', $lead->account_id)
+            ->when($appointmentId !== null, fn ($query) => $query->whereKey($appointmentId))
             ->where('starts_at', '<=', $now)
             ->reorder('starts_at', 'desc')
             ->get()
@@ -146,6 +148,10 @@ class SignAgreement
             $appointment = self::appointmentFor($lead, $actor, $appointmentId) ?? throw ValidationException::withMessages([
                 'signature' => __('The customer signs during the appointment, on its day. Otherwise mark the sale on the Lead\'s Estimates card.'),
             ]);
+
+            if (($estimate->appointment_id !== null || $appointmentId !== null) && VisitContext::estimateVisit($lead, $estimate, $appointment->id) !== $appointment->id) {
+                throw ValidationException::withMessages(['signature' => __('Open the estimate for its own visit before signing.')]);
+            }
 
             $markedRunNow = $appointment->stands();
 

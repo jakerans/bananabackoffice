@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\EstimateType;
 use App\Enums\ProposalResult;
 use App\Support\Money;
+use App\Support\Sales\VisitContext;
 use Database\Factories\EstimateFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -77,7 +78,7 @@ class Estimate extends Model
 
     public function belongsToVisit(Appointment $appointment): bool
     {
-        if ($this->lead_id !== $appointment->lead_id || $this->isSettled()) {
+        if ($this->lead_id !== $appointment->lead_id || $this->location_id !== $appointment->location_id || $this->isSettled()) {
             return false;
         }
 
@@ -85,11 +86,7 @@ class Estimate extends Model
             return $this->appointment_id === $appointment->id;
         }
 
-        if ($this->proposal !== null || $this->created_at === null || $this->created_at->gt($appointment->ends_at)) {
-            return false;
-        }
-
-        return ! $appointment->followsAnother() || $this->created_at->gte($appointment->starts_at);
+        return $this->proposal === null && VisitContext::estimateVisit($this->lead, $this) === $appointment->id;
     }
 
     /**

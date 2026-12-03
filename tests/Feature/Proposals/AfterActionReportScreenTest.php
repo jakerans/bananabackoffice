@@ -4,6 +4,7 @@ use App\Enums\AppointmentState;
 use App\Enums\LeadStatus;
 use App\Enums\ProposalResult;
 use App\Enums\Role;
+use App\Models\AgreementWording;
 use App\Models\Appointment;
 use App\Models\Lead;
 use App\Models\Location;
@@ -322,6 +323,61 @@ test('a supplied visit must match the selected lead for estimates and presentati
     $elsewhere = Appointment::factory()->forLead($other)->with($this->sam)->create();
     $this->actingAs($this->sam)->get(route('leads.estimate.present', [$this->lead, $this->exterior, 'appointment' => $elsewhere->id]))->assertNotFound();
     $this->get(route('leads.estimate', [$this->lead, $this->exterior, 'appointment' => $elsewhere->id]))->assertNotFound();
+});
+
+test('opening a linked estimate directly keeps its overdue visit through presentation and report without offering a late signature', function () {
+    $this->exterior->forceFill(['appointment_id' => $this->appointment->id])->save();
+    AgreementWording::factory()->create();
+    $this->travelTo('2026-10-09 20:35:00');
+
+    $this->actingAs($this->sam)->get(route('leads.estimate', [$this->lead, $this->exterior]))
+        ->assertOk()->assertSee(route('leads.estimate.present', [$this->lead, $this->exterior, 'appointment' => $this->appointment->id]))
+        ->assertSee(route('customers.journey', ['account' => $this->lead->account_id, 'lead' => $this->lead->id, 'stage' => 'estimate', 'appointment' => $this->appointment->id]));
+    $this->get(route('leads.estimate.present', [$this->lead, $this->exterior]))
+        ->assertOk()->assertSee(route('leads.report', [$this->lead, $this->appointment, 'estimate' => $this->exterior->id]))
+        ->assertDontSee('Accept this option');
+    $this->actingAs($this->riley)->get(route('leads.estimate.present', [$this->lead, $this->exterior]))
+        ->assertOk()->assertDontSee('data-test="finish-presentation"', false);
+});
+
+test('an estimate on a different visit cannot be signed or selected by this report even when both visits belong to the lead', function () {
+    $otherVisit = Appointment::factory()->forLead($this->lead)->with($this->sam)->at(now(), 45)->create();
+    $this->exterior->forceFill(['appointment_id' => $otherVisit->id])->save();
+    $wrongContext = ['appointment' => $this->appointment->id];
+
+    $this->actingAs($this->sam)->get(route('leads.estimate', [$this->lead, $this->exterior, ...$wrongContext]))->assertNotFound();
+    $this->get(route('leads.estimate.present', [$this->lead, $this->exterior, ...$wrongContext]))->assertNotFound();
+    $this->get(route('leads.estimate.sign', [$this->lead, $this->exterior, $this->frontOnly, ...$wrongContext]))->assertNotFound();
+    $this->get(route('leads.report', [$this->lead, $this->appointment, 'estimate' => $this->exterior->id]))->assertNotFound();
+    $key = 'estimates.'.$this->exterior->id;
+    reportPage($this->sam, $this->lead, $this->appointment)->assertSet('estimates', [])
+        ->set('outcome', 'run')->set('presented', 'yes')->set($key.'.presented', true)->set($key.'.result', 'pending')
+        ->call('submit')->assertHasErrors($key.'.estimate');
+    expect($this->appointment->refresh()->state)->toBe(AppointmentState::Booked)->and(Proposal::count())->toBe(0);
+});
+
+test('a legacy draft resolves its unique matching visit without guessing between two possible bookings', function () {
+    $this->travelTo('2026-10-09 18:00:00');
+    $present = route('leads.estimate.present', [$this->lead, $this->exterior]);
+    $this->actingAs($this->sam)->get($present)->assertOk()
+        ->assertSee(route('leads.report', [$this->lead, $this->appointment, 'estimate' => $this->exterior->id]));
+
+    Appointment::factory()->forLead($this->lead)->with($this->sam)->at(now()->subHour(), 45)->create();
+    $this->get($present)->assertOk()->assertDontSee('data-test="finish-presentation"', false)->assertDontSee('Accept this option');
+    $this->get(route('leads.report', [$this->lead, $this->appointment, 'estimate' => $this->exterior->id]))->assertNotFound();
+});
+
+test('an overdue report cannot list or record a pending estimate first presented at a later visit', function () {
+    $this->travelTo('2026-10-12 18:00:00');
+    $later = Appointment::factory()->forLead($this->lead)->with($this->sam)->at(now()->subHour(), 45)->create(['state' => AppointmentState::Run]);
+    $proposal = presentEstimate($this->exterior, $this->sam, [$later->id]);
+    $key = 'existing.'.$proposal->id;
+
+    reportPage($this->sam, $this->lead->fresh(), $this->appointment)->assertSet('existing', [])
+        ->set('outcome', 'run')->set('presented', 'yes')->set($key.'.presented', true)->set($key.'.result', 'pending')
+        ->call('submit')->assertHasErrors($key.'.presented');
+    expect($this->appointment->refresh()->state)->toBe(AppointmentState::Booked)
+        ->and($proposal->appointments()->pluck('appointments.id')->all())->toBe([$later->id]);
 });
 
 test('a return appointment resumes only its own draft estimate', function () {

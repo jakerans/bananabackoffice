@@ -763,7 +763,7 @@ new class extends Component {
                         @php($struck = $proposal?->isAddedInError() ?? false)
                         <div class="flex flex-wrap items-baseline justify-between gap-x-4">
                             @if ($estimate !== null)
-                                <flux:link :href="route('leads.estimate', ['lead' => $lead->id, 'estimate' => $estimate->id, 'appointment' => $journeyAppointmentId])" wire:navigate class="font-semibold" data-test="proposal-name">{{ __(':type estimate', ['type' => $estimate->estimate_type->label()]) }} · #{{ $estimate->id }}</flux:link>
+                                <flux:link :href="route('leads.estimate', ['lead' => $lead->id, 'estimate' => $estimate->id, 'appointment' => $journeyAppointmentId === null ? null : \App\Support\Sales\VisitContext::estimateVisit($lead, $estimate, $journeyAppointmentId)])" wire:navigate class="font-semibold" data-test="proposal-name">{{ __(':type estimate', ['type' => $estimate->estimate_type->label()]) }} · #{{ $estimate->id }}</flux:link>
                             @else
                                 <span @class(['font-semibold', 'text-ink' => ! $struck, 'text-zinc-500 line-through' => $struck]) data-test="proposal-name">{{ $proposal->name }}</span>
                             @endif

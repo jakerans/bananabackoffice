@@ -70,12 +70,17 @@ new #[Title('Signed agreement')] #[Layout('layouts::presentation')] class extend
 }; ?>
 
 <div class="flex flex-col" data-test="signed-agreement">
-    @php($agreement = $this->agreement)
+    @php
+        $agreement = $this->agreement;
+        $visit = $agreement->visibleSigningVisit($agreement->lead, Auth::user());
+    @endphp
 
     <main class="mx-auto flex w-full max-w-4xl flex-col gap-8 px-4 py-6 sm:px-6 sm:py-8">
         <header class="flex flex-col gap-3">
             <div class="flex flex-wrap items-center justify-between gap-3 print:hidden">
-                @if ($agreement->lead->account !== null && Auth::user()->can('view', $agreement->lead->account) && Auth::user()->can('view', $agreement->lead))
+                @if ($visit?->rest_of_report_due && Auth::user()->can('closeOutAppointment', [$agreement->lead, $visit]))
+                    <flux:button :href="route('leads.report', [$agreement->lead_id, $visit])" wire:navigate variant="ghost" size="sm" icon="arrow-left" class="-ms-3" data-test="return-to-visit-report">{{ __('Return to staff · Finish visit report') }}</flux:button>
+                @elseif ($agreement->lead->account !== null && Auth::user()->can('view', $agreement->lead->account) && Auth::user()->can('view', $agreement->lead))
                     <flux:button :href="route('customers.journey', ['account' => $agreement->lead->account_id, 'lead' => $leadId, 'project' => $agreement->isVoid() ? null : $agreement->proposal->project?->id, 'stage' => $agreement->isVoid() ? 'estimate' : 'handoff'])" wire:navigate variant="ghost" size="sm" icon="arrow-left" class="-ms-3">{{ __('Return to staff workspace') }}</flux:button>
                 @elseif (Auth::user()->can('view', $agreement->lead))
                     <flux:button :href="route('leads.show', $leadId)" wire:navigate variant="ghost" size="sm" icon="arrow-left" class="-ms-3" data-test="back-to-lead">{{ __('Back to the lead') }}</flux:button>

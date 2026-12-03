@@ -58,7 +58,7 @@ new #[Title('Customer agreement')] #[Layout('layouts::presentation')] class exte
 
     public function mount(Lead $lead, Estimate $estimate, EstimateOption $option): void
     {
-        $this->visitId = \App\Support\Sales\VisitContext::fromQuery($lead);
+        $this->visitId = \App\Support\Sales\VisitContext::fromEstimateQuery($lead, $estimate);
         $this->leadId = $lead->id;
         $this->estimateId = $estimate->id;
         $this->optionId = $option->id;
@@ -72,7 +72,7 @@ new #[Title('Customer agreement')] #[Layout('layouts::presentation')] class exte
     {
         $this->authorize('view', $this->estimate);
         if ($this->visitId !== null) {
-            \App\Support\Sales\VisitContext::assertVisit($this->estimate->lead, $this->visitId);
+            abort_unless(\App\Support\Sales\VisitContext::estimateVisit($this->estimate->lead, $this->estimate, $this->visitId) === $this->visitId, 404);
         }
     }
 
@@ -117,7 +117,7 @@ new #[Title('Customer agreement')] #[Layout('layouts::presentation')] class exte
     #[Computed]
     public function appointment(): ?Appointment
     {
-        return SignAgreement::appointmentFor($this->lead, $this->user(), $this->visitId);
+        return $this->visitId === null ? null : SignAgreement::appointmentFor($this->lead, $this->user(), $this->visitId);
     }
 
     /**
@@ -153,6 +153,13 @@ new #[Title('Customer agreement')] #[Layout('layouts::presentation')] class exte
     public function sign(mixed $signature, SignAgreement $signAgreement): void
     {
         $this->resetValidation();
+
+        if ($this->visitId === null) {
+            $this->addError('signature', __('Open the estimate for its own visit before signing.'));
+
+            return;
+        }
+
         $this->checkTax();
 
         if ($this->taxWaiting !== null) {

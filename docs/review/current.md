@@ -3,12 +3,28 @@
 How this file is used: [../collaboration.md](../collaboration.md), "Review handoff".
 No secrets or customer information belong here.
 
-**Updated:** 2026-12-02
+**Updated:** 2026-12-03
 
 **State:** production is deployed (2026-11-03) and first use goes ahead now;
 the restore drill waits until later (decision 217). The plan:
 [../slice-30-production-readiness-plan.md](../slice-30-production-readiness-plan.md),
 "Step 30c: the plan", 30c-5.
+
+## Reviewing a salesperson's visit and handoff
+
+1. Sign in as a salesperson with an overdue sample visit and a priced,
+   unsigned estimate. From Home, choose **Visit reports due** in the Sales
+   briefing. Find the customer in **Sales visits** and open their name.
+   Check that the appointment date matches the row.
+2. Back in Sales visits, present the estimate from the same row. Compare
+   both options and finish the presentation. Check the customer and visit
+   on the report. Leave the sample unsigned and the report unsubmitted.
+3. Find the same customer in the directory. Open **Estimate**, open that
+   estimate and present it. Finish and verify the same visit report opens.
+4. Open the **Sales handoff** stage for the unsigned inquiry. Identify
+   who owns the decision, handoff, deposit and first Production call.
+   On a separate sold sample, check who finishes the report, which work
+   is waiting on Sales or Finance, and who calls after assignment.
 
 ## Reviewing everyday navigation
 

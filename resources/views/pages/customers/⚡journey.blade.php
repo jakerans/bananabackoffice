@@ -4,6 +4,7 @@ use App\Enums\LeadStatus;
 use App\Enums\Permission;
 use App\Enums\ProjectProductionState;
 use App\Models\Account;
+use App\Models\Appointment;
 use App\Models\Contact;
 use App\Models\Lead;
 use App\Models\Project;
@@ -142,8 +143,8 @@ new #[Title('Customer journey')] class extends Component {
         if ($job !== null) {
             if ($lead !== null && ! $job->isCancelled() && ! $job->hasHandoff()
                 && $job->production_state === ProjectProductionState::NewFromSales) {
-                $visit = $job->proposal->agreement?->appointment;
-                if ($visit?->rest_of_report_due && $visit->lead_id === $lead->id && $visit->account_id === $this->account->id
+                $visit = $this->handoffVisit;
+                if ($visit?->rest_of_report_due
                     && Auth::user()->can('closeOutAppointment', [$lead, $visit])) {
                     return ['stage' => 'appointment', 'action' => __('Finish the visit report'), 'owner' => $visit->salesperson_name,
                         'detail' => __('The signed option is recorded. Add any other estimates and visit notes before handing over.'),
@@ -155,6 +156,23 @@ new #[Title('Customer journey')] class extends Component {
         }
 
         return $lead === null ? null : LeadJourneyStep::for($lead, Auth::user());
+    }
+
+    #[Computed]
+    public function handoffVisit(): ?Appointment
+    {
+        ['lead' => $lead, 'job' => $job] = $this->selection;
+        if ($lead === null) {
+            return null;
+        }
+        if ($job !== null) {
+            return $job->proposal->agreement?->visibleSigningVisit($lead, Auth::user());
+        }
+
+        return $lead->appointments()->where('account_id', $this->account->id)
+            ->whereIn('location_id', Auth::user()->locationsWhere(Permission::ViewLeads)->modelKeys())
+            ->when($this->appointmentId !== null, fn ($query) => $query->whereKey($this->appointmentId), fn ($query) => $query->standing())
+            ->first();
     }
 
     #[Computed]
@@ -338,6 +356,8 @@ new #[Title('Customer journey')] class extends Component {
                         <flux:link wire:key="stage-job-{{ $choice->id }}" :href="route('customers.journey', ['account' => $account, 'project' => $choice->id, 'stage' => $viewing, ...$queueContext])" wire:navigate>{{ $choice->title }}{{ $choice->isCancelled() ? __(' (cancelled sale)') : '' }}</flux:link>
                     @endforeach
                 </div>
+            @elseif ($viewing === 'handoff' && $lead !== null && $lead->status !== LeadStatus::Sold)
+                <x-project.handoff-owners :lead="$lead" :job="null" :visit="$this->handoffVisit" :queue="$queueContext" />
             @else
                 <flux:text>{{ $lead?->status === LeadStatus::Sold ? __('This sale is recorded. No production job is available to open here.') : __('This stage begins when a sale creates a job.') }}</flux:text>
             @endif
@@ -347,15 +367,8 @@ new #[Title('Customer journey')] class extends Component {
                 <flux:button :href="route('projects.show', $job)" wire:navigate>{{ __('View cancelled job') }}</flux:button>
             </div>
         @elseif ($viewing === 'handoff')
+            <x-project.handoff-owners :lead="$lead" :job="$job" :visit="$this->handoffVisit" :queue="$queueContext" />
             <div id="journey-handoff" class="flex scroll-mt-20 flex-col gap-4">
-            @if ($job->awaiting_deposit)
-                <flux:callout icon="clock">
-                    <flux:callout.heading>{{ __('Waiting for the deposit') }}</flux:callout.heading>
-                    <flux:callout.text>{{ __('Sales can complete the handoff now. Production takes the job after the deposit is paid or waived.') }}
-                        <flux:link :href="route('projects.show', $job).'#project-step-payments'" wire:navigate>{{ __('View payments') }}</flux:link>
-                    </flux:callout.text>
-                </flux:callout>
-            @endif
             @can('completeHandoff', $job)
                 <livewire:pages::projects.handoff :project="$job" :journey-account-id="$account->id" :key="'journey-handoff-'.$job->id" />
             @else
@@ -382,7 +395,11 @@ new #[Title('Customer journey')] class extends Component {
                         <flux:link :href="route('customers.journey', [...$context, 'stage' => 'handoff'])" wire:navigate>{{ __('Review the outstanding sales handoff') }}</flux:link>
                     @endunless
                     @if ($job->awaiting_deposit)
-                        <flux:link :href="route('projects.show', $job).'#project-step-payments'" wire:navigate>{{ __('Check the outstanding deposit') }}</flux:link>
+                        @can('recordPayments', $job)
+                            <flux:link :href="route('projects.show', ['project' => $job, ...$queueContext]).'#project-step-payments'" wire:navigate>{{ __('Check the outstanding deposit') }}</flux:link>
+                        @else
+                            <flux:text>{{ __('Production is waiting for the deposit to be collected or waived.') }}</flux:text>
+                        @endcan
                     @endif
                 </div>
             @else

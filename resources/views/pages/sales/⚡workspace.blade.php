@@ -8,6 +8,7 @@ use App\Models\Appointment;
 use App\Models\Estimate;
 use App\Models\User;
 use App\Support\Money;
+use App\Support\Sales\VisitContext;
 use Illuminate\Database\Eloquent\Builder;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
@@ -161,15 +162,28 @@ new #[Title('Sales visits')] class extends Component {
     public function earlierReports(): Collection
     {
         return $this->visible()
+            ->whereHas('lead', fn (Builder $lead) => $lead->visibleTo($this->user)
+                ->whereColumn('leads.account_id', 'appointments.account_id')
+                ->whereColumn('leads.location_id', 'appointments.location_id'))
             ->where(function (Builder $due): void {
                 $due->where(fn (Builder $waiting) => $waiting->awaitingCloseOutAt(now())->whereHas('lead', fn (Builder $lead) => $lead->where('status', LeadStatus::AppointmentBooked)))
                     ->orWhere(fn (Builder $rest) => $rest->where('state', AppointmentState::Run)->where('rest_of_report_due', true));
             })
-            ->with(['account', 'property', 'location'])
+            ->with(['account', 'location', 'lead.location', 'lead.estimates.options', 'lead.estimates.proposal'])
             ->orderBy('starts_at')
             ->get()
-            ->filter(fn (Appointment $appointment): bool => $appointment->starts_at->copy()->timezone($appointment->timezone)->startOfDay()->lt($this->today($appointment)))
+            ->filter(fn (Appointment $appointment): bool => $appointment->starts_at->copy()->timezone($appointment->timezone)->startOfDay()->lt($this->today($appointment))
+                && $this->user->can('closeOutAppointment', [$appointment->lead, $appointment]))
             ->values();
+    }
+
+    /** @return Collection<int, Estimate> Estimates that open in this visit's context. */
+    private function estimatesForVisit(Appointment $visit): Collection
+    {
+        $lead = $visit->lead;
+
+        return $lead->estimates->filter(fn (Estimate $estimate): bool => (! $visit->stands() || ! $estimate->isSettled())
+            && VisitContext::estimateVisit($lead, $estimate, $visit->id) === $visit->id);
     }
 
     /** @return Collection<int, \App\Models\Proposal> Open callbacks owned by the salesperson selected on Today. */
@@ -237,8 +251,8 @@ new #[Title('Sales visits')] class extends Component {
      */
     public function reportDue(Appointment $appointment): bool
     {
-        return ($appointment->stands() && $appointment->starts_at->lte(now()) && $appointment->lead?->status === LeadStatus::AppointmentBooked)
-            || ($appointment->state === AppointmentState::Run && $appointment->rest_of_report_due);
+        return VisitContext::reportIsDue($appointment->lead, $appointment)
+            && $this->user->can('closeOutAppointment', [$appointment->lead, $appointment]);
     }
 
     /**
@@ -276,7 +290,7 @@ new #[Title('Sales visits')] class extends Component {
     <div class="flex flex-wrap items-end justify-between gap-4">
         <div>
             <flux:heading size="xl" level="1">{{ __('Sales visits') }}</flux:heading>
-            <flux:subheading>{{ __('Appointments across your sales locations for today and the next :days days.', ['days' => $this::DAYS_AHEAD]) }}</flux:subheading>
+            <flux:subheading>{{ __('Find visit reports due from earlier days and appointments across your sales locations for today and the next :days days.', ['days' => $this::DAYS_AHEAD]) }}</flux:subheading>
         </div>
 
         @if ($this->managed !== [])
@@ -299,7 +313,7 @@ new #[Title('Sales visits')] class extends Component {
                 <flux:link href="#sales-callbacks" class="inline-flex min-h-11 items-center">{{ __('Customer callbacks') }}</flux:link>
             @endif
             @if ($this->earlierReports->isNotEmpty())
-                <flux:link href="#sales-overdue-reports" class="inline-flex min-h-11 items-center">{{ __('Overdue reports') }}</flux:link>
+                <flux:link href="#sales-overdue-reports" class="inline-flex min-h-11 items-center">{{ __('Visit reports due') }}</flux:link>
             @endif
         </nav>
     @endif
@@ -323,18 +337,37 @@ new #[Title('Sales visits')] class extends Component {
 
     @if ($this->earlierReports->isNotEmpty())
         <div id="sales-overdue-reports" class="flex scroll-mt-20 flex-col gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4" data-test="earlier-reports">
-            <flux:heading level="2">{{ __('Reports still due from earlier days') }}</flux:heading>
+            <flux:heading level="2">{{ __('Visit reports due') }}</flux:heading>
             <ul class="flex flex-col gap-2">
                 @foreach ($this->earlierReports as $due)
-                    <li wire:key="earlier-{{ $due->id }}" class="flex flex-wrap items-center justify-between gap-2 text-sm text-ink">
-                        <span>
-                            <span class="font-medium">{{ $due->account?->display_name ?? __('Lead #:id', ['id' => $due->lead_id]) }}</span>
-                            &middot; {{ $due->starts_at->copy()->timezone($due->timezone)->format('D, M j \a\t g:i A') }}
-                            @if ($this->salespersonId === null) &middot; {{ $due->salesperson_name }} @endif
-                        </span>
-                        <flux:button size="sm" variant="primary" :href="route('leads.report', [$due->lead_id, $due->id])" wire:navigate>
-                            {{ $due->rest_of_report_due ? __('Finish the report') : __('After-action report') }}
-                        </flux:button>
+                    @php
+                        $lead = $due->lead;
+                        $presentable = $due->stands() && $this->user->can('manageProposals', $lead)
+                            ? $this->estimatesForVisit($due)->filter(fn (Estimate $estimate): bool => $estimate->options->max('total_cents') > 0)
+                            : collect();
+                    @endphp
+                    <li wire:key="earlier-{{ $due->id }}" class="flex flex-wrap items-center justify-between gap-3 border-t border-amber-200 py-2 text-sm text-ink">
+                        <div>
+                            @can('viewJourney', $due->account)
+                                <flux:link :href="route('customers.journey', ['account' => $due->account_id, 'lead' => $lead->id, 'stage' => 'appointment', 'appointment' => $due->id])" wire:navigate class="font-semibold">{{ $due->account->display_name }}</flux:link>
+                            @else
+                                <span class="font-semibold">{{ $due->account?->display_name ?? __('Lead #:id', ['id' => $lead->id]) }}</span>
+                            @endcan
+                            <flux:text>{{ $due->starts_at->copy()->timezone($due->timezone)->format('D, M j \a\t g:i A T') }} &middot; {{ $due->location->name }}@if ($this->salespersonId === null) &middot; {{ $due->salesperson_name }}@endif</flux:text>
+                        </div>
+                        <div class="flex flex-col items-start gap-2">
+                            @if ($presentable->count() > 1)
+                                <span class="font-medium">{{ __('Choose an estimate to present') }}</span>
+                            @endif
+                            <div class="flex flex-wrap gap-2">
+                                @foreach ($presentable as $estimate)
+                                    <flux:button size="sm" :href="route('leads.estimate.present', [$lead, $estimate, 'appointment' => $due->id])" wire:navigate>
+                                        {{ $loop->count === 1 ? __('Present estimate') : __('Present #:id · :options', ['id' => $estimate->id, 'options' => $estimate->options->where('total_cents', '>', 0)->pluck('name')->implode(' / ')]) }}
+                                    </flux:button>
+                                @endforeach
+                                <flux:button size="sm" variant="primary" :href="route('leads.report', [$lead, $due])" wire:navigate>{{ __('Finish visit report') }}</flux:button>
+                            </div>
+                        </div>
                     </li>
                 @endforeach
             </ul>
@@ -343,17 +376,14 @@ new #[Title('Sales visits')] class extends Component {
 
     @forelse ($this->days as $date => $appointments)
         <div @if ($loop->first) id="sales-appointments" @endif class="flex scroll-mt-20 flex-col gap-3" wire:key="day-{{ $date }}" data-test="workspace-day-{{ $date }}">
-            <flux:heading size="lg" level="2">{{ $this->dayLabel($date, $appointments->first()) }}</flux:heading>
+            <flux:heading size="lg" level="2" :id="$loop->first && $this->earlierReports->isEmpty() ? 'sales-overdue-reports' : null" class="scroll-mt-20">{{ $this->dayLabel($date, $appointments->first()) }}</flux:heading>
 
             @foreach ($appointments as $appointment)
                 @php
                     $lead = $appointment->lead;
-                    $canOpenCustomer = $lead?->account !== null;
-                    $visitEstimates = $lead?->estimates->filter(fn (Estimate $estimate) => $estimate->belongsToVisit($appointment));
-                    $hasVisitEstimate = $visitEstimates?->isNotEmpty() ?? false;
-                    $shownEstimates = $appointment->stands()
-                        ? $visitEstimates
-                        : $lead?->estimates->filter(fn (Estimate $estimate) => $estimate->appointment_id === null || $estimate->appointment_id === $appointment->id);
+                    $canOpenCustomer = $lead?->account !== null && $appointment->location_id === $lead->location_id && $appointment->account_id === $lead->account_id;
+                    $shownEstimates = $this->estimatesForVisit($appointment);
+                    $hasVisitEstimate = $shownEstimates->isNotEmpty();
                     $discovery = $lead?->discovery;
                     $visitStarted = $hasVisitEstimate || ($discovery !== null && (! $appointment->followsAnother() || $discovery->updated_at?->gte($appointment->starts_at)));
                     $visitUrl = $canOpenCustomer
@@ -362,7 +392,8 @@ new #[Title('Sales visits')] class extends Component {
                     [$standing, $standingColor] = $this->standing($appointment);
                     $local = $appointment->starts_at->copy()->timezone($appointment->timezone);
                     $hasDraft = (int) $appointment->getAttribute('my_draft_revision') > 0;
-                    $finishReport = $this->reportDue($appointment) && ($hasDraft || $appointment->ends_at->isPast() || ! $appointment->stands());
+                    $reportDue = $this->reportDue($appointment);
+                    $finishReport = $reportDue && ($hasDraft || $appointment->ends_at->isPast() || ! $appointment->stands());
                 @endphp
                 <article wire:key="appointment-{{ $appointment->id }}" class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-4 sm:p-5" data-test="workspace-appointment-{{ $appointment->id }}">
                     <div class="flex flex-wrap items-start justify-between gap-3">
@@ -387,7 +418,7 @@ new #[Title('Sales visits')] class extends Component {
                             <flux:button size="sm" :variant="$finishReport ? 'outline' : 'primary'" :href="$visitUrl" wire:navigate data-test="workspace-visit-{{ $appointment->id }}">{{ $visitStarted ? __('Resume visit') : __('Start visit') }}</flux:button>
                         @endif
 
-                        @if ($this->reportDue($appointment))
+                        @if ($reportDue)
                             <flux:button size="sm" :variant="$finishReport || ! $canOpenCustomer ? 'primary' : 'outline'" :href="route('leads.report', [$appointment->lead_id, $appointment->id])" wire:navigate data-test="workspace-report-{{ $appointment->id }}">
                                 {{ $hasDraft ? __('Resume visit report') : ($appointment->rest_of_report_due ? __('Finish the report') : __('After-action report')) }}
                             </flux:button>
@@ -395,7 +426,7 @@ new #[Title('Sales visits')] class extends Component {
                     </div>
 
                     <div class="flex flex-col gap-2 border-t border-zinc-200 pt-3">
-                        @forelse ($shownEstimates ?? [] as $estimate)
+                        @forelse ($shownEstimates as $estimate)
                             @php([$stage, $stageColor] = $this->estimateStage($estimate))
                             <div wire:key="workspace-estimate-{{ $estimate->id }}" class="flex flex-wrap items-center justify-between gap-2" data-test="workspace-estimate-{{ $estimate->id }}">
                                 <div class="flex min-w-0 flex-wrap items-center gap-2">
@@ -419,7 +450,7 @@ new #[Title('Sales visits')] class extends Component {
                             </div>
                         @endforelse
 
-                        @if ($lead !== null && $lead->estimates->count() > ($shownEstimates?->count() ?? 0))
+                        @if ($lead !== null && $lead->estimates->count() > $shownEstimates->count())
                             <flux:link :href="$canOpenCustomer ? route('customers.journey', ['account' => $lead->account_id, 'lead' => $lead->id, 'stage' => 'estimate']) : route('leads.show', $lead).'#estimates'" wire:navigate class="self-start text-sm">{{ __('View all estimates for this inquiry') }}</flux:link>
                         @endif
 
@@ -433,7 +464,7 @@ new #[Title('Sales visits')] class extends Component {
             @endforeach
         </div>
     @empty
-        <div class="flex flex-col items-center gap-3 rounded-xl border border-dashed border-zinc-300 bg-card px-6 py-12 text-center" data-test="workspace-empty">
+        <div @if ($this->earlierReports->isEmpty()) id="sales-overdue-reports" @endif class="flex scroll-mt-20 flex-col items-center gap-3 rounded-xl border border-dashed border-zinc-300 bg-card px-6 py-12 text-center" data-test="workspace-empty">
             <flux:heading size="lg">{{ __('No appointments today or in the next :days days', ['days' => $this::DAYS_AHEAD]) }}</flux:heading>
             @if ($this->managed !== [] && $this->salespersonId !== null)
                 <flux:button wire:click="$set('who', 'everyone')">{{ __('View team visits') }}</flux:button>

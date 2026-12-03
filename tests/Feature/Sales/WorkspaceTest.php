@@ -1,10 +1,13 @@
 <?php
 
 use App\Actions\Agreements\SignAgreement;
+use App\Actions\Estimates\StartEstimate;
 use App\Actions\Proposals\RecordProposalResult;
+use App\Enums\EstimateType;
 use App\Enums\Role;
 use App\Models\AgreementWording;
 use App\Models\Appointment;
+use App\Models\Estimate;
 use App\Models\Location;
 use App\Models\User;
 use Livewire\Livewire;
@@ -45,6 +48,7 @@ beforeEach(function () {
 
 test('the salesperson sees today, then the coming days, with each estimate and what is left to do', function () {
     $this->actingAs($this->sam)->get(route('sales.workspace'))->assertOk()
+        ->assertSeeHtml('id="sales-overdue-reports"')
         ->assertSeeInOrder(['Today', '3:00 PM', 'Upcoming', 'Residential Exterior estimate', '$3,200 to $8,450', 'Built, not presented', 'Tomorrow', '10:00 AM', 'No estimate yet.'])
         ->assertSee(route('leads.estimate.present', [$this->today, $this->estimate]), false)
         ->assertSee(route('customers.journey', ['account' => $this->today->account_id, 'lead' => $this->today, 'stage' => 'estimate']))
@@ -71,21 +75,74 @@ test('the day follows the appointment: going on, report due, and the rest after 
 
     $this->travelTo('2026-10-08 19:30:00');
     AgreementWording::factory()->create();
+    $otherDraft = estimateFor($this->today->fresh(), $this->sam, ['Optional deck' => '800']);
     app(SignAgreement::class)->handle($this->today->fresh(), $this->estimate, $this->estimate->options->last(), 'Pat Customer', true, [array_fill(0, 12, [0.5, 0.5])], $this->sam);
 
     $this->actingAs($this->sam)->get(route('sales.workspace'))->assertOk()
         ->assertSeeInOrder(['Signed. Finish the report', 'Signed: Front only, $3,200'])
         ->assertSee(route('leads.report', [$this->today, $this->todayAppointment]), false)
         ->assertDontSee('data-test="workspace-present-'.$this->estimate->id.'"', false);
+
+    $this->travelTo('2026-10-09 18:00:00');
+    $this->get(route('sales.workspace'))->assertOk()
+        ->assertSee('Finish visit report')
+        ->assertSeeHtml(route('leads.report', [$this->today, $this->todayAppointment]))
+        ->assertDontSeeHtml(route('leads.estimate.present', [$this->today, $otherDraft, 'appointment' => $this->todayAppointment->id]));
 });
 
 test('a report left from an earlier day is listed first', function () {
     $this->travelTo('2026-10-09 18:00:00');
+    AgreementWording::factory()->create();
+    $visit = $this->todayAppointment;
+    $presentation = route('leads.estimate.present', [$this->today, $this->estimate, 'appointment' => $visit->id]);
+    $customer = route('customers.journey', ['account' => $visit->account_id, 'lead' => $this->today->id, 'stage' => 'appointment', 'appointment' => $visit->id]);
 
     $this->actingAs($this->sam)->get(route('sales.workspace'))->assertOk()
         ->assertSeeHtml('href="#sales-appointments"')
         ->assertSeeHtml('id="sales-appointments"')
-        ->assertSeeInOrder(['Reports still due from earlier days', 'Thu, Oct 8 at 3:00 PM', 'Today', '10:00 AM']);
+        ->assertSee($customer)
+        ->assertSeeHtml($presentation)
+        ->assertSeeHtml(route('leads.report', [$this->today, $visit]))
+        ->assertSeeInOrder(['Visit reports due', 'Thu, Oct 8 at 3:00 PM', 'Present estimate', 'Finish visit report', 'Today', '10:00 AM']);
+
+    $this->get($customer)->assertOk()->assertSeeHtml('data-test="customer-journey"');
+    $this->get($presentation)->assertOk()->assertSee('Whole exterior')->assertSee('Front only')
+        ->assertDontSeeHtml('data-test="accept-'.$this->estimate->options->first()->id.'"');
+});
+
+test('an overdue visit offers each of its priced estimates by name and omits drafts that cannot be presented', function () {
+    $visit = $this->todayAppointment;
+    $second = estimateFor($this->today->fresh(), $this->sam, ['Trim and doors' => '1850']);
+    $this->estimate->forceFill(['appointment_id' => $visit->id])->save();
+    $second->forceFill(['appointment_id' => $visit->id])->save();
+    $empty = app(StartEstimate::class)->handle($this->today->fresh(), EstimateType::ResidentialExterior->value, $this->sam, $visit->id);
+    $otherVisit = Appointment::factory()->forLead($this->today)->with($this->sam)->at(now()->addWeeks(2))->create();
+    $elsewhere = estimateFor($this->today->fresh(), $this->sam, ['Separate visit' => '900']);
+    $elsewhere->forceFill(['appointment_id' => $otherVisit->id])->save();
+    $ambiguous = estimateFor($this->today->fresh(), $this->sam, ['Older draft without a visit' => '1950']);
+
+    $present = fn (Estimate $estimate): string => route('leads.estimate.present', [$this->today, $estimate, 'appointment' => $visit->id]);
+    $this->actingAs($this->sam)->get(route('sales.workspace'))->assertOk()
+        ->assertSeeHtml($present($second))->assertDontSeeHtml($present($ambiguous))
+        ->assertSee('View all estimates for this inquiry');
+
+    $this->travelTo('2026-10-09 18:00:00');
+    $this->actingAs($this->manager)->get(route('sales.workspace', ['who' => (string) $this->sam->id]))->assertOk()
+        ->assertSee('Choose an estimate to present')
+        ->assertSee('Whole exterior')->assertSee('Front only')->assertSee('Trim and doors')
+        ->assertSeeHtml($present($this->estimate))->assertSeeHtml($present($second))
+        ->assertDontSeeHtml($present($empty))->assertDontSeeHtml($present($elsewhere))->assertDontSeeHtml($present($ambiguous));
+});
+
+test('reassigning the inquiry removes the old salesperson’s overdue presentation and report actions', function () {
+    $visit = $this->todayAppointment;
+    $this->today->forceFill(['assigned_user_id' => $this->riley->id])->save();
+    $this->travelTo('2026-10-09 18:00:00');
+
+    $this->actingAs($this->sam)->get(route('sales.workspace'))->assertOk()
+        ->assertDontSee(route('customers.journey', ['account' => $visit->account_id, 'lead' => $this->today->id, 'stage' => 'appointment', 'appointment' => $visit->id]))
+        ->assertDontSeeHtml(route('leads.estimate.present', [$this->today, $this->estimate, 'appointment' => $visit->id]))
+        ->assertDontSeeHtml(route('leads.report', [$this->today, $visit]));
 });
 
 test('the booked visit keeps another visit’s estimate in the inquiry history', function () {
@@ -115,6 +172,7 @@ test('a manager sees their own day, everyone\'s at their Locations, or one sales
         ->assertSeeHtml('data-test="workspace-who"')
         ->assertSee('Sam Sales')
         ->assertSeeHtml('data-test="workspace-empty"')
+        ->assertSeeHtml('id="sales-overdue-reports"')
         ->assertSee('View team visits')
         ->set('who', 'everyone')
         ->assertDontSee('View team visits')

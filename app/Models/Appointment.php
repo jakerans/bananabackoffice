@@ -5,6 +5,8 @@ namespace App\Models;
 use App\Enums\AppointmentState;
 use App\Enums\CancellationParty;
 use App\Enums\LeadStatus;
+use App\Enums\Permission;
+use App\Enums\Role;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Database\Factories\AppointmentFactory;
@@ -244,6 +246,29 @@ class Appointment extends Model
     protected function overdueForCloseOutAt(Builder $query, CarbonInterface $moment): void
     {
         $query->where('state', AppointmentState::Booked)->where('ends_at', '<=', self::instant($moment));
+    }
+
+    /**
+     * Reports due on the user's own visits they can still close under LeadPolicy.
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function personalReportsDueAt(Builder $query, User $user, CarbonInterface $moment): void
+    {
+        $locations = $user->locationsWhere(Permission::ViewLeads);
+        $managed = $locations->filter(fn (Location $location): bool => $user->hasPermissionAt(Permission::ManageAppointments, $location))->modelKeys();
+        $sales = $locations->filter(fn (Location $location): bool => $user->holdsRoleAt(Role::SalesConsultant, $location))->modelKeys();
+
+        $query->where('salesperson_id', $user->id)
+            ->where(fn (Builder $due) => $due
+                ->where(fn (Builder $unanswered) => $unanswered->overdueForCloseOutAt($moment)
+                    ->whereHas('lead', fn (Builder $lead) => $lead->where('status', LeadStatus::AppointmentBooked)))
+                ->orWhere(fn (Builder $signed) => $signed->where('state', AppointmentState::Run)->where('rest_of_report_due', true)))
+            ->whereHas('lead', fn (Builder $lead) => $lead->whereColumn('leads.location_id', 'appointments.location_id')
+                ->whereColumn('leads.account_id', 'appointments.account_id')
+                ->where(fn (Builder $allowed) => $allowed->whereIn('location_id', $managed)
+                    ->orWhere(fn (Builder $own) => $own->whereIn('location_id', $sales)->where('assigned_user_id', $user->id))));
     }
 
     /**

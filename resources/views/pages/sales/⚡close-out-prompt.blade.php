@@ -1,6 +1,5 @@
 <?php
 
-use App\Enums\LeadStatus;
 use App\Models\Appointment;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
@@ -23,10 +22,7 @@ new class extends Component {
      */
     private function waiting(): Builder
     {
-        return Appointment::query()
-            ->overdueForCloseOutAt(now())
-            ->where('salesperson_id', Auth::id())
-            ->whereHas('lead', fn (Builder $leads) => $leads->where('status', LeadStatus::AppointmentBooked));
+        return Appointment::query()->standing()->personalReportsDueAt(Auth::user(), now());
     }
 
     #[Computed]
@@ -60,8 +56,13 @@ new class extends Component {
             <span class="font-semibold">
                 {{ trans_choice('{1} You have 1 appointment to close out.|[2,*] You have :count appointments to close out.', $this->count, ['count' => $this->count]) }}
             </span>
-            {{ __('Say whether it was run or was a no-show before anything else.') }}
-            <a href="{{ route('leads.report', [$this->oldest->lead_id, $this->oldest->id]) }}" wire:navigate class="font-semibold underline" data-test="close-out-prompt-link">{{ __('Close out now') }}</a>
+            {{ $this->count > 1 ? __('Submit overdue reports in visit order, oldest first.') : __('Record what happened at the visit.') }}
+            <a href="{{ route('leads.report', [$this->oldest->lead_id, $this->oldest->id]) }}" wire:navigate class="font-semibold underline" data-test="close-out-prompt-link">{{ $this->count > 1 ? __('Open oldest visit report') : __('Open visit report') }}</a>
+            @if ($this->count > 1)
+                @can(\App\Enums\Permission::SalesAccess)
+                    <a href="{{ route('sales.workspace').'#sales-overdue-reports' }}" wire:navigate class="ms-2 font-semibold underline">{{ __('View all sales visits') }}</a>
+                @endcan
+            @endif
         </div>
     @endif
 </div>
