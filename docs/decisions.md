@@ -4921,6 +4921,17 @@ Sales handoff's included work from the chosen option. Keep the overview
 common to all options distinct from that work. The existing deposit,
 location, assignment and welcome-call rules continue to govern the job.
 
+## Callback and return visit on Home (2026-12-04)
+
+Jacob approved showing a customer once on the salesperson's Home when a
+promised callback and booked return visit fall on the same local day at
+the same location. Put the visit first and keep the callback accessible
+under that customer. The callback stays due until the rep handles it.
+
+When the rep selects **Book a return visit** and saves an eligible report,
+open that inquiry's booking form with the salesperson selected. The rep
+chooses the time and confirms the appointment in the usual booking flow.
+
 ## Future decisions already constrained by the brief
 
 - Estimates hold any number of named, ordered options. No fixed tiers.

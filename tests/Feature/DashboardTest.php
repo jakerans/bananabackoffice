@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\AppointmentState;
 use App\Enums\LeadStatus;
 use App\Enums\ProjectProductionState;
 use App\Enums\ProposalResult;
@@ -152,6 +153,48 @@ test('today opens the salesperson’s exact visit and due callback at the select
         ->assertSee('Call about the estimate')->assertSee('#estimate-follow-up-'.$callback->id)
         ->assertDontSee('appointment='.$elsewhere->id.'#discovery')->assertDontSee('#estimate-follow-up-'.$later->id);
 });
+
+test('Home groups local-day estimate callbacks beneath the customer’s return visit and keeps unrelated callbacks in the preview', function () {
+    $this->travelTo('2026-12-03 01:00:00');
+    $location = Location::factory()->create(['timezone' => 'America/New_York']);
+    $rep = User::factory()->withRoleAt(Role::SalesConsultant, $location)->create();
+    $lead = bookableLead($location, $rep, ['status' => LeadStatus::AppointmentBooked]);
+    $lead->account->forceFill(['display_name' => 'Taylor Testhouse'])->save();
+    $prior = Appointment::factory()->forLead($lead)->with($rep)->at(now()->subDays(2))->create(['state' => AppointmentState::Run]);
+    $return = Appointment::factory()->forLead($lead)->with($rep)->at(now()->addHour())->create(['follows_appointment_id' => $prior->id]);
+    $otherInquiry = bookableLead($location, $rep, [
+        'account_id' => $lead->account_id, 'property_id' => $lead->property_id, 'contact_id' => $lead->contact_id, 'status' => LeadStatus::AppointmentRun,
+    ]);
+    $sameInquiryCallback = Proposal::factory()->forLead($lead)->create(['name' => 'Interior repaint', 'follow_up_on' => '2026-12-02']);
+    $otherInquiryCallback = Proposal::factory()->forLead($otherInquiry)->create(['name' => 'Porch rails', 'follow_up_on' => '2026-12-02']);
+    $unrelated = bookableLead($location, $rep, ['status' => LeadStatus::AppointmentRun]);
+    $next = Proposal::factory()->forLead($unrelated)->create(['follow_up_on' => '2026-12-02']);
+    $another = Proposal::factory()->forLead($unrelated)->create(['follow_up_on' => '2026-12-02']);
+
+    $page = $this->actingAs($rep)->get(route('dashboard'))->assertOk()
+        ->assertSeeInOrder(['Taylor Testhouse', 'appointment='.$return->id.'#discovery', 'Call about Interior repaint', 'Call about Porch rails'])
+        ->assertSee(route('customers.journey', ['account' => $lead->account_id, 'lead' => $lead, 'stage' => 'estimate']).'#estimate-follow-up-'.$sameInquiryCallback->id)
+        ->assertSee(route('customers.journey', ['account' => $lead->account_id, 'lead' => $otherInquiry, 'stage' => 'estimate']).'#estimate-follow-up-'.$otherInquiryCallback->id)
+        ->assertSee('#estimate-follow-up-'.$next->id)->assertSee('#estimate-follow-up-'.$another->id);
+    expect(substr_count($page->getContent(), 'Taylor Testhouse'))->toBe(1);
+});
+
+test('Home keeps a callback separate when only the customer name, a different day, or a first visit matches', function (string $case) {
+    $this->travelTo('2026-12-02 14:00:00');
+    $location = Location::factory()->create(['timezone' => 'America/New_York']);
+    $rep = User::factory()->withRoleAt(Role::SalesConsultant, $location)->create();
+    $lead = bookableLead($location, $rep, ['status' => LeadStatus::AppointmentBooked]);
+    $lead->account->forceFill(['display_name' => 'Morgan Testhouse'])->save();
+    $prior = $case === 'first visit' ? null : Appointment::factory()->forLead($lead)->with($rep)->at(now()->subDays(2))->create(['state' => AppointmentState::Run]);
+    Appointment::factory()->forLead($lead)->with($rep)->at(now()->addHour())->create(['follows_appointment_id' => $prior?->id]);
+    $inquiry = $case === 'same name' ? bookableLead($location, $rep, ['status' => LeadStatus::AppointmentRun]) : $lead;
+    $inquiry->account->forceFill(['display_name' => 'Morgan Testhouse'])->save();
+    $callback = Proposal::factory()->forLead($inquiry)->create(['follow_up_on' => $case === 'different day' ? '2026-12-01' : '2026-12-02']);
+
+    $page = $this->actingAs($rep)->get(route('dashboard'))->assertOk()
+        ->assertSee('Call about the estimate')->assertSee('#estimate-follow-up-'.$callback->id);
+    expect(substr_count($page->getContent(), 'Morgan Testhouse'))->toBe(2);
+})->with(['same name', 'different day', 'first visit']);
 
 test('production sees its released assigned work and finance can open final billing at the selected branch', function () {
     $location = Location::factory()->create();

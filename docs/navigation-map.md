@@ -8,6 +8,11 @@ and MySQL 8.4 CI, and was merged into `main` on 2026-10-07.
 
 ## Canonical target and compatibility migration
 
+**Return booking, 2026-12-04.** On the visit report, **Book a return visit**
+opens the appointment form when the rep saves the report. On Home, a
+customer with a return visit and a callback due that day appears once,
+with the visit action first and the estimate callback alongside it.
+
 **Return visits and Production intake, 2026-12-04.** A booked return with
 a pending estimate leads the rep back to its presentation. If several
 estimates qualify, choose the one the homeowner wants to revisit. A

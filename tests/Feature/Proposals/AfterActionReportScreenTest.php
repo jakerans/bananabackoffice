@@ -149,12 +149,15 @@ test('the report asks only what the answers so far make necessary', function () 
 });
 
 test('a no-show returns to the customer appointment stage', function () {
+    $appointmentStage = route('customers.journey', ['account' => $this->lead->account_id, 'lead' => $this->lead, 'stage' => 'appointment']);
     reportPage($this->sam, $this->lead, $this->appointment)
+        ->set('bookReturn', true)
         ->set('outcome', 'no_show')
         ->set('note', 'Nobody home.')
         ->call('submit')
         ->assertHasNoErrors()
-        ->assertRedirect(route('customers.journey', ['account' => $this->lead->account_id, 'lead' => $this->lead, 'stage' => 'appointment']));
+        ->assertRedirect($appointmentStage);
+    $this->get($appointmentStage)->assertOk()->assertDontSeeHtml('wire:init="openBook"');
 
     expect($this->appointment->fresh()->state)->toBe(AppointmentState::NoShow);
     expect($this->appointment->fresh()->state_note)->toBe('Nobody home.');
@@ -297,12 +300,16 @@ test('ending a presentation selects that estimate in a private resumable report 
     reportPage($this->manager, $this->lead, $this->appointment)->assertSet('note', '');
     expect($this->appointment->fresh()->state)->toBe(AppointmentState::Booked)->and(Proposal::count())->toBe(0);
 
+    $returnBooking = route('customers.journey', ['account' => $this->lead->account_id, 'lead' => $this->lead->id, 'stage' => 'appointment']);
     reportPage($this->sam, $this->lead, $this->appointment)->assertSet('note', 'Asked us to call tomorrow.')
         ->assertSet($key.'.followUpOn', '2026-10-09')
         ->set($key.'.followUpOn', '2026-10-07')->call('submit')->assertHasErrors($key.'.followUpOn')
         ->set($key.'.followUpOn', '2027-10-09')->call('submit')->assertHasErrors($key.'.followUpOn')
         ->set($key.'.followUpOn', '2026-10-09')->set('bookReturn', true)->call('submit')->assertHasNoErrors()
-        ->assertRedirect(route('customers.journey', ['account' => $this->lead->account_id, 'lead' => $this->lead->id, 'stage' => 'appointment']).'#lead-appointment');
+        ->assertRedirect($returnBooking.'#lead-appointment');
+    $this->get($returnBooking)->assertOk()->assertSeeHtml('wire:init="openBook"');
+    $this->get($returnBooking)->assertOk()->assertDontSeeHtml('wire:init="openBook"');
+    expect($this->lead->appointments()->count())->toBe(1);
     expect(Proposal::query()->sole()->follow_up_on->toDateString())->toBe('2026-10-09')
         ->and(DB::table('appointment_report_drafts')->count())->toBe(0);
     $this->get(route('sales.workspace'))->assertOk()->assertSee('Customer callbacks')->assertSee('Open callback');

@@ -1040,7 +1040,7 @@ new class extends Component {
                 @if ($withSales && $this->salespeople->isEmpty())
                     <flux:text data-test="appointment-needs-manager">{{ __('This lead is with Sales and has no salesperson who can take it now. A manager chooses the new one.') }}</flux:text>
                 @else
-                    <div>
+                    <div @if ($journeyAccountId !== null && $appointment !== null && session()->pull('return_booking_after_report.'.$appointment->id)) wire:init="openBook" @endif>
                         <flux:button variant="primary" wire:click="openBook" data-test="book-appointment">
                             {{ ($passed && $withSales) || $lead->status === LeadStatus::AppointmentRun ? __('Book another appointment') : ($withSales ? __('Book again') : __('Book appointment')) }}
                         </flux:button>

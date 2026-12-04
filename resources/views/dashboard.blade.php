@@ -49,7 +49,15 @@
                                         <div class="font-semibold">{{ $task['customer'] }}</div>
                                         <flux:text size="sm">{{ $task['detail'] }}</flux:text>
                                     </div>
-                                    <flux:button size="sm" :variant="$loop->first ? 'primary' : 'outline'" :href="$task['url']" wire:navigate>{{ $task['action'] }}</flux:button>
+                                    <div class="flex flex-col items-start gap-2 sm:items-end">
+                                        <flux:button size="sm" :variant="$loop->first ? 'primary' : 'outline'" :href="$task['url']" wire:navigate>{{ $task['action'] }}</flux:button>
+                                        @foreach ($task['otherVisits'] ?? [] as $visit)
+                                            <flux:button size="sm" :href="$visit['url']" wire:navigate>{{ $visit['action'] }} · {{ $visit['detail'] }}</flux:button>
+                                        @endforeach
+                                        @foreach ($task['callbacks'] ?? [] as $callback)
+                                            <flux:link class="text-sm" :href="$callback['url']" wire:navigate>{{ $callback['label'] }}</flux:link>
+                                        @endforeach
+                                    </div>
                                 </li>
                             @endforeach
                         </ul>

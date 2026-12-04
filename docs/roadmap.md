@@ -2,6 +2,10 @@
 
 ## Where we are
 
+**Booking a return visit (2026-12-04).** Sales can open the booking form by
+saving a visit report with **Book a return visit** selected. Home puts a
+booked return ahead of a same-day callback in one customer entry.
+
 **Return visits and Production intake (2026-12-04).** Return visits resume
 the eligible estimate. Visit reports preserve rapid edits. A released
 handoff appears on Production's Home and opens the signed scope and Sales

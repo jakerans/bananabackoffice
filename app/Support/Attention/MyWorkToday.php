@@ -20,11 +20,12 @@ use App\Support\Projects\JobJourneyStep;
 use App\Support\Proposals\ProposalValidity;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Lang;
+use Illuminate\Support\LazyCollection;
 
 /**
  * A short preview of the next items a person can act on in their working location.
  *
- * @phpstan-type Task array{customer: string, action: string, detail: string, url: string}
+ * @phpstan-type Task array{customer: string, action: string, detail: string, url: string, callbacks?: list<array{label: string, url: string}>, otherVisits?: list<array{action: string, detail: string, url: string}>}
  */
 final readonly class MyWorkToday
 {
@@ -37,7 +38,7 @@ final readonly class MyWorkToday
     {
         $tasks = [];
         if ($this->viewer->hasPermissionIn(Permission::SalesAccess, $this->context)) {
-            $tasks = [...$this->visits(), ...$this->callbacks()];
+            $tasks = $this->salesTasks();
         }
         if ($this->viewer->hasPermissionIn(Permission::ProductionAccess, $this->context)) {
             $tasks = [...$tasks, ...$this->jobs(), ...$this->unclaimedHandoffs()];
@@ -58,7 +59,7 @@ final readonly class MyWorkToday
     }
 
     /** @return list<Task> */
-    private function visits(): array
+    private function salesTasks(): array
     {
         $visits = Appointment::query()->standing()->where('salesperson_id', $this->viewer->id)
             ->whereIn('location_id', $this->locations(Permission::SalesAccess))
@@ -69,40 +70,109 @@ final readonly class MyWorkToday
             ->with(['lead', 'account', 'location'])->orderBy('starts_at')->orderBy('id')->lazy(10)
             ->filter(fn (Appointment $visit): bool => $visit->starts_at->copy()->timezone($visit->timezone)->isSameDay(now()->timezone($visit->timezone))
                 && $this->viewer->can('viewJourney', $visit->account))
-            ->take(self::PER_LIST)->map(function (Appointment $visit): array {
-                $step = $visit->is($visit->lead->standingAppointment()) ? LeadJourneyStep::for($visit->lead, $this->viewer) : null;
+            ->collect();
 
-                return [
-                    'customer' => $visit->account->display_name,
-                    'action' => $step['action'] ?? Lang::string('Open sales visit'),
-                    'detail' => $visit->starts_at->copy()->timezone($visit->timezone)->format('g:i A T').' · '.$visit->location->name,
-                    'url' => $step['url'] ?? route('customers.journey', ['account' => $visit->account_id, 'lead' => $visit->lead_id, 'appointment' => $visit->id, 'stage' => 'appointment']),
+        $returns = $visits->filter(fn (Appointment $visit): bool => $visit->followsAnother());
+        $callbackQuery = $this->callbackQuery();
+        $paired = $returns->isEmpty() ? collect() : $this->dueCallbacks((clone $callbackQuery)
+            ->whereHas('lead', fn (Builder $lead) => $lead->whereColumn('leads.account_id', 'proposals.account_id')->whereColumn('leads.location_id', 'proposals.location_id'))
+            ->whereIn('proposals.account_id', $returns->pluck('account_id')->unique())
+            ->where('follow_up_on', '>=', $returns->min(fn (Appointment $visit): string => $visit->starts_at->copy()->timezone($visit->timezone)->toDateString())))
+            ->collect()->groupBy(fn (Proposal $proposal): string => self::customerDay($proposal->account_id, $proposal->location_id, $proposal->follow_up_on?->toDateString()));
+
+        $visitGroups = [];
+        foreach ($visits as $visit) {
+            $local = $visit->starts_at->copy()->timezone($visit->timezone);
+            $day = self::customerDay($visit->account_id, $visit->location_id, $local->toDateString());
+            $key = $visit->followsAnother() && $paired->has($day) ? $day : $visit->id;
+            $visitGroups[$key][] = $visit;
+        }
+
+        $selected = array_slice($visitGroups, 0, self::PER_LIST, preserve_keys: true);
+        $alreadyShown = $paired->only(array_keys($selected))->collapse()->pluck('id');
+        $remaining = [];
+        foreach ($this->dueCallbacks($callbackQuery->whereIntegerNotInRaw('proposals.id', $alreadyShown)) as $proposal) {
+            $day = self::customerDay($proposal->account_id, $proposal->location_id, $proposal->follow_up_on?->toDateString());
+            if (isset($visitGroups[$day]) && $proposal->lead->account_id === $proposal->account_id && $proposal->lead->location_id === $proposal->location_id) {
+                $remaining[$day] = $visitGroups[$day];
+            } else {
+                $remaining['callback-'.$proposal->id] = $proposal;
+            }
+            if (count($remaining) >= self::PER_LIST) {
+                break;
+            }
+        }
+
+        $tasks = [];
+        foreach ($selected + $remaining as $key => $group) {
+            if ($group instanceof Proposal) {
+                $tasks[] = [
+                    'customer' => $group->lead->account->display_name ?? $group->lead->displayName() ?? Lang::string('Inquiry'),
+                    'action' => Lang::string('Call about the estimate'),
+                    'detail' => $group->follow_up_on?->format('M j').' · '.$group->lead->location?->name,
+                    'url' => $this->callbackUrl($group),
                 ];
-            });
 
-        return array_values($visits->all());
+                continue;
+            }
+            $visit = array_shift($group);
+            $task = ['customer' => $visit->account->display_name, ...$this->visitAction($visit)];
+            foreach ($group as $otherVisit) {
+                $task['otherVisits'][] = $this->visitAction($otherVisit);
+            }
+            foreach ($paired->get($key, []) as $callback) {
+                $task['callbacks'][] = ['label' => Lang::string('Call about :estimate', ['estimate' => $callback->name]), 'url' => $this->callbackUrl($callback)];
+            }
+            $tasks[] = $task;
+        }
+
+        return $tasks;
     }
 
-    /** @return list<Task> */
-    private function callbacks(): array
+    /** @return array{action: string, detail: string, url: string} */
+    private function visitAction(Appointment $visit): array
     {
-        $callbacks = Proposal::query()->counted()->where('result', ProposalResult::Pending)
+        $step = $visit->is($visit->lead->standingAppointment()) ? LeadJourneyStep::for($visit->lead, $this->viewer) : null;
+
+        return [
+            'action' => $step['action'] ?? Lang::string('Open sales visit'),
+            'detail' => $visit->starts_at->copy()->timezone($visit->timezone)->format('g:i A T').' · '.$visit->location->name,
+            'url' => $step['url'] ?? route('customers.journey', ['account' => $visit->account_id, 'lead' => $visit->lead_id, 'appointment' => $visit->id, 'stage' => 'appointment']),
+        ];
+    }
+
+    private static function customerDay(int $account, int $location, ?string $date): string
+    {
+        return $account.':'.$location.':'.$date;
+    }
+
+    /** @return Builder<Proposal> */
+    private function callbackQuery(): Builder
+    {
+        return Proposal::query()->counted()->where('result', ProposalResult::Pending)
             ->whereDate('follow_up_on', '<=', now()->addDay())
             ->whereHas('lead', fn (Builder $lead) => $lead->visibleTo($this->viewer)->whereIn('location_id', $this->locations(Permission::SalesAccess))
                 ->where('assigned_user_id', $this->viewer->id)->whereIn('status', [LeadStatus::AppointmentRun, LeadStatus::AppointmentBooked, LeadStatus::Sold]))
-            ->with(['lead.location', 'lead.account'])->orderBy('follow_up_on')->orderBy('id')->lazy(10)
-            ->filter(fn (Proposal $proposal): bool => $this->viewer->can('manageProposals', $proposal->lead)
-                && $proposal->follow_up_on?->toDateString() <= ProposalValidity::today($proposal->lead->location)->toDateString())
-            ->take(self::PER_LIST)->map(function (Proposal $proposal): array {
-                $lead = $proposal->lead;
-                $url = $lead->account !== null && $this->viewer->can('viewJourney', $lead->account)
-                    ? route('customers.journey', ['account' => $lead->account_id, 'lead' => $lead->id, 'stage' => 'estimate']) : route('leads.show', $lead);
+            ->with(['lead.location', 'lead.account'])->orderBy('follow_up_on')->orderBy('id');
+    }
 
-                return ['customer' => $lead->account->display_name ?? $lead->displayName() ?? Lang::string('Inquiry'), 'action' => Lang::string('Call about the estimate'),
-                    'detail' => $proposal->follow_up_on?->format('M j').' · '.$lead->location?->name, 'url' => $url.'#estimate-follow-up-'.$proposal->id];
-            });
+    /**
+     * @param  Builder<Proposal>  $query
+     * @return LazyCollection<int, Proposal>
+     */
+    private function dueCallbacks(Builder $query): LazyCollection
+    {
+        return $query->lazy(10)->filter(fn (Proposal $proposal): bool => $this->viewer->can('manageProposals', $proposal->lead)
+            && $proposal->follow_up_on?->toDateString() <= ProposalValidity::today($proposal->lead->location)->toDateString());
+    }
 
-        return array_values($callbacks->all());
+    private function callbackUrl(Proposal $proposal): string
+    {
+        $lead = $proposal->lead;
+        $url = $lead->account !== null && $this->viewer->can('viewJourney', $lead->account)
+            ? route('customers.journey', ['account' => $lead->account_id, 'lead' => $lead->id, 'stage' => 'estimate']) : route('leads.show', $lead);
+
+        return $url.'#estimate-follow-up-'.$proposal->id;
     }
 
     /** @return list<Task> */

@@ -1452,6 +1452,12 @@ handoff shows the accepted option, original scope and Sales answers while
 the job is still unassigned. Taking the job makes the Production Manager
 responsible for the welcome call.
 
+When a salesperson asks to book a return on the visit report, saving the
+report opens the booking form for that inquiry. The appointment is recorded
+when the rep confirms a slot. Home groups a promised callback with a booked
+return for the same customer, location and local day. The visit takes
+priority and the rep can still open the callback.
+
 Each new feature identifies its responsible role, customer stage, entry
 condition and destination after save. Name actions that actually send
 customer communication separately from actions that record a conversation.

@@ -18,11 +18,16 @@ responses late in the run. The application runtime and test coverage are
 configured separately.
 
 1. As the assigned sample salesperson, open a first visit, present its two
-   options and finish the visit report with the decision pending. Change
-   several report fields in quick succession. Reopen the draft and verify
-   the last entries, then submit and book a return visit.
-2. From Home, open the return visit's presentation. Verify the appointment
-   and both prices. After the visit starts, sign one sample option. Follow
+   options and mark the decision pending. Choose today's callback date and
+   **Book a return visit after saving this report**. Change several fields
+   in quick succession. Reopen the draft, check the entries and save.
+   The return booking form should be open for that customer with the rep
+   selected. Choose and confirm a time later today.
+2. From Home, find one entry for the customer with the visit action first
+   and the promised callback available from the same entry. The callback
+   should open its estimate follow-up. Open the visit presentation and
+   check the return appointment and both prices. After the visit starts,
+   sign one sample option. Follow
    the visit report and Sales handoff actions. Check the included work
    matches the signed option, confirm the remaining crew answers and
    finish the handoff on a sample whose deposit is cleared.

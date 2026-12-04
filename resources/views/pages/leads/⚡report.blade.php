@@ -317,7 +317,12 @@ new #[Title('After-action report')] class extends Component {
             ->whereIn('proposal_id', $this->appointment->proposals()->select('proposals.id')->reorder())
             ->pluck('id');
 
-        $booking = $projects->isEmpty() && $this->bookReturn && $lead->status !== LeadStatus::Sold && Auth::user()->can('bookAppointment', $lead);
+        $booking = $this->bookReturn && $this->presented === 'yes' && $lead->status === LeadStatus::AppointmentRun
+            && $projects->isEmpty() && Auth::user()->can('bookAppointment', $lead);
+        if ($booking) {
+            session()->flash('return_booking_after_report.'.$this->appointmentId, true);
+        }
+
         $destination = route('customers.journey', [
             'account' => $lead->account_id,
             'lead' => $lead->id,
