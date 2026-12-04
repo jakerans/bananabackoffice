@@ -12,6 +12,11 @@ the restore drill waits until later (decision 217). The plan:
 
 ## Reviewing a return visit and Production intake
 
+The complete test suite uses a 1 GB PHPUnit process allowance. Both database
+jobs exhausted the previous 512 MB allowance when rendering expected error
+responses late in the run. The application runtime and test coverage are
+configured separately.
+
 1. As the assigned sample salesperson, open a first visit, present its two
    options and finish the visit report with the decision pending. Change
    several report fields in quick succession. Reopen the draft and verify
