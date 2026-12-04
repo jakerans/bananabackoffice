@@ -299,7 +299,7 @@ new #[Title('Customer journey')] class extends Component {
                 <flux:heading level="2">{{ $job?->title ?? $lead?->primaryService()?->name ?? __('Inquiry') }}</flux:heading>
                 <flux:text size="sm">{{ $job?->location->name ?? $lead?->location?->name ?? __('Unrouted') }} @if ($property = $job?->property ?? $lead?->property) · {{ $property->summary() }} @endif</flux:text>
             </div>
-            @if ($next)
+            @if ($next && ! ($viewing === 'handoff' && $job !== null && Auth::user()->can('take', $job)))
                 <section aria-label="{{ __('Next step') }}" data-test="journey-next-step" class="mt-4 flex flex-col items-start gap-3 rounded-lg border-s-4 border-wall-teal bg-zinc-50 p-4 sm:flex-row sm:items-center sm:justify-between">
                     <div class="min-w-0 space-y-1">
                         <p class="text-sm font-semibold text-wall-teal">{{ __('Next step') }} · {{ __($this::STAGES[$next['stage']]) }}</p>
@@ -369,23 +369,16 @@ new #[Title('Customer journey')] class extends Component {
         @elseif ($viewing === 'handoff')
             <x-project.handoff-owners :lead="$lead" :job="$job" :visit="$this->handoffVisit" :queue="$queueContext" />
             <div id="journey-handoff" class="flex scroll-mt-20 flex-col gap-4">
-            @can('completeHandoff', $job)
+            @if ($job->handoff !== null && (Auth::user()->hasPermissionAt(Permission::ProductionAccess, $job->location) || Auth::user()->cannot('completeHandoff', $job)))
+                <livewire:pages::projects.handoff-review :project="$job" :account-id="$account->id" :queue-context="$queueContext" :key="'handoff-review-'.$job->id" />
+            @elseif (Auth::user()->can('completeHandoff', $job))
                 <livewire:pages::projects.handoff :project="$job" :journey-account-id="$account->id" :key="'journey-handoff-'.$job->id" />
             @else
                 <div class="flex flex-col items-start gap-3 rounded-xl border border-zinc-200 bg-card p-5">
                     <flux:heading level="2">{{ __('Sales handoff') }}</flux:heading>
-                    @if ($job->handoff !== null)
-                        <dl class="grid gap-3 sm:grid-cols-2">
-                            @foreach ([__('Included scope') => $job->handoff->included_scope, __('Exclusions') => $job->handoff->exclusions, __('Customer priorities') => $job->handoff->customer_priorities, __('Access') => $job->handoff->access] as $label => $answer)
-                                <div><dt class="font-medium text-zinc-600">{{ $label }}</dt><dd class="whitespace-pre-line text-ink">{{ $answer }}</dd></div>
-                            @endforeach
-                        </dl>
-                        <flux:link :href="route('projects.show', $job).'#project-step-handoff'" wire:navigate>{{ __('All handoff answers') }}</flux:link>
-                    @else
-                        <flux:text>{{ __('Waiting for :salesperson to complete the handoff.', ['salesperson' => $job->salesperson_name ?? __('Sales')]) }}</flux:text>
-                    @endif
+                    <flux:text>{{ __('Waiting for :salesperson to complete the handoff.', ['salesperson' => $job->salesperson_name ?? __('Sales')]) }}</flux:text>
                 </div>
-            @endcan
+            @endif
             </div>
         @elseif ($viewing === 'production')
             @if ($job->awaiting_deposit || ($job->production_state === ProjectProductionState::NewFromSales && ! $job->hasHandoff()))

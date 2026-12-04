@@ -3,12 +3,28 @@
 How this file is used: [../collaboration.md](../collaboration.md), "Review handoff".
 No secrets or customer information belong here.
 
-**Updated:** 2026-12-03
+**Updated:** 2026-12-04
 
 **State:** production is deployed (2026-11-03) and first use goes ahead now;
 the restore drill waits until later (decision 217). The plan:
 [../slice-30-production-readiness-plan.md](../slice-30-production-readiness-plan.md),
 "Step 30c: the plan", 30c-5.
+
+## Reviewing a return visit and Production intake
+
+1. As the assigned sample salesperson, open a first visit, present its two
+   options and finish the visit report with the decision pending. Change
+   several report fields in quick succession. Reopen the draft and verify
+   the last entries, then submit and book a return visit.
+2. From Home, open the return visit's presentation. Verify the appointment
+   and both prices. After the visit starts, sign one sample option. Follow
+   the visit report and Sales handoff actions. Check the included work
+   matches the signed option, confirm the remaining crew answers and
+   finish the handoff on a sample whose deposit is cleared.
+3. As a Production Manager for that location, open the new handoff from
+   Home. Verify the signed option, included work, preparation, exclusions
+   and Sales answers before taking the job. After taking it, verify the
+   named owner, the welcome call and removal from the unassigned list.
 
 ## Reviewing a salesperson's visit and handoff
 

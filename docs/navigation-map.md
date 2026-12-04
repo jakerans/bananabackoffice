@@ -8,6 +8,13 @@ and MySQL 8.4 CI, and was merged into `main` on 2026-10-07.
 
 ## Canonical target and compatibility migration
 
+**Return visits and Production intake, 2026-12-04.** A booked return with
+a pending estimate leads the rep back to its presentation. If several
+estimates qualify, choose the one the homeowner wants to revisit. A
+Production Manager opens a released job from Home, reviews the signed
+option and all handoff answers on the customer's Sales handoff stage, then
+can take the job and continue to the welcome call.
+
 **Sales visit and handoff, 2026-12-03.** On Home, **Visit reports due** opens
 **Sales visits**. In an overdue row the customer name opens that appointment.
 The rep can present its estimate or finish its report directly from the

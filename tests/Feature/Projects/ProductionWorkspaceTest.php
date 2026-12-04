@@ -5,8 +5,10 @@ use App\Actions\Projects\TakeProject;
 use App\Enums\ProjectProductionState;
 use App\Enums\Role;
 use App\Models\Location;
+use App\Models\Project;
 use App\Models\User;
 use App\Support\Navigation\Navigation;
+use App\Support\Projects\JobJourneyStep;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
@@ -47,6 +49,13 @@ beforeEach(function () {
 function workspacePage(User $user, array $query = []): Testable
 {
     return Livewire::actingAs($user)->withQueryParams($query)->test('pages::production.workspace');
+}
+
+function reviewForProduction(User $user, Project $project, array $queue = []): Testable
+{
+    return Livewire::actingAs($user)->test('pages::projects.handoff-review', [
+        'project' => $project, 'accountId' => $project->account_id, 'queueContext' => $queue,
+    ]);
 }
 
 /**
@@ -96,33 +105,34 @@ test('each sold job is in the list for where it stands', function () {
     expect(workspaceList(workspacePage($this->pam), 'getting-ready'))->toContain('Pat Production &middot; since')->not->toContain('Yours &middot; since');
 });
 
-test('a production manager takes a ready job from the page, and it moves to their pre-production', function () {
-    $page = workspacePage($this->pam)
-        ->assertSeeHtml('data-test="take-project"')
-        // A Production Manager takes; only a manager assigns.
-        ->assertDontSeeHtml('data-test="assign-production-manager"')
-        ->assertDontSeeHtml('data-test="change-production-manager"')
-        ->call('take', $this->elm->id)
-        ->assertHasNoErrors();
-
+test('the queue opens the entire handoff before a production manager takes the job', function () {
+    $queue = ['queue' => 'production', 'queue_location' => (string) $this->lakeview->id];
+    $url = JobJourneyStep::reviewHandoffUrl($this->elm, $queue);
+    $page = workspacePage($this->pam)->assertSeeHtml(e($url))
+        ->assertDontSeeHtml('data-test="take-project"')->assertDontSeeHtml('data-test="assign-production-manager"');
+    $this->actingAs($this->pam)->get($url)->assertOk()
+        ->assertSeeInOrder(['Handoff from Sales', 'Done before the 24th.', 'The week of the 19th. Not the 21st.', 'Gate code 4411. Dog in the yard.', 'Peeling on the south side.', 'Take this job']);
+    reviewForProduction($this->pam, $this->elm, $queue)->call('take')->assertHasNoErrors()
+        ->assertRedirect(route('customers.journey', ['account' => $this->elm->account_id, 'project' => $this->elm, 'stage' => 'production', ...$queue]).'#project-step-welcome');
     expect($this->elm->fresh()->production_manager_id)->toBe($this->pam->id);
     expect($this->elm->fresh()->production_state)->toBe(ProjectProductionState::PreProduction);
+    $page->call('$refresh');
     expect(workspaceList($page, 'new'))->toContain('Nothing is waiting for a Production Manager.');
     expect(workspaceList($page, 'getting-ready'))->toContain('2 Elm St');
 });
 
 test('a job still waiting for its handoff is seen and cannot be taken, whatever the browser sends', function () {
-    workspacePage($this->pat)->call('take', $this->oak->id)->assertForbidden();
+    reviewForProduction($this->pat, $this->oak)->assertNotFound();
 
     expect($this->oak->fresh()->production_manager_id)->toBeNull();
 });
 
 test('a job someone else took a moment ago says who has it', function () {
-    $page = workspacePage($this->pam);
+    $page = reviewForProduction($this->pam, $this->elm);
 
     app(TakeProject::class)->handle($this->elm, $this->pat);
 
-    $page->call('take', $this->elm->id)
+    $page->call('take')
         ->assertHasErrors('productionManagerId')
         ->assertSee('Pat Production already has this project.');
 
@@ -182,7 +192,7 @@ test('only the location shown is listed, and a location that is not theirs is ne
         ->assertDontSee('9 Dock Rd')
         ->assertDontSeeHtml('data-test="workspace-location"');
 
-    $page->call('take', $dock->id)->assertNotFound();
+    reviewForProduction($this->pat, $dock)->assertNotFound();
 
     workspacePage($harborManager)->assertSee('Sold jobs at Harbor')->assertSee('9 Dock Rd')->assertDontSee('2 Elm St');
 
@@ -226,23 +236,14 @@ test('a project waiting for its deposit cannot be assigned from the project page
     expect($this->elm->fresh()->production_manager_id)->toBeNull();
 });
 
-test('a production manager takes a ready job from its own page too', function () {
+test('the standalone job opens the same read-only handoff and only a local PM can take it', function () {
+    $url = JobJourneyStep::reviewHandoffUrl($this->elm);
     Livewire::actingAs($this->pam)->test('pages::projects.show', ['project' => $this->elm])
-        ->assertSee('Production: New from Sales')
-        ->assertSeeHtml('data-test="take-project"')
-        ->assertSeeHtml('data-test="project-workspace-link"')
-        ->call('take')
-        ->assertHasNoErrors()
-        ->assertSee('Production: Pre-production')
-        ->assertSee('Production Manager: Pam Production')
-        ->assertSee('Project taken by its Production Manager')
+        ->assertSee('Production: New from Sales')->assertSeeHtml(e($url))->assertSeeHtml('data-test="project-workspace-link"')
         ->assertDontSeeHtml('data-test="take-project"');
-
-    // The salesperson sees who has it, with no way into Production's Workspace.
+    reviewForProduction($this->sam, $this->elm)->assertDontSeeHtml('data-test="take-project"')->call('take')->assertForbidden();
+    reviewForProduction($this->pam, $this->elm)->call('take')->assertHasNoErrors();
     Livewire::actingAs($this->sam)->test('pages::projects.show', ['project' => $this->elm->fresh()])
-        ->assertSee('Production Manager: Pam Production')
-        ->assertDontSeeHtml('data-test="project-workspace-link"')
-        ->assertDontSeeHtml('data-test="take-project"')
-        ->call('take')
-        ->assertForbidden();
+        ->assertSee('Production: Pre-production')->assertSee('Production Manager: Pam Production')->assertSee('Project taken by its Production Manager')
+        ->assertDontSeeHtml('data-test="project-workspace-link"')->assertDontSeeHtml('data-test="take-project"');
 });

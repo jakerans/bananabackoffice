@@ -2,6 +2,7 @@
 
 use App\Actions\Agreements\SignAgreement;
 use App\Models\AgreementWording;
+use App\Models\Appointment;
 use App\Models\Estimate;
 use App\Models\EstimateOption;
 use App\Models\Lead;
@@ -64,22 +65,37 @@ new #[Title('Your estimate')] #[Layout('layouts::presentation')] class extends C
         return Estimate::query()->with(['lead', 'discounts'])->where('lead_id', $this->leadId)->findOrFail($this->estimateId);
     }
 
-    /**
-     * Whether the customer can sign for an option here now: by its
-     * salesperson or a manager, at the Lead's appointment that day, while the
-     * estimate is not sold or lost, once there is wording to sign.
-     */
     #[Computed]
-    public function canSign(): bool
+    public function canOfferAgreement(): bool
     {
         $user = Auth::user();
         $lead = $this->estimate->lead;
 
         return $user instanceof User
+            && $this->visitId !== null
             && Gate::forUser($user)->allows('manageProposals', $lead)
             && ! $this->estimate->isSettled()
-            && AgreementWording::query()->exists()
-            && $this->visitId !== null && SignAgreement::appointmentFor($lead, $user, $this->visitId) !== null;
+            && AgreementWording::query()->exists();
+    }
+
+    #[Computed]
+    public function canSign(): bool
+    {
+        return $this->canOfferAgreement && SignAgreement::appointmentFor($this->estimate->lead, Auth::user(), $this->visitId) !== null;
+    }
+
+    #[Computed]
+    public function upcomingSigningVisit(): ?Appointment
+    {
+        if (! $this->canOfferAgreement || ! $this->options->contains(fn (array $entry): bool => $entry['priced']->totalCents > 0)) {
+            return null;
+        }
+
+        $lead = $this->estimate->lead;
+        $visit = $lead->appointments()->standing()->where('location_id', $lead->location_id)->where('account_id', $lead->account_id)
+            ->where('starts_at', '>', now())->find($this->visitId);
+
+        return $visit !== null && Auth::user()->can('closeOutAppointment', [$lead, $visit]) ? $visit : null;
     }
 
     /**
@@ -147,6 +163,13 @@ new #[Title('Your estimate')] #[Layout('layouts::presentation')] class extends C
                 </flux:text>
             </div>
         </header>
+
+        @if ($upcoming = $this->upcomingSigningVisit)
+            <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-card p-4">
+                <flux:text>{{ __('Signing opens at your appointment on :when.', ['when' => $upcoming->starts_at->copy()->timezone($upcoming->timezone)->format('D, M j \a\t g:i A T')]) }}</flux:text>
+                <flux:button size="sm" wire:click="$refresh" icon="arrow-path">{{ __('Check signing availability') }}</flux:button>
+            </div>
+        @endif
 
         @if ($scope !== [])
             <div class="grid gap-5 rounded-2xl border border-zinc-200 bg-card p-6 sm:p-8" data-test="homeowner-scope">

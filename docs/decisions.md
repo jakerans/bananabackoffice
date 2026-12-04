@@ -4906,6 +4906,21 @@ use the actual job, deposit and assignment to explain what happens next.
 These navigation changes use the existing requirements for signing, release
 and the welcome call.
 
+## Return visits and Production intake (2026-12-04)
+
+Jacob approved the fixes from the staging sales walkthrough. On a booked
+return, take the salesperson to the eligible estimate for that visit. When
+more than one qualifies, let the rep choose. Rapid edits to the visit report
+must survive autosave and submission. Keep the warning for a genuinely
+outdated draft opened elsewhere.
+
+Released, unassigned handoffs belong on the eligible Production Manager's
+Home. Reviewing the customer's signed choice and Sales answers precedes
+taking the job. Opening the review leaves ownership open. Start the
+Sales handoff's included work from the chosen option. Keep the overview
+common to all options distinct from that work. The existing deposit,
+location, assignment and welcome-call rules continue to govern the job.
+
 ## Future decisions already constrained by the brief
 
 - Estimates hold any number of named, ordered options. No fixed tiers.

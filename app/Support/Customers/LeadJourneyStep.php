@@ -5,9 +5,12 @@ namespace App\Support\Customers;
 use App\Actions\Leads\QualifyLead;
 use App\Enums\LeadStatus;
 use App\Enums\ProposalResult;
+use App\Models\Appointment;
 use App\Models\Estimate;
 use App\Models\Lead;
 use App\Models\User;
+use App\Support\Sales\VisitContext;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -84,16 +87,18 @@ final class LeadJourneyStep
                 return self::step('estimate', __('Follow up on the estimate'), $salesOwner, $detail, $canManage ? $journey('estimate', 'estimate-follow-up-'.$pending->id) : null);
             }
         }
-        $drafts = $lead->estimates()->doesntHave('proposal')->with(['proposal', 'options'])->get()
-            ->filter(fn (Estimate $estimate): bool => $visit === null || $estimate->belongsToVisit($visit));
-        if ($drafts->count() === 1) {
-            $estimate = $drafts->firstOrFail();
-            $priced = $estimate->options->max('total_cents') > 0;
-            $url = route($priced ? 'leads.estimate.present' : 'leads.estimate', ['lead' => $lead, 'estimate' => $estimate, 'appointment' => $visit?->id]);
-
-            return self::step('estimate', $priced ? __('Present the estimate') : __('Build the estimate'), $salesOwner, $priced ? __('The priced options are ready to show the homeowner.') : __('Add the first room or item of work and its price.'), $canManage ? $url : null);
+        $estimates = $visit === null ? $lead->estimates()->doesntHave('proposal')->with('options')->get() : VisitContext::estimatesForVisit($lead, $visit);
+        if ($visit !== null && ($presentation = self::presentation($lead, $visit, $viewer, $estimates)) !== null) {
+            return $presentation;
         }
-        if ($drafts->isNotEmpty()) {
+        if ($estimates->count() === 1) {
+            $estimate = $estimates->firstOrFail();
+            $ready = $estimate->options->max('total_cents') > 0;
+            $url = route($ready ? 'leads.estimate.present' : 'leads.estimate', ['lead' => $lead, 'estimate' => $estimate, 'appointment' => $visit?->id]);
+
+            return self::step('estimate', $ready ? __('Present the estimate') : __('Build the estimate'), $salesOwner, $ready ? __('The priced options are ready to show the homeowner.') : __('Add the first room or item of work and its price.'), $canManage ? $url : null);
+        }
+        if ($estimates->isNotEmpty()) {
             return self::step('estimate', __('Choose the estimate for this visit'), $salesOwner, __('There are multiple drafts for this inquiry.'), $canManage ? $journey('estimate', 'estimates') : null);
         }
 
@@ -113,6 +118,30 @@ final class LeadJourneyStep
         $gaps = $lead->bookingGaps();
 
         return self::step('appointment', $gaps === [] ? __('Book the appointment') : __('Complete the booking details'), $owner, __('Confirm the service address and the salesperson with the homeowner.'), $viewer->can('bookAppointment', $lead) ? $journey('appointment', 'lead-appointment') : null);
+    }
+
+    /**
+     * @param  Collection<int, Estimate>  $visitEstimates  Estimates resolved for this appointment.
+     * @return Step|null
+     */
+    public static function presentation(Lead $lead, Appointment $visit, User $viewer, Collection $visitEstimates): ?array
+    {
+        $priced = $visitEstimates->filter(fn (Estimate $estimate): bool => $estimate->options->max('total_cents') > 0);
+        if ($priced->isEmpty()) {
+            return null;
+        }
+
+        $owner = $visit->salesperson_name ?? $lead->assignee->name ?? __('Sales manager');
+        $canManage = $viewer->can('manageProposals', $lead);
+        if ($priced->count() === 1) {
+            $url = route('leads.estimate.present', [$lead, $priced->firstOrFail(), 'appointment' => $visit->id]);
+
+            return self::step('estimate', __('Present the estimate'), $owner, __('The priced options are ready to show the homeowner.'), $canManage ? $url : null);
+        }
+
+        $url = route('customers.journey', ['account' => $lead->account_id, 'lead' => $lead->id, 'stage' => 'estimate', 'appointment' => $visit->id]).'#visit-presentations';
+
+        return self::step('estimate', __('Choose the estimate for this visit'), $owner, __('Several estimates have options ready to present.'), $canManage ? $url : null);
     }
 
     /** @return Step */

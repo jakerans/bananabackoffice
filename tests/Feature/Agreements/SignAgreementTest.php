@@ -346,7 +346,7 @@ test('a signed agreement is never deleted', function () {
 });
 
 test('the signature and emailed copy keep the promised work and omit the presentation reference and excluded closets', function () {
-    $scope = ['recap' => 'Refresh the entrance.', 'preparation' => 'Mask the hardware.', 'exclusions' => 'The sidelights remain untouched.'];
+    $scope = ['recap' => 'Compare the entrance refresh and whole exterior.', 'preparation' => 'Mask the hardware.', 'exclusions' => 'The sidelights remain untouched.'];
     app(SaveHomeownerPresentation::class)->handle($this->estimate, [
         ...$scope,
         'reference_kind' => 'project',
@@ -354,15 +354,23 @@ test('the signature and emailed copy keep the promised work and omit the present
         'approved' => true,
     ], $this->sam);
     EstimateArea::factory()->for($this->frontOnly, 'option')->create(['name' => 'Hall closet', 'is_closet' => true]);
+    EstimateArea::factory()->for($this->frontOnly, 'option')->create(['name' => 'Front porch']);
+    $included = EstimateLineItem::factory()->for($this->frontOnly, 'option')->create(['name' => 'Front entry finish', 'description' => 'Two finish coats on the door.']);
     EstimateLineItem::factory()->for($this->frontOnly, 'option')->create(['name' => 'Closet finish', 'is_closet' => true]);
-    $this->frontOnly->forceFill(['closets_out' => true])->save();
+    $this->frontOnly->forceFill(['closets_out' => true, 'description' => 'Refresh the street-facing entrance.'])->save();
 
     $agreement = signFor($this->estimate, $this->frontOnly->id, $this->sam)->fresh();
     expect($agreement->details['scope'])->toMatchArray($scope);
+    $included->forceFill(['name' => 'Renamed catalog work'])->save();
     $project = $agreement->proposal->project;
     $handoff = HandoffDraft::for($project);
     expect($handoff['conditionPrep'])->toBe($scope['preparation'])->and($handoff['exclusions'])->toBe($scope['exclusions'])
+        ->and($handoff['includedScope'])->toContain('Front only', 'Refresh the street-facing entrance.', 'Front porch', 'Front entry finish', 'Two finish coats on the door.')
+        ->not->toContain($scope['recap'], 'Hall closet', 'Closet finish', 'Renamed catalog work')
         ->and(WorkFromEstimate::for($project)->scope)->toContain($scope['exclusions'])->not->toContain('Closet finish');
+    $this->blade('<x-project.signed-scope :project="$project" :expanded="true" />', ['project' => $project])
+        ->assertSeeInOrder(['Signed option', 'Front only', 'Front porch', 'Front entry finish', 'Two finish coats on the door.', 'Project overview shared by all options', $scope['recap'], $scope['preparation'], $scope['exclusions']])
+        ->assertDontSee('Hall closet')->assertDontSee('Closet finish')->assertDontSee('Renamed catalog work');
     $this->actingAs($this->sam)->get(route('leads.agreement', [$this->lead, $agreement]))
         ->assertSee('Mask the hardware.')->assertDontSee('Hall closet')->assertDontSee('Closet finish')->assertDontSee('https://example.com/public/example');
     (new SignedAgreementCopy($agreement, $this->sam))->assertSeeInHtml('The sidelights remain untouched.')->assertSeeInText('The sidelights remain untouched.');

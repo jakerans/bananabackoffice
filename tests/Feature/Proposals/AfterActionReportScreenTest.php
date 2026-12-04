@@ -318,6 +318,36 @@ test('an older report tab cannot overwrite a newer private draft or submit it', 
     expect($this->appointment->fresh()->state)->toBe(AppointmentState::Booked);
 });
 
+test('rapid report edits advance one revision per request and submit the last answers together', function () {
+    $page = reportPage($this->sam, $this->lead, $this->appointment);
+    $page->update(updates: ['outcome' => 'run', 'presented' => 'no', 'noDemoReason' => 'No decision maker present.', 'note' => 'First note'])
+        ->assertHasNoErrors()->assertSet('draftRevision', 1)->assertDontSeeHtml('wire:model.live');
+    $page->update(calls: [['method' => 'submit', 'params' => [], 'path' => '']], updates: ['noDemoReason' => 'Customer asked to reschedule.', 'note' => 'Final note'])
+        ->assertHasNoErrors()->assertRedirect();
+
+    expect($this->appointment->refresh()->state_note)->toBe('Final note')
+        ->and($this->appointment->no_demo_reason)->toBe('Customer asked to reschedule.')
+        ->and(DB::table('appointment_report_drafts')->count())->toBe(0);
+});
+
+test('leaving a report flushes the last edit and reopening recovers the private draft', function () {
+    $otherTab = reportPage($this->sam, $this->lead, $this->appointment);
+    reportPage($this->sam, $this->lead, $this->appointment)->call('leave')->assertRedirect();
+    expect(DB::table('appointment_report_drafts')->count())->toBe(0);
+    $key = 'estimates.'.$this->exterior->id;
+    reportPage($this->sam, $this->lead, $this->appointment)
+        ->update(updates: ['outcome' => 'run', 'presented' => 'yes', $key.'.presented' => true, $key.'.result' => 'pending'])
+        ->assertDontSeeHtml('wire:model.live')
+        ->update(calls: [['method' => 'leave', 'params' => [], 'path' => '']], updates: [$key.'.objectionId' => (string) $this->thinking->id, 'note' => 'Call on Friday.'])
+        ->assertHasNoErrors()->assertRedirect(route('customers.journey', ['account' => $this->lead->account_id, 'lead' => $this->lead->id, 'stage' => 'appointment', 'appointment' => $this->appointment->id]));
+
+    $otherTab->update(calls: [['method' => 'leave', 'params' => [], 'path' => '']], updates: ['note' => 'Stale note'])
+        ->assertHasErrors('draft')->assertNoRedirect();
+    reportPage($this->sam, $this->lead, $this->appointment)->assertSet('draftRevision', 2)->assertSet('note', 'Call on Friday.')
+        ->assertSet($key.'.objectionId', (string) $this->thinking->id)->assertSet($key.'.result', 'pending');
+    expect($this->appointment->refresh()->state)->toBe(AppointmentState::Booked)->and(Proposal::count())->toBe(0);
+});
+
 test('a supplied visit must match the selected lead for estimates and presentations', function () {
     $other = bookableLead($this->lakeview);
     $elsewhere = Appointment::factory()->forLead($other)->with($this->sam)->create();

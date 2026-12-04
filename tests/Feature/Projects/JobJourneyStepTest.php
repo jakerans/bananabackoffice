@@ -33,7 +33,7 @@ test('sales and finance can work in parallel while a deposit is outstanding', fu
 
 test('a new job gives its next person the matching control and everyone else a waiting state', function () {
     completeHandoff($this->job, $this->rep);
-    expect(JobJourneyStep::for($this->job->fresh(), $this->pm))->toMatchArray(['action' => 'Take this job', 'stage' => 'production'])
+    expect(JobJourneyStep::for($this->job->fresh(), $this->pm))->toMatchArray(['action' => 'Review handoff', 'stage' => 'production', 'url' => JobJourneyStep::reviewHandoffUrl($this->job)])
         ->and(JobJourneyStep::for($this->job->fresh(), $this->rep)['url'])->toBeNull();
     $this->job->forceFill(['production_manager_id' => $this->pm->id, 'production_manager_name' => $this->pm->name, 'production_manager_assigned_at' => now(), 'production_state' => ProjectProductionState::PreProduction])->save();
     expect(JobJourneyStep::for($this->job->fresh(), $this->pm)['url'])->toEndWith('#project-step-welcome');

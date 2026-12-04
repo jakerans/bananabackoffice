@@ -9,6 +9,7 @@ use App\Models\Estimate;
 use App\Models\Lead;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 
 final class VisitContext
 {
@@ -93,6 +94,21 @@ final class VisitContext
             ->limit(2)->pluck('appointments.id');
 
         return $candidates->count() === 1 ? (int) $candidates->first() : null;
+    }
+
+    /**
+     * The estimates that can open in this visit's context, including a pending
+     * presentation from an earlier appointment on a return visit.
+     *
+     * @param  Collection<int, Estimate>|null  $estimates  Estimates with options and proposal loaded.
+     * @return Collection<int, Estimate>
+     */
+    public static function estimatesForVisit(Lead $lead, Appointment $visit, ?Collection $estimates = null): Collection
+    {
+        $estimates ??= $lead->loadMissing(['estimates.options', 'estimates.proposal'])->estimates;
+
+        return $estimates->filter(fn (Estimate $estimate): bool => (! $visit->stands() || ! $estimate->isSettled())
+            && self::estimateVisit($lead, $estimate, $visit->id) === $visit->id);
     }
 
     public static function reportIsDue(Lead $lead, Appointment $appointment): bool

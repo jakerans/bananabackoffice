@@ -15,6 +15,9 @@ final class ProjectQueueReturn
     public static function parameters(array $query, User $viewer): array
     {
         $queue = $query['queue'] ?? null;
+        if ($queue === 'home' && $viewer->locationsWhere(Permission::ProductionAccess)->isNotEmpty()) {
+            return ['queue' => 'home'];
+        }
         $location = $query['queue_location'] ?? null;
         $permission = match ($queue) {
             'production', 'schedule' => Permission::ProductionAccess,
@@ -46,6 +49,10 @@ final class ProjectQueueReturn
      */
     public static function link(array $parameters): ?array
     {
+        if (($parameters['queue'] ?? null) === 'home') {
+            return ['label' => __('My work today'), 'url' => route('dashboard'), 'route' => 'dashboard'];
+        }
+
         $target = match ($parameters['queue'] ?? null) {
             'production' => ['production.workspace', __('Production jobs')],
             'schedule' => ['production.schedule', __('Production schedule')],

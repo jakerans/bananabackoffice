@@ -21,6 +21,12 @@ final readonly class JobJourneyStep
 {
     private function __construct(private Project $job, private User $viewer) {}
 
+    /** @param array<string, string|int|null> $context */
+    public static function reviewHandoffUrl(Project $project, array $context = []): string
+    {
+        return route('customers.journey', ['account' => $project->account_id, 'project' => $project->id, 'stage' => 'handoff', ...$context]).'#production-handoff-review';
+    }
+
     /** @return Step */
     public static function for(Project $project, User $viewer): array
     {
@@ -72,7 +78,7 @@ final readonly class JobJourneyStep
         if ($job->production_manager_id === null) {
             $canTake = $this->viewer->can('take', $job);
 
-            return $this->step('production', $canTake ? __('Take this job') : __('Assign a Production Manager'), __('Production at :location', ['location' => $job->location->name]), __('The handoff is ready. A Production Manager can take the job, or a location manager can assign it.'), $this->journey('production', 'project-step-owner', $canTake ? 'take' : 'assignProductionManager'));
+            return $this->step('production', $canTake ? __('Review handoff') : __('Assign a Production Manager'), __('Production at :location', ['location' => $job->location->name]), __('The handoff is ready. A Production Manager can take the job, or a location manager can assign it.'), $canTake ? self::reviewHandoffUrl($job) : $this->journey('production', 'project-step-owner', 'assignProductionManager'));
         }
 
         $preparing = $new || $job->production_state === ProjectProductionState::PreProduction;

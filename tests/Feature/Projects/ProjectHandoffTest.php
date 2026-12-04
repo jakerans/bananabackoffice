@@ -15,6 +15,7 @@ use App\Models\ProjectHandoff;
 use App\Models\User;
 use App\Notifications\ProjectNotice;
 use App\Support\Customers\CustomerActivity;
+use App\Support\Projects\JobJourneyStep;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
@@ -94,7 +95,7 @@ test('the salesperson completes the handoff: the answers are kept and Production
         Notification::assertSentTo($manager, ProjectNotice::class, fn (ProjectNotice $notice) => $notice->kind === ProjectNotice::READY_FOR_PRODUCTION
             && $notice->channel === ProjectNotice::IN_APP
             && $notice->toArray($manager)['message'] === 'A sold job at Lakeview is ready for Production.'
-            && $notice->toArray($manager)['url'] === route('projects.show', $this->project->id));
+            && $notice->toArray($manager)['url'] === JobJourneyStep::reviewHandoffUrl($this->project));
     }
 
     Notification::assertNotSentTo([$this->sam, $this->manager, $this->riley], ProjectNotice::class);
@@ -105,6 +106,20 @@ test('"None" is an answer, and the optional questions can be left empty', functi
 
     expect($handoff->exists)->toBeTrue();
     expect($handoff->only(['colors_details', 'other_notes']))->toBe(['colors_details' => null, 'other_notes' => null]);
+});
+
+test('ready notices show the named handoff only while the PM can still open the released job', function () {
+    completeHandoff($this->project, $this->sam);
+    $bell = fn () => Livewire::actingAs($this->pat->fresh())->test('pages::notifications.bell');
+    $url = JobJourneyStep::reviewHandoffUrl($this->project);
+    $bell()->assertSee('Review handoff for Pat Customer at Lakeview.')->assertSeeHtml(e($url));
+    $this->project->forceFill(['production_manager_id' => $this->pam->id, 'production_manager_name' => $this->pam->name])->save();
+    $bell()->assertSee('Pat Customer at Lakeview has a Production Manager: Pam Production.')->assertDontSee('Review handoff for Pat Customer');
+    $this->project->forceFill(['awaiting_deposit' => true])->save();
+    $bell()->assertDontSee('Pat Customer')->assertDontSeeHtml(e($url));
+    $this->project->forceFill(['awaiting_deposit' => false])->save();
+    $this->pat->accessGrants()->delete();
+    $bell()->assertSee('This handoff is no longer available.')->assertDontSee('Pat Customer')->assertDontSeeHtml(e($url));
 });
 
 test('every question but the last needs an answer', function (array $with, string $field, string $message) {
@@ -413,7 +428,7 @@ test('the project page says the handoff is waiting, then shows the answers', fun
         ->assertSeeInOrder(['What is included', 'All four sides, trim and both doors. Two coats.', 'What is not included', 'None', 'Access', 'Gate code 4411. Dog in the yard.', 'Colors', 'Chosen: SW 7005', 'What matters most to the customer', 'A tidy site each evening matters most to them.'])
         ->assertSee('Completed by Sam Sales')
         ->assertSee('Sales handoff completed')
-        ->assertSeeHtml('data-test="take-project"');
+        ->assertSee('Review handoff')->assertDontSeeHtml('data-test="take-project"');
 });
 
 test('the lead\'s proposals card says the handoff is needed, with a link for whoever may complete it', function () {

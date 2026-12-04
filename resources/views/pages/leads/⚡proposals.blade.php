@@ -23,6 +23,7 @@ use App\Models\SalesLossReason;
 use App\Support\Money;
 use App\Support\Projects\RoughTimeframe;
 use App\Support\Proposals\ProposalValidity;
+use App\Support\Sales\VisitContext;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -173,7 +174,21 @@ new class extends Component {
     #[Computed]
     public function estimates(): Collection
     {
-        return $this->lead->estimates()->with('options')->oldest('id')->get();
+        return $this->lead->estimates()->with(['options', 'proposal'])->oldest('id')->get();
+    }
+
+    /** @return Collection<int, Estimate> */
+    #[Computed]
+    public function visitPresentations(): Collection
+    {
+        if ($this->journeyAppointmentId === null || ! Auth::user()->can('manageProposals', $this->lead)) {
+            return new Collection;
+        }
+
+        $visit = $this->lead->appointments()->standing()->find($this->journeyAppointmentId);
+
+        return $visit === null ? new Collection : VisitContext::estimatesForVisit($this->lead, $visit, $this->estimates)
+            ->filter(fn (Estimate $estimate): bool => $estimate->options->max('total_cents') > 0);
     }
 
     /**
@@ -661,6 +676,17 @@ new class extends Component {
                 ? Money::format((int) $estimate->options->max('total_cents'))
                 : __(':from to :to', ['from' => Money::format((int) $estimate->options->min('total_cents')), 'to' => Money::format((int) $estimate->options->max('total_cents'))]);
         @endphp
+
+        @if ($this->visitPresentations->count() > 1)
+            <section id="visit-presentations" class="flex scroll-mt-20 flex-col items-start gap-2 border-b border-zinc-200 pb-4">
+                <flux:heading level="2">{{ __('Choose an estimate to present') }}</flux:heading>
+                @foreach ($this->visitPresentations as $estimate)
+                    <flux:link :href="route('leads.estimate.present', [$lead, $estimate, 'appointment' => $journeyAppointmentId])" wire:navigate class="inline-flex min-h-11 items-center" wire:key="visit-presentation-{{ $estimate->id }}">
+                        {{ __('Present #:id · :options', ['id' => $estimate->id, 'options' => $estimate->options->where('total_cents', '>', 0)->pluck('name')->implode(' / ')]) }}
+                    </flux:link>
+                @endforeach
+            </section>
+        @endif
 
         <div class="flex flex-wrap items-center justify-between gap-3">
             <flux:heading size="lg" level="2">{{ __('Estimates') }}</flux:heading>

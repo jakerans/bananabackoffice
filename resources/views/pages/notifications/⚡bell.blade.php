@@ -1,6 +1,10 @@
 <?php
 
+use App\Enums\Permission;
+use App\Models\Project;
+use App\Notifications\ProjectNotice;
 use App\Support\Access\Impersonation;
+use App\Support\Projects\JobJourneyStep;
 use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -45,6 +49,22 @@ new class extends Component {
         return Auth::user()->notifications()->limit(self::SHOWN)->get();
     }
 
+    /** @return Collection<int, Project> */
+    #[Computed]
+    public function handoffs(): Collection
+    {
+        $ids = $this->notices->where('data.kind', ProjectNotice::READY_FOR_PRODUCTION)->pluck('data.project_id');
+        if ($ids->isEmpty()) {
+            return collect();
+        }
+
+        $viewer = Auth::user();
+
+        return Project::query()->visibleOnJourneyTo($viewer)->standing()->releasedToProduction()
+            ->whereIn('location_id', $viewer->locationsWhere(Permission::ProductionAccess)->modelKeys())
+            ->whereHas('handoff')->whereKey($ids->all())->with(['account', 'location'])->get()->keyBy('id');
+    }
+
     /**
      * The list was opened: remember which notices were new, then mark them seen.
      */
@@ -79,9 +99,22 @@ new class extends Component {
             <flux:menu.separator />
 
             @forelse ($this->notices as $notice)
+                @php
+                    $message = $notice->data['message'] ?? __('You have a notice.');
+                    $url = $notice->data['url'] ?? route('dashboard');
+                    if (($notice->data['kind'] ?? null) === ProjectNotice::READY_FOR_PRODUCTION) {
+                        $job = $this->handoffs->get($notice->data['project_id'] ?? null);
+                        $url = $job === null ? route('dashboard') : JobJourneyStep::reviewHandoffUrl($job);
+                        $message = match (true) {
+                            $job === null => __('This handoff is no longer available.'),
+                            $job->production_manager_id !== null => __(':customer at :location has a Production Manager: :manager.', ['customer' => $job->account->display_name, 'location' => $job->location->name, 'manager' => $job->production_manager_name]),
+                            default => __('Review handoff for :customer at :location.', ['customer' => $job->account->display_name, 'location' => $job->location->name]),
+                        };
+                    }
+                @endphp
                 <flux:menu.item
                     wire:key="notice-{{ $notice->id }}"
-                    :href="$notice->data['url'] ?? route('dashboard')"
+                    :href="$url"
                     wire:navigate
                     class="!h-auto items-start whitespace-normal py-2"
                     data-test="notice"
@@ -91,7 +124,7 @@ new class extends Component {
                             @if (in_array($notice->id, $newIds, true))
                                 <span class="font-semibold" data-test="notice-new">{{ __('New') }}:</span>
                             @endif
-                            {{ $notice->data['message'] ?? __('You have a notice.') }}
+                            {{ $message }}
                         </span>
                         <span class="text-xs opacity-70">{{ $notice->created_at?->diffForHumans() }}</span>
                     </span>

@@ -2,7 +2,6 @@
 
 namespace App\Support\Projects;
 
-use App\Models\Estimate;
 use App\Models\EstimateArea;
 use App\Models\EstimateLineItem;
 use App\Models\EstimateOption;
@@ -33,49 +32,65 @@ class HandoffDraft
         $option = $optionId === null ? null : EstimateOption::query()->with(['areas.surfaces', 'lineItems'])->find($optionId);
         $discovery = LeadDiscovery::query()->where('lead_id', $project->lead_id)->first();
 
-        $signed = self::signedScope($project);
-        $rooms = $option === null ? '' : self::scope($option);
-        $withRecap = trim(($signed['recap'] ?? '')."\n".$rooms);
+        $agreement = $project->proposal->agreement;
+        $signed = $agreement?->details['scope'] ?? [];
+        $included = $agreement === null ? self::scope($option) : self::soldScope($agreement->details, $option);
 
         return [
-            'includedScope' => mb_strlen($withRecap) <= ProjectHandoff::ANSWER_LENGTH ? $withRecap : $rooms,
+            'includedScope' => self::shortAnswer($included),
             'customerPriorities' => $discovery === null ? '' : self::priorities($discovery),
             'exclusions' => $signed['exclusions'] ?? '',
             'conditionPrep' => $signed['preparation'] ?? '',
         ];
     }
 
-    /** @return array<string, string> The original promises in the signed agreement, including on an already edited handoff. */
-    public static function signedScope(Project $project): array
+    /** @param array<string, mixed> $details The signed choice, rooms and counted items as shown to the homeowner. */
+    private static function soldScope(array $details, ?EstimateOption $option): string
     {
-        $scope = $project->proposal->agreement?->details['scope'] ?? [];
+        $lines = array_filter([$details['option']['name'] ?? null, $details['option']['description'] ?? null], filled(...));
+        $areas = $option?->areas->reject(fn (EstimateArea $area): bool => $option->closets_out && $area->is_closet)->values();
 
-        return array_intersect_key($scope, Estimate::PRESENTATION_SCOPE);
+        foreach ($details['areas'] ?? [] as $index => $name) {
+            $area = $areas?->get($index);
+            $lines[] = $area?->name === $name ? self::areaScope($area) : $name;
+        }
+
+        foreach ($details['line_items'] ?? [] as $item) {
+            $lines[] = filled($item['description'] ?? null) ? $item['name'].': '.$item['description'] : $item['name'];
+        }
+
+        return implode("\n", $lines);
     }
 
     /**
      * "Bedroom: Walls (2 coats), Doors", one room to a line, then the line items.
      */
-    private static function scope(EstimateOption $option): string
+    private static function scope(?EstimateOption $option): string
     {
-        $lines = $option->areas->reject(fn (EstimateArea $area): bool => $option->closets_out && $area->is_closet)->map(function (EstimateArea $area): string {
-            $surfaces = $area->surfaces->map(function (EstimateSurface $surface): string {
-                $rate = RateSnapshot::fromArray($surface->rate);
-                $coats = $rate->coatsFor($surface->coats);
+        if ($option === null) {
+            return '';
+        }
 
-                return $rate->usesCoats ? __(':surface (:count :coats)', ['surface' => $rate->customerName(), 'count' => $coats, 'coats' => Str::plural('coat', $coats)]) : $rate->customerName();
-            });
-
-            return $surfaces->isEmpty() ? $area->name : $area->name.': '.$surfaces->implode(', ');
-        });
-
+        $lines = $option->areas->reject(fn (EstimateArea $area): bool => $option->closets_out && $area->is_closet)->map(self::areaScope(...));
         $items = $option->lineItems->reject(fn (EstimateLineItem $item): bool => $option->closets_out && $item->is_closet);
 
         if ($items->isNotEmpty()) {
             $lines->push(__('Also: :items', ['items' => $items->map(fn (EstimateLineItem $item): string => $item->name)->implode('; ')]));
         }
 
-        return self::shortAnswer($lines->implode("\n"));
+        return $lines->implode("\n");
+    }
+
+    private static function areaScope(EstimateArea $area): string
+    {
+        $surfaces = $area->surfaces->map(function (EstimateSurface $surface): string {
+            $rate = RateSnapshot::fromArray($surface->rate);
+            $coats = $rate->coatsFor($surface->coats);
+
+            return $rate->usesCoats ? __(':surface (:count :coats)', ['surface' => $rate->customerName(), 'count' => $coats, 'coats' => Str::plural('coat', $coats)]) : $rate->customerName();
+        });
+
+        return $surfaces->isEmpty() ? $area->name : $area->name.': '.$surfaces->implode(', ');
     }
 
     /**

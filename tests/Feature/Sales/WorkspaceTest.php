@@ -10,6 +10,7 @@ use App\Models\Appointment;
 use App\Models\Estimate;
 use App\Models\Location;
 use App\Models\User;
+use App\Support\Customers\LeadJourneyStep;
 use Livewire\Livewire;
 
 /*
@@ -60,6 +61,61 @@ test('the salesperson sees today, then the coming days, with each estimate and w
         // Someone else's appointment is not theirs to see.
         ->assertDontSee('data-test="workspace-appointment-'.$this->rileysAppointment->id.'"', false)
         ->assertDontSee('data-test="workspace-who"', false);
+});
+
+test('Home, the customer and Sales visits resume a pending presentation for the booked return appointment', function () {
+    $this->travelTo('2026-10-08 19:30:00');
+    runAppointment($this->today->fresh(), $this->sam);
+    presentEstimate($this->estimate, $this->sam, [$this->todayAppointment->id]);
+    $return = bookAppointment($this->today->fresh(), $this->sam, $this->sam, '2026-10-09', '15:00')->appointment;
+    app(StartEstimate::class)->handle($this->today->fresh(), EstimateType::ResidentialInterior->value, $this->sam, $return->id);
+    AgreementWording::factory()->create();
+
+    $this->travelTo($return->starts_at->copy()->subMinute());
+    $presentation = route('leads.estimate.present', [$this->today, $this->estimate, 'appointment' => $return->id]);
+    $journey = route('customers.journey', ['account' => $return->account_id, 'lead' => $this->today, 'stage' => 'appointment', 'appointment' => $return->id]);
+    expect(LeadJourneyStep::for($this->today->fresh(), $this->sam)['url'])->toBe($presentation);
+    foreach ([route('dashboard'), $journey, route('sales.workspace')] as $entry) {
+        $this->actingAs($this->sam)->get($entry)->assertOk()->assertSee($presentation)->assertSee('Present the estimate');
+    }
+    $this->get(route('sales.calendar'))->assertOk()->assertSee($journey);
+    $reader = User::factory()->withRoleAt(Role::CallCenterAgent, $this->lakeview)->create();
+    $this->actingAs($reader)->get($journey)->assertOk()->assertDontSee($presentation);
+    $this->get($presentation)->assertOk()->assertDontSee('Signing opens')->assertDontSee('Accept this option');
+    $this->actingAs($this->riley)->get(route('sales.workspace'))->assertOk()->assertDontSee($presentation);
+
+    $page = Livewire::actingAs($this->sam)->withQueryParams(['appointment' => $return->id])
+        ->test('pages::leads.estimate-present', ['lead' => $this->today->fresh(), 'estimate' => $this->estimate])
+        ->assertSee('Signing opens at your appointment on Fri, Oct 9 at 3:00 PM EDT.')
+        ->assertSee('Check signing availability')->assertDontSee('Accept this option');
+
+    $this->travelTo($return->starts_at);
+    $page->call('$refresh')->assertDontSee('Check signing availability')->assertSee('Accept this option')
+        ->assertSeeHtml(route('leads.estimate.sign', [$this->today, $this->estimate, $this->estimate->options->first(), 'appointment' => $return->id]));
+});
+
+test('a return visit offers its eligible presentations by name and leaves earlier unrelated drafts in history', function () {
+    $other = estimateFor($this->today->fresh(), $this->sam, ['Porch railings' => '500']);
+    $priorDraft = estimateFor($this->today->fresh(), $this->sam, ['Old unpresented draft' => '900']);
+    $priorDraft->forceFill(['appointment_id' => $this->todayAppointment->id])->save();
+    $this->travelTo('2026-10-08 19:30:00');
+    runAppointment($this->today->fresh(), $this->sam);
+    $return = bookAppointment($this->today->fresh(), $this->sam, $this->sam, '2026-10-09', '15:00')->appointment;
+    expect(LeadJourneyStep::for($this->today->fresh(), $this->sam)['action'])->toBe('Review the visit and discovery');
+    presentEstimate($this->estimate, $this->sam, [$this->todayAppointment->id]);
+    presentEstimate($other, $this->sam, [$this->todayAppointment->id]);
+    $this->travelTo($return->starts_at->copy()->subHour());
+
+    $stage = route('customers.journey', ['account' => $return->account_id, 'lead' => $this->today, 'stage' => 'estimate', 'appointment' => $return->id]);
+    $choice = $stage.'#visit-presentations';
+    expect(LeadJourneyStep::for($this->today->fresh(), $this->sam)['url'])->toBe($choice);
+    $this->actingAs($this->sam)->get(route('dashboard'))->assertOk()->assertSee($choice);
+    $this->get(route('sales.workspace'))->assertOk()->assertSee($choice)->assertSee('Choose the estimate for this visit');
+    $present = fn (Estimate $estimate): string => route('leads.estimate.present', [$this->today, $estimate, 'appointment' => $return->id]);
+    $this->get($stage)->assertOk()->assertSeeHtml('id="visit-presentations"')->assertSee('Choose an estimate to present')
+        ->assertSee('Present #'.$this->estimate->id.' · Whole exterior / Front only')->assertSee($present($this->estimate))
+        ->assertSee('Present #'.$other->id.' · Porch railings')->assertSee($present($other))->assertDontSee($present($priorDraft));
+    $this->get($present($priorDraft))->assertNotFound();
 });
 
 test('the day follows the appointment: going on, report due, and the rest after signing', function () {

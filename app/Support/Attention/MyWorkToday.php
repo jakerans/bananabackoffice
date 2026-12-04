@@ -40,7 +40,7 @@ final readonly class MyWorkToday
             $tasks = [...$this->visits(), ...$this->callbacks()];
         }
         if ($this->viewer->hasPermissionIn(Permission::ProductionAccess, $this->context)) {
-            $tasks = [...$tasks, ...$this->jobs()];
+            $tasks = [...$tasks, ...$this->jobs(), ...$this->unclaimedHandoffs()];
         }
         if ($this->viewer->hasPermissionIn(Permission::FinanceAccess, $this->context)) {
             $tasks = [...$tasks, ...$this->billing()];
@@ -125,6 +125,26 @@ final readonly class MyWorkToday
         }
 
         return $tasks;
+    }
+
+    /** @return list<Task> */
+    private function unclaimedHandoffs(): array
+    {
+        $locations = $this->viewer->locationsWhere(Permission::ProductionAccess)
+            ->filter(fn (Location $location): bool => ($this->context->location === null || $location->is($this->context->location))
+                && $this->viewer->holdsRoleAt(Role::ProductionManager, $location));
+
+        $tasks = Project::query()->standing()->releasedToProduction()->whereHas('handoff')->whereNull('production_manager_id')
+            ->whereIn('location_id', $locations->modelKeys())->with(['account', 'location'])
+            ->orderBy('sold_at')->orderBy('id')->limit(self::PER_LIST)->get()
+            ->map(fn (Project $job): array => [
+                'customer' => $job->account->display_name,
+                'action' => Lang::string('Review handoff'),
+                'detail' => $job->title.' · '.$job->location->name.' · '.Lang::string('Unassigned'),
+                'url' => JobJourneyStep::reviewHandoffUrl($job, ['queue' => 'home']),
+            ]);
+
+        return array_values($tasks->all());
     }
 
     /** @return list<Task> */

@@ -6,13 +6,43 @@ use App\Enums\ProposalResult;
 use App\Enums\Role;
 use App\Models\Appointment;
 use App\Models\Location;
+use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\User;
 use App\Support\Access\CurrentLocation;
+use App\Support\Projects\JobJourneyStep;
 
 test('guests are redirected to the login page', function () {
     $response = $this->get(route('dashboard'));
     $response->assertRedirect(route('login'));
+});
+
+test('Home offers branch handoffs for review alongside the PM’s own work', function () {
+    $here = Location::factory()->create();
+    $elsewhere = Location::factory()->create();
+    $rep = User::factory()->withRoleAt(Role::SalesConsultant, $here)->create();
+    $pm = User::factory()->withRoleAt(Role::ProductionManager, $here)->withRoleAt(Role::ProductionManager, $elsewhere)->create();
+    $ready = soldProject($here, $rep, ['title' => 'Unclaimed interior']);
+    $held = soldProject($here, $rep, ['awaiting_deposit' => true]);
+    $missing = soldProject($here, $rep);
+    $cancelled = soldProject($here, $rep);
+    $other = soldProject($elsewhere, User::factory()->withRoleAt(Role::SalesConsultant, $elsewhere)->create());
+    $own = soldProject($here, $rep, ['production_manager_id' => $pm->id, 'production_manager_name' => $pm->name]);
+    foreach ([$ready, $held, $cancelled, $own] as $job) {
+        completeHandoff($job, $rep);
+    }
+    completeHandoff($other, $other->lead->assignee);
+    $cancelled->forceFill(['cancelled_at' => now()])->save();
+    $link = fn (Project $job): string => JobJourneyStep::reviewHandoffUrl($job, ['queue' => 'home']);
+    $page = $this->actingAs($pm)->withSession([CurrentLocation::SESSION_KEY => $here->id])->get(route('dashboard'))->assertOk()
+        ->assertSee('Call the homeowner')->assertSee($ready->account->display_name)->assertSee($ready->title)->assertSee($link($ready));
+    foreach ([$held, $missing, $cancelled, $other, $own] as $unavailable) {
+        $page->assertDontSee($link($unavailable));
+    }
+    $this->withSession([CurrentLocation::SESSION_KEY => $elsewhere->id])->get(route('dashboard'))->assertOk()
+        ->assertSee($link($other))->assertDontSee($link($ready));
+    $this->get($link($other))->assertOk()->assertSeeHtml('href="'.route('dashboard').'"')->assertSessionHas(CurrentLocation::SESSION_KEY, $elsewhere->id);
+    $this->get(route('dashboard'))->assertOk()->assertSee($link($other))->assertDontSee($link($ready));
 });
 
 test('authenticated users can visit the dashboard', function () {

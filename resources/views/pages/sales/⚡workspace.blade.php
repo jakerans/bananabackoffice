@@ -7,6 +7,7 @@ use App\Enums\ProposalResult;
 use App\Models\Appointment;
 use App\Models\Estimate;
 use App\Models\User;
+use App\Support\Customers\LeadJourneyStep;
 use App\Support\Money;
 use App\Support\Sales\VisitContext;
 use Illuminate\Database\Eloquent\Builder;
@@ -177,15 +178,6 @@ new #[Title('Sales visits')] class extends Component {
             ->values();
     }
 
-    /** @return Collection<int, Estimate> Estimates that open in this visit's context. */
-    private function estimatesForVisit(Appointment $visit): Collection
-    {
-        $lead = $visit->lead;
-
-        return $lead->estimates->filter(fn (Estimate $estimate): bool => (! $visit->stands() || ! $estimate->isSettled())
-            && VisitContext::estimateVisit($lead, $estimate, $visit->id) === $visit->id);
-    }
-
     /** @return Collection<int, \App\Models\Proposal> Open callbacks owned by the salesperson selected on Today. */
     #[Computed]
     public function callbacks(): Collection
@@ -343,7 +335,7 @@ new #[Title('Sales visits')] class extends Component {
                     @php
                         $lead = $due->lead;
                         $presentable = $due->stands() && $this->user->can('manageProposals', $lead)
-                            ? $this->estimatesForVisit($due)->filter(fn (Estimate $estimate): bool => $estimate->options->max('total_cents') > 0)
+                            ? VisitContext::estimatesForVisit($lead, $due)->filter(fn (Estimate $estimate): bool => $estimate->options->max('total_cents') > 0)
                             : collect();
                     @endphp
                     <li wire:key="earlier-{{ $due->id }}" class="flex flex-wrap items-center justify-between gap-3 border-t border-amber-200 py-2 text-sm text-ink">
@@ -382,7 +374,7 @@ new #[Title('Sales visits')] class extends Component {
                 @php
                     $lead = $appointment->lead;
                     $canOpenCustomer = $lead?->account !== null && $appointment->location_id === $lead->location_id && $appointment->account_id === $lead->account_id;
-                    $shownEstimates = $this->estimatesForVisit($appointment);
+                    $shownEstimates = VisitContext::estimatesForVisit($lead, $appointment);
                     $hasVisitEstimate = $shownEstimates->isNotEmpty();
                     $discovery = $lead?->discovery;
                     $visitStarted = $hasVisitEstimate || ($discovery !== null && (! $appointment->followsAnother() || $discovery->updated_at?->gte($appointment->starts_at)));
@@ -394,6 +386,17 @@ new #[Title('Sales visits')] class extends Component {
                     $hasDraft = (int) $appointment->getAttribute('my_draft_revision') > 0;
                     $reportDue = $this->reportDue($appointment);
                     $finishReport = $reportDue && ($hasDraft || $appointment->ends_at->isPast() || ! $appointment->stands());
+                    $canPresent = $this->user->can('manageProposals', $lead);
+                    $visitAction = $visitStarted ? __('Resume visit') : __('Start visit');
+                    $actionUrl = $visitUrl;
+                    if ($canOpenCustomer && $canPresent && ! $finishReport && $appointment->stands() && $appointment->followsAnother()
+                        && $appointment->salesperson_id !== null && $appointment->salesperson_id === $lead->assigned_user_id) {
+                        $presentation = LeadJourneyStep::presentation($lead, $appointment, $this->user, $shownEstimates);
+                        if ($presentation !== null) {
+                            $visitAction = $presentation['action'];
+                            $actionUrl = $presentation['url'];
+                        }
+                    }
                 @endphp
                 <article wire:key="appointment-{{ $appointment->id }}" class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-4 sm:p-5" data-test="workspace-appointment-{{ $appointment->id }}">
                     <div class="flex flex-wrap items-start justify-between gap-3">
@@ -415,7 +418,7 @@ new #[Title('Sales visits')] class extends Component {
                         </div>
 
                         @if ($appointment->stands() && $canOpenCustomer)
-                            <flux:button size="sm" :variant="$finishReport ? 'outline' : 'primary'" :href="$visitUrl" wire:navigate data-test="workspace-visit-{{ $appointment->id }}">{{ $visitStarted ? __('Resume visit') : __('Start visit') }}</flux:button>
+                            <flux:button size="sm" :variant="$finishReport ? 'outline' : 'primary'" :href="$actionUrl" wire:navigate data-test="workspace-visit-{{ $appointment->id }}">{{ $visitAction }}</flux:button>
                         @endif
 
                         @if ($reportDue)
@@ -430,7 +433,7 @@ new #[Title('Sales visits')] class extends Component {
                             @php([$stage, $stageColor] = $this->estimateStage($estimate))
                             <div wire:key="workspace-estimate-{{ $estimate->id }}" class="flex flex-wrap items-center justify-between gap-2" data-test="workspace-estimate-{{ $estimate->id }}">
                                 <div class="flex min-w-0 flex-wrap items-center gap-2">
-                                    <span class="text-sm font-medium text-ink">{{ __(':type estimate', ['type' => $estimate->estimate_type->label()]) }}</span>
+                                    <span class="text-sm font-medium text-ink">{{ __(':type estimate', ['type' => $estimate->estimate_type->label()]) }}@if ($shownEstimates->count() > 1) · #{{ $estimate->id }} · {{ $estimate->options->pluck('name')->implode(' / ') }}@endif</span>
                                     @if ((int) $estimate->options->max('total_cents') > 0)
                                         <span class="text-sm tabular-nums text-zinc-700">{{ $this->range($estimate) }}</span>
                                     @endif
@@ -438,7 +441,8 @@ new #[Title('Sales visits')] class extends Component {
                                 </div>
                                 <div class="flex flex-wrap gap-2">
                                     <flux:button size="sm" :href="route('leads.estimate', [$appointment->lead_id, $estimate, 'appointment' => $appointment->id])" wire:navigate>{{ __('Open estimate') }}</flux:button>
-                                    @if ((int) $estimate->options->max('total_cents') > 0 && ! $estimate->isSettled())
+                                    @if ($canPresent && (int) $estimate->options->max('total_cents') > 0 && ! $estimate->isSettled()
+                                        && $actionUrl !== route('leads.estimate.present', [$lead, $estimate, 'appointment' => $appointment->id]))
                                         <flux:button size="sm" :href="route('leads.estimate.present', [$appointment->lead_id, $estimate, 'appointment' => $appointment->id])" wire:navigate data-test="workspace-present-{{ $estimate->id }}">{{ __('Present to homeowner') }}</flux:button>
                                     @endif
                                 </div>

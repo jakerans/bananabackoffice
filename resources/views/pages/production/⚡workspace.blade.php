@@ -1,10 +1,8 @@
 <?php
 
 use App\Actions\Projects\AssignProductionManager;
-use App\Actions\Projects\TakeProject;
 use App\Enums\Permission;
 use App\Enums\ProjectProductionState;
-use App\Enums\Role;
 use App\Models\Location;
 use App\Models\Project;
 use App\Models\ProjectAmbassadorObligation;
@@ -14,6 +12,7 @@ use App\Models\WorkPackage;
 use App\Models\WorkPackageWindow;
 use App\Support\Access\CurrentLocation;
 use App\Support\Money;
+use App\Support\Projects\JobJourneyStep;
 use App\Support\Projects\NeedsDatesSoon;
 use App\Support\Projects\Payments;
 use App\Support\Projects\Readiness;
@@ -341,32 +340,6 @@ new #[Title('Production jobs')] class extends Component {
         return $this->location !== null && Auth::user()->hasPermissionAt(Permission::ManageProjects, $this->location);
     }
 
-    /**
-     * Whether the signed-in person can take a ready job here themselves.
-     */
-    #[Computed]
-    public function takes(): bool
-    {
-        return $this->location !== null && Auth::user()->holdsRoleAt(Role::ProductionManager, $this->location);
-    }
-
-    /**
-     * Take a ready job as its Production Manager.
-     */
-    public function take(int $projectId, TakeProject $takeProject): void
-    {
-        $project = $this->find($projectId);
-
-        $this->authorize('view', $project);
-        $this->resetValidation();
-
-        $takeProject->handle($project, Auth::user());
-
-        $this->changed();
-
-        Flux::toast(variant: 'success', text: __('It is yours: :title.', ['title' => $project->title]));
-    }
-
     public function openAssign(int $projectId): void
     {
         $project = $this->find($projectId);
@@ -414,7 +387,7 @@ new #[Title('Production jobs')] class extends Component {
 
     private function changed(): void
     {
-        unset($this->location, $this->toChase, $this->awaitingDeposit, $this->awaitingHandoff, $this->newFromSales, $this->gettingReady, $this->readyToSchedule, $this->scheduled, $this->inProgress, $this->workComplete, $this->inPreProductionSince, $this->productionManagers, $this->manages, $this->takes);
+        unset($this->location, $this->toChase, $this->awaitingDeposit, $this->awaitingHandoff, $this->newFromSales, $this->gettingReady, $this->readyToSchedule, $this->scheduled, $this->inProgress, $this->workComplete, $this->inPreProductionSince, $this->productionManagers, $this->manages);
     }
 }; ?>
 
@@ -594,15 +567,12 @@ new #[Title('Production jobs')] class extends Component {
                     @foreach ($this->newFromSales as $project)
                         <li wire:key="workspace-new-{{ $project->id }}" class="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0" data-test="workspace-new-project">
                             <div class="flex min-w-0 flex-col">
-                                <a href="{{ route('customers.journey', ['account' => $project->account_id, 'project' => $project->id, 'stage' => 'production', ...$queue]).'#project-step-owner' }}" wire:navigate class="font-semibold text-ink underline decoration-zinc-300 underline-offset-2 hover:decoration-ink">{{ $project->title }} · {{ __('Review assignment') }}</a>
+                                <a href="{{ JobJourneyStep::reviewHandoffUrl($project, $queue) }}" wire:navigate class="font-semibold text-ink underline decoration-zinc-300 underline-offset-2 hover:decoration-ink">{{ $project->title }} · {{ __('Review handoff') }}</a>
                                 <span class="text-sm text-zinc-700">{{ $project->account->display_name }} &middot; {{ $project->proposal->name }} &middot; <span class="tabular-nums">{{ $project->soldFor() }}</span></span>
                                 <span class="text-sm text-zinc-500">{{ __('Sold by :name, :time ago', ['name' => $project->salesperson_name ?? __('nobody recorded'), 'time' => $waited($project)]) }}</span>
                             </div>
 
                             <div class="flex flex-wrap gap-2">
-                                @if ($this->takes)
-                                    <flux:button size="sm" variant="primary" wire:click="take({{ $project->id }})" data-test="take-project">{{ __('Take this job') }}</flux:button>
-                                @endif
                                 @if ($this->manages)
                                     <flux:button size="sm" wire:click="openAssign({{ $project->id }})" data-test="assign-production-manager">{{ __('Assign a manager') }}</flux:button>
                                 @endif
@@ -626,7 +596,7 @@ new #[Title('Production jobs')] class extends Component {
                     @foreach ($this->awaitingHandoff as $project)
                         <li wire:key="workspace-awaiting-{{ $project->id }}" class="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0" data-test="workspace-awaiting-project">
                             <div class="flex min-w-0 flex-col">
-                                <a href="{{ route('customers.journey', ['account' => $project->account_id, 'project' => $project->id, 'stage' => 'handoff', ...$queue]) }}" wire:navigate class="font-semibold text-ink underline decoration-zinc-300 underline-offset-2 hover:decoration-ink">{{ $project->title }} · {{ __('Review handoff') }}</a>
+                                <a href="{{ route('customers.journey', ['account' => $project->account_id, 'project' => $project->id, 'stage' => 'handoff', ...$queue]) }}" wire:navigate class="font-semibold text-ink underline decoration-zinc-300 underline-offset-2 hover:decoration-ink">{{ $project->title }} · {{ __('View handoff status') }}</a>
                                 <span class="text-sm text-zinc-700">{{ $project->account->display_name }} &middot; {{ $project->proposal->name }} &middot; <span class="tabular-nums">{{ $project->soldFor() }}</span></span>
                                 <span class="text-sm text-zinc-500">{{ __('Sold by :name, :time ago', ['name' => $project->salesperson_name ?? __('nobody recorded'), 'time' => $waited($project)]) }}</span>
                             </div>

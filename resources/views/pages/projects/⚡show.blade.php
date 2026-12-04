@@ -4,9 +4,7 @@ use App\Actions\Projects\AssignProductionManager;
 use App\Actions\Projects\EditProject;
 use App\Actions\Projects\RecordWelcomeCall;
 use App\Actions\Projects\SetProjectTimeframe;
-use App\Actions\Projects\TakeProject;
 use App\Enums\Permission;
-use App\Models\ProjectHandoff;
 use App\Enums\AuditAction;
 use App\Models\Appointment;
 use App\Models\AuditEvent;
@@ -16,6 +14,7 @@ use App\Models\ProjectBalanceAdjustment;
 use App\Models\WorkPackageWindow;
 use App\Support\Customers\CustomerActivity;
 use App\Support\Money;
+use App\Support\Projects\JobJourneyStep;
 use App\Support\Projects\Payments;
 use App\Support\Projects\ProjectQueueReturn;
 use App\Support\Projects\Readiness;
@@ -250,22 +249,6 @@ new #[Title('Project')] class extends Component {
             'package' => is_string($window['package'] ?? null) ? $window['package'] : __('Unknown'),
             'days' => WorkPackageWindow::describe($first, $last),
         ]);
-    }
-
-    /**
-     * Take the Project as its Production Manager.
-     */
-    public function take(TakeProject $takeProject): void
-    {
-        $this->authorize('take', $this->project);
-        $this->resetValidation();
-
-        $takeProject->handle($this->project, Auth::user());
-
-        unset($this->project, $this->activity);
-        $this->dispatch('project-readiness-changed');
-
-        Flux::toast(variant: 'success', text: __('It is yours. This project is now in pre-production.'));
     }
 
     public function assignFirstManager(AssignProductionManager $assign): void
@@ -506,7 +489,7 @@ new #[Title('Project')] class extends Component {
 
         <div id="project-step-owner" class="flex scroll-mt-20 flex-wrap gap-2">
             @can('take', $project)
-                <flux:button variant="primary" wire:click="take" data-test="take-project">{{ __('Take this project') }}</flux:button>
+                <flux:button variant="primary" :href="JobJourneyStep::reviewHandoffUrl($project, $queueContext)" wire:navigate>{{ __('Review handoff') }}</flux:button>
             @endcan
             @can('assignProductionManager', $project)
                 @if ($project->handoff !== null && ! $project->awaiting_deposit && $project->production_manager_id === null)
@@ -633,41 +616,7 @@ new #[Title('Project')] class extends Component {
                     <flux:callout.text>{{ __(':name has not answered the handoff questions yet. Production cannot take this project until they do.', ['name' => $project->salesperson_name ?? __('The salesperson')]) }}</flux:callout.text>
                 </flux:callout>
             @else
-                @php
-                    $handoff = $project->handoff;
-                    $answers = [
-                        __('What is included') => $handoff->included_scope,
-                        __('What is not included') => $handoff->exclusions,
-                        __('Promised beyond the estimate') => $handoff->promises,
-                        __('When the customer expects the work') => $handoff->timing,
-                        __('Access') => $handoff->access,
-                        __('Colors') => __($handoff->colors_status->label()).($handoff->colors_details === null ? '' : ': '.$handoff->colors_details),
-                        __('Condition and prep') => $handoff->condition_prep,
-                        __('What matters most to the customer') => $handoff->customer_priorities,
-                        __('Anything else') => $handoff->other_notes,
-                    ];
-                @endphp
-
-                <dl class="grid gap-4 lg:grid-cols-2" data-test="project-handoff-answers">
-                    @foreach ($answers as $question => $answer)
-                        @if ($answer !== null)
-                            <div wire:key="handoff-answer-{{ $loop->index }}">
-                                <dt class="text-sm text-zinc-500">{{ $question }}</dt>
-                                <dd class="whitespace-pre-line text-ink">{{ $answer }}</dd>
-                            </div>
-                        @endif
-                    @endforeach
-                    @if ($handoff->company_cam_url !== null)
-                        <div>
-                            <dt class="text-sm text-zinc-500">{{ __('Company Cam') }}</dt>
-                            <dd><flux:link :href="$handoff->company_cam_url" target="_blank" rel="noopener noreferrer" data-test="project-handoff-company-cam">{{ __('Open this job in Company Cam') }}</flux:link></dd>
-                        </div>
-                    @endif
-                </dl>
-
-                <flux:text class="text-sm">
-                    {{ __('Completed by :name', ['name' => $handoff->completed_by_name ?? __('Unknown')]) }} &middot; <x-local-time :at="$handoff->completed_at" />@if ($handoff->updated_by_name !== null) &middot; {{ __('last changed by :name', ['name' => $handoff->updated_by_name]) }}@endif
-                </flux:text>
+                <x-project.handoff-answers :handoff="$project->handoff" />
             @endif
         </div>
 

@@ -63,7 +63,7 @@
                     {{ __(':name is the Production Manager for this job.', ['name' => $manager]) }}
                 @elseif ($job !== null && ! $job->awaiting_deposit && $job->hasHandoff())
                     {{ __('Unassigned. A local Production Manager can claim this job now, or a location manager can assign one.') }}
-                    @if (auth()->user()->can('take', $job) || auth()->user()->can('assignProductionManager', $job))
+                    @if (auth()->user()->cannot('take', $job) && auth()->user()->can('assignProductionManager', $job))
                         <flux:link :href="route('customers.journey', ['account' => $job->account_id, 'project' => $job->id, 'stage' => 'production', ...$queue]).'#project-step-owner'" wire:navigate>{{ __('Open Production assignment') }}</flux:link>
                     @endif
                 @else

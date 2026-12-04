@@ -73,6 +73,8 @@ new #[Title('After-action report')] class extends Component {
     #[Locked]
     public int $knownLifecycleVersion = 0;
 
+    private bool $savedDraftThisRequest = false;
+
     public function mount(Lead $lead, Appointment $appointment): void
     {
         VisitContext::assertVisit($lead, $appointment->id);
@@ -155,7 +157,41 @@ new #[Title('After-action report')] class extends Component {
     public function updated(): void
     {
         $this->resetValidation();
+        $this->saveDraft();
+    }
+
+    private function saveDraft(): void
+    {
+        // Livewire applies every input in the request before calling updated once per field.
+        if ($this->savedDraftThisRequest) {
+            return;
+        }
+
         $this->draftRevision = VisitReportDraft::save($this->appointment, Auth::user(), $this->draftRevision, $this->only(['outcome', 'presented', 'noDemoReason', 'estimates', 'existing', 'note', 'bookReturn']));
+        $this->savedDraftThisRequest = true;
+    }
+
+    public function leave(bool $toEstimate = false): void
+    {
+        if ($this->getErrorBag()->has('draft')) {
+            return;
+        }
+
+        if ($this->hasReturnEstimate && ! $this->savedDraftThisRequest) {
+            $this->saveDraft();
+        }
+
+        $this->redirect($this->exitUrl($toEstimate), navigate: true);
+    }
+
+    private function exitUrl(bool $toEstimate = false): string
+    {
+        $lead = $this->lead;
+        if ($lead->account === null || Auth::user()->cannot('viewJourney', $lead->account)) {
+            return route('leads.show', $lead);
+        }
+
+        return route('customers.journey', ['account' => $lead->account_id, 'lead' => $lead->id, 'stage' => $toEstimate ? 'estimate' : 'appointment', 'appointment' => $this->appointmentId]).($toEstimate ? '#estimates' : '');
     }
 
     #[Computed]
@@ -310,13 +346,12 @@ new #[Title('After-action report')] class extends Component {
     @endphp
 
     <div>
-        @php($back = $lead->account !== null && Auth::user()->can('viewJourney', $lead->account) ? route('customers.journey', ['account' => $lead->account_id, 'lead' => $lead->id, 'stage' => 'appointment', 'appointment' => $appointment->id]) : route('leads.show', $lead))
-        <flux:link :href="$back" wire:navigate class="text-sm">&larr; {{ $lead->displayName() ?? __('Lead') }}</flux:link>
+        <flux:link :href="$this->exitUrl()" wire:click.prevent="leave" class="text-sm">&larr; {{ $lead->displayName() ?? __('Lead') }}</flux:link>
     </div>
 
     <div>
         <flux:heading size="xl" level="1">{{ __('After-action report') }}</flux:heading>
-        <flux:subheading>{{ $draftRevision > 0 ? __('Your private draft is saved. Save the report to record the visit outcome.') : __('Your answers are saved as a private draft. Save the report to record the visit outcome.') }}</flux:subheading>
+        <flux:subheading>{{ __('Your answers are saved as a private draft. Save the report to record the visit outcome.') }}</flux:subheading>
         @if ($hasReturnEstimate)
             <flux:text>{{ __('Confirm which estimate you showed and what the homeowner decided.') }}</flux:text>
         @endif
@@ -346,7 +381,7 @@ new #[Title('After-action report')] class extends Component {
             </flux:callout>
         @else
         <div class="flex flex-col gap-2 rounded-xl border border-zinc-200 bg-card p-5" data-test="report-outcome">
-            <flux:radio.group wire:model.live="outcome" :label="__('1. What happened?')">
+            <flux:radio.group wire:model="outcome" wire:change="$refresh" :label="__('1. What happened?')">
                 <flux:radio value="{{ AppointmentState::Run->value }}" :label="__('The appointment was run')" data-test="report-run" />
                 <flux:radio value="{{ AppointmentState::NoShow->value }}" :label="__('No-show: the customer was not there')" data-test="report-no-show" />
             </flux:radio.group>
@@ -356,14 +391,14 @@ new #[Title('After-action report')] class extends Component {
 
         @if ($run && ! $this->rest)
             <div class="flex flex-col gap-2 rounded-xl border border-zinc-200 bg-card p-5" data-test="report-presented">
-                <flux:radio.group wire:model.live="presented" :label="__('2. Was anything presented?')">
+                <flux:radio.group wire:model="presented" wire:change="$refresh" :label="__('2. Was anything presented?')">
                     <flux:radio value="yes" :label="__('Yes')" data-test="report-presented-yes" />
                     <flux:radio value="no" :label="__('No, nothing was presented')" data-test="report-presented-no" />
                 </flux:radio.group>
                 <flux:error name="presented" />
 
                 @if ($presented === 'no')
-                    <flux:textarea wire:model.live.debounce.600ms="noDemoReason" rows="3" maxlength="{{ RecordNoDemoReason::LENGTH }}" :label="__('Why was nothing presented? (required)')" :description="__('In your own words, for coaching.')" data-test="report-no-demo-reason" />
+                    <flux:textarea wire:model="noDemoReason" wire:input.debounce.600ms="$refresh" rows="3" maxlength="{{ RecordNoDemoReason::LENGTH }}" :label="__('Why was nothing presented? (required)')" :description="__('In your own words, for coaching.')" data-test="report-no-demo-reason" />
 
                     <flux:text class="text-sm">{{ __('The appointment will count as run with nothing presented, whatever the reason. An estimate can still be marked presented later from the lead.') }}</flux:text>
                 @endif
@@ -381,7 +416,7 @@ new #[Title('After-action report')] class extends Component {
                     @foreach ($this->earlierProposals as $proposal)
                         <div wire:key="report-existing-{{ $proposal->id }}" class="flex flex-col gap-4 border-t border-zinc-200 pt-4 first:border-t-0 first:pt-0" data-test="report-existing-proposal">
                             <flux:checkbox
-                                wire:model.live="existing.{{ $proposal->id }}.presented"
+                                wire:model="existing.{{ $proposal->id }}.presented" wire:change="$refresh"
                                 :label="$proposal->name.', '.$proposal->price()"
                                 :description="$proposal->isFromEstimate() ? null : __('Recorded by hand')"
                             />
@@ -389,7 +424,7 @@ new #[Title('After-action report')] class extends Component {
 
                             @if ($existing[$proposal->id]['presented'] ?? false)
                                 <div class="flex flex-col gap-1">
-                                    <flux:radio.group wire:model.live="existing.{{ $proposal->id }}.result" :label="__('What became of it?')">
+                                    <flux:radio.group wire:model="existing.{{ $proposal->id }}.result" wire:change="$refresh" :label="__('What became of it?')">
                                         @foreach ($results as $value => $label)
                                             <flux:radio :value="$value" :label="$label" wire:key="report-existing-{{ $proposal->id }}-{{ $value }}" />
                                         @endforeach
@@ -422,7 +457,7 @@ new #[Title('After-action report')] class extends Component {
                 @forelse ($this->newEstimates as $estimate)
                     <div wire:key="report-estimate-{{ $estimate->id }}" class="flex flex-col gap-4 border-t border-zinc-200 pt-4 first:border-t-0 first:pt-0" data-test="report-estimate">
                         <flux:checkbox
-                            wire:model.live="estimates.{{ $estimate->id }}.presented"
+                            wire:model="estimates.{{ $estimate->id }}.presented" wire:change="$refresh"
                             :label="__(':type estimate, :price', ['type' => $estimate->estimate_type->label(), 'price' => $range($estimate)])"
                             :description="$estimate->options->pluck('name')->implode(' · ')"
                             data-test="report-estimate-{{ $estimate->id }}"
@@ -431,7 +466,7 @@ new #[Title('After-action report')] class extends Component {
 
                         @if ($estimates[$estimate->id]['presented'] ?? false)
                             <div class="flex flex-col gap-1">
-                                <flux:radio.group wire:model.live="estimates.{{ $estimate->id }}.result" :label="__('What became of it?')">
+                                <flux:radio.group wire:model="estimates.{{ $estimate->id }}.result" wire:change="$refresh" :label="__('What became of it?')">
                                     @foreach ($results as $value => $label)
                                         <flux:radio :value="$value" :label="$label" wire:key="report-estimate-{{ $estimate->id }}-{{ $value }}" data-test="report-estimate-{{ $estimate->id }}-{{ $value }}" />
                                     @endforeach
@@ -457,7 +492,7 @@ new #[Title('After-action report')] class extends Component {
                             : __('Nothing new: every estimate on this lead was presented before.')) }}
                     </flux:text>
                     @if (! $this->rest && $this->earlierProposals->isEmpty() && $lead->account !== null && Auth::user()->can('viewJourney', $lead->account))
-                        <flux:link :href="route('customers.journey', ['account' => $lead->account_id, 'lead' => $lead->id, 'stage' => 'estimate', 'appointment' => $appointment->id]).'#estimates'" wire:navigate>{{ __('Create the estimate') }}</flux:link>
+                        <flux:link :href="$this->exitUrl(true)" wire:click.prevent="leave(true)">{{ __('Create the estimate') }}</flux:link>
                     @endif
                 @endforelse
             </div>
@@ -465,17 +500,17 @@ new #[Title('After-action report')] class extends Component {
 
         @if ($outcome !== '')
             <div class="flex flex-col gap-2 rounded-xl border border-zinc-200 bg-card p-5" data-test="report-notes">
-                <flux:textarea wire:model.live.debounce.600ms="note" rows="3" :label="__('Short notes (optional)')" data-test="report-note" />
+                <flux:textarea wire:model="note" wire:input.debounce.600ms="$refresh" rows="3" :label="__('Short notes (optional)')" data-test="report-note" />
 
                 @if ($run && $presented === 'yes' && $lead->status !== LeadStatus::Sold && ! collect([...$estimates, ...$existing])->contains(fn (array $row): bool => ($row['presented'] ?? false) && ($row['result'] ?? '') === 'sold'))
                     @can('bookAppointment', $lead)
-                        <flux:checkbox wire:model.live="bookReturn" :label="__('Book a return visit after saving this report')" />
+                        <flux:checkbox wire:model="bookReturn" wire:change="$refresh" :label="__('Book a return visit after saving this report')" />
                     @endcan
                 @endif
             </div>
 
             <div class="flex flex-wrap justify-end gap-2">
-                <flux:button :href="$back" wire:navigate variant="ghost">{{ __('Leave visit report') }}</flux:button>
+                <flux:button type="button" wire:click="leave" variant="ghost">{{ __('Leave visit report') }}</flux:button>
                 <flux:button type="submit" variant="primary" data-test="report-submit">{{ __('Save report') }}</flux:button>
             </div>
         @endif

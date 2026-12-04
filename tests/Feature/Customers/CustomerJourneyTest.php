@@ -55,7 +55,7 @@ test('handoff ownership distinguishes the deposit hold, an unclaimed released jo
     $this->actingAs($rep)->get($url)->assertOk()->assertSee('Handoff completed by Sam Sales.')->assertDontSee('Sales can complete the handoff in the meantime.');
     $job->forceFill(['awaiting_deposit' => false])->save();
     $this->actingAs($rep)->get($url)->assertOk()->assertSee('Handoff completed by Sam Sales.')->assertSee('No deposit hold on this job.')->assertSee('Unassigned.')->assertDontSee('Open Production assignment');
-    $this->actingAs($pm)->get($url)->assertOk()->assertSee('Open Production assignment');
+    $this->actingAs($pm)->get($url)->assertOk()->assertSee('Take this job');
     $job->forceFill(['production_manager_id' => $pm->id, 'production_manager_name' => $pm->name, 'production_state' => ProjectProductionState::PreProduction, 'welcome_call_on' => '2026-11-02'])->save();
     $this->actingAs($rep)->get($url)->assertOk()->assertSee('Pat Production is the Production Manager for this job.')->assertSee('Recorded for Nov 2, 2026.')->assertDontSee($other->name);
 });

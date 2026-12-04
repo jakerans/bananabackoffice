@@ -2,6 +2,11 @@
 
 ## Where we are
 
+**Return visits and Production intake (2026-12-04).** Return visits resume
+the eligible estimate. Visit reports preserve rapid edits. A released
+handoff appears on Production's Home and opens the signed scope and Sales
+answers before the Production Manager takes the job.
+
 **Sales visit through Production handoff (2026-12-03).** From Home, Sales can
 open the visits behind an overdue report count. A prior visit links directly
 to its customer, its available presentations and its report. Opening the

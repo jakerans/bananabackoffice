@@ -297,7 +297,8 @@ new #[Title('Calendar')] class extends Component {
 <section class="mx-auto flex w-full max-w-4xl flex-col gap-6">
     @php
         $visitUrl = fn (Appointment $appointment): string => $appointment->lead->account !== null
-            ? route('customers.journey', ['account' => $appointment->lead->account_id, 'lead' => $appointment->lead_id, 'stage' => 'appointment'])
+            && $appointment->account_id === $appointment->lead->account_id && $appointment->location_id === $appointment->lead->location_id
+            ? route('customers.journey', ['account' => $appointment->account_id, 'lead' => $appointment->lead_id, 'stage' => 'appointment', 'appointment' => $appointment->id])
             : route('leads.show', $appointment->lead_id);
     @endphp
 

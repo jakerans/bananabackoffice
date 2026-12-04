@@ -4,6 +4,7 @@ namespace App\Notifications;
 
 use App\Models\Project;
 use App\Models\User;
+use App\Support\Projects\JobJourneyStep;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
@@ -109,10 +110,14 @@ class ProjectNotice extends Notification
      */
     public function toArray(object $notifiable): array
     {
+        $project = $this->kind === self::READY_FOR_PRODUCTION && $notifiable instanceof User
+            ? Project::query()->visibleOnJourneyTo($notifiable)->find($this->projectId)
+            : null;
+
         return [
             'kind' => $this->kind,
             'message' => $this->kind === self::RESCHEDULED ? $this->rescheduledInApp() : $this->message(),
-            'url' => $this->url(),
+            'url' => $project === null ? $this->url() : JobJourneyStep::reviewHandoffUrl($project),
             'project_id' => $this->projectId,
         ];
     }

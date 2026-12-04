@@ -1443,6 +1443,15 @@ review when needed, and the location's Production team can take the job
 once handoff and deposit clearance are complete. The assigned Production
 Manager owns the welcome call.
 
+**Return visit and Production intake (Jacob, 2026-12-04).** A rep opening a
+return visit with an eligible pending estimate can resume its presentation
+in the context of that appointment. Multiple eligible estimates require a
+choice. Report autosave preserves rapid edits and protects concurrent work.
+Released handoffs appear on eligible Production Managers' Home. Opening a
+handoff shows the accepted option, original scope and Sales answers while
+the job is still unassigned. Taking the job makes the Production Manager
+responsible for the welcome call.
+
 Each new feature identifies its responsible role, customer stage, entry
 condition and destination after save. Name actions that actually send
 customer communication separately from actions that record a conversation.
