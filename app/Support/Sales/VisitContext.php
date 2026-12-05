@@ -7,6 +7,7 @@ use App\Enums\LeadStatus;
 use App\Models\Appointment;
 use App\Models\Estimate;
 use App\Models\Lead;
+use App\Models\Project;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -126,5 +127,14 @@ final class VisitContext
         $visit = $lead->appointments()->where('location_id', $lead->location_id)->where('account_id', $lead->account_id)->find($appointmentId);
 
         return $visit !== null && self::reportIsDue($lead, $visit) && $actor->can('closeOutAppointment', [$lead, $visit]) ? $visit : null;
+    }
+
+    public static function signedReportForHandoff(Project $job, User $viewer): ?Appointment
+    {
+        $visit = $job->proposal->agreement?->visibleSigningVisit($job->lead, $viewer);
+
+        return $visit?->rest_of_report_due && $visit->state === AppointmentState::Run && $visit->salesperson_id === $viewer->id
+            && $visit->account_id === $job->account_id && $visit->location_id === $job->location_id && $visit->location_id === $job->lead->location_id
+            && $viewer->can('closeOutAppointment', [$job->lead, $visit]) ? $visit : null;
     }
 }

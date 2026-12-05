@@ -3,6 +3,7 @@
 use App\Actions\Projects\AssignProductionManager;
 use App\Enums\Permission;
 use App\Enums\ProjectProductionState;
+use App\Enums\Role;
 use App\Models\Location;
 use App\Models\Project;
 use App\Models\ProjectAmbassadorObligation;
@@ -19,6 +20,7 @@ use App\Support\Projects\Readiness;
 use App\Support\Projects\RoughTimeframe;
 use Carbon\CarbonImmutable;
 use Flux\Flux;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -27,6 +29,7 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
+use Livewire\WithPagination;
 
 /**
  * Production > Workspace (docs/slice-8-projects-plan.md, step 8b;
@@ -46,6 +49,8 @@ use Livewire\Component;
  * asks for is checked against that, and each action checks again.
  */
 new #[Title('Production jobs')] class extends Component {
+    use WithPagination;
+
     /** The most Projects shown in one list. More than this is said, not hidden. */
     public const int LIMIT = 100;
 
@@ -195,12 +200,18 @@ new #[Title('Production jobs')] class extends Component {
     /**
      * Handed over, and no Production Manager has it yet: longest-waiting first.
      *
-     * @return Collection<int, Project>
+     * @return LengthAwarePaginator<int, Project>
      */
     #[Computed]
-    public function newFromSales(): Collection
+    public function newFromSales(): LengthAwarePaginator
     {
-        return $this->standing()->whereHas('handoff')->whereNull('production_manager_id')->with('handoff')->orderBy('sold_at')->orderBy('id')->limit(self::LIMIT)->get();
+        $location = $this->location;
+        $canReviewHeld = $location !== null && Auth::user()->holdsRoleAt(Role::ProductionManager, $location);
+
+        return Project::query()->unclaimedHandoffs()->where('location_id', $location?->id ?? 0)
+            ->unless($canReviewHeld, fn (Builder $jobs) => $jobs->releasedToProduction())
+            ->with(['account', 'proposal' => fn ($proposal) => $proposal->withExists('agreement')])->orderBy('sold_at')->orderBy('id')
+            ->paginate(self::LIMIT, pageName: 'handoffs');
     }
 
     /**
@@ -374,6 +385,7 @@ new #[Title('Production jobs')] class extends Component {
 
     public function updatedLocationId(): void
     {
+        $this->resetPage('handoffs');
         $this->changed();
     }
 
@@ -438,13 +450,13 @@ new #[Title('Production jobs')] class extends Component {
             ],
         ];
         $jobStages = [
-            'new' => [__('New from Sales'), $this->newFromSales],
-            'awaiting-handoff' => [__("Waiting for the salesperson's handoff"), $this->awaitingHandoff],
+            'new' => [__('New from Sales'), $this->newFromSales->total()],
+            'awaiting-handoff' => [__("Waiting for the salesperson's handoff"), $this->awaitingHandoff->count()],
         ];
         foreach ($preProductionLists as $list) {
-            $jobStages[$list['key']] = [$list['heading'], $list['projects']];
+            $jobStages[$list['key']] = [$list['heading'], $list['projects']->count()];
         }
-        $jobStages = array_filter($jobStages, fn (array $stage): bool => $stage[1]->isNotEmpty());
+        $jobStages = array_filter($jobStages, fn (array $stage): bool => $stage[1] > 0);
         $underWay = ['scheduled', 'in-progress', 'complete'];
     @endphp
 
@@ -472,8 +484,8 @@ new #[Title('Production jobs')] class extends Component {
 
         @if ($jobStages !== [])
             <nav aria-label="{{ __('Jump to a job stage') }}" class="flex flex-wrap items-center gap-x-5 gap-y-1 border-b border-zinc-200 text-sm">
-                @foreach ($jobStages as $key => [$label, $jobs])
-                    <flux:link :href="'#jobs-'.$key" class="inline-flex min-h-11 items-center">{{ $label }} ({{ $jobs->count() }})</flux:link>
+                @foreach ($jobStages as $key => [$label, $count])
+                    <flux:link :href="'#jobs-'.$key" class="inline-flex min-h-11 items-center">{{ $label }} ({{ $count }})</flux:link>
                 @endforeach
             </nav>
         @endif
@@ -485,7 +497,7 @@ new #[Title('Production jobs')] class extends Component {
             <div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="workspace-awaiting-deposit">
                 <div>
                     <flux:heading size="lg" level="2">{{ __('Waiting for the deposit') }}</flux:heading>
-                    <flux:subheading>{{ __('Sold, and not in Production\'s lists until the deposit is collected or you waive it on the job. Only managers see these here.') }}</flux:subheading>
+                    <flux:subheading>{{ __('A manager can review the deposit on the job. Production can take the job after the deposit clears and Sales finishes the handoff.') }}</flux:subheading>
                 </div>
 
                 <ul class="flex flex-col divide-y divide-zinc-200">
@@ -557,7 +569,7 @@ new #[Title('Production jobs')] class extends Component {
         <div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5 scroll-mt-20" id="jobs-new" data-test="workspace-new">
             <div>
                 <flux:heading size="lg" level="2">{{ __('New from Sales') }}</flux:heading>
-                <flux:subheading>{{ __('Handed over and ready for a Production Manager, longest-waiting first.') }}</flux:subheading>
+                <flux:subheading>{{ __('Review what Sales promised, longest-waiting first. Jobs can be taken once their deposit clears.') }}</flux:subheading>
             </div>
 
             @if ($this->newFromSales->isEmpty())
@@ -567,19 +579,25 @@ new #[Title('Production jobs')] class extends Component {
                     @foreach ($this->newFromSales as $project)
                         <li wire:key="workspace-new-{{ $project->id }}" class="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0" data-test="workspace-new-project">
                             <div class="flex min-w-0 flex-col">
-                                <a href="{{ JobJourneyStep::reviewHandoffUrl($project, $queue) }}" wire:navigate class="font-semibold text-ink underline decoration-zinc-300 underline-offset-2 hover:decoration-ink">{{ $project->title }} · {{ __('Review handoff') }}</a>
+                                <a href="{{ JobJourneyStep::reviewHandoffUrl($project, $queue) }}" wire:navigate class="font-semibold text-ink underline decoration-zinc-300 underline-offset-2 hover:decoration-ink">{{ $project->title }} · {{ $project->proposal->getAttribute('agreement_exists') ? __('Review signed scope') : __('Review handoff') }}</a>
                                 <span class="text-sm text-zinc-700">{{ $project->account->display_name }} &middot; {{ $project->proposal->name }} &middot; <span class="tabular-nums">{{ $project->soldFor() }}</span></span>
                                 <span class="text-sm text-zinc-500">{{ __('Sold by :name, :time ago', ['name' => $project->salesperson_name ?? __('nobody recorded'), 'time' => $waited($project)]) }}</span>
+                                @if ($project->awaiting_deposit)
+                                    <span class="text-sm font-medium">{{ __('Waiting for deposit · Finance') }}</span>
+                                @endif
                             </div>
 
                             <div class="flex flex-wrap gap-2">
-                                @if ($this->manages)
+                                @if ($this->manages && ! $project->awaiting_deposit)
                                     <flux:button size="sm" wire:click="openAssign({{ $project->id }})" data-test="assign-production-manager">{{ __('Assign a manager') }}</flux:button>
                                 @endif
                             </div>
                         </li>
                     @endforeach
                 </ul>
+            @endif
+            @if ($this->newFromSales->hasPages())
+                <flux:pagination :paginator="$this->newFromSales" />
             @endif
         </div>
 

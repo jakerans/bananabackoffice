@@ -8,6 +8,13 @@ and MySQL 8.4 CI, and was merged into `main` on 2026-10-07.
 
 ## Canonical target and compatibility migration
 
+**Unfinished work, 2026-12-04.** Sales Home keeps a return visit in the
+rep's work after the time slot ends. The customer entry leads to the eligible
+visit, its unfinished report or the outstanding handoff. Production Home
+offers **Review signed scope** for a completed, unassigned handoff at the
+manager's location. **Production jobs → New from Sales** lists the remaining
+handoffs and identifies deposits with Finance.
+
 **Return booking, 2026-12-04.** On the visit report, **Book a return visit**
 opens the appointment form when the rep saves the report. On Home, a
 customer with a return visit and a callback due that day appears once,

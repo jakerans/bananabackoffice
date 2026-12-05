@@ -597,11 +597,15 @@ Rules:
     and 132). **Answering or correcting the handoff questions**
     (`ProjectPolicy::completeHandoff`): the salesperson who sold the Project,
     or anyone with `projects.manage` there. A Production Manager reads the
-    answers and cannot write them. **Assigning or changing the Production
+    answers and cannot write them. A Production Manager at the job's location
+    may review the signed scope and completed handoff on a standing, unassigned
+    job while Finance clears the deposit. This permission is limited to
+    handoff review. **Assigning or changing the Production
     Manager** (`assignProductionManager`): `projects.manage`. **Taking a
     waiting job** (`take`): someone with the Production Manager role at the
-    Project's own Location, for themselves, once the handoff is complete and
-    nobody has it. Only a person with that role there can hold a Project.
+    Project's own Location, for themselves, once the handoff is complete,
+    the deposit has cleared and nobody has it. Only a person with that role
+    there can hold a Project.
     Holding one grants nothing. **Production > Workspace** opens with
     `production.access` and lists only the Locations where the person has
     `projects.view`. No permission was added.

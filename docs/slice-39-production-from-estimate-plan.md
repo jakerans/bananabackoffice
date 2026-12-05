@@ -10,6 +10,11 @@ strange". Approved in the batch of decision 234, with the answers of decision
 
 ## As built
 
+The December 4 decision on [handoff review before deposit clearance](decisions.md#resume-unfinished-sales-work-and-review-before-deposit-clearance-2026-12-04)
+updates the original visibility rule below. Once Sales submits its handoff,
+local Production Managers can review the scope. Taking or assigning the job
+and the ready-for-Production notice still require deposit clearance.
+
 - **Production does not see a sold job until its deposit is collected or
   waived.** A job sold with a deposit to collect is held: it is in none of
   the Workspace's lists, a Production Manager cannot take it, and Production

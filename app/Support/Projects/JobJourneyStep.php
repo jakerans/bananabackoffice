@@ -24,6 +24,10 @@ final readonly class JobJourneyStep
     /** @param array<string, string|int|null> $context */
     public static function reviewHandoffUrl(Project $project, array $context = []): string
     {
+        if ($project->awaiting_deposit) {
+            return route('projects.handoff-review', ['project' => $project, ...$context]);
+        }
+
         return route('customers.journey', ['account' => $project->account_id, 'project' => $project->id, 'stage' => 'handoff', ...$context]).'#production-handoff-review';
     }
 

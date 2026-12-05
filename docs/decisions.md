@@ -4932,6 +4932,22 @@ When the rep selects **Book a return visit** and saves an eligible report,
 open that inquiry's booking form with the salesperson selected. The rep
 chooses the time and confirms the appointment in the usual booking flow.
 
+## Resume unfinished Sales work and review before deposit clearance (2026-12-04)
+
+Jacob approved keeping an unresolved return visit on the assigned salesperson's
+Home after its scheduled end. The customer's primary action follows the work
+still owed for the actual visit or sale. Resume an eligible presentation, finish
+the visit report, then complete the Sales handoff. The time and location on
+the appointment determine its signing window. A same-day callback remains a
+secondary action while it is due.
+
+A local Production Manager may review the accepted scope and the completed Sales
+handoff of an unassigned job as soon as Sales submits it. Home names the rep,
+shows the deposit balance and identifies Finance while a deposit is outstanding.
+This grants read access to that handoff. The existing rules still govern
+access to the wider customer record, taking or assigning the job, starting
+Production, and clearing the deposit.
+
 ## Future decisions already constrained by the brief
 
 - Estimates hold any number of named, ordered options. No fixed tiers.

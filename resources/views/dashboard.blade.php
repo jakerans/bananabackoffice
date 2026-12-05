@@ -48,6 +48,9 @@
                                     <div>
                                         <div class="font-semibold">{{ $task['customer'] }}</div>
                                         <flux:text size="sm">{{ $task['detail'] }}</flux:text>
+                                        @isset($task['status'])
+                                            <p class="mt-1 text-sm font-medium text-ink">{{ $task['status'] }}</p>
+                                        @endisset
                                     </div>
                                     <div class="flex flex-col items-start gap-2 sm:items-end">
                                         <flux:button size="sm" :variant="$loop->first ? 'primary' : 'outline'" :href="$task['url']" wire:navigate>{{ $task['action'] }}</flux:button>

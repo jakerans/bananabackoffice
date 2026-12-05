@@ -37,7 +37,8 @@ test('Home offers branch handoffs for review alongside the PM’s own work', fun
     $link = fn (Project $job): string => JobJourneyStep::reviewHandoffUrl($job, ['queue' => 'home']);
     $page = $this->actingAs($pm)->withSession([CurrentLocation::SESSION_KEY => $here->id])->get(route('dashboard'))->assertOk()
         ->assertSee('Call the homeowner')->assertSee($ready->account->display_name)->assertSee($ready->title)->assertSee($link($ready));
-    foreach ([$held, $missing, $cancelled, $other, $own] as $unavailable) {
+    $page->assertSee($link($held))->assertSee('Review handoff')->assertSee('Finance');
+    foreach ([$missing, $cancelled, $other, $own] as $unavailable) {
         $page->assertDontSee($link($unavailable));
     }
     $this->withSession([CurrentLocation::SESSION_KEY => $elsewhere->id])->get(route('dashboard'))->assertOk()

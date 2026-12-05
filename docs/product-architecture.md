@@ -1458,6 +1458,14 @@ when the rep confirms a slot. Home groups a promised callback with a booked
 return for the same customer, location and local day. The visit takes
 priority and the rep can still open the callback.
 
+An unresolved return stays on Home after its scheduled end. The assigned rep
+can resume the visit while it can still be signed, finish the specific visit
+report, and complete the selling rep's outstanding handoff from Home.
+Submitting the handoff makes the signed scope and crew answers readable to
+eligible local Production Managers before deposit clearance. While the job
+is held, Finance owns the deposit and Production can review what was sold.
+Assignment and the welcome call follow release under the existing rules.
+
 Each new feature identifies its responsible role, customer stage, entry
 condition and destination after save. Name actions that actually send
 customer communication separately from actions that record a conversation.

@@ -2,6 +2,7 @@
 
 namespace App\Support\Attention;
 
+use App\Enums\AppointmentState;
 use App\Enums\LeadStatus;
 use App\Enums\Permission;
 use App\Enums\ProjectProductionState;
@@ -10,6 +11,7 @@ use App\Enums\Role;
 use App\Models\Appointment;
 use App\Models\Location;
 use App\Models\Project;
+use App\Models\ProjectHandoff;
 use App\Models\ProjectInvoice;
 use App\Models\ProjectPayment;
 use App\Models\Proposal;
@@ -17,7 +19,9 @@ use App\Models\User;
 use App\Support\Access\LocationContext;
 use App\Support\Customers\LeadJourneyStep;
 use App\Support\Projects\JobJourneyStep;
+use App\Support\Projects\Payments;
 use App\Support\Proposals\ProposalValidity;
+use App\Support\Sales\VisitContext;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\LazyCollection;
@@ -25,7 +29,7 @@ use Illuminate\Support\LazyCollection;
 /**
  * A short preview of the next items a person can act on in their working location.
  *
- * @phpstan-type Task array{customer: string, action: string, detail: string, url: string, callbacks?: list<array{label: string, url: string}>, otherVisits?: list<array{action: string, detail: string, url: string}>}
+ * @phpstan-type Task array{customer: string, action: string, detail: string, url: string, status?: string, callbacks?: list<array{label: string, url: string}>, otherVisits?: list<array{action: string, detail: string, url: string}>}
  */
 final readonly class MyWorkToday
 {
@@ -63,12 +67,16 @@ final readonly class MyWorkToday
     {
         $visits = Appointment::query()->standing()->where('salesperson_id', $this->viewer->id)
             ->whereIn('location_id', $this->locations(Permission::SalesAccess))
-            ->where('ends_at', '>=', now())->where('starts_at', '<', now()->addDay())
+            ->where('starts_at', '<', now()->addDay())
+            ->where(fn (Builder $visit) => $visit->where('ends_at', '>=', now())->orWhere(fn (Builder $unfinished) => $unfinished
+                ->whereNotNull('follows_appointment_id')->whereHas('lead', fn (Builder $lead) => $lead->where('status', LeadStatus::AppointmentBooked))))
             ->whereHas('lead', fn (Builder $lead) => $lead->visibleTo($this->viewer)
                 ->where('assigned_user_id', $this->viewer->id)
                 ->whereColumn('leads.account_id', 'appointments.account_id')->whereColumn('leads.location_id', 'appointments.location_id'))
             ->with(['lead', 'account', 'location'])->orderBy('starts_at')->orderBy('id')->lazy(10)
-            ->filter(fn (Appointment $visit): bool => $visit->starts_at->copy()->timezone($visit->timezone)->isSameDay(now()->timezone($visit->timezone))
+            ->filter(fn (Appointment $visit): bool => ($visit->starts_at->copy()->timezone($visit->timezone)->isSameDay(now()->timezone($visit->timezone))
+                || ($visit->followsAnother() && $visit->lead->status === LeadStatus::AppointmentBooked
+                    && $visit->starts_at->isPast() && $this->viewer->can('closeOutAppointment', [$visit->lead, $visit])))
                 && $this->viewer->can('viewJourney', $visit->account))
             ->collect();
 
@@ -88,7 +96,9 @@ final readonly class MyWorkToday
             $visitGroups[$key][] = $visit;
         }
 
-        $selected = array_slice($visitGroups, 0, self::PER_LIST, preserve_keys: true);
+        $earlierDays = array_filter($visitGroups, fn (array $group): bool => ! $group[0]->starts_at->copy()->timezone($group[0]->timezone)->isSameDay(now()->timezone($group[0]->timezone)));
+        $selected = array_slice(array_diff_key($visitGroups, $earlierDays), 0, self::PER_LIST, preserve_keys: true)
+            + array_slice($earlierDays, 0, self::PER_LIST, preserve_keys: true);
         $alreadyShown = $paired->only(array_keys($selected))->collapse()->pluck('id');
         $remaining = [];
         foreach ($this->dueCallbacks($callbackQuery->whereIntegerNotInRaw('proposals.id', $alreadyShown)) as $proposal) {
@@ -126,19 +136,76 @@ final readonly class MyWorkToday
             $tasks[] = $task;
         }
 
-        return $tasks;
+        return [...$this->signedVisitReports(), ...$this->unfinishedSalesHandoffs(), ...$tasks];
     }
 
     /** @return array{action: string, detail: string, url: string} */
     private function visitAction(Appointment $visit): array
     {
+        $local = $visit->starts_at->copy()->timezone($visit->timezone);
+        $detail = ($visit->followsAnother() ? Lang::string('Return visit').' · ' : '').$local->format('M j, g:i A T').' · '.$visit->location->name;
+        $sameDay = $local->isSameDay(now()->timezone($visit->timezone));
+        if ($visit->followsAnother() && ($visit->ends_at->lte(now()) || ($visit->starts_at->isPast() && ! $sameDay)) && $visit->lead->status === LeadStatus::AppointmentBooked
+            && $this->viewer->can('closeOutAppointment', [$visit->lead, $visit])) {
+            $presentation = $sameDay
+                ? LeadJourneyStep::presentation($visit->lead, $visit, $this->viewer, VisitContext::estimatesForVisit($visit->lead, $visit)) : null;
+
+            return [
+                'action' => $presentation !== null && $presentation['url'] !== null ? Lang::string('Resume visit') : Lang::string('Finish visit report'),
+                'detail' => $detail,
+                'url' => $presentation['url'] ?? route('leads.report', [$visit->lead, $visit]),
+            ];
+        }
         $step = $visit->is($visit->lead->standingAppointment()) ? LeadJourneyStep::for($visit->lead, $this->viewer) : null;
 
         return [
             'action' => $step['action'] ?? Lang::string('Open sales visit'),
-            'detail' => $visit->starts_at->copy()->timezone($visit->timezone)->format('g:i A T').' · '.$visit->location->name,
+            'detail' => $detail,
             'url' => $step['url'] ?? route('customers.journey', ['account' => $visit->account_id, 'lead' => $visit->lead_id, 'appointment' => $visit->id, 'stage' => 'appointment']),
         ];
+    }
+
+    /** @return list<Task> */
+    private function signedVisitReports(): array
+    {
+        $visits = Appointment::query()->personalReportsDueAt($this->viewer, now())->where('state', AppointmentState::Run)
+            ->whereIn('location_id', $this->locations(Permission::SalesAccess))->with(['lead', 'account', 'location'])
+            ->orderBy('starts_at')->orderBy('id')->limit(self::PER_LIST)->get();
+        $tasks = [];
+        foreach ($visits as $visit) {
+            $tasks[] = [
+                'customer' => $visit->account->display_name, 'action' => Lang::string('Finish visit report'),
+                'detail' => Lang::string('Signed').' · '.$visit->starts_at->copy()->timezone($visit->timezone)->format('M j, g:i A T').' · '.$visit->location->name,
+                'url' => route('leads.report', [$visit->lead, $visit]),
+            ];
+        }
+
+        return $tasks;
+    }
+
+    /** @return list<Task> */
+    private function unfinishedSalesHandoffs(): array
+    {
+        $jobs = Project::query()->standing()->whereDoesntHave('handoff')
+            ->where('salesperson_id', $this->viewer->id)->whereIn('location_id', $this->locations(Permission::SalesAccess))
+            ->where('production_state', ProjectProductionState::NewFromSales)
+            ->with(['account', 'location', 'lead.location', 'proposal.agreement.appointment.location'])
+            ->orderBy('sold_at')->orderBy('id')->lazy(10);
+        $tasks = [];
+        foreach ($jobs as $job) {
+            if ($this->viewer->cannot('completeHandoff', $job) || VisitContext::signedReportForHandoff($job, $this->viewer) !== null) {
+                continue;
+            }
+            $tasks[] = [
+                'customer' => $job->account->display_name, 'action' => Lang::string('Complete sales handoff'),
+                'detail' => $job->title.' · '.$job->location->name, 'url' => route('projects.handoff', $job),
+            ];
+            if (count($tasks) === self::PER_LIST) {
+                break;
+            }
+        }
+
+        return $tasks;
     }
 
     private static function customerDay(int $account, int $location, ?string $date): string
@@ -204,13 +271,15 @@ final readonly class MyWorkToday
             ->filter(fn (Location $location): bool => ($this->context->location === null || $location->is($this->context->location))
                 && $this->viewer->holdsRoleAt(Role::ProductionManager, $location));
 
-        $tasks = Project::query()->standing()->releasedToProduction()->whereHas('handoff')->whereNull('production_manager_id')
-            ->whereIn('location_id', $locations->modelKeys())->with(['account', 'location'])
-            ->orderBy('sold_at')->orderBy('id')->limit(self::PER_LIST)->get()
+        $tasks = Project::query()->unclaimedHandoffs()
+            ->whereIn('location_id', $locations->modelKeys())->with(['account', 'location', 'handoff', 'proposal' => fn ($proposal) => $proposal->withExists('agreement')])
+            ->orderByDesc(ProjectHandoff::query()->select('completed_at')->whereColumn('project_id', 'projects.id'))
+            ->orderByDesc('id')->limit(self::PER_LIST)->get()
             ->map(fn (Project $job): array => [
                 'customer' => $job->account->display_name,
-                'action' => Lang::string('Review handoff'),
-                'detail' => $job->title.' · '.$job->location->name.' · '.Lang::string('Unassigned'),
+                'action' => $job->proposal->getAttribute('agreement_exists') ? Lang::string('Review signed scope') : Lang::string('Review handoff'),
+                'detail' => Lang::string('Handoff from :name', ['name' => $job->handoff->completed_by_name ?? $job->salesperson_name ?? Lang::string('Sales')]).' · '.$job->title.' · '.$job->location->name,
+                'status' => $job->awaiting_deposit ? Payments::for($job)->depositHoldLabel() : Lang::string('Ready to take'),
                 'url' => JobJourneyStep::reviewHandoffUrl($job, ['queue' => 'home']),
             ]);
 

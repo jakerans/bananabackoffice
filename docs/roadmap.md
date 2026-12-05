@@ -2,6 +2,11 @@
 
 ## Where we are
 
+**Unfinished work on Home (2026-12-04).** An overdue return, a signed visit
+report and an outstanding Sales handoff each lead back to the specific work
+the rep owes. Production Managers can review an unassigned, completed handoff
+from Home while Finance clears the deposit. See the [staging walkthrough](review/current.md).
+
 **Booking a return visit (2026-12-04).** Sales can open the booking form by
 saving a visit report with **Book a return visit** selected. Home puts a
 booked return ahead of a same-day callback in one customer entry.

@@ -3,6 +3,7 @@
 use App\Actions\Agreements\SignAgreement;
 use App\Actions\Estimates\StartEstimate;
 use App\Actions\Proposals\RecordProposalResult;
+use App\Actions\Proposals\SubmitAfterActionReport;
 use App\Enums\EstimateType;
 use App\Enums\Role;
 use App\Models\AgreementWording;
@@ -11,6 +12,7 @@ use App\Models\Estimate;
 use App\Models\Location;
 use App\Models\User;
 use App\Support\Customers\LeadJourneyStep;
+use App\Support\Projects\JobJourneyStep;
 use Livewire\Livewire;
 
 /*
@@ -92,6 +94,80 @@ test('Home, the customer and Sales visits resume a pending presentation for the 
     $this->travelTo($return->starts_at);
     $page->call('$refresh')->assertDontSee('Check signing availability')->assertSee('Accept this option')
         ->assertSeeHtml(route('leads.estimate.sign', [$this->today, $this->estimate, $this->estimate->options->first(), 'appointment' => $return->id]));
+});
+
+test('Home resumes an unfinished return and follows the signed job through its report and handoff', function (bool $managerSentHandoff) {
+    $this->travelTo('2026-10-08 19:30:00');
+    runAppointment($this->today->fresh(), $this->sam);
+    $proposal = presentEstimate($this->estimate, $this->sam, [$this->todayAppointment->id]);
+    $proposal->forceFill(['follow_up_on' => '2026-10-09'])->save();
+    $return = bookAppointment($this->today->fresh(), $this->sam, $this->sam, '2026-10-09', '15:00')->appointment;
+    AgreementWording::factory()->create();
+    $this->travelTo($return->ends_at->copy()->addHour());
+    runAppointment($this->tomorrow->fresh(), $this->sam);
+    $presentation = route('leads.estimate.present', [$this->today, $this->estimate, 'appointment' => $return->id]);
+    $report = route('leads.report', [$this->today, $return]);
+    $this->actingAs($this->sam)->get(route('dashboard'))->assertOk()
+        ->assertSeeInOrder(['Return visit · Oct 9, 3:00 PM EDT', $presentation, 'Resume visit', '#estimate-follow-up-'.$proposal->id])
+        ->assertDontSee('Call about the estimate');
+    $this->get($presentation)->assertOk()->assertSee('Accept this option');
+    $this->actingAs($this->riley)->get(route('dashboard'))->assertOk()->assertDontSee($presentation);
+
+    $agreement = app(SignAgreement::class)->handle($this->today->fresh(), $this->estimate, $this->estimate->options->last(), 'Pat Customer',
+        true, [array_fill(0, 12, [0.5, 0.5])], $this->sam, appointmentId: $return->id);
+    $job = $agreement->proposal->project;
+    $handoff = route('projects.handoff', $job);
+    $this->travelTo($return->ends_at->copy()->addDays(3));
+    $this->actingAs($this->sam)->get(route('dashboard'))->assertOk()->assertSee('Finish visit report')->assertSee($report)
+        ->assertDontSee($handoff)->assertDontSee($presentation)->assertDontSee('#estimate-follow-up-'.$proposal->id);
+    if ($managerSentHandoff) {
+        completeHandoff($job, $this->manager);
+        $this->get(route('dashboard'))->assertOk()->assertSee('Finish visit report')->assertSee($report)->assertDontSee($handoff);
+    }
+    app(SubmitAfterActionReport::class)->handle($this->today->fresh(), $return, [], $this->sam);
+    if (! $managerSentHandoff) {
+        $this->get(route('dashboard'))->assertOk()->assertSee('Complete sales handoff')->assertSee($handoff)->assertDontSee($report);
+        completeHandoff($job, $this->sam);
+    }
+    $this->actingAs($this->riley)->get(route('dashboard'))->assertOk()->assertDontSee($report)->assertDontSee($handoff);
+
+    $this->actingAs($this->sam)->get(route('dashboard'))->assertOk()->assertDontSee($handoff)->assertDontSee($report);
+    $production = User::factory()->withRoleAt(Role::ProductionManager, $this->lakeview)->create();
+    $review = JobJourneyStep::reviewHandoffUrl($job->fresh(), ['queue' => 'home']);
+    $this->actingAs($production)->get(route('dashboard'))->assertOk()->assertSee($review)->assertSee('Review signed scope')
+        ->assertSee('Handoff from '.($managerSentHandoff ? $this->manager->name : $this->sam->name))->assertSee('Finance');
+    $this->get($review)->assertOk()->assertSee('Signed option')->assertSee($this->estimate->options->last()->name)
+        ->assertDontSee('Take this job');
+})->with(['salesperson finishes both' => false, 'manager sends handoff before report' => true]);
+
+test('a return from an earlier local day goes to its report and leaves Home when closed', function (string $time, string $displayTime) {
+    $this->travelTo('2026-10-08 19:30:00');
+    runAppointment($this->today->fresh(), $this->sam);
+    presentEstimate($this->estimate, $this->sam, [$this->todayAppointment->id]);
+    $return = bookAppointment($this->today->fresh(), $this->sam, $this->sam, '2026-10-09', $time)->appointment;
+    $this->travelTo('2026-10-10 04:01:00');
+    runAppointment($this->tomorrow->fresh(), $this->sam);
+    $report = route('leads.report', [$this->today, $return]);
+    $presentation = route('leads.estimate.present', [$this->today, $this->estimate, 'appointment' => $return->id]);
+    $this->actingAs($this->sam)->get(route('dashboard'))->assertOk()
+        ->assertSeeInOrder(['Return visit · Oct 9, '.$displayTime.' EDT', $report, 'Finish visit report'])->assertDontSee($presentation);
+    $this->get($presentation)->assertOk()->assertDontSee('Accept this option');
+
+    app(SubmitAfterActionReport::class)->handle($this->today->fresh(), $return, ['outcome' => 'no_show'], $this->sam);
+    $this->get(route('dashboard'))->assertOk()->assertDontSee($report)->assertDontSee($presentation);
+})->with(['ended yesterday' => ['15:00', '3:00 PM'], 'spans midnight' => ['23:30', '11:30 PM']]);
+
+test('signing after the visit report takes Home straight to the exact handoff', function () {
+    $this->travelTo('2026-10-08 20:30:00');
+    runAppointment($this->today->fresh(), $this->sam);
+    presentEstimate($this->estimate, $this->sam, [$this->todayAppointment->id]);
+    AgreementWording::factory()->create();
+    $agreement = app(SignAgreement::class)->handle($this->today->fresh(), $this->estimate, $this->estimate->options->last(), 'Pat Customer',
+        true, [array_fill(0, 12, [0.5, 0.5])], $this->sam, appointmentId: $this->todayAppointment->id);
+
+    $this->actingAs($this->sam)->get(route('dashboard'))->assertOk()
+        ->assertSee(route('projects.handoff', $agreement->proposal->project))->assertSee('Complete sales handoff')
+        ->assertDontSee(route('leads.report', [$this->today, $this->todayAppointment]));
 });
 
 test('a return visit offers its eligible presentations by name and leaves earlier unrelated drafts in history', function () {

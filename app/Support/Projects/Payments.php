@@ -174,6 +174,18 @@ final class Payments
         return $this->depositChange === null ? $this->policyDepositCents() : $this->depositChange->required_cents;
     }
 
+    public function depositHoldLabel(): string
+    {
+        $invoice = $this->deposit();
+        $remaining = $invoice === null ? $this->requiredDepositCents() : max(0, $invoice->amount_cents - $this->paidOnCents($invoice));
+
+        if ($invoice !== null && $remaining > 0 && $this->paidOnCents($invoice, withAwaiting: true) >= $invoice->amount_cents) {
+            return __('Waiting for :amount deposit approval · Finance', ['amount' => Money::format($remaining)]);
+        }
+
+        return __('Waiting for :amount deposit balance · Finance', ['amount' => Money::format($remaining)]);
+    }
+
     /**
      * What the customer agreed to pay before tax, in cents: the price sold
      * and every signed change order (slice 18, step 18a), less every approved

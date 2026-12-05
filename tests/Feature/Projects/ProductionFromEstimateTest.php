@@ -71,18 +71,19 @@ function readyNotices(User $user): array
     return $user->fresh()->notifications->map->data->filter(fn (array $data): bool => $data['kind'] === ProjectNotice::READY_FOR_PRODUCTION)->values()->all();
 }
 
-test('a sold job waits out of Production\'s lists until its deposit is paid, and Production is told then', function () {
+test('Production can review a completed handoff while its deposit is held and gets the ready notice after payment', function () {
     $project = sellFromEstimate();
 
     expect($project->awaiting_deposit)->toBeTrue();
 
-    // The salesperson hands it over meanwhile; Production is not told yet.
+    Livewire::actingAs($this->pat)->test('pages::production.workspace')->assertDontSee($project->title);
+
     completeHandoff($project, $this->sam);
 
     expect(readyNotices($this->pat))->toBeEmpty();
 
     Livewire::actingAs($this->pat)->test('pages::production.workspace')
-        ->assertDontSee($project->title)
+        ->assertSee($project->title)->assertSee('Review handoff')->assertSee('Waiting for deposit · Finance')
         ->assertDontSeeHtml('data-test="workspace-awaiting-deposit"');
 
     // A manager sees what waits, and why.

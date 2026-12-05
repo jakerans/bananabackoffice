@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Projects\CancelProjectForCorrectedSale;
+use App\Actions\Projects\RecordPayments;
 use App\Actions\Projects\TakeProject;
 use App\Enums\ProjectProductionState;
 use App\Enums\Role;
@@ -9,6 +10,8 @@ use App\Models\Project;
 use App\Models\User;
 use App\Support\Navigation\Navigation;
 use App\Support\Projects\JobJourneyStep;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
@@ -111,7 +114,7 @@ test('the queue opens the entire handoff before a production manager takes the j
     $page = workspacePage($this->pam)->assertSeeHtml(e($url))
         ->assertDontSeeHtml('data-test="take-project"')->assertDontSeeHtml('data-test="assign-production-manager"');
     $this->actingAs($this->pam)->get($url)->assertOk()
-        ->assertSeeInOrder(['Handoff from Sales', 'Done before the 24th.', 'The week of the 19th. Not the 21st.', 'Gate code 4411. Dog in the yard.', 'Peeling on the south side.', 'Take this job']);
+        ->assertSeeInOrder(['Handoff from Sam Sales', 'Done before the 24th.', 'The week of the 19th. Not the 21st.', 'Gate code 4411. Dog in the yard.', 'Peeling on the south side.', 'Take this job']);
     reviewForProduction($this->pam, $this->elm, $queue)->call('take')->assertHasNoErrors()
         ->assertRedirect(route('customers.journey', ['account' => $this->elm->account_id, 'project' => $this->elm, 'stage' => 'production', ...$queue]).'#project-step-welcome');
     expect($this->elm->fresh()->production_manager_id)->toBe($this->pam->id);
@@ -125,6 +128,49 @@ test('a job still waiting for its handoff is seen and cannot be taken, whatever 
     reviewForProduction($this->pat, $this->oak)->assertNotFound();
 
     expect($this->oak->fresh()->production_manager_id)->toBeNull();
+});
+
+test('a local production manager can read a held handoff while Finance owns the outstanding deposit', function () {
+    $job = $this->oak;
+    $job->forceFill(['awaiting_deposit' => true])->save();
+    completeHandoff($job, $this->manager);
+    $url = JobJourneyStep::reviewHandoffUrl($job, ['queue' => 'home']);
+    $this->actingAs($this->pat)->get($url)->assertOk()->assertSee(route('dashboard'))
+        ->assertSee('Handoff from Morgan Manager')->assertSee('Waiting for $4,225 deposit balance · Finance')
+        ->assertSee('Gate code 4411. Dog in the yard.')->assertSee('Done before the 24th.')
+        ->assertDontSee('Take this job')->assertDontSee('Change the answers');
+    $this->get(route('projects.show', $job))->assertOk()->assertDontSeeHtml('data-test="take-project"');
+    Livewire::actingAs($this->pat)->test('pages::projects.handoff-review', ['project' => $job])->call('take')->assertForbidden();
+    expect($job->fresh()->production_manager_id)->toBeNull();
+
+    $record = app(RecordPayments::class);
+    $invoice = $record->recordInvoice($job, 'deposit', '1001', '4500', '2026-10-10', $this->manager);
+    $record->recordPayment($job, $invoice->id, '500', 'card', '2026-10-10', 'ref-1', null, $this->manager);
+    $this->actingAs($this->pat)->get($url)->assertOk()->assertSee('Waiting for $4,000 deposit balance · Finance')->assertDontSee('ref-1');
+
+    Storage::fake('files');
+    $check = $record->recordPayment($job, $invoice->id, '4000', 'check', '2026-10-10', null, UploadedFile::fake()->image('receipt.jpg'), $this->manager);
+    $this->get($url)->assertOk()->assertSee('Waiting for $4,000 deposit approval · Finance')->assertDontSee('Take this job');
+    $finance = User::factory()->withRoleAt(Role::Finance, $this->lakeview)->create();
+    $record->approvePayment($job, $check->id, $finance);
+    $this->get($url)->assertOk()->assertSee('Take this job')->assertDontSee('deposit balance');
+    Livewire::actingAs($this->pat)->test('pages::projects.handoff-review', ['project' => $job->fresh()])->call('take')
+        ->assertRedirect(route('customers.journey', ['account' => $job->account_id, 'project' => $job->id, 'stage' => 'production', 'queue' => 'home']).'#project-step-welcome');
+    $this->get($url)->assertForbidden();
+});
+
+test('unclaimed scope review requires a completed current handoff and the production manager role at its own location', function () {
+    $review = fn (Project $job): string => route('projects.handoff-review', $job);
+    $outside = User::factory()->withRoleAt(Role::ProductionManager, $this->harbor)->create();
+    foreach ([$this->sam, $this->manager, $outside] as $person) {
+        $this->actingAs($person)->get($review($this->elm))->assertForbidden();
+    }
+    $this->actingAs($this->pat)->get($review($this->oak))->assertForbidden();
+    $this->get($review($this->pine))->assertForbidden();
+    $open = Livewire::actingAs($this->pat)->test('pages::projects.handoff-review', ['project' => $this->elm])->assertOk();
+    $this->elm->forceFill(['cancelled_at' => now()])->save();
+    $this->get($review($this->elm))->assertForbidden();
+    $open->call('$refresh')->assertStatus(404);
 });
 
 test('a job someone else took a moment ago says who has it', function () {

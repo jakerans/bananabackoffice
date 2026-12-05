@@ -42,7 +42,7 @@ use LogicException;
  * @property string $title
  * @property string|null $description
  * @property int|null $project_size_id
- * @property bool $awaiting_deposit Kept out of Production's lists until its deposit is collected or waived (slice 39).
+ * @property bool $awaiting_deposit Production can review a completed handoff, and can take it once the deposit is collected or waived.
  * @property int|null $project_size_min_value
  * @property int|null $project_size_max_value
  * @property int $sold_cents What the proposal sold for, kept as it was at the sale.
@@ -382,6 +382,14 @@ class Project extends Model implements HasPhotos
     protected function releasedToProduction(Builder $query): void
     {
         $query->where('projects.awaiting_deposit', false);
+    }
+
+    /** @param Builder<self> $query */
+    #[Scope]
+    protected function unclaimedHandoffs(Builder $query): void
+    {
+        $query->standing()->whereHas('handoff')->whereNull('projects.production_manager_id')
+            ->where('projects.production_state', ProjectProductionState::NewFromSales);
     }
 
     /**

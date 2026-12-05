@@ -26,15 +26,17 @@ configured separately.
 2. From Home, find one entry for the customer with the visit action first
    and the promised callback available from the same entry. The callback
    should open its estimate follow-up. Open the visit presentation and
-   check the return appointment and both prices. After the visit starts,
-   sign one sample option. Follow
-   the visit report and Sales handoff actions. Check the included work
-   matches the signed option, confirm the remaining crew answers and
-   finish the handoff on a sample whose deposit is cleared.
+   check the return appointment and both prices. On a same-day return whose
+   scheduled end has passed, use **Resume visit** from Home and sign one
+   sample option. Return to Home after signing and after saving the report.
+   Check that the next action changes to the report, then the handoff, then
+   disappears after submission. Leave the deposit outstanding.
 3. As a Production Manager for that location, open the new handoff from
-   Home. Verify the signed option, included work, preparation, exclusions
-   and Sales answers before taking the job. After taking it, verify the
-   named owner, the welcome call and removal from the unassigned list.
+   Home. Check the salesperson, deposit balance and Finance ownership. Open
+   **Review signed scope** and verify the included work, preparation,
+   exclusions and Sales answers. Check that the job stays unassigned and
+   cannot be taken while the deposit is held. Verify the ready-to-take
+   action on a separate deposit-cleared sample.
 
 ## Reviewing a salesperson's visit and handoff
 

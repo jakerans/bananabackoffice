@@ -2,6 +2,7 @@
 
 use App\Enums\Permission;
 use App\Models\Project;
+use App\Support\Sales\VisitContext;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
@@ -51,8 +52,13 @@ new class extends Component {
             <span class="font-semibold">
                 {{ trans_choice('{1} You have 1 sold job waiting for your handoff.|[2,*] You have :count sold jobs waiting for your handoff.', $this->count, ['count' => $this->count]) }}
             </span>
-            {{ __('Production cannot take it until you answer the handoff questions.') }}
-            <a href="{{ route('projects.handoff', $this->oldest) }}" wire:navigate class="font-semibold underline" data-test="handoff-prompt-link">{{ __('Complete it now') }}</a>
+            @if ($visit = VisitContext::signedReportForHandoff($this->oldest, Auth::user()))
+                {{ __('Finish the signing visit’s report before completing the handoff.') }}
+                <a href="{{ route('leads.report', [$visit->lead_id, $visit]) }}" wire:navigate class="font-semibold underline" data-test="handoff-prompt-link">{{ __('Finish visit report') }}</a>
+            @else
+                {{ __('Production cannot take it until you answer the handoff questions.') }}
+                <a href="{{ route('projects.handoff', $this->oldest) }}" wire:navigate class="font-semibold underline" data-test="handoff-prompt-link">{{ __('Complete it now') }}</a>
+            @endif
         </div>
     @endif
 </div>

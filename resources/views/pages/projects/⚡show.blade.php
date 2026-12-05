@@ -532,7 +532,7 @@ new #[Title('Project')] class extends Component {
         @if ($project->awaiting_deposit)
             <flux:callout icon="clock" data-test="project-awaiting-deposit">
                 <flux:callout.heading>{{ __('Waiting for the deposit') }}</flux:callout.heading>
-                <flux:callout.text>{{ __('Production does not see this job in its lists until the deposit is collected, or a manager waives it under Payments, "Change the deposit". The salesperson can complete the handoff meanwhile.') }}</flux:callout.text>
+                <flux:callout.text>{{ __('Production can review the scope once Sales completes the handoff. A Production Manager can take the job after the deposit is collected or a manager waives it under Payments.') }}</flux:callout.text>
             </flux:callout>
         @endif
 

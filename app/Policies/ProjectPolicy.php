@@ -23,6 +23,12 @@ class ProjectPolicy
         return $user->hasPermissionAt(Permission::ViewProjects, $project->location);
     }
 
+    public function reviewUnclaimedHandoff(User $user, Project $project): bool
+    {
+        return $user->holdsRoleAt(Role::ProductionManager, $project->location)
+            && Project::query()->unclaimedHandoffs()->whereKey($project->id)->exists();
+    }
+
     /** Recheck the job and customer together when a nested timeline panel updates. */
     public function viewOnJourney(User $user, Project $project, int $accountId): bool
     {
