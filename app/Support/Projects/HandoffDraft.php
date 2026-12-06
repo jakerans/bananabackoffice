@@ -34,7 +34,7 @@ class HandoffDraft
 
         $agreement = $project->proposal->agreement;
         $signed = $agreement?->details['scope'] ?? [];
-        $included = $agreement === null ? self::scope($option) : self::soldScope($agreement->details, $option);
+        $included = $agreement === null ? self::scope($option) : self::signedScope($agreement->details, $option);
 
         return [
             'includedScope' => self::shortAnswer($included),
@@ -45,7 +45,7 @@ class HandoffDraft
     }
 
     /** @param array<string, mixed> $details The signed choice, rooms and counted items as shown to the homeowner. */
-    private static function soldScope(array $details, ?EstimateOption $option): string
+    public static function signedScope(array $details, ?EstimateOption $option = null): string
     {
         $lines = array_filter([$details['option']['name'] ?? null, $details['option']['description'] ?? null], filled(...));
         $areas = $option?->areas->reject(fn (EstimateArea $area): bool => $option->closets_out && $area->is_closet)->values();

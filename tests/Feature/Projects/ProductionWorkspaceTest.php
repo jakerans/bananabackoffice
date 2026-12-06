@@ -114,7 +114,7 @@ test('the queue opens the entire handoff before a production manager takes the j
     $page = workspacePage($this->pam)->assertSeeHtml(e($url))
         ->assertDontSeeHtml('data-test="take-project"')->assertDontSeeHtml('data-test="assign-production-manager"');
     $this->actingAs($this->pam)->get($url)->assertOk()
-        ->assertSeeInOrder(['Handoff from Sam Sales', 'Done before the 24th.', 'The week of the 19th. Not the 21st.', 'Gate code 4411. Dog in the yard.', 'Peeling on the south side.', 'Take this job']);
+        ->assertSeeTextInOrder(['Handoff from Sam Sales', 'Crew prep', 'Peeling on the south side.', 'Sales handoff notes', 'Done before the 24th.', 'The week of the 19th. Not the 21st.', 'Gate code 4411. Dog in the yard.', 'Take this job']);
     reviewForProduction($this->pam, $this->elm, $queue)->call('take')->assertHasNoErrors()
         ->assertRedirect(route('customers.journey', ['account' => $this->elm->account_id, 'project' => $this->elm, 'stage' => 'production', ...$queue]).'#project-step-welcome');
     expect($this->elm->fresh()->production_manager_id)->toBe($this->pam->id);
@@ -137,6 +137,8 @@ test('a local production manager can read a held handoff while Finance owns the 
     $url = JobJourneyStep::reviewHandoffUrl($job, ['queue' => 'home']);
     $this->actingAs($this->pat)->get($url)->assertOk()->assertSee(route('dashboard'))
         ->assertSee('Handoff from Morgan Manager')->assertSee('Waiting for $4,225 deposit balance · Finance')
+        ->assertSeeText('no signed agreement')->assertSeeText('All four sides, trim and both doors. Two coats.')
+        ->assertSeeText('Crew prep')->assertSeeText('Peeling on the south side.')->assertDontSeeText('Signed option')
         ->assertSee('Gate code 4411. Dog in the yard.')->assertSee('Done before the 24th.')
         ->assertDontSee('Take this job')->assertDontSee('Change the answers');
     $this->get(route('projects.show', $job))->assertOk()->assertDontSeeHtml('data-test="take-project"');

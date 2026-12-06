@@ -3,7 +3,7 @@
 How this file is used: [../collaboration.md](../collaboration.md), "Review handoff".
 No secrets or customer information belong here.
 
-**Updated:** 2026-12-04
+**Updated:** 2026-12-05
 
 **State:** production is deployed (2026-11-03) and first use goes ahead now;
 the restore drill waits until later (decision 217). The plan:
@@ -31,12 +31,16 @@ configured separately.
    sample option. Return to Home after signing and after saving the report.
    Check that the next action changes to the report, then the handoff, then
    disappears after submission. Leave the deposit outstanding.
-3. As a Production Manager for that location, open the new handoff from
-   Home. Check the salesperson, deposit balance and Finance ownership. Open
-   **Review signed scope** and verify the included work, preparation,
-   exclusions and Sales answers. Check that the job stays unassigned and
-   cannot be taken while the deposit is held. Verify the ready-to-take
-   action on a separate deposit-cleared sample.
+3. As a Production Manager at that location, open **Review signed scope**
+   from Home. Find the homeowner's signed option, included work and
+   exclusions. On a sample where Sales carried the signed crew preparation
+   into the handoff, check that the instruction appears once. On a sample
+   where Sales added a crew instruction, identify which words came from the
+   signed scope and which came from Sales.
+4. On the deposit-held sample, check the salesperson, deposit balance and
+   Finance ownership. Verify that the take action is unavailable. Return to
+   Home and check that reviewing the job left it unassigned. On a separate
+   deposit-cleared sample, verify that **Take this job** is available.
 
 ## Reviewing a salesperson's visit and handoff
 

@@ -2,6 +2,7 @@
 
 use App\Actions\Agreements\SignAgreement;
 use App\Actions\Estimates\SaveHomeownerPresentation;
+use App\Actions\Projects\RecordPayments;
 use App\Actions\Proposals\CorrectProposalResult;
 use App\Actions\Proposals\RecordProposalResult;
 use App\Enums\AppointmentState;
@@ -345,6 +346,46 @@ test('a signed agreement is never deleted', function () {
     expect(fn () => $agreement->delete())->toThrow(LogicException::class);
 });
 
+test('Production reads the signed prep once and keeps extra crew instructions in the handoff review', function (bool $released, ?string $separator, string $salesPrep) {
+    $signedPrep = $separator === "\n" ? 'Cover all porch tiles' : 'Protect the porch tiles with drop cloths.';
+    $signedExclusion = 'The side gate is outside the signed scope.';
+    $signedWork = 'Refinish the street-facing entrance.';
+    $salesNote = 'The homeowner will unlock the side entrance at eight.';
+    app(SaveHomeownerPresentation::class)->handle($this->estimate, ['preparation' => $signedPrep, 'exclusions' => $signedExclusion], $this->sam);
+    $this->frontOnly->forceFill(['description' => $signedWork])->save();
+    $job = signFor($this->estimate, $this->frontOnly->id, $this->sam)->proposal->project;
+    completeHandoff($job, $this->sam, [
+        ...HandoffDraft::for($job),
+        'conditionPrep' => $separator === null ? $salesPrep : $signedPrep.$separator.$salesPrep,
+        'customerPriorities' => 'Leave a clear path through the entrance.',
+        'otherNotes' => $salesNote,
+    ]);
+    if ($released) {
+        app(RecordPayments::class)->changeDeposit($job, '0', 'No deposit required on this job.', $this->manager);
+    }
+    $production = User::factory()->withRoleAt(Role::ProductionManager, $this->lakeview)->create();
+
+    $url = $released
+        ? route('customers.journey', ['account' => $job->account_id, 'project' => $job, 'stage' => 'handoff'])
+        : route('projects.handoff-review', $job);
+    $review = $this->actingAs($production)->get($url);
+
+    $review->assertDontSeeText('Whole exterior')->assertSeeTextInOrder([
+        'Signed option', 'Front only', '$3,200', 'View signed scope', 'Crew prep', 'From the signed agreement', $signedPrep,
+        ...($salesPrep === '' ? [] : ['From Sales', $salesPrep]),
+        'Sales handoff notes', $salesNote,
+    ]);
+    $text = strip_tags($review->getContent());
+    expect(substr_count($text, $signedPrep))->toBe(1)
+        ->and(substr_count($text, $signedExclusion))->toBe(1)
+        ->and(substr_count($text, $signedWork))->toBe(1);
+})->with([
+    'the held review with the same prep carried over' => [false, '', ''],
+    'the customer timeline with rewritten crew prep' => [true, null, 'Use low-tack tape over the porch tiles.'],
+    'a new sentence after the signed prep' => [false, ' ', 'Bring an extra drop cloth for the stairs.'],
+    'a new line after the signed prep' => [true, "\n", 'Leave a walkway to the side door.'],
+]);
+
 test('the signature and emailed copy keep the promised work and omit the presentation reference and excluded closets', function () {
     $scope = ['recap' => 'Compare the entrance refresh and whole exterior.', 'preparation' => 'Mask the hardware.', 'exclusions' => 'The sidelights remain untouched.'];
     app(SaveHomeownerPresentation::class)->handle($this->estimate, [
@@ -368,7 +409,7 @@ test('the signature and emailed copy keep the promised work and omit the present
         ->and($handoff['includedScope'])->toContain('Front only', 'Refresh the street-facing entrance.', 'Front porch', 'Front entry finish', 'Two finish coats on the door.')
         ->not->toContain($scope['recap'], 'Hall closet', 'Closet finish', 'Renamed catalog work')
         ->and(WorkFromEstimate::for($project)->scope)->toContain($scope['exclusions'])->not->toContain('Closet finish');
-    $this->blade('<x-project.signed-scope :project="$project" :expanded="true" />', ['project' => $project])
+    $this->blade('<x-project.signed-scope :project="$project" />', ['project' => $project])
         ->assertSeeInOrder(['Signed option', 'Front only', 'Front porch', 'Front entry finish', 'Two finish coats on the door.', 'Project overview shared by all options', $scope['recap'], $scope['preparation'], $scope['exclusions']])
         ->assertDontSee('Hall closet')->assertDontSee('Closet finish')->assertDontSee('Renamed catalog work');
     $this->actingAs($this->sam)->get(route('leads.agreement', [$this->lead, $agreement]))

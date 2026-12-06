@@ -2,6 +2,10 @@
 
 ## Where we are
 
+**Production handoff review (2026-12-05).** The review shows the signed crew
+preparation once and identifies instructions added or changed by Sales. See
+the [staging walkthrough](review/current.md).
+
 **Unfinished work on Home (2026-12-04).** An overdue return, a signed visit
 report and an outstanding Sales handoff each lead back to the specific work
 the rep owes. Production Managers can review an unassigned, completed handoff

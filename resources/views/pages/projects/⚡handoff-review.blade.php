@@ -2,6 +2,7 @@
 
 use App\Actions\Projects\TakeProject;
 use App\Models\Project;
+use App\Support\Projects\HandoffReview;
 use App\Support\Projects\Payments;
 use App\Support\Projects\ProjectQueueReturn;
 use Flux\Flux;
@@ -54,7 +55,12 @@ new #[Title('Handoff review')] class extends Component {
 }; ?>
 
 <section id="production-handoff-review" class="flex scroll-mt-20 flex-col items-start gap-5 rounded-xl border border-zinc-200 bg-card p-5" data-test="handoff-review">
-    @php($project = $this->project)
+    @php
+        $project = $this->project;
+        $signed = $project->proposal->agreement?->details ?? [];
+        $signedPrep = $signed['scope']['preparation'] ?? null;
+        $salesNotes = HandoffReview::salesNotes($project->handoff, $signed);
+    @endphp
     @if ($accountId === null)
         @php($back = ProjectQueueReturn::link($queueContext))
         @if ($back !== null)
@@ -71,8 +77,28 @@ new #[Title('Handoff review')] class extends Component {
             <flux:callout.text>{{ __('A Production Manager can take this job after Finance clears the deposit.') }}</flux:callout.text>
         </flux:callout>
     @endif
-    <div class="w-full"><x-project.signed-scope :project="$project" :expanded="true" /></div>
-    <x-project.handoff-answers :handoff="$project->handoff" />
+    <div class="w-full"><x-project.signed-scope :project="$project" :for-review="true" /></div>
+    <section class="w-full space-y-2">
+        <flux:heading :level="$accountId === null ? 2 : 3">{{ __('Crew prep') }}</flux:heading>
+        <dl class="space-y-2">
+            @if (filled($signedPrep))
+                <div>
+                    <dt class="text-sm text-zinc-600">{{ __('From the signed agreement') }}</dt>
+                    <dd class="whitespace-pre-line break-words text-ink">{{ $signedPrep }}</dd>
+                </div>
+            @endif
+            @if ($salesNotes['condition_prep'] !== null)
+                <div>
+                    <dt class="text-sm font-medium text-ink">{{ __('From Sales') }}</dt>
+                    <dd class="whitespace-pre-line break-words text-ink">{{ $salesNotes['condition_prep'] }}</dd>
+                </div>
+            @endif
+        </dl>
+    </section>
+    <section class="w-full space-y-3 border-t border-zinc-200 pt-4">
+        <flux:heading :level="$accountId === null ? 2 : 3">{{ __('Sales handoff notes') }}</flux:heading>
+        <x-project.handoff-answers :handoff="$project->handoff" :sales-notes="$salesNotes" />
+    </section>
     <flux:error name="productionManagerId" />
     @can('take', $project)
         <flux:button variant="primary" wire:click="take" wire:loading.attr="disabled" data-test="take-project">{{ __('Take this job') }}</flux:button>

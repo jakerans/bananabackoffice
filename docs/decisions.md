@@ -4948,6 +4948,14 @@ This grants read access to that handoff. The existing rules still govern
 access to the wider customer record, taking or assigning the job, starting
 Production, and clearing the deposit.
 
+## Crew preparation in Production's handoff review (2026-12-05)
+
+Jacob approved showing crew preparation once when the handoff repeats the
+signed instructions. Production should be able to see what the homeowner
+agreed to and which instructions Sales added or changed at handoff. Reading
+the review leaves the job unassigned. Finance clears an outstanding deposit
+before a Production Manager can take the job.
+
 ## Future decisions already constrained by the brief
 
 - Estimates hold any number of named, ordered options. No fixed tiers.

@@ -1,13 +1,13 @@
-@props(['handoff'])
+@props(['handoff', 'salesNotes' => null])
 @php
     $answers = [
-        __('What is included') => $handoff->included_scope,
-        __('What is not included') => $handoff->exclusions,
+        __('What is included') => $salesNotes === null ? $handoff->included_scope : $salesNotes['included_scope'],
+        __('What is not included') => $salesNotes === null ? $handoff->exclusions : $salesNotes['exclusions'],
         __('Promised beyond the estimate') => $handoff->promises,
         __('When the customer expects the work') => $handoff->timing,
         __('Access') => $handoff->access,
         __('Colors') => __($handoff->colors_status->label()).($handoff->colors_details === null ? '' : ': '.$handoff->colors_details),
-        __('Condition and prep') => $handoff->condition_prep,
+        __('Condition and prep') => $salesNotes === null ? $handoff->condition_prep : null,
         __('What matters most to the customer') => $handoff->customer_priorities,
         __('Anything else') => $handoff->other_notes,
     ];
