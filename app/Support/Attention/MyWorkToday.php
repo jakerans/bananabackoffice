@@ -8,6 +8,7 @@ use App\Enums\Permission;
 use App\Enums\ProjectProductionState;
 use App\Enums\ProposalResult;
 use App\Enums\Role;
+use App\Models\Account;
 use App\Models\Appointment;
 use App\Models\Location;
 use App\Models\Project;
@@ -29,7 +30,7 @@ use Illuminate\Support\LazyCollection;
 /**
  * A short preview of the next items a person can act on in their working location.
  *
- * @phpstan-type Task array{customer: string, action: string, detail: string, url: string, status?: string, callbacks?: list<array{label: string, url: string}>, otherVisits?: list<array{action: string, detail: string, url: string}>}
+ * @phpstan-type Task array{customer: string, customerUrl: ?string, action: string, detail: string, url: string, status?: string, callbacks?: list<array{label: string, url: string}>, otherVisits?: list<array{action: string, detail: string, url: string}>}
  */
 final readonly class MyWorkToday
 {
@@ -118,6 +119,7 @@ final readonly class MyWorkToday
             if ($group instanceof Proposal) {
                 $tasks[] = [
                     'customer' => $group->lead->account->display_name ?? $group->lead->displayName() ?? Lang::string('Inquiry'),
+                    'customerUrl' => $this->inquiryUrl($group->lead->account, $group->lead_id, ['stage' => 'estimate', 'queue' => 'home']),
                     'action' => Lang::string('Call about the estimate'),
                     'detail' => $group->follow_up_on?->format('M j').' · '.$group->lead->location?->name,
                     'url' => $this->callbackUrl($group),
@@ -126,7 +128,7 @@ final readonly class MyWorkToday
                 continue;
             }
             $visit = array_shift($group);
-            $task = ['customer' => $visit->account->display_name, ...$this->visitAction($visit)];
+            $task = ['customer' => $visit->account->display_name, 'customerUrl' => $this->visitCustomerUrl($visit), ...$this->visitAction($visit)];
             foreach ($group as $otherVisit) {
                 $task['otherVisits'][] = $this->visitAction($otherVisit);
             }
@@ -144,19 +146,7 @@ final readonly class MyWorkToday
     {
         $local = $visit->starts_at->copy()->timezone($visit->timezone);
         $detail = ($visit->followsAnother() ? Lang::string('Return visit').' · ' : '').$local->format('M j, g:i A T').' · '.$visit->location->name;
-        $sameDay = $local->isSameDay(now()->timezone($visit->timezone));
-        if ($visit->followsAnother() && ($visit->ends_at->lte(now()) || ($visit->starts_at->isPast() && ! $sameDay)) && $visit->lead->status === LeadStatus::AppointmentBooked
-            && $this->viewer->can('closeOutAppointment', [$visit->lead, $visit])) {
-            $presentation = $sameDay
-                ? LeadJourneyStep::presentation($visit->lead, $visit, $this->viewer, VisitContext::estimatesForVisit($visit->lead, $visit)) : null;
-
-            return [
-                'action' => $presentation !== null && $presentation['url'] !== null ? Lang::string('Resume visit') : Lang::string('Finish visit report'),
-                'detail' => $detail,
-                'url' => $presentation['url'] ?? route('leads.report', [$visit->lead, $visit]),
-            ];
-        }
-        $step = $visit->is($visit->lead->standingAppointment()) ? LeadJourneyStep::for($visit->lead, $this->viewer) : null;
+        $step = LeadJourneyStep::forVisit($visit->lead, $visit, $this->viewer);
 
         return [
             'action' => $step['action'] ?? Lang::string('Open sales visit'),
@@ -175,6 +165,7 @@ final readonly class MyWorkToday
         foreach ($visits as $visit) {
             $tasks[] = [
                 'customer' => $visit->account->display_name, 'action' => Lang::string('Finish visit report'),
+                'customerUrl' => $this->visitCustomerUrl($visit),
                 'detail' => Lang::string('Signed').' · '.$visit->starts_at->copy()->timezone($visit->timezone)->format('M j, g:i A T').' · '.$visit->location->name,
                 'url' => route('leads.report', [$visit->lead, $visit]),
             ];
@@ -198,6 +189,7 @@ final readonly class MyWorkToday
             }
             $tasks[] = [
                 'customer' => $job->account->display_name, 'action' => Lang::string('Complete sales handoff'),
+                'customerUrl' => $this->projectCustomerUrl($job),
                 'detail' => $job->title.' · '.$job->location->name, 'url' => route('projects.handoff', $job),
             ];
             if (count($tasks) === self::PER_LIST) {
@@ -236,10 +228,27 @@ final readonly class MyWorkToday
     private function callbackUrl(Proposal $proposal): string
     {
         $lead = $proposal->lead;
-        $url = $lead->account !== null && $this->viewer->can('viewJourney', $lead->account)
-            ? route('customers.journey', ['account' => $lead->account_id, 'lead' => $lead->id, 'stage' => 'estimate']) : route('leads.show', $lead);
+        $url = $this->inquiryUrl($lead->account, $lead->id, ['stage' => 'estimate']) ?? route('leads.show', $lead);
 
         return $url.'#estimate-follow-up-'.$proposal->id;
+    }
+
+    /** @param array<string, int|string> $context */
+    private function inquiryUrl(?Account $account, int $leadId, array $context): ?string
+    {
+        return $account !== null && $this->viewer->can('viewJourney', $account)
+            ? route('customers.journey', ['account' => $account, 'lead' => $leadId, ...$context]) : null;
+    }
+
+    private function visitCustomerUrl(Appointment $visit): ?string
+    {
+        return $this->inquiryUrl($visit->account, $visit->lead_id, ['appointment' => $visit->id, 'queue' => 'home']);
+    }
+
+    private function projectCustomerUrl(Project $job): ?string
+    {
+        return $this->viewer->can('viewOnJourney', [$job, $job->account_id])
+            ? route('customers.journey', ['account' => $job->account_id, 'project' => $job->id, 'queue' => 'home']) : null;
     }
 
     /** @return list<Task> */
@@ -254,7 +263,8 @@ final readonly class MyWorkToday
         foreach ($jobs as $job) {
             $step = JobJourneyStep::for($job, $this->viewer);
             if ($step['url'] !== null) {
-                $tasks[] = ['customer' => $job->account->display_name, 'action' => $step['action'], 'detail' => $job->title.' · '.$job->location->name, 'url' => $step['url']];
+                $tasks[] = ['customer' => $job->account->display_name, 'customerUrl' => $this->projectCustomerUrl($job),
+                    'action' => $step['action'], 'detail' => $job->title.' · '.$job->location->name, 'url' => $step['url']];
             }
             if (count($tasks) === self::PER_LIST) {
                 break;
@@ -277,6 +287,7 @@ final readonly class MyWorkToday
             ->orderByDesc('id')->limit(self::PER_LIST)->get()
             ->map(fn (Project $job): array => [
                 'customer' => $job->account->display_name,
+                'customerUrl' => JobJourneyStep::reviewHandoffUrl($job, ['queue' => 'home']),
                 'action' => $job->proposal->getAttribute('agreement_exists') ? Lang::string('Review signed scope') : Lang::string('Review handoff'),
                 'detail' => Lang::string('Handoff from :name', ['name' => $job->handoff->completed_by_name ?? $job->salesperson_name ?? Lang::string('Sales')]).' · '.$job->title.' · '.$job->location->name,
                 'status' => $job->awaiting_deposit ? Payments::for($job)->depositHoldLabel() : Lang::string('Ready to take'),
@@ -300,6 +311,7 @@ final readonly class MyWorkToday
             $job = $payment->project;
             if ($this->viewer->can('approvePayments', $job)) {
                 $tasks[] = ['customer' => $job->account->display_name, 'action' => __('Review the payment'),
+                    'customerUrl' => $this->projectCustomerUrl($job),
                     'detail' => $job->title.' · '.$job->location->name, 'url' => route('projects.show', $job).'#payment-'.$payment->id];
             }
         }
@@ -310,6 +322,7 @@ final readonly class MyWorkToday
             foreach ($jobs as $job) {
                 if ($this->viewer->can('recordPayments', $job)) {
                     $tasks[] = ['customer' => $job->account->display_name, 'action' => __('Review final billing'),
+                        'customerUrl' => $this->projectCustomerUrl($job),
                         'detail' => $job->title.' · '.$job->location->name, 'url' => route('projects.show', $job).'#project-step-payments'];
                 }
             }

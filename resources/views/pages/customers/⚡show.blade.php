@@ -24,6 +24,7 @@ use App\Models\Property;
 use App\Support\Addresses\AddressCapturePage;
 use App\Support\Addresses\StructuredAddress;
 use App\Support\Customers\ContactDetails;
+use App\Support\Projects\ProjectQueueReturn;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -35,14 +36,15 @@ use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 
-new #[Title('Customer')] class extends AddressCapturePage {
+new #[Title('Customer details')] class extends AddressCapturePage {
     /** Labels offered with one tap. Any other label can be typed. */
     public const array PROPERTY_LABELS = ['Home', 'Rental', 'Office', 'Shop', 'Other'];
 
     public Account $account;
 
+    /** @var array<string, int|string> */
     #[Locked]
-    public string $journeyUrl;
+    public array $workContext = [];
 
     /** The connection being edited, or null while adding a new person. */
     #[Locked]
@@ -104,14 +106,13 @@ new #[Title('Customer')] class extends AddressCapturePage {
         $this->authorize('view', $account);
 
         $this->account = $account;
-        $this->journeyUrl = route('customers.journey', array_filter([
-            'account' => $account,
+        $this->workContext = array_filter([
             'lead' => request()->integer('lead'),
             'project' => request()->integer('project'),
             'appointment' => request()->integer('appointment'),
-            ...\App\Support\Projects\ProjectQueueReturn::parameters(request()->query(), Auth::user()),
             'stage' => is_string(request()->query('stage')) ? request()->query('stage') : null,
-        ]));
+            ...ProjectQueueReturn::parameters(request()->query(), Auth::user()),
+        ]);
 
         $this->startAddressCapture();
     }
@@ -731,6 +732,13 @@ new #[Title('Customer')] class extends AddressCapturePage {
             ->get();
     }
 
+    /** @return SupportCollection<int, int> Job IDs that can open on the customer timeline. */
+    #[Computed]
+    public function journeyProjectIds(): SupportCollection
+    {
+        return $this->account->projects()->visibleOnJourneyTo(Auth::user())->pluck('projects.id')->flip();
+    }
+
     /**
      * Asking about the same address applies to the address it was asked about.
      */
@@ -884,7 +892,7 @@ new #[Title('Customer')] class extends AddressCapturePage {
 
 <section class="mx-auto flex w-full max-w-5xl flex-col gap-6">
     <div>
-        <flux:link :href="$journeyUrl" wire:navigate class="text-sm">&larr; {{ __('Customer journey') }}</flux:link>
+        <flux:link :href="route('customers.journey', ['account' => $account, ...$workContext])" wire:navigate class="text-sm">&larr; {{ __('Back to customer') }}</flux:link>
     </div>
 
     <div class="flex flex-wrap items-start justify-between gap-4">
@@ -908,7 +916,7 @@ new #[Title('Customer')] class extends AddressCapturePage {
                 <flux:button
                     size="sm"
                     icon="clock"
-                    :href="route('customers.workspace', ['account' => $account, 'from' => 'customer'])"
+                    :href="route('customers.workspace', ['account' => $account, ...$workContext, 'from' => $workContext === [] ? 'customer' : 'journey'])"
                     wire:navigate
                     data-test="customer-workspace"
                 >
@@ -1150,6 +1158,9 @@ new #[Title('Customer')] class extends AddressCapturePage {
     </div>
 
     @if ($this->showsLeads)
+        @php
+            $queue = \Illuminate\Support\Arr::only($workContext, ['queue', 'queue_location', 'queue_week']);
+        @endphp
         <div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="customer-leads">
             <div>
                 <flux:heading size="lg" level="2">{{ __('Leads') }}</flux:heading>
@@ -1163,7 +1174,7 @@ new #[Title('Customer')] class extends AddressCapturePage {
                     @foreach ($this->leads as $lead)
                         <li wire:key="lead-{{ $lead->id }}" class="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 py-3 first:pt-0 last:pb-0" data-test="customer-lead">
                             <div class="flex flex-col">
-                                <a href="{{ route('leads.show', $lead) }}" wire:navigate class="font-semibold text-ink underline decoration-zinc-300 underline-offset-2 hover:decoration-ink">
+                                <a href="{{ route('customers.journey', ['account' => $account, 'lead' => $lead, 'stage' => 'lead', ...$queue]) }}" wire:navigate class="font-semibold text-ink underline decoration-zinc-300 underline-offset-2 hover:decoration-ink">
                                     {{ $lead->primaryService()?->name ?? __('Lead') }}
                                     @if ($lead->services->count() > 1)
                                         <span class="text-sm font-normal text-zinc-500">+{{ $lead->services->count() - 1 }}</span>
@@ -1202,11 +1213,14 @@ new #[Title('Customer')] class extends AddressCapturePage {
                             $startsAt = $appointment->starts_at->copy()->timezone($appointment->timezone);
                             $endsAt = $appointment->ends_at->copy()->timezone($appointment->timezone);
                             $upcoming = $appointment->isUpcomingAt(now());
+                            $visitUrl = $appointment->location !== null && Auth::user()->hasPermissionAt(Permission::ViewLeads, $appointment->location)
+                                ? route('customers.journey', ['account' => $account, 'lead' => $appointment->lead_id, 'stage' => 'appointment', 'appointment' => $appointment->id, ...$queue])
+                                : route('leads.show', $appointment->lead_id);
                         @endphp
 
                         <li wire:key="appointment-{{ $appointment->id }}" class="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 py-3 first:pt-0 last:pb-0" data-test="customer-appointment">
                             <div class="flex flex-col">
-                                <a href="{{ route('leads.show', $appointment->lead_id) }}" wire:navigate class="font-semibold text-ink underline decoration-zinc-300 underline-offset-2 hover:decoration-ink">
+                                <a href="{{ $visitUrl }}" wire:navigate class="font-semibold text-ink underline decoration-zinc-300 underline-offset-2 hover:decoration-ink">
                                     {{ $startsAt->format('D, M j, Y') }} &middot; {{ $startsAt->format('g:i A') }} {{ __('to') }} {{ $endsAt->format('g:i A T') }}
                                 </a>
                                 <span class="text-sm text-zinc-600">{{ $appointment->property?->summary() }}</span>
@@ -1246,7 +1260,12 @@ new #[Title('Customer')] class extends AddressCapturePage {
                         <li wire:key="project-{{ $project->id }}" class="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 py-3 first:pt-0 last:pb-0" data-test="customer-project">
                             <div class="flex flex-col">
                                 @can('view', $project)
-                                    <a href="{{ route('projects.show', $project) }}" wire:navigate class="font-semibold text-ink underline decoration-zinc-300 underline-offset-2 hover:decoration-ink">{{ $project->title }}</a>
+                                    @php
+                                        $jobUrl = $this->journeyProjectIds->has($project->id)
+                                            ? route('customers.journey', ['account' => $account, 'project' => $project, ...$queue])
+                                            : route('projects.show', $project);
+                                    @endphp
+                                    <a href="{{ $jobUrl }}" wire:navigate class="font-semibold text-ink underline decoration-zinc-300 underline-offset-2 hover:decoration-ink">{{ $project->title }}</a>
                                 @else
                                     <span class="font-semibold text-ink">{{ $project->title }}</span>
                                 @endcan

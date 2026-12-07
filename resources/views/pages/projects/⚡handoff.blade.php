@@ -155,7 +155,7 @@ new #[Title('Handoff to Production')] class extends Component {
 
     @if ($journeyAccountId === null)
     <div>
-        <flux:link :href="route('customers.journey', ['account' => $project->account_id, 'lead' => Auth::user()->can('view', $project->lead) ? $project->lead_id : null, 'project' => $project, 'stage' => 'handoff'])" wire:navigate class="text-sm">&larr; {{ __('Customer journey') }}</flux:link>
+        <flux:link :href="route('customers.journey', ['account' => $project->account_id, 'lead' => Auth::user()->can('view', $project->lead) ? $project->lead_id : null, 'project' => $project, 'stage' => 'handoff'])" wire:navigate class="text-sm">&larr; {{ __('Back to customer') }}</flux:link>
     </div>
     @endif
 

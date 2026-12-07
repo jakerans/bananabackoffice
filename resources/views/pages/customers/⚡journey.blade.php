@@ -8,9 +8,13 @@ use App\Models\Appointment;
 use App\Models\Contact;
 use App\Models\Lead;
 use App\Models\Project;
+use App\Models\ProjectJobCostingStep;
+use App\Models\Proposal;
+use App\Models\WarrantyCase;
 use App\Support\Customers\LeadJourneyStep;
 use App\Support\Projects\JobJourneyStep;
 use App\Support\Projects\ProjectQueueReturn;
+use App\Support\Sales\VisitContext;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
@@ -19,7 +23,7 @@ use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
-new #[Title('Customer journey')] class extends Component {
+new #[Title('Customer')] class extends Component {
     public const array STAGES = [
         'lead' => 'Lead',
         'appointment' => 'Appointment',
@@ -95,7 +99,10 @@ new #[Title('Customer journey')] class extends Component {
     public function jobs(): Collection
     {
         return $this->account->projects()->visibleOnJourneyTo(Auth::user())
-            ->with(['location', 'property'])->orderByDesc('sold_at')->orderByDesc('id')->get();
+            ->addSelect(['latest_costing_status' => ProjectJobCostingStep::query()->select('kind')
+                ->whereColumn('project_id', 'projects.id')->latest('id')->limit(1)])
+            ->withExists(['handoff', 'warrantyCases as has_open_warranty' => fn ($cases) => $cases->whereIn('state', [WarrantyCase::OPEN, WarrantyCase::SCHEDULED])])
+            ->with(['location', 'property', 'services'])->orderByDesc('sold_at')->orderByDesc('id')->get();
     }
 
     /** @return Collection<int, Lead> */
@@ -106,6 +113,57 @@ new #[Title('Customer journey')] class extends Component {
         return $this->leads->whereNotIn('id', $this->jobs->whereNull('cancelled_at')->pluck('lead_id'))->values();
     }
 
+    private function isActiveWork(Lead|Project $record): bool
+    {
+        if ($record instanceof Lead) {
+            return $record->status->isActive();
+        }
+
+        return ! $record->isCancelled() && ($record->latest_costing_status !== ProjectJobCostingStep::KIND_CLOSED || $record->has_open_warranty);
+    }
+
+    /** @return array{active: \Illuminate\Support\Collection<int, Lead|Project>, previous: \Illuminate\Support\Collection<int, Lead|Project>} */
+    #[Computed]
+    public function workGroups(): array
+    {
+        $items = $this->separateInquiries->toBase()->concat($this->jobs);
+        [$active, $previous] = $items->partition(fn (Lead|Project $record): bool => $this->isActiveWork($record));
+
+        return ['active' => $active->values(), 'previous' => $previous->values()];
+    }
+
+    #[Computed]
+    public function requestedVisit(): ?Appointment
+    {
+        if ($this->appointmentId === null) {
+            return null;
+        }
+
+        return Appointment::query()->where('account_id', $this->account->id)->whereIn('lead_id', $this->leads->modelKeys())
+            ->whereIn('location_id', Auth::user()->locationsWhere(Permission::ViewLeads)->modelKeys())->findOrFail($this->appointmentId);
+    }
+
+    /** Jobs sold at this visit, without attributing a later signature to an earlier presentation.
+     * @return Collection<int, Project>
+     */
+    #[Computed]
+    public function visitJobs(): Collection
+    {
+        $visit = $this->requestedVisit;
+        if ($visit === null) {
+            return new Collection;
+        }
+
+        $proposals = Proposal::query()->where('lead_id', $visit->lead_id)->where('account_id', $visit->account_id)->where('location_id', $visit->location_id)
+            ->where(fn ($sales) => $sales->whereHas('agreement', fn ($agreement) => $agreement->where('appointment_id', $visit->id))
+                ->orWhere(fn ($manual) => $manual->whereDoesntHave('agreement')
+                    ->whereHas('appointments', fn ($visits) => $visits->whereKey($visit->id))
+                    ->whereDoesntHave('appointments', fn ($visits) => $visits->whereKeyNot($visit->id))))
+            ->pluck('id');
+
+        return $this->jobs->where('lead_id', $visit->lead_id)->where('location_id', $visit->location_id)->whereIn('proposal_id', $proposals)->values();
+    }
+
     /** @return array{lead: ?Lead, job: ?Project} */
     #[Computed]
     public function selection(): array
@@ -113,23 +171,25 @@ new #[Title('Customer journey')] class extends Component {
         $lead = $this->leadId === null ? null : $this->leads->find($this->leadId);
         $job = $this->projectId === null ? null : $this->jobs->find($this->projectId);
         abort_if(($this->leadId !== null && $lead === null) || ($this->projectId !== null && $job === null), 404);
+        $visit = $this->requestedVisit;
+        if ($visit !== null) {
+            abort_if(($lead !== null && $visit->lead_id !== $lead->id) || ($job !== null && ! $this->visitJobs->contains($job)), 404);
+            $lead ??= $this->leads->find($visit->lead_id);
+        }
 
         if ($job !== null) {
             abort_if($lead !== null && $job->lead_id !== $lead->id, 404);
             $lead ??= $this->leads->find($job->lead_id);
         } elseif ($lead !== null) {
-            $related = $this->jobs->where('lead_id', $lead->id)->whereNull('cancelled_at');
+            $related = ($visit === null ? $this->jobs : $this->visitJobs)->where('lead_id', $lead->id)->whereNull('cancelled_at');
             $job = $related->count() === 1 ? $related->first() : null;
-        } elseif ($this->jobs->count() + $this->separateInquiries->count() === 1) {
-            $job = $this->jobs->first();
-            $lead = $job === null ? $this->separateInquiries->first() : $this->leads->find($job->lead_id);
-        }
-
-        if ($this->appointmentId !== null) {
-            abort_unless($lead !== null && $lead->appointments()->whereKey($this->appointmentId)
-                ->where('account_id', $this->account->id)
-                ->whereIn('location_id', Auth::user()->locationsWhere(Permission::ViewLeads)->modelKeys())
-                ->exists(), 404);
+        } else {
+            $choices = $this->workGroups['active']->isNotEmpty() ? $this->workGroups['active'] : $this->workGroups['previous'];
+            if ($choices->count() === 1) {
+                $only = $choices->first();
+                $job = $only instanceof Project ? $only : null;
+                $lead = $job === null ? $only : $this->leads->find($job->lead_id);
+            }
         }
 
         return ['lead' => $lead, 'job' => $job];
@@ -140,22 +200,41 @@ new #[Title('Customer journey')] class extends Component {
     public function nextStep(): ?array
     {
         ['lead' => $lead, 'job' => $job] = $this->selection;
+        $visit = $this->requestedVisit;
         if ($job !== null) {
-            if ($lead !== null && ! $job->isCancelled() && ! $job->hasHandoff()
+            if ($visit === null && $lead !== null && ! $job->isCancelled() && ! $job->hasHandoff()
                 && $job->production_state === ProjectProductionState::NewFromSales) {
                 $visit = $this->handoffVisit;
-                if ($visit?->rest_of_report_due
-                    && Auth::user()->can('closeOutAppointment', [$lead, $visit])) {
-                    return ['stage' => 'appointment', 'action' => __('Finish the visit report'), 'owner' => $visit->salesperson_name,
-                        'detail' => __('The signed option is recorded. Add any other estimates and visit notes before handing over.'),
-                        'url' => route('leads.report', [$lead, $visit])];
-                }
+            }
+            if ($lead !== null && $visit?->rest_of_report_due && Auth::user()->can('closeOutAppointment', [$lead, $visit])) {
+                return LeadJourneyStep::reportForVisit($lead, $visit, Auth::user());
+            }
+            if (! $this->isActiveWork($job)) {
+                return null;
             }
 
             return JobJourneyStep::for($job, Auth::user());
         }
 
-        return $lead === null ? null : LeadJourneyStep::for($lead, Auth::user());
+        if ($lead === null || ($this->separateInquiries->contains($lead) && ! $this->isActiveWork($lead))) {
+            return null;
+        }
+
+        if ($visit !== null) {
+            if (($visitStep = LeadJourneyStep::forVisit($lead, $visit, Auth::user())) !== null) {
+                return $visitStep;
+            }
+            if (VisitContext::reportIsDue($lead, $visit)) {
+                return LeadJourneyStep::reportForVisit($lead, $visit, Auth::user());
+            }
+
+            if (($lead->status === LeadStatus::Sold && $this->visitJobs->isEmpty())
+                || ! $visit->is($lead->standingAppointment() ?? $lead->appointments()->first())) {
+                return null;
+            }
+        }
+
+        return LeadJourneyStep::for($lead, Auth::user());
     }
 
     #[Computed]
@@ -165,14 +244,25 @@ new #[Title('Customer journey')] class extends Component {
         if ($lead === null) {
             return null;
         }
+        if ($this->requestedVisit !== null) {
+            return $this->requestedVisit;
+        }
         if ($job !== null) {
             return $job->proposal->agreement?->visibleSigningVisit($lead, Auth::user());
         }
 
-        return $lead->appointments()->where('account_id', $this->account->id)
-            ->whereIn('location_id', Auth::user()->locationsWhere(Permission::ViewLeads)->modelKeys())
-            ->when($this->appointmentId !== null, fn ($query) => $query->whereKey($this->appointmentId), fn ($query) => $query->standing())
-            ->first();
+        return $lead->appointments()->standing()->where('account_id', $this->account->id)
+            ->whereIn('location_id', Auth::user()->locationsWhere(Permission::ViewLeads)->modelKeys())->first();
+    }
+
+    private function jobStage(Project $job): ?string
+    {
+        return match (true) {
+            $job->isCancelled() => null,
+            in_array($job->production_state, [ProjectProductionState::WorkComplete, ProjectProductionState::SignedOff], true) => 'completion',
+            $job->awaiting_deposit || ($job->production_state === ProjectProductionState::NewFromSales && ! $job->handoff_exists) => 'handoff',
+            default => 'production',
+        };
     }
 
     #[Computed]
@@ -180,19 +270,14 @@ new #[Title('Customer journey')] class extends Component {
     {
         ['lead' => $lead, 'job' => $job] = $this->selection;
         if ($job !== null) {
-            return match (true) {
-                $job->isCancelled() => null,
-                in_array($job->production_state, [ProjectProductionState::WorkComplete, ProjectProductionState::SignedOff], true) => 'completion',
-                $job->awaiting_deposit || ($job->production_state === ProjectProductionState::NewFromSales && ! $job->hasHandoff()) => 'handoff',
-                default => 'production',
-            };
+            return $this->jobStage($job);
         }
 
         if ($lead === null || in_array($lead->status, [LeadStatus::Lost, LeadStatus::Disqualified], true)) {
             return null;
         }
 
-        return $this->nextStep['stage'];
+        return $this->nextStep['stage'] ?? ($this->requestedVisit !== null ? 'appointment' : ($lead->status === LeadStatus::Sold ? 'handoff' : null));
     }
 
     #[Computed]
@@ -231,7 +316,8 @@ new #[Title('Customer journey')] class extends Component {
         ['lead' => $lead, 'job' => $job] = $this->selection;
         $current = $this->currentStage;
         $viewing = $stage ?? $current ?? ($job !== null ? 'production' : ($lead?->status === LeadStatus::Lost ? 'estimate' : 'lead'));
-        $relatedJobs = $lead !== null ? $this->jobs->where('lead_id', $lead->id) : collect();
+        $visit = $this->requestedVisit;
+        $relatedJobs = $lead !== null ? ($visit === null ? $this->jobs : $this->visitJobs)->where('lead_id', $lead->id) : collect();
         $choices = $this->jobs->count() + $this->separateInquiries->count();
         $context = array_filter(['account' => $account, 'lead' => $lead?->id, 'project' => $job?->id, 'appointment' => $appointmentId, ...$queueContext]);
         $next = $this->nextStep;
@@ -272,34 +358,58 @@ new #[Title('Customer journey')] class extends Component {
     </header>
 
     @if ($choices > 1)
-        <details @if ($lead === null && $job === null) open @endif class="rounded-xl border border-zinc-200 bg-card p-4">
-            <summary class="cursor-pointer font-semibold text-ink">{{ __('Choose an inquiry or job') }}</summary>
-            <ul class="mt-3 divide-y divide-zinc-200">
-                @foreach ($this->separateInquiries as $inquiry)
-                    <li wire:key="choose-lead-{{ $inquiry->id }}" class="py-2">
-                        <flux:link :href="route('customers.journey', ['account' => $account, 'lead' => $inquiry->id, ...$queueContext])" wire:navigate>
-                            {{ __('Inquiry #:number', ['number' => $inquiry->id]) }} · {{ $inquiry->primaryService()?->name ?? __('Inquiry') }} · {{ $inquiry->location?->name ?? __('Unrouted') }}
-                        </flux:link>
-                        <flux:text size="sm"><x-local-time :at="$inquiry->received_at" /> · {{ __($inquiry->status->label()) }}@if ($inquiry->property) · {{ $inquiry->property->summary() }}@endif</flux:text>
-                    </li>
-                @endforeach
-                @foreach ($this->jobs as $choice)
-                    <li wire:key="choose-job-{{ $choice->id }}" class="py-2">
-                        <flux:link :href="route('customers.journey', ['account' => $account, 'project' => $choice->id, ...$queueContext])" wire:navigate>{{ $choice->title }}</flux:link>
-                        <flux:text size="sm">{{ $choice->location->name }} · {{ $choice->property->summary() }} · <x-local-time :at="$choice->sold_at" /> · {{ $choice->isCancelled() ? __('Cancelled sale') : __($choice->production_state->label()) }}</flux:text>
-                    </li>
-                @endforeach
-            </ul>
-        </details>
+        <nav aria-labelledby="customer-work-heading" data-test="customer-work-switcher" class="space-y-3 rounded-xl border border-zinc-200 bg-card p-4 sm:p-5">
+            <flux:heading level="2" id="customer-work-heading">{{ $lead === null && $job === null ? __('Choose an inquiry or job') : __('Inquiries and jobs') }}</flux:heading>
+            @foreach ($this->workGroups as $group => $items)
+                @continue($items->isEmpty())
+                @if ($group === 'previous')
+                    <details @if ($items->count() <= 2 || $this->workGroups['active']->isEmpty() || $items->contains(fn ($item) => $item->is($job ?? $lead))) open @endif>
+                        <summary class="cursor-pointer text-sm font-semibold text-ink">{{ __('Previous work') }} ({{ $items->count() }})</summary>
+                @else
+                    <section><h3 class="text-sm font-semibold text-ink">{{ __('Active work') }}</h3>
+                @endif
+                    <ul class="mt-2 grid gap-2 sm:grid-cols-2" data-test="customer-work-{{ $group }}">
+                        @foreach ($items as $item)
+                            @php
+                                $isJob = $item instanceof Project;
+                                $key = $isJob ? 'project' : 'lead';
+                                $selected = $isJob ? $job?->is($item) : $job === null && $lead?->is($item);
+                                $title = $isJob ? $item->title : ($item->primaryService()?->name ?? __('Service inquiry'));
+                                $state = $isJob ? match (true) {
+                                    $item->isCancelled() => __('Cancelled sale'),
+                                    $group === 'previous' => __('Financially closed'),
+                                    default => __($item->production_state->label()),
+                                } : __($item->status->label());
+                            @endphp
+                            <li wire:key="choose-{{ $key }}-{{ $item->id }}">
+                                <a wire:navigate href="{{ route('customers.journey', ['account' => $account, $key => $item->id, ...$queueContext]) }}"
+                                    data-test="work-{{ $key }}-{{ $item->id }}" @if ($selected) aria-current="true" @endif
+                                    @class(['flex h-full flex-col gap-1 rounded-lg border p-3 text-sm focus-visible:outline-2 focus-visible:outline-wall-teal', 'border-wall-teal bg-zinc-50' => $selected, 'border-zinc-200 hover:border-wall-teal' => ! $selected])>
+                                    <span class="flex flex-wrap items-baseline justify-between gap-1">
+                                        <span class="font-semibold text-ink">{{ $title }}</span>
+                                        @if ($selected)<span class="text-xs font-semibold text-wall-teal">{{ __('Selected') }}</span>@endif
+                                    </span>
+                                    <span class="text-zinc-700">@if ($isJob && $group === 'active'){{ __($this::STAGES[$this->jobStage($item)]) }} · @endif{{ $state }} · {{ $item->location?->name ?? __('Unrouted') }}@if ($item->property) · {{ $item->property->summary() }}@endif</span>
+                                    <span class="text-zinc-600">{{ $isJob ? __('Job #:number', ['number' => $item->id]) : __('Inquiry #:number', ['number' => $item->id]) }}@if ($isJob && $item->services->isNotEmpty()) · {{ $item->services->pluck('name')->join(', ') }}@endif · <x-local-time :at="$isJob ? $item->sold_at : $item->received_at" /></span>
+                                </a>
+                            </li>
+                        @endforeach
+                    </ul>
+                @if ($group === 'previous')</details>@else</section>@endif
+            @endforeach
+        </nav>
     @endif
 
     @if ($lead !== null || $job !== null)
-        <div class="rounded-xl border border-zinc-200 bg-card p-4 sm:p-5">
+        <div class="rounded-xl border border-zinc-200 bg-card p-4 sm:p-5" data-test="selected-customer-work">
             <div class="flex flex-wrap items-baseline justify-between gap-2">
-                <flux:heading level="2">{{ $job?->title ?? $lead?->primaryService()?->name ?? __('Inquiry') }}</flux:heading>
+                <flux:heading level="2">{{ $job?->title ?? $lead?->primaryService()?->name ?? __('Inquiry #:number', ['number' => $lead?->id]) }}</flux:heading>
                 <flux:text size="sm">{{ $job?->location->name ?? $lead?->location?->name ?? __('Unrouted') }} @if ($property = $job?->property ?? $lead?->property) · {{ $property->summary() }} @endif</flux:text>
             </div>
-            @if ($next && ! ($viewing === 'handoff' && $job !== null && Auth::user()->can('take', $job)))
+            @if ($visit !== null)
+                <flux:text size="sm">{{ __('Visit') }} · {{ $visit->starts_at->copy()->timezone($visit->timezone)->format('M j, Y g:i A T') }} · {{ $visit->salesperson_name }}</flux:text>
+            @endif
+            @if ($next)
                 <section aria-label="{{ __('Next step') }}" data-test="journey-next-step" class="mt-4 flex flex-col items-start gap-3 rounded-lg border-s-4 border-wall-teal bg-zinc-50 p-4 sm:flex-row sm:items-center sm:justify-between">
                     <div class="min-w-0 space-y-1">
                         <p class="text-sm font-semibold text-wall-teal">{{ __('Next step') }} · {{ __($this::STAGES[$next['stage']]) }}</p>
@@ -309,10 +419,14 @@ new #[Title('Customer journey')] class extends Component {
                         <p class="text-sm font-semibold text-ink">{{ __('Owner') }} · {{ $next['owner'] }}</p>
                         <flux:text size="sm">{{ $next['detail'] }}</flux:text>
                     </div>
-                    @if ($next['url'])
+                    @if ($viewing === 'handoff' && $job !== null && Auth::user()->can('take', $job))
+                        <flux:button variant="primary" href="#production-handoff-review">{{ __('Review handoff') }}</flux:button>
+                    @elseif ($next['url'])
                         <flux:button variant="primary" :href="ProjectQueueReturn::carry($next['url'], $queueContext)" wire:navigate>{{ $next['action'] }}</flux:button>
                     @endif
                 </section>
+            @else
+                <p data-test="journey-previous-work" class="mt-3 text-sm text-zinc-700">{{ __('Previous work') }} · {{ $job === null ? __(($visit?->state ?? $lead->status)->label()) : ($job->isCancelled() ? __('Cancelled sale') : __('Financially closed')) }} · {{ __('No next step') }}</p>
             @endif
             <nav aria-label="{{ __('Job stages') }}" class="mt-4">
                 <ol class="flex flex-col sm:flex-row">
@@ -353,13 +467,13 @@ new #[Title('Customer journey')] class extends Component {
                 <div class="flex flex-col items-start gap-2">
                     <flux:heading level="2">{{ __('Choose the job for this stage') }}</flux:heading>
                     @foreach ($relatedJobs as $choice)
-                        <flux:link wire:key="stage-job-{{ $choice->id }}" :href="route('customers.journey', ['account' => $account, 'project' => $choice->id, 'stage' => $viewing, ...$queueContext])" wire:navigate>{{ $choice->title }}{{ $choice->isCancelled() ? __(' (cancelled sale)') : '' }}</flux:link>
+                        <flux:link wire:key="stage-job-{{ $choice->id }}" :href="route('customers.journey', ['account' => $account, 'project' => $choice->id, 'stage' => $viewing, 'appointment' => $appointmentId, ...$queueContext])" wire:navigate>{{ $choice->title }}{{ $choice->isCancelled() ? __(' (cancelled sale)') : '' }}</flux:link>
                     @endforeach
                 </div>
             @elseif ($viewing === 'handoff' && $lead !== null && $lead->status !== LeadStatus::Sold)
                 <x-project.handoff-owners :lead="$lead" :job="null" :visit="$this->handoffVisit" :queue="$queueContext" />
             @else
-                <flux:text>{{ $lead?->status === LeadStatus::Sold ? __('This sale is recorded. No production job is available to open here.') : __('This stage begins when a sale creates a job.') }}</flux:text>
+                <flux:text>{{ $visit !== null ? __('No job is linked to this visit.') : ($lead?->status === LeadStatus::Sold ? __('This sale is recorded. No production job is available to open here.') : __('This stage begins when a sale creates a job.')) }}</flux:text>
             @endif
         @elseif ($job->isCancelled())
             <div class="flex flex-col items-start gap-3 rounded-xl border border-zinc-200 bg-card p-5">

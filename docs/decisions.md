@@ -4956,6 +4956,19 @@ agreed to and which instructions Sales added or changed at handoff. Reading
 the review leaves the job unassigned. Finance clears an outstanding deposit
 before a Production Manager can take the job.
 
+## The Customer page and its selected work (2026-12-07)
+
+Jacob approved making the household or business Account the main Customer
+page. A linked contact identifies a person. An inquiry or sold job identifies
+the work whose timeline, next action and owner staff see. Keep the work and
+service address visible as staff move between stages.
+
+From the directory, open the only active item the employee can see, even
+when the customer has past work. When several items are active, ask the
+employee to choose. A task that already identifies a visit or job opens
+that work directly. Staff can switch between current and past work for the
+same customer within their existing permissions.
+
 ## Future decisions already constrained by the brief
 
 - Estimates hold any number of named, ordered options. No fixed tiers.

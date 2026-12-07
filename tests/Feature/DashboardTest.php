@@ -37,7 +37,9 @@ test('Home offers branch handoffs for review alongside the PM’s own work', fun
     $link = fn (Project $job): string => JobJourneyStep::reviewHandoffUrl($job, ['queue' => 'home']);
     $page = $this->actingAs($pm)->withSession([CurrentLocation::SESSION_KEY => $here->id])->get(route('dashboard'))->assertOk()
         ->assertSee('Call the homeowner')->assertSee($ready->account->display_name)->assertSee($ready->title)->assertSee($link($ready));
-    $page->assertSee($link($held))->assertSee('Review handoff')->assertSee('Finance');
+    $page->assertSeeInOrder([$link($held), $held->account->display_name, $link($held)])
+        ->assertDontSee(route('customers.journey', ['account' => $held->account_id, 'project' => $held->id]))
+        ->assertSee('Review handoff')->assertSee('Finance');
     foreach ([$missing, $cancelled, $other, $own] as $unavailable) {
         $page->assertDontSee($link($unavailable));
     }
@@ -148,11 +150,17 @@ test('today opens the salesperson’s exact visit and due callback at the select
     $pending = bookableLead($north, $rep, ['status' => LeadStatus::AppointmentRun]);
     $callback = Proposal::factory()->forLead($pending)->create(['follow_up_on' => '2026-12-01', 'result' => ProposalResult::Pending]);
     $later = Proposal::factory()->forLead($pending)->create(['follow_up_on' => '2026-12-03', 'result' => ProposalResult::Pending]);
+    $customerVisit = route('customers.journey', ['account' => $lead->account_id, 'lead' => $lead->id, 'appointment' => $visit->id, 'queue' => 'home']);
+    $customerCallback = route('customers.journey', ['account' => $pending->account_id, 'lead' => $pending->id, 'stage' => 'estimate', 'queue' => 'home']);
 
     $this->actingAs($rep)->withSession([CurrentLocation::SESSION_KEY => $north->id])->get(route('dashboard'))->assertOk()
+        ->assertSeeInOrder([$customerVisit, $lead->account->display_name, 'Review the visit and discovery',
+            $customerCallback, $pending->account->display_name, 'Call about the estimate'])
         ->assertSee('Review the visit and discovery')->assertSee('appointment='.$visit->id.'#discovery')
         ->assertSee('Call about the estimate')->assertSee('#estimate-follow-up-'.$callback->id)
         ->assertDontSee('appointment='.$elsewhere->id.'#discovery')->assertDontSee('#estimate-follow-up-'.$later->id);
+    $this->get($customerVisit)->assertOk()->assertSee($lead->property->summary())->assertSee('appointment='.$visit->id)->assertSee('My work today');
+    $this->get($customerCallback)->assertOk()->assertSee('#estimate-follow-up-'.$callback->id);
 });
 
 test('Home groups local-day estimate callbacks beneath the customer’s return visit and keeps unrelated callbacks in the preview', function () {
@@ -208,10 +216,12 @@ test('production sees its released assigned work and finance can open final bill
     completeHandoff($held, $rep);
     $finished = soldProject($location, $rep, ['title' => 'Signed interior', 'production_state' => ProjectProductionState::SignedOff]);
 
-    $this->actingAs($pm)->get(route('dashboard'))->assertOk()->assertSee('Call the homeowner')
+    $customerJob = fn (Project $job): string => route('customers.journey', ['account' => $job->account_id, 'project' => $job->id, 'queue' => 'home']);
+    $this->actingAs($pm)->get(route('dashboard'))->assertOk()->assertSeeInOrder([$customerJob($ready), $ready->account->display_name, 'Call the homeowner'])
         ->assertSee('Ready exterior')->assertSee('#project-step-welcome')->assertDontSee('Held fence')->assertDontSee('Review final billing');
-    $this->actingAs($finance)->get(route('dashboard'))->assertOk()->assertSee('Review final billing')
+    $this->actingAs($finance)->get(route('dashboard'))->assertOk()->assertSeeInOrder([$customerJob($finished), $finished->account->display_name, 'Review final billing'])
         ->assertSeeHtml(route('projects.show', $finished).'#project-step-payments')->assertDontSee('Call the homeowner');
+    $this->get($customerJob($finished))->assertOk()->assertSee($finished->title)->assertSee('My work today');
 });
 
 test('a deactivated location is not offered in the location switcher', function () {

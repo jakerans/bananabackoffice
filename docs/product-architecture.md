@@ -1409,11 +1409,17 @@ Production and Completion. Connected, labelled dots open individual stage
 views. Staff can revisit earlier stages. The current stage comes from the
 underlying records and existing permissions govern each action.
 
-One account can have several properties, inquiries and sold jobs. Coming from
-a particular visit or job keeps that context. When the customer has multiple
-visible choices, the directory entry offers a chooser. Central contact details
-and activity remain available separately. The centers continue to hold the
-company-wide and branch work lists.
+The main Customer page belongs to the household or business Account. The
+Account can have several contacts, properties, inquiries and sold jobs.
+The timeline, next action and owner describe the selected inquiry or job.
+Show enough about the work and service address to identify that selection.
+
+From the directory, open the sole active inquiry or job even when the
+customer has history. If several visible items are active, let staff choose
+the work. A link from a particular visit or job keeps that selection.
+Staff can switch to other visible work, including past work, on the same
+Customer page. Customer details and activity stay accessible. The centers
+continue to hold the company-wide and branch work lists.
 
 **Daily work, stage actions and ownership (Jacob, 2026-12-02).** Home offers
 the person's work for their role and location. A queue entry opens the

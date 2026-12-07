@@ -3,6 +3,7 @@
 use App\Actions\Proposals\CorrectProposalResult;
 use App\Actions\Proposals\RecordProposalResult;
 use App\Enums\Role;
+use App\Models\Lead;
 use App\Models\Location;
 use App\Models\Project;
 use App\Models\User;
@@ -157,21 +158,34 @@ test('the lead\'s proposals card links a sold proposal to its project, for those
 });
 
 test('the customer page lists the customer\'s projects, with a link for those who may open one', function () {
+    $journey = route('customers.journey', ['account' => $this->lead->account, 'project' => $this->project]);
     Livewire::actingAs($this->manager)->test('pages::customers.show', ['account' => $this->lead->account])
         ->assertSeeHtml('data-test="customer-projects"')
         ->assertSeeInOrder(['Projects', $this->project->title, 'Whole exterior', 'Lakeview', 'Sam Sales', '$8,450', 'Sold'])
-        ->assertSeeHtml('href="'.route('projects.show', $this->project).'"');
+        ->assertSeeHtml('href="'.$journey.'"');
 
     // The plan lets the Contact Center see the sale and its amount (11.4), not the Project itself.
     Livewire::actingAs($this->agent)->test('pages::customers.show', ['account' => $this->lead->account])
         ->assertSee($this->project->title)
         ->assertSee('$8,450')
+        ->assertDontSeeHtml('href="'.$journey.'"')
         ->assertDontSeeHtml(route('projects.show', $this->project));
 
     app(CorrectProposalResult::class)->handle($this->lead, $this->proposal, 'Wrong lead.', $this->manager);
 
     Livewire::actingAs($this->manager)->test('pages::customers.show', ['account' => $this->lead->account])
         ->assertSee('Cancelled: sale corrected');
+});
+
+test('a held job keeps its standalone link when another branch gives the viewer access to customer details', function () {
+    $otherBranch = Location::factory()->create();
+    $viewer = User::factory()->withRoleAt(Role::ProductionManager, $this->lakeview)->withRoleAt(Role::SalesConsultant, $otherBranch)->create();
+    Lead::factory()->at($otherBranch)->from($this->lead->account)->create();
+    $this->project->forceFill(['awaiting_deposit' => true])->save();
+
+    Livewire::actingAs($viewer)->test('pages::customers.show', ['account' => $this->lead->account])
+        ->assertSeeHtml('href="'.route('projects.show', $this->project).'"')
+        ->assertDontSeeHtml('href="'.route('customers.journey', ['account' => $this->lead->account, 'project' => $this->project]).'"');
 });
 
 test('a customer with no sale has no projects to show', function () {

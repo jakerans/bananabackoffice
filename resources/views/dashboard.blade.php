@@ -46,7 +46,13 @@
                             @foreach ($tasks as $task)
                                 <li class="flex flex-wrap items-center justify-between gap-2 py-2">
                                     <div>
-                                        <div class="font-semibold">{{ $task['customer'] }}</div>
+                                        <div class="font-semibold">
+                                            @if ($task['customerUrl'] !== null)
+                                                <flux:link :href="$task['customerUrl']" wire:navigate>{{ $task['customer'] }}</flux:link>
+                                            @else
+                                                {{ $task['customer'] }}
+                                            @endif
+                                        </div>
                                         <flux:text size="sm">{{ $task['detail'] }}</flux:text>
                                         @isset($task['status'])
                                             <p class="mt-1 text-sm font-medium text-ink">{{ $task['status'] }}</p>

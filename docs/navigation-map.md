@@ -8,6 +8,12 @@ and MySQL 8.4 CI, and was merged into `main` on 2026-10-07.
 
 ## Canonical target and compatibility migration
 
+**Customer work page, 2026-12-07.** Open a customer from the directory to
+see their active inquiry or job. If there are several, select one by its
+work and service address. Use the work selector on the Customer page to
+switch to another inquiry or job, including past work. A visit or job link
+keeps the work that brought the employee there.
+
 **Unfinished work, 2026-12-04.** Sales Home keeps a return visit in the
 rep's work after the time slot ends. The customer entry leads to the eligible
 visit, its unfinished report or the outstanding handoff. Production Home

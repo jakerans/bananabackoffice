@@ -71,8 +71,7 @@ test('the customer page lists the customer\'s appointments, latest first, each i
 
     expect(substr_count($page->html(), 'data-test="customer-appointment"'))->toBe(4);
 
-    // Each row opens its Lead.
-    $page->assertSeeHtml(route('leads.show', $passed->lead_id));
+    $page->assertSeeHtml('href="'.e(route('customers.journey', ['account' => $this->account, 'lead' => $passed->lead_id, 'stage' => 'appointment', 'appointment' => $passed->id])).'"');
 });
 
 test('each appointment is shown in its own location\'s time', function () {
@@ -104,7 +103,7 @@ test('an appointment for a lead the person cannot see is not listed or hinted at
 });
 
 test('an appointment follows its lead: once the lead moves somewhere the person cannot see, it is no longer listed', function () {
-    bookAppointment($this->lead, $this->sam, $this->manager, '2026-10-08', '09:00');
+    $visit = bookAppointment($this->lead, $this->sam, $this->manager, '2026-10-08', '09:00')->appointment;
 
     // A second Lead of the customer stays at Lakeview, so the manager can still open the customer.
     Lead::factory()->at($this->lakeview)->from($this->account)->create();
@@ -118,6 +117,10 @@ test('an appointment follows its lead: once the lead moves somewhere the person 
     customerPage($this->manager, $this->account)
         ->assertDontSee('Thu, Oct 8, 2026')
         ->assertSee('No appointments to show.');
+
+    customerPage($this->harborSales, $this->account)
+        ->assertSeeHtml('href="'.route('leads.show', $this->lead).'"')
+        ->assertDontSeeHtml('href="'.e(route('customers.journey', ['account' => $this->account, 'lead' => $this->lead, 'stage' => 'appointment', 'appointment' => $visit->id])).'"');
 });
 
 test('someone who sees customers but not leads is shown no appointments section at all', function () {

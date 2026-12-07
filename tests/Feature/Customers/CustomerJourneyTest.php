@@ -1,14 +1,18 @@
 <?php
 
+use App\Actions\Agreements\SignAgreement;
+use App\Actions\Projects\ManageWarrantyCases;
 use App\Actions\Projects\RecordPayments;
 use App\Enums\LeadStatus;
 use App\Enums\ProjectProductionState;
 use App\Enums\Role;
 use App\Models\Account;
+use App\Models\AgreementWording;
 use App\Models\Contact;
 use App\Models\Lead;
 use App\Models\Location;
 use App\Models\Project;
+use App\Models\ProjectJobCostingStep;
 use App\Models\Property;
 use App\Models\Proposal;
 use App\Models\User;
@@ -55,7 +59,7 @@ test('handoff ownership distinguishes the deposit hold, an unclaimed released jo
     $this->actingAs($rep)->get($url)->assertOk()->assertSee('Handoff completed by Sam Sales.')->assertDontSee('Sales can complete the handoff in the meantime.');
     $job->forceFill(['awaiting_deposit' => false])->save();
     $this->actingAs($rep)->get($url)->assertOk()->assertSee('Handoff completed by Sam Sales.')->assertSee('No deposit hold on this job.')->assertSee('Unassigned.')->assertDontSee('Open Production assignment');
-    $this->actingAs($pm)->get($url)->assertOk()->assertSee('Take this job');
+    $this->actingAs($pm)->get($url)->assertOk()->assertSeeTextInOrder(['Next step', 'Owner', 'Production at Northside', 'Review handoff', 'Take this job']);
     $job->forceFill(['production_manager_id' => $pm->id, 'production_manager_name' => $pm->name, 'production_state' => ProjectProductionState::PreProduction, 'welcome_call_on' => '2026-11-02'])->save();
     $this->actingAs($rep)->get($url)->assertOk()->assertSee('Pat Production is the Production Manager for this job.')->assertSee('Recorded for Nov 2, 2026.')->assertDontSee($other->name);
 });
@@ -91,7 +95,7 @@ test('multiple inquiries and jobs stay separate and selections are bound to the 
 
     $this->actingAs($owner)->get($url([]))->assertOk()->assertSee('Choose an inquiry or job')
         ->assertSee('Lost')->assertSee('Exterior renewal')->assertSee('Separate deck')->assertSee('Cancelled sale')
-        ->assertDontSee('Old interior scope');
+        ->assertDontSee('Old interior scope')->assertDontSeeHtml('data-test="selected-customer-work"');
     $this->get($url(['lead' => $new->id, 'stage' => 'handoff']))->assertOk()->assertSee('Choose the job for this stage')
         ->assertSee(route('customers.journey', ['account' => $account, 'project' => $second->id, 'stage' => 'handoff']));
     $this->get($url(['project' => $job->id, 'stage' => 'handoff']))->assertOk()->assertSee('data-test="project-handoff-form"', false);
@@ -100,6 +104,91 @@ test('multiple inquiries and jobs stay separate and selections are bound to the 
     $this->get($url(['lead' => $unrelated->id]))->assertNotFound();
     $this->get($url(['lead' => 'invalid']))->assertNotFound();
     $this->get($url(['stage' => 'unknown']))->assertNotFound();
+});
+
+test('one active job opens directly among previous jobs and inquiries and explicit history stays selected', function () {
+    $owner = User::factory()->withRoleEverywhere(Role::Owner)->create();
+    $location = Location::factory()->create(['name' => 'Northside']);
+    $account = Account::factory()->create();
+    $active = journeyJob(journeyLead($account, $location), ['title' => 'Porch repaint']);
+    $finished = journeyJob(journeyLead($account, $location), ['title' => 'Garage repaint', 'production_state' => ProjectProductionState::SignedOff]);
+    $figures = ['payouts_cents' => 0, 'costs_cents' => 0, 'revenue_cents' => 0, 'margin_cents' => 0];
+    $finished->jobCostingSteps()->forceCreate(['kind' => ProjectJobCostingStep::KIND_CLOSED, ...$figures]);
+    journeyLead($account, $location, ['status' => LeadStatus::Disqualified]);
+    $lost = journeyLead($account, $location, ['status' => LeadStatus::Lost]);
+    $url = fn (array $context = []): string => route('customers.journey', ['account' => $account, ...$context]);
+
+    $page = $this->actingAs($owner)->get($url())->assertOk()
+        ->assertSeeTextInOrder(['Active work', 'Porch repaint', 'Selected', 'Previous work'])
+        ->assertSee($active->property->summary())->assertSee('Northside')->assertSeeHtml('data-test="journey-next-step"')
+        ->assertSee($url(['project' => $finished]))->assertSee($url(['lead' => $lost]));
+    expect((string) str($page->getContent())->after('data-test="work-project-'.$active->id.'"')->before('>'))->toContain('aria-current="true"');
+
+    $history = $this->get($url(['project' => $finished]))->assertOk()
+        ->assertSeeTextInOrder(['Garage repaint', 'Selected', 'Financially closed', 'No next step'])
+        ->assertDontSeeHtml('data-test="journey-next-step"');
+    expect((string) str($history->getContent())->before('Previous work')->afterLast('<details')->before('>'))->toContain('open');
+    $this->get($url(['lead' => $lost, 'stage' => 'lead']))->assertSee('No next step')->assertSee('Lead details');
+
+    $finished->jobCostingSteps()->forceCreate(['kind' => ProjectJobCostingStep::KIND_REOPENED, ...$figures]);
+    $this->get($url())->assertOk()->assertSee('Choose an inquiry or job')->assertDontSeeHtml('data-test="selected-customer-work"');
+    $finished->jobCostingSteps()->forceCreate(['kind' => ProjectJobCostingStep::KIND_CLOSED, ...$figures]);
+    app(ManageWarrantyCases::class)->open($finished, 'Inspect the blistering paint.', 'Customer called.', $owner);
+    $this->get($url())->assertOk()->assertSee('Choose an inquiry or job')->assertDontSeeHtml('data-test="selected-customer-work"');
+});
+
+test('a reopened inquiry opens alongside its cancelled sale and a sole historical inquiry keeps its outcome', function () {
+    $owner = User::factory()->withRoleEverywhere(Role::Owner)->create();
+    $location = Location::factory()->create();
+    $account = Account::factory()->create();
+    $lead = journeyLead($account, $location, ['status' => LeadStatus::Disqualified]);
+    $url = route('customers.journey', $account);
+
+    $this->actingAs($owner)->get($url)->assertOk()->assertSee('Disqualified')->assertSee('No next step')
+        ->assertDontSeeHtml('data-test="customer-work-switcher"');
+    $lead->forceFill(['status' => LeadStatus::Working])->save();
+    $cancelled = journeyJob($lead, ['title' => 'Retracted sale', 'cancelled_at' => now()]);
+    $page = $this->get($url)->assertOk()->assertSeeHtml('data-test="journey-next-step"')
+        ->assertSee('Finish qualification')->assertSee('Cancelled sale')
+        ->assertSee(route('customers.journey', ['account' => $account, 'project' => $cancelled]));
+    expect((string) str($page->getContent())->after('data-test="work-lead-'.$lead->id.'"')->before('>'))->toContain('aria-current="true"');
+});
+
+test('opening an earlier visit never substitutes the job signed during a different visit on that inquiry', function () {
+    $location = Location::factory()->create();
+    $manager = User::factory()->withRoleAt(Role::LocationManager, $location)->create();
+    $rep = User::factory()->withRoleAt(Role::SalesConsultant, $location)->create();
+    $lead = bookableLead($location);
+    $first = bookAppointment($lead, $rep, $manager)->appointment;
+    $this->travelTo($first->starts_at->copy()->addMinutes(15));
+    $estimate = estimateFor($lead->fresh(), $rep);
+    runAppointment($lead->fresh(), $rep);
+    presentEstimate($estimate, $rep, [$first->id]);
+    $return = bookAppointment($lead->fresh(), $rep, $rep)->appointment;
+    $url = fn (array $context): string => route('customers.journey', ['account' => $lead->account_id, ...$context]);
+    $visitUrl = $url(['lead' => $lead->id, 'appointment' => $return->id, 'stage' => 'appointment']);
+    $presentation = route('leads.estimate.present', ['lead' => $lead, 'estimate' => $estimate, 'appointment' => $return->id]);
+    $this->travelTo($return->starts_at->copy()->addMinutes(15));
+    $this->actingAs($rep)->get($visitUrl)->assertOk()->assertSeeTextInOrder(['Next step', 'Owner', $rep->name, 'Present the estimate'])->assertSee($presentation);
+    $this->travelTo($return->ends_at->copy()->addMinutes(5));
+    $this->get($visitUrl)->assertOk()->assertSeeTextInOrder(['Next step', 'Owner', $rep->name, 'Resume visit'])->assertSee($presentation);
+    AgreementWording::factory()->create();
+    $signature = [array_map(fn (int $point): array => [$point / 10, 0.5], range(0, 9))];
+    $sale = app(SignAgreement::class)->handle($lead->fresh(), $estimate, $estimate->options->sole(), 'Pat Customer', true, $signature, $rep, appointmentId: $return->id);
+    $job = $sale->proposal->project;
+
+    $this->actingAs($rep)->get($url(['appointment' => $first->id, 'stage' => 'handoff']))->assertOk()
+        ->assertSee('No job is linked to this visit.')->assertSee('No next step')
+        ->assertDontSeeHtml('data-test="journey-next-step"')->assertDontSeeHtml('data-test="project-handoff-form"');
+    $this->get($url(['lead' => $lead->id, 'appointment' => $return->id, 'stage' => 'handoff']))->assertOk()
+        ->assertSee($job->title)->assertSeeHtml('data-test="project-handoff-form"')->assertSee(route('leads.report', [$lead, $return]));
+    $this->get($url(['project' => $job->id, 'appointment' => $first->id]))->assertNotFound();
+
+    completeHandoff($job, $manager);
+    $return->forceFill(['salesperson_name' => ''])->save();
+    $this->get($visitUrl)->assertOk()->assertSeeTextInOrder(['Next step', 'Owner', $rep->name, 'Finish the visit report'])
+        ->assertSee(route('leads.report', [$lead, $return]));
+    $this->get($url(['project' => $job->id]))->assertOk()->assertSeeTextInOrder(['Next step', 'Waiting for the deposit', 'Owner', 'Finance']);
 });
 
 test('project-only staff can follow released work without exposing other locations, held jobs, customer details, or sales notes', function () {

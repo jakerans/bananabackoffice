@@ -151,12 +151,14 @@ test('a customer\'s leads are listed newest first with where they are and who ha
     $otherAccount = Account::factory()->commercial('Other Business')->create();
 
     $lead = Lead::factory()->at($lakeview)->from($account)->assignedTo($consultant)->working()->create(['received_at' => now()->subDays(3)]);
-    Lead::factory()->from($account)->create(['received_at' => now()->subHour()]);
+    $unrouted = Lead::factory()->from($account)->create(['received_at' => now()->subHour()]);
     Lead::factory()->at($lakeview)->from($otherAccount)->create();
 
     $context = ['account' => $account, 'lead' => $lead, 'stage' => 'appointment'];
     $response = $this->actingAs($owner)->get(route('customers.show', $context))
-        ->assertOk()->assertSee(route('customers.journey', $context));
+        ->assertOk()->assertSee(route('customers.journey', $context))
+        ->assertSee(route('customers.journey', ['account' => $account, 'lead' => $lead, 'stage' => 'lead']))
+        ->assertSee(route('customers.journey', ['account' => $account, 'lead' => $unrouted, 'stage' => 'lead']));
 
     $response->assertSeeInOrder(['Leads', 'Unrouted', 'Unassigned', 'New', 'Lakeview', 'Sam Sales', 'Working']);
 

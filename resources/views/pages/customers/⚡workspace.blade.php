@@ -281,20 +281,31 @@ new #[Title('Customer activity & notes')] class extends Component {
             ->find($this->returnProjectId);
     }
 
+    /** @return array<string, int|string> */
+    #[Computed]
+    public function workContext(): array
+    {
+        return array_filter([
+            'lead' => $this->returnLeadId,
+            'project' => $this->returnProjectId,
+            'stage' => $this->returnStage,
+            'appointment' => $this->returnAppointmentId,
+            ...$this->queueContext,
+        ]);
+    }
+
     #[Computed]
     public function backUrl(): string
     {
-        $lead = $this->returnLeadId === null ? null : $this->visibleLeads->find($this->returnLeadId);
-
         if ($this->returnContext === 'journey') {
-            return route('customers.journey', ['account' => $this->account, 'lead' => $lead?->id, 'project' => $this->journeyProject?->id, 'stage' => $this->returnStage, 'appointment' => $this->returnAppointmentId, ...$this->queueContext]);
+            return route('customers.journey', ['account' => $this->account, ...$this->workContext]);
         }
 
-        if ($this->returnContext === 'lead' && $lead !== null) {
+        if ($this->returnContext === 'lead' && ($lead = $this->visibleLeads->find($this->returnLeadId)) !== null) {
             return route('leads.show', $lead);
         }
 
-        return route('customers.show', $this->account);
+        return route('customers.journey', $this->account);
     }
 
     public function activityLabel(AuditEvent $event): string
@@ -356,7 +367,7 @@ new #[Title('Customer activity & notes')] class extends Component {
 
 <section class="mx-auto flex w-full max-w-6xl flex-col gap-6">
     <div>
-        <flux:link :href="$this->backUrl" wire:navigate class="text-sm" data-test="workspace-back">&larr; {{ __('Back') }}</flux:link>
+        <flux:link :href="$this->backUrl" wire:navigate class="text-sm" data-test="workspace-back">&larr; {{ $returnContext === 'lead' ? __('Back to lead') : __('Back to customer') }}</flux:link>
     </div>
 
     <div class="flex flex-wrap items-start justify-between gap-4">
@@ -365,7 +376,7 @@ new #[Title('Customer activity & notes')] class extends Component {
             <flux:subheading>{{ __('Customer activity and notes across the leads you can currently access.') }}</flux:subheading>
         </div>
 
-        <flux:button size="sm" :href="route('customers.show', $account)" wire:navigate>{{ __('Customer details') }}</flux:button>
+        <flux:button size="sm" :href="route('customers.show', ['account' => $account, ...$this->workContext])" wire:navigate>{{ __('Customer details') }}</flux:button>
     </div>
 
     <div class="grid items-start gap-6 lg:grid-cols-2">

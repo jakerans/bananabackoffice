@@ -269,7 +269,7 @@ test('the workspace returns only to an authorized customer or lead context', fun
     $this->actingAs($consultant)
         ->get(route('customers.workspace', ['account' => $account, 'from' => 'lead', 'lead' => $hidden->id]))
         ->assertOk()
-        ->assertSee('href="'.route('customers.show', $account).'"', false)
+        ->assertSee('href="'.route('customers.journey', $account).'"', false)
         ->assertDontSee('href="'.route('leads.show', $hidden).'"', false);
 });
 
@@ -281,13 +281,17 @@ test('a note from a repeat customer’s selected job stays on that inquiry and r
     $newer = Lead::factory()->at($branch)->from($account)->create(['received_at' => now()->addDay()]);
     $context = ['lead' => $job->lead_id, 'project' => $job->id, 'stage' => 'handoff'];
 
-    $this->actingAs($rep)->get(route('customers.journey', ['account' => $account, ...$context]))
-        ->assertOk()->assertSee(route('customers.workspace', ['account' => $account, ...$context, 'from' => 'journey']));
+    $customer = route('customers.journey', ['account' => $account, ...$context]);
+    $details = route('customers.show', ['account' => $account, ...$context]);
+    $activity = route('customers.workspace', ['account' => $account, ...$context, 'from' => 'journey']);
+
+    $this->actingAs($rep)->get($customer)->assertOk()->assertSee($activity)->assertSee($details);
+    $this->get($details)->assertOk()->assertSee($customer)->assertSee($activity);
 
     Livewire::actingAs($rep)->withQueryParams([...$context, 'from' => 'journey'])->test('pages::customers.workspace', ['account' => $account])
         ->assertSet('noteLeadId', (string) $job->lead_id)
         ->set('noteBody', 'Check the garage ceiling on the return visit.')->call('addNote')->assertHasNoErrors()
-        ->assertSee(route('customers.journey', ['account' => $account, ...$context]));
+        ->assertSee($customer)->assertSee($details);
 
     expect(Note::query()->where('body', 'Check the garage ceiling on the return visit.')->sole()->notable_id)->toBe($job->lead_id);
 

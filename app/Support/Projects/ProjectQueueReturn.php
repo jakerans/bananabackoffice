@@ -15,7 +15,8 @@ final class ProjectQueueReturn
     public static function parameters(array $query, User $viewer): array
     {
         $queue = $query['queue'] ?? null;
-        if ($queue === 'home' && $viewer->locationsWhere(Permission::ProductionAccess)->isNotEmpty()) {
+        if ($queue === 'home' && ($viewer->locationsWhere(Permission::ProductionAccess)->isNotEmpty()
+            || $viewer->canAny([Permission::SalesAccess, Permission::FinanceAccess]))) {
             return ['queue' => 'home'];
         }
         $location = $query['queue_location'] ?? null;

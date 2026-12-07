@@ -2,6 +2,11 @@
 
 ## Where we are
 
+**Customer work page (2026-12-07).** Jacob approved one page per household
+or business, with the timeline, next action and owner for the selected
+inquiry or job. The directory opens a sole active item and offers a choice
+when several are active. See the [staging walkthrough](review/current.md).
+
 **Production handoff review (2026-12-05).** The review shows the signed crew
 preparation once and identifies instructions added or changed by Sales. See
 the [staging walkthrough](review/current.md).

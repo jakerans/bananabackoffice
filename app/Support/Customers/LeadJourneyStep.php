@@ -29,6 +29,36 @@ final class LeadJourneyStep
         return self::intake($lead, $viewer, $owner) ?? self::visit($lead, $viewer, $owner);
     }
 
+    /** @return Step|null Guidance for the specific booked visit selected by the viewer. */
+    public static function forVisit(Lead $lead, Appointment $visit, User $viewer): ?array
+    {
+        Gate::forUser($viewer)->authorize('view', $lead);
+        if (! $visit->stands() || $visit->lead_id !== $lead->id || $visit->account_id !== $lead->account_id || $visit->location_id !== $lead->location_id) {
+            return null;
+        }
+
+        $sameDay = $visit->starts_at->copy()->timezone($visit->timezone)->isSameDay(now()->timezone($visit->timezone));
+        if ($visit->followsAnother() && ($visit->ends_at->lte(now()) || ($visit->starts_at->isPast() && ! $sameDay))
+            && $lead->status === LeadStatus::AppointmentBooked && $viewer->can('closeOutAppointment', [$lead, $visit])) {
+            $presentation = $sameDay ? self::presentation($lead, $visit, $viewer, VisitContext::estimatesForVisit($lead, $visit)) : null;
+            if ($presentation !== null && $presentation['url'] !== null) {
+                return [...$presentation, 'action' => __('Resume visit')];
+            }
+
+            return [...self::reportForVisit($lead, $visit, $viewer), 'action' => __('Finish visit report')];
+        }
+
+        return $visit->is($lead->standingAppointment()) ? self::for($lead, $viewer) : null;
+    }
+
+    /** @return Step */
+    public static function reportForVisit(Lead $lead, Appointment $visit, User $viewer): array
+    {
+        return self::step('appointment', __('Finish the visit report'), $visit->salesperson_name ?: ($visit->salesperson->name ?? __('Sales manager')),
+            $visit->rest_of_report_due ? __('The option is signed. Record any other estimates and finish the visit notes.') : __('Record the outcome of this visit.'),
+            $viewer->can('closeOutAppointment', [$lead, $visit]) ? route('leads.report', [$lead, $visit]) : null);
+    }
+
     /** @return Step|null */
     private static function intake(Lead $lead, User $viewer, string $owner): ?array
     {

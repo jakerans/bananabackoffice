@@ -53,6 +53,17 @@ test('customers are listed by name with their type, primary contact and properti
         ->assertDontSee('456 Main');
 });
 
+test('a bookmarked journey opens the main customer page with the same work and queue selected', function () {
+    $job = soldProject(Location::factory()->create(), $this->owner);
+    $account = $job->account;
+    $query = ['project' => $job->id, 'stage' => 'handoff', 'queue' => 'production', 'queue_location' => $job->location_id];
+    $canonical = url('/customers/'.$account->id).'?'.http_build_query($query);
+
+    $this->actingAs($this->owner)->get('/customers/'.$account->id.'/journey?'.http_build_query($query))
+        ->assertRedirect($canonical);
+    $this->get($canonical)->assertOk()->assertSee($job->title)->assertSee('data-test="customer-journey"', false);
+});
+
 test('the list can be searched by what staff know about a customer', function (string $search) {
     $maria = Contact::factory()->named('Maria', 'Lopez')->create([
         'phone' => '(555) 201-3344', 'phone_normalized' => '+15552013344',

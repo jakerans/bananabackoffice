@@ -3,12 +3,28 @@
 How this file is used: [../collaboration.md](../collaboration.md), "Review handoff".
 No secrets or customer information belong here.
 
-**Updated:** 2026-12-05
+**Updated:** 2026-12-07
 
 **State:** production is deployed (2026-11-03) and first use goes ahead now;
 the restore drill waits until later (decision 217). The plan:
 [../slice-30-production-readiness-plan.md](../slice-30-production-readiness-plan.md),
 "Step 30c: the plan", 30c-5.
+
+## Reviewing the Customer page
+
+1. In the customer directory, open a sample household with one active inquiry
+   and a previous job. The active inquiry should open immediately. Identify
+   the service address, current stage, next action and person or team who owns
+   it. Open an earlier stage and check that it still belongs to that inquiry.
+2. On the same Customer page, switch to the previous job. Verify its title,
+   service address and stage, then switch back to the active inquiry.
+3. Open a customer with two active items from the directory. Choose one by
+   its work and service address. Open the other and check that its timeline,
+   owner and next action follow the selection.
+4. As the assigned salesperson, open a visit for that customer from Home
+   or Sales visits. Follow the customer link and verify that the inquiry
+   and appointment match the visit you opened. Repeat from Production jobs
+   as a Production Manager and check the selected job and service address.
 
 ## Reviewing a return visit and Production intake
 
@@ -96,11 +112,10 @@ what the homeowner has been told.
 - Finance: open a branch receivable, review the next payment action, and
   return to the same branch's list. Use a sample job with no real recipient.
 
-The directory opens a customer's current stage. The selected inquiry or job
-stays attached to stage links and notes. The salesperson can prepare the
-homeowner's scope, show priced options, and continue to the report and
-handoff. A reference to a local project, review or warranty requires an
-approved public page supplied by staff.
+The selected inquiry or job stays attached to stage links and notes.
+The salesperson can prepare the homeowner's scope, show priced options,
+and continue to the report and handoff. A reference to a local project,
+review or warranty requires an approved public page supplied by staff.
 
 1. Open **Sales > Today** as a sales consultant with a booked visit. Choose
    **Start visit** or **Resume visit**. Open the same customer through the
