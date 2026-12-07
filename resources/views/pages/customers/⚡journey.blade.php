@@ -409,6 +409,9 @@ new #[Title('Customer')] class extends Component {
             @if ($visit !== null)
                 <flux:text size="sm">{{ __('Visit') }} · {{ $visit->starts_at->copy()->timezone($visit->timezone)->format('M j, Y g:i A T') }} · {{ $visit->salesperson_name }}</flux:text>
             @endif
+            @if ($job !== null && ! $job->handoff_exists)
+                <livewire:pages::sales.handoff-prompt :project-id="$job->id" :key="'customer-handoff-prompt-'.$job->id" />
+            @endif
             @if ($next)
                 <section aria-label="{{ __('Next step') }}" data-test="journey-next-step" class="mt-4 flex flex-col items-start gap-3 rounded-lg border-s-4 border-wall-teal bg-zinc-50 p-4 sm:flex-row sm:items-center sm:justify-between">
                     <div class="min-w-0 space-y-1">

@@ -16,6 +16,7 @@ use App\Models\ProjectJobCostingStep;
 use App\Models\Property;
 use App\Models\Proposal;
 use App\Models\User;
+use Dom\HTMLDocument;
 use Illuminate\Http\UploadedFile;
 use Livewire\Livewire;
 
@@ -179,9 +180,12 @@ test('opening an earlier visit never substitutes the job signed during a differe
 
     $this->actingAs($rep)->get($url(['appointment' => $first->id, 'stage' => 'handoff']))->assertOk()
         ->assertSee('No job is linked to this visit.')->assertSee('No next step')
-        ->assertDontSeeHtml('data-test="journey-next-step"')->assertDontSeeHtml('data-test="project-handoff-form"');
-    $this->get($url(['lead' => $lead->id, 'appointment' => $return->id, 'stage' => 'handoff']))->assertOk()
+        ->assertDontSeeHtml('data-test="journey-next-step"')->assertDontSeeHtml('data-test="project-handoff-form"')
+        ->assertDontSeeHtml('data-test="handoff-prompt"');
+    $signingVisit = $this->get($url(['lead' => $lead->id, 'appointment' => $return->id, 'stage' => 'handoff']))->assertOk()
         ->assertSee($job->title)->assertSeeHtml('data-test="project-handoff-form"')->assertSee(route('leads.report', [$lead, $return]));
+    $reminder = HTMLDocument::createFromString($signingVisit->getContent(), LIBXML_NOERROR)->querySelector('[data-test="handoff-prompt"]');
+    expect($reminder?->querySelector('a')?->getAttribute('href'))->toBe(route('leads.report', [$lead, $return]));
     $this->get($url(['project' => $job->id, 'appointment' => $first->id]))->assertNotFound();
 
     completeHandoff($job, $manager);

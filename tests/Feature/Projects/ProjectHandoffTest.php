@@ -12,12 +12,16 @@ use App\Models\AuditEvent;
 use App\Models\Location;
 use App\Models\Project;
 use App\Models\ProjectHandoff;
+use App\Models\Proposal;
 use App\Models\User;
 use App\Notifications\ProjectNotice;
 use App\Support\Customers\CustomerActivity;
 use App\Support\Projects\JobJourneyStep;
+use Dom\Element;
+use Dom\HTMLDocument;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Testing\TestResponse;
 use Illuminate\Validation\ValidationException;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
@@ -308,35 +312,72 @@ test('the reminder says what to do and carries nothing about the customer or the
 
 /*
 |--------------------------------------------------------------------------
-| The prompt on every page
+| The handoff prompt on Home and on the selected customer job
 |--------------------------------------------------------------------------
 */
 
-test('every page prompts the salesperson while a job they sold has no handoff', function () {
-    $this->actingAs($this->sam)->get(route('sales.calendar'))
-        ->assertOk()
-        ->assertSee('data-test="handoff-prompt"', false)
-        ->assertSee('You have 1 sold job waiting for your handoff.')
-        ->assertSee('Production cannot take it until you answer the handoff questions.')
-        ->assertSee('href="'.route('projects.handoff', $this->project).'"', false)
-        // The prompt names no customer.
-        ->assertDontSee('Pat Customer');
+function handoffReminderOn(TestResponse $page): Element
+{
+    $reminders = HTMLDocument::createFromString($page->getContent(), LIBXML_NOERROR)->querySelectorAll('[data-test="handoff-prompt"]');
+    expect($reminders->count())->toBe(1);
 
-    // It is theirs alone.
-    $this->actingAs($this->riley)->get(route('sales.calendar'))->assertOk()->assertDontSee('data-test="handoff-prompt"', false);
-    $this->actingAs($this->manager)->get(route('sales.calendar'))->assertOk()->assertDontSee('data-test="handoff-prompt"', false);
+    return $reminders->item(0);
+}
 
-    // A second sold job is counted, and the oldest comes first.
+test('Home counts the salesperson’s pending handoffs and links to the oldest', function () {
+    $home = route('dashboard');
+    $prompt = handoffReminderOn($this->actingAs($this->sam)->get($home)->assertOk());
+    expect($prompt->textContent)->toContain('You have 1 sold job waiting for your handoff.')
+        ->toContain('Production cannot take it until you answer the handoff questions.')->not->toContain('Pat Customer');
+
     $this->travelTo('2026-10-09 15:00:00');
-    soldProject($this->lakeview, $this->sam);
-
-    Livewire::actingAs($this->sam)->test('pages::sales.handoff-prompt')
-        ->assertSee('You have 2 sold jobs waiting for your handoff.')
-        ->assertSeeHtml('href="'.route('projects.handoff', $this->project).'"');
+    $newer = soldProject($this->lakeview, $this->sam);
+    $prompt = handoffReminderOn($this->get($home)->assertOk());
+    expect($prompt->textContent)->toContain('You have 2 sold jobs waiting for your handoff.')
+        ->and($prompt->querySelector('a')->getAttribute('href'))->toBe(route('projects.handoff', $this->project));
 
     completeHandoff($this->project, $this->sam);
+    $prompt = handoffReminderOn($this->get($home)->assertOk());
+    expect($prompt->textContent)->toContain('You have 1 sold job waiting for your handoff.')
+        ->and($prompt->querySelector('a')->getAttribute('href'))->toBe(route('projects.handoff', $newer));
 
-    Livewire::actingAs($this->sam)->test('pages::sales.handoff-prompt')->assertSee('You have 1 sold job waiting for your handoff.');
+    foreach ([$this->riley, $this->manager] as $viewer) {
+        $this->actingAs($viewer)->get($home)->assertOk()->assertDontSeeHtml('data-test="handoff-prompt"');
+    }
+});
+
+test('the Customer reminder follows the selected job including an automatic selection', function () {
+    $account = $this->project->account;
+    $customer = fn (?Project $job = null): string => route('customers.journey', array_filter(['account' => $account, 'project' => $job]));
+    $prompt = handoffReminderOn($this->actingAs($this->sam)->get($customer())->assertOk());
+    expect($prompt->querySelector('a')->getAttribute('href'))->toBe(route('projects.handoff', $this->project));
+
+    $this->travelTo('2026-10-09 15:00:00');
+    $proposal = Proposal::factory()->forLead($this->project->lead)->create(['result' => 'sold']);
+    $newer = Project::factory()->forProposal($proposal)->create(['salesperson_id' => $this->sam->id, 'salesperson_name' => $this->sam->name]);
+    $this->get($customer())->assertOk()->assertSee('Choose an inquiry or job')->assertDontSeeHtml('data-test="handoff-prompt"');
+    $prompt = handoffReminderOn($this->get($customer($newer))->assertOk());
+    expect($prompt->textContent)->toContain('This job is waiting for your handoff.')->not->toContain('2 sold jobs')
+        ->and($prompt->querySelector('a')->getAttribute('href'))->toBe(route('projects.handoff', $newer));
+
+    $this->actingAs($this->manager)->get($customer($newer))->assertOk()->assertDontSeeHtml('data-test="handoff-prompt"');
+    completeHandoff($newer, $this->sam);
+    $this->actingAs($this->sam)->get($customer($newer))->assertOk()->assertDontSeeHtml('data-test="handoff-prompt"');
+    $colleaguesJob = soldProject($this->lakeview, $this->riley);
+    $this->get(route('customers.journey', ['account' => $colleaguesJob->account_id, 'project' => $colleaguesJob]))
+        ->assertOk()->assertDontSeeHtml('data-test="handoff-prompt"');
+});
+
+test('the salesperson can open their other pages without the global reminder', function () {
+    $this->actingAs($this->sam);
+    foreach ([
+        route('sales.calendar'),
+        route('customers.show', $this->project->account),
+        route('customers.workspace', $this->project->account),
+        route('projects.handoff', $this->project),
+    ] as $url) {
+        $this->get($url)->assertOk()->assertDontSeeHtml('data-test="handoff-prompt"');
+    }
 });
 
 /*

@@ -46,7 +46,9 @@
         </dialog>
 
         <livewire:pages::sales.close-out-prompt />
-        <livewire:pages::sales.handoff-prompt />
+        @if (request()->routeIs('dashboard'))
+            <livewire:pages::sales.handoff-prompt />
+        @endif
 
         <div class="min-h-[calc(100dvh-3.5rem)] lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] print:block">
             <aside class="hidden border-e border-zinc-200 bg-card lg:block print:hidden!">

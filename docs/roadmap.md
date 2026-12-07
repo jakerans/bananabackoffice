@@ -2,6 +2,10 @@
 
 ## Where we are
 
+**Sales handoff reminder (2026-12-07).** Home summarizes the salesperson's
+outstanding handoffs. On the Customer page, the reminder follows the selected
+job and opens its signing visit report first when due.
+
 **Customer work page (2026-12-07).** Jacob approved one page per household
 or business, with the timeline, next action and owner for the selected
 inquiry or job. The directory opens a sole active item and offers a choice

@@ -12,6 +12,19 @@ the restore drill waits until later (decision 217). The plan:
 
 ## Reviewing the Customer page
 
+**Handoff reminder.** Use a sample customer with one job waiting for the
+salesperson's handoff and a second job already assigned to Production.
+
+1. As the salesperson, check the handoff reminder on Home. Open the
+   customer from the directory and check that the chooser has no reminder.
+2. Select the Sales job. Follow **Complete this handoff** and verify the
+   job title. Return to the Customer page without submitting the form.
+3. Switch to the Production job. Its next step and owner should appear
+   without a Sales handoff reminder. Switch back to the Sales job and check
+   that its reminder returns. On Home, verify the outstanding count.
+
+**Choosing work.**
+
 1. In the customer directory, open a sample household with one active inquiry
    and a previous job. The active inquiry should open immediately. Identify
    the service address, current stage, next action and person or team who owns

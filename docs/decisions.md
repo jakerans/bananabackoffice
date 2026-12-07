@@ -4969,6 +4969,15 @@ employee to choose. A task that already identifies a visit or job opens
 that work directly. Staff can switch between current and past work for the
 same customer within their existing permissions.
 
+## Where Sales sees an unfinished handoff (2026-12-07)
+
+Jacob approved limiting the salesperson's on-screen handoff reminder to
+Home and the selected job on the Customer page. Home counts the rep's own
+outstanding handoffs they can still open and links to the oldest. The
+Customer page shows a reminder only when the selected job qualifies for
+that rep. Its action opens that job's handoff, or its signing visit's
+report first when the rep still owes the report.
+
 ## Future decisions already constrained by the brief
 
 - Estimates hold any number of named, ordered options. No fixed tiers.
