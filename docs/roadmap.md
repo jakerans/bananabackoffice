@@ -2,6 +2,11 @@
 
 ## Where we are
 
+**Production welcome call (2026-12-10).** Jacob approved a preparation
+step for the assigned Production Manager. It brings the Sales commitments,
+rough start-window prompt and contact number together before the call.
+The manager logs the completed call and can continue to the rough timeframe.
+
 **Sales handoff reminder (2026-12-07).** Home summarizes the salesperson's
 outstanding handoffs. On the Customer page, the reminder follows the selected
 job and opens its signing visit report first when due.

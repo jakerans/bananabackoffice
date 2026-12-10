@@ -36,7 +36,7 @@ test('Home offers branch handoffs for review alongside the PM’s own work', fun
     $cancelled->forceFill(['cancelled_at' => now()])->save();
     $link = fn (Project $job): string => JobJourneyStep::reviewHandoffUrl($job, ['queue' => 'home']);
     $page = $this->actingAs($pm)->withSession([CurrentLocation::SESSION_KEY => $here->id])->get(route('dashboard'))->assertOk()
-        ->assertSee('Call the homeowner')->assertSee($ready->account->display_name)->assertSee($ready->title)->assertSee($link($ready));
+        ->assertSee('Prepare welcome call')->assertSee($ready->account->display_name)->assertSee($ready->title)->assertSee($link($ready));
     $page->assertSeeInOrder([$link($held), $held->account->display_name, $link($held)])
         ->assertDontSee(route('customers.journey', ['account' => $held->account_id, 'project' => $held->id]))
         ->assertSee('Review handoff')->assertSee('Finance');
@@ -217,10 +217,10 @@ test('production sees its released assigned work and finance can open final bill
     $finished = soldProject($location, $rep, ['title' => 'Signed interior', 'production_state' => ProjectProductionState::SignedOff]);
 
     $customerJob = fn (Project $job): string => route('customers.journey', ['account' => $job->account_id, 'project' => $job->id, 'queue' => 'home']);
-    $this->actingAs($pm)->get(route('dashboard'))->assertOk()->assertSeeInOrder([$customerJob($ready), $ready->account->display_name, 'Call the homeowner'])
+    $this->actingAs($pm)->get(route('dashboard'))->assertOk()->assertSeeInOrder([$customerJob($ready), $ready->account->display_name, 'Prepare welcome call'])
         ->assertSee('Ready exterior')->assertSee('#project-step-welcome')->assertDontSee('Held fence')->assertDontSee('Review final billing');
     $this->actingAs($finance)->get(route('dashboard'))->assertOk()->assertSeeInOrder([$customerJob($finished), $finished->account->display_name, 'Review final billing'])
-        ->assertSeeHtml(route('projects.show', $finished).'#project-step-payments')->assertDontSee('Call the homeowner');
+        ->assertSeeHtml(route('projects.show', $finished).'#project-step-payments')->assertDontSee('Prepare welcome call');
     $this->get($customerJob($finished))->assertOk()->assertSee($finished->title)->assertSee('My work today');
 });
 

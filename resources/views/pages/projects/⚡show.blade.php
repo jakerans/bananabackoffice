@@ -351,7 +351,7 @@ new #[Title('Project')] class extends Component {
         $this->dispatch('project-readiness-changed');
 
         Flux::modal('welcome-call')->close();
-        Flux::toast(variant: 'success', text: __('Welcome call ticked.'));
+        Flux::toast(variant: 'success', text: __('Welcome call logged.'));
     }
 
     public function openUndoWelcomeCall(): void
@@ -375,7 +375,7 @@ new #[Title('Project')] class extends Component {
         $this->dispatch('project-readiness-changed');
 
         Flux::modal('undo-welcome-call')->close();
-        Flux::toast(variant: 'success', text: __('Unticked. This project is waiting for its welcome call again.'));
+        Flux::toast(variant: 'success', text: __('Call log reversed. The welcome call is due again.'));
     }
 
     public function openTimeframe(): void
@@ -627,6 +627,13 @@ new #[Title('Project')] class extends Component {
                 $timeframe = RoughTimeframe::of($project);
                 $callDueAt = RoughTimeframe::welcomeCallDueAt($project);
                 $callIsBehind = RoughTimeframe::welcomeCallIsBehind($project);
+                $contact = $project->contact;
+                $callName = trim($contact?->first_name ?? '') ?: ($contact?->fullName() ?? $project->account->display_name);
+                $primaryPhone = $contact?->displayPhone();
+                $phone = $primaryPhone ?? $contact?->displayAlternatePhone();
+                $dialNumber = $primaryPhone === null
+                    ? ($contact?->alternate_phone_normalized ?? $contact?->alternate_phone)
+                    : ($contact->phone_normalized ?? $contact->phone);
             @endphp
 
             <div id="project-step-pre-production" class="flex scroll-mt-20 flex-col gap-5 rounded-xl border border-zinc-200 bg-card p-5" data-test="project-pre-production">
@@ -635,7 +642,7 @@ new #[Title('Project')] class extends Component {
                     <flux:subheading>{{ __('What this job has and still needs before it is scheduled.') }}</flux:subheading>
                 </div>
 
-                <div id="project-step-welcome" class="flex scroll-mt-20 flex-wrap items-start justify-between gap-3" data-test="project-welcome-call">
+                <div id="project-step-welcome" class="flex scroll-mt-20 flex-col items-start gap-3" data-test="project-welcome-call">
                     <div class="flex min-w-0 flex-1 flex-col gap-1">
                         <div class="text-sm font-medium text-zinc-500">{{ __('Welcome call') }}</div>
 
@@ -645,7 +652,7 @@ new #[Title('Project')] class extends Component {
                                 <div class="whitespace-pre-line text-sm text-zinc-700">&ldquo;{{ $project->welcome_call_note }}&rdquo;</div>
                             @endif
                             <div class="text-sm text-zinc-500">
-                                {{ __('Ticked by') }} {{ $project->welcome_call_by_name ?? __('Unknown') }}@if ($project->welcome_call_recorded_at !== null) &middot; <x-local-time :at="$project->welcome_call_recorded_at" />@endif
+                                {{ __('Logged by :name', ['name' => $project->welcome_call_by_name ?? __('Unknown')]) }}@if ($project->welcome_call_recorded_at !== null) &middot; <x-local-time :at="$project->welcome_call_recorded_at" />@endif
                             </div>
                         @else
                             <div class="flex flex-wrap items-center gap-2 text-ink" data-test="welcome-call-waiting">
@@ -657,12 +664,11 @@ new #[Title('Project')] class extends Component {
                             <div class="text-sm text-ink">
                                 {{ $project->contact?->fullName() ?? $project->account->display_name }} &middot; {{ $project->property->summary() }}
                             </div>
-                            @if ($project->contact?->displayPhone() !== null)
-                                <flux:link :href="'tel:'.($project->contact->phone_normalized ?? $project->contact->phone)" class="self-start text-sm">{{ __('Call :phone', ['phone' => $project->contact->displayPhone()]) }}</flux:link>
-                            @endif
-                            @if (filled($project->handoff?->promises))
-                                <div class="whitespace-pre-line text-sm">{{ __('Promised at the sale') }} &middot; {{ $project->handoff->promises }}</div>
-                            @endif
+                            @cannot('managePreProduction', $project)
+                                @if (filled($project->handoff?->promises))
+                                    <div class="whitespace-pre-line text-sm">{{ __('Promised at the sale') }} &middot; {{ $project->handoff->promises }}</div>
+                                @endif
+                            @endcannot
                             @if ($callDueAt !== null)
                                 <div class="text-sm text-zinc-500" data-test="welcome-call-due">
                                     @if ($project->deposit_paid_at !== null)
@@ -677,12 +683,23 @@ new #[Title('Project')] class extends Component {
                     </div>
 
                     @can('managePreProduction', $project)
-                        @if ($project->welcome_call_on === null)
-                            <flux:button variant="primary" class="shrink-0" wire:click="openWelcomeCall" data-test="tick-welcome-call">{{ __('Welcome call made') }}</flux:button>
-                        @else
-                            <flux:button size="sm" variant="ghost" class="shrink-0" wire:click="openUndoWelcomeCall" data-test="untick-welcome-call">{{ __('Untick') }}</flux:button>
-                        @endif
+                        <x-project.welcome-call-brief :project="$project" />
                     @endcan
+
+                    @if ($project->welcome_call_on === null)
+                        <div class="flex flex-wrap items-center gap-3">
+                            @if ($phone !== null)
+                                <flux:button variant="primary" icon="phone" :href="'tel:'.$dialNumber">{{ __('Call :name', ['name' => $callName]) }} · {{ $phone }}</flux:button>
+                            @else
+                                <span class="text-sm text-zinc-600">{{ __('No phone number on file for :name.', ['name' => $callName]) }}</span>
+                            @endif
+                            @can('managePreProduction', $project)
+                                <flux:button wire:click="openWelcomeCall" data-test="tick-welcome-call">{{ __('Log welcome call') }}</flux:button>
+                            @endcan
+                        </div>
+                    @elsecan('managePreProduction', $project)
+                        <flux:button size="sm" variant="ghost" wire:click="openUndoWelcomeCall" data-test="untick-welcome-call">{{ __('Undo call log') }}</flux:button>
+                    @endif
                 </div>
 
                 <div id="project-step-timeframe" class="flex scroll-mt-20 items-start justify-between gap-3 border-t border-zinc-200 pt-5" data-test="project-timeframe">
@@ -922,8 +939,8 @@ new #[Title('Project')] class extends Component {
         <flux:modal name="welcome-call" class="w-full max-w-lg">
             <form wire:submit="saveWelcomeCall" class="flex flex-col gap-5">
                 <div>
-                    <flux:heading size="lg">{{ __('Welcome call made') }}</flux:heading>
-                    <flux:subheading>{{ __('Tick this once the customer has had their welcome call. Nothing is sent to the customer.') }}</flux:subheading>
+                    <flux:heading size="lg">{{ __('Log welcome call') }}</flux:heading>
+                    <flux:subheading>{{ __('Record the call date and any notes for Production.') }}</flux:subheading>
                 </div>
 
                 <flux:input wire:model="welcomeCallOn" type="date" :label="__('Day of the call')" class="max-w-52" data-test="welcome-call-on" />
@@ -935,20 +952,20 @@ new #[Title('Project')] class extends Component {
                         <flux:button type="button" variant="ghost">{{ __('Cancel') }}</flux:button>
                     </flux:modal.close>
 
-                    <flux:button type="submit" variant="primary" data-test="save-welcome-call">{{ __('Tick it') }}</flux:button>
+                    <flux:button type="submit" variant="primary" data-test="save-welcome-call">{{ __('Save call') }}</flux:button>
                 </div>
             </form>
         </flux:modal>
 
         <x-confirmation-modal
             name="undo-welcome-call"
-            :title="__('Untick the welcome call?')"
-            :description="__('For one ticked by mistake. This project will wait for its welcome call again.')"
+            :title="__('Undo the welcome call log?')"
+            :description="__('The welcome call will be due again. The job history keeps the correction.')"
             action="undoWelcomeCall"
-            :confirm-label="__('Untick')"
+            :confirm-label="__('Undo call log')"
             confirm-variant="primary"
         >
-            <flux:textarea wire:model="welcomeCallUndoNote" rows="2" :label="__('Why it is being unticked (required)')" data-test="welcome-call-undo-note" />
+            <flux:textarea wire:model="welcomeCallUndoNote" rows="2" :label="__('Reason for undoing the call log (required)')" data-test="welcome-call-undo-note" />
         </x-confirmation-modal>
 
         <flux:modal name="project-timeframe" class="w-full max-w-lg">

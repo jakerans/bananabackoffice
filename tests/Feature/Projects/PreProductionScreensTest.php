@@ -7,6 +7,7 @@ use App\Enums\Role;
 use App\Models\Location;
 use App\Models\Project;
 use App\Models\User;
+use Dom\HTMLDocument;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
@@ -77,6 +78,44 @@ test('a project has its pre-production part once a production manager has it', f
         ->assertSeeHtml('data-test="set-timeframe"');
 });
 
+test('the assigned manager prepares a manually sold job before dialing and can review its brief after logging the call', function () {
+    $project = $this->project;
+    $contact = $project->lead->contact;
+    $contact->forceFill([
+        'alternate_phone' => $contact->phone,
+        'alternate_phone_normalized' => $contact->phone_normalized,
+        'phone' => null,
+        'phone_normalized' => null,
+    ])->save();
+    $project->forceFill(['contact_id' => $contact->id])->save();
+    $journey = route('customers.journey', ['account' => $project->account_id, 'project' => $project->id, 'stage' => 'production']);
+    $page = $this->actingAs($this->pat)->get($journey)->assertOk()->assertSee('Prepare welcome call');
+    $document = HTMLDocument::createFromString($page->getContent(), LIBXML_NOERROR);
+    $panel = $document->querySelector('#project-step-welcome');
+    $brief = $panel->querySelector('[data-test="welcome-call-brief"]');
+    $dial = $panel->querySelector('a[href^="tel:"]');
+    expect($brief->hasAttribute('open'))->toBeTrue()
+        ->and($brief->textContent)->toContain('No signed scope recorded.', 'Sales handoff', 'Sales timing notes', 'No rough start window recorded.',
+            handoffAnswers()['includedScope'], handoffAnswers()['conditionPrep'],
+            handoffAnswers()['promises'], handoffAnswers()['timing'], handoffAnswers()['access'])
+        ->and($dial->getAttribute('href'))->toBe('tel:'.$contact->alternate_phone_normalized)
+        ->and($dial->textContent)->toContain('Call '.$contact->first_name, $contact->displayAlternatePhone())
+        ->and($panel->textContent)->toContain('Log welcome call');
+    expect(strpos($document->saveHtml($panel), 'data-test="welcome-call-brief"'))->toBeLessThan(strpos($document->saveHtml($panel), 'href="tel:'));
+    $this->actingAs($this->pam)->get(route('projects.show', $project))->assertOk()->assertDontSeeHtml('data-test="welcome-call-brief"');
+
+    preProductionPage($this->pat, $project)->call('openWelcomeCall')->assertSee('Save call')
+        ->set('welcomeCallNote', 'Confirmed access with the homeowner.')->call('saveWelcomeCall')->assertHasNoErrors();
+    $saved = $this->actingAs($this->pat)->get($journey)->assertOk()->assertSee('Set the rough timeframe')
+        ->assertSee('Confirmed access with the homeowner.')->assertDontSee('Prepare welcome call');
+    $document = HTMLDocument::createFromString($saved->getContent(), LIBXML_NOERROR);
+    $next = $document->querySelector('[data-test="journey-next-step"]');
+    $brief = $document->querySelector('#project-step-welcome [data-test="welcome-call-brief"]');
+    expect($next->textContent)->toContain($this->pat->name, 'Set the rough timeframe')
+        ->and($brief->hasAttribute('open'))->toBeFalse()
+        ->and($brief->textContent)->toContain(handoffAnswers()['includedScope']);
+});
+
 test('the production manager ticks the welcome call from the page, and can untick it', function () {
     preProductionPage($this->pat, $this->project)
         ->call('openWelcomeCall')
@@ -125,6 +164,10 @@ test('the rough timeframe is set and changed from the page, and what it was is s
         ->assertSee('Work expected to start between Nov 24, 2026 and Dec 12, 2026. Not a booked date.')
         ->assertSee('After the roof is done.')
         ->assertDontSeeHtml('data-test="timeframe-history"');
+    $document = HTMLDocument::createFromString($page->html(), LIBXML_NOERROR);
+    $brief = $document->querySelector('#project-step-welcome [data-test="welcome-call-brief"]');
+    expect($brief->textContent)->toContain('Estimated start between Nov 24, 2026 and Dec 12, 2026.', 'After the roof is done.')
+        ->not->toContain('No rough start window recorded.');
 
     // Changing it asks why, and starts from what is there.
     $page->call('openTimeframe')

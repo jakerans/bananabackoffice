@@ -3,12 +3,27 @@
 How this file is used: [../collaboration.md](../collaboration.md), "Review handoff".
 No secrets or customer information belong here.
 
-**Updated:** 2026-12-07
+**Updated:** 2026-12-10
 
 **State:** production is deployed (2026-11-03) and first use goes ahead now;
 the restore drill waits until later (decision 217). The plan:
 [../slice-30-production-readiness-plan.md](../slice-30-production-readiness-plan.md),
 "Step 30c: the plan", 30c-5.
+
+## Reviewing the Production welcome call on staging
+
+1. As the assigned Production Manager, choose **Prepare welcome call** on
+   Home for a sample job with an outstanding call and rough timeframe. Find
+   the same action on its Customer page. Both should open the same job at
+   its welcome-call section.
+2. Before dialing, identify the commitments from Sales and the rough
+   start window to discuss. Check that **Call {contact}** names the right
+   person and targets their sample phone number. The call should still be due.
+3. Choose **Log welcome call**, enter the day of the sample conversation
+   and an optional note, then choose **Save call**. Reopen the job and
+   check the date, note and staff name on the completed call.
+4. Follow **Set the rough timeframe**. Check that you can record the
+   earliest and latest expected start for the same job.
 
 ## Reviewing the Customer page
 

@@ -1472,6 +1472,15 @@ eligible local Production Managers before deposit clearance. While the job
 is held, Finance owns the deposit and Production can review what was sold.
 Assignment and the welcome call follow release under the existing rules.
 
+**Preparing for the welcome call (Jacob, 2026-12-10).** Home and the
+selected job's next step take the assigned Production Manager to the
+welcome-call section of that job. Show the Sales handoff commitments and
+the rough start window to discuss before the manager opens the contact's
+dialer. After the conversation, the manager saves the call date and any
+note. Saving creates the completion record with its author and timestamp.
+If a rough timeframe is still due, the next step is to record the earliest
+and latest expected start. The existing scheduling and audit rules apply.
+
 Each new feature identifies its responsible role, customer stage, entry
 condition and destination after save. Name actions that actually send
 customer communication separately from actions that record a conversation.

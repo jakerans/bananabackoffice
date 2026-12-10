@@ -3,6 +3,7 @@
 use App\Actions\Agreements\SignAgreement;
 use App\Actions\Estimates\SaveHomeownerPresentation;
 use App\Actions\Projects\RecordPayments;
+use App\Actions\Projects\TakeProject;
 use App\Actions\Proposals\CorrectProposalResult;
 use App\Actions\Proposals\RecordProposalResult;
 use App\Enums\AppointmentState;
@@ -23,6 +24,7 @@ use App\Models\Proposal;
 use App\Models\User;
 use App\Support\Projects\HandoffDraft;
 use App\Support\Projects\WorkFromEstimate;
+use Dom\HTMLDocument;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
@@ -344,6 +346,28 @@ test('a signed agreement is never deleted', function () {
     $agreement = signFor($this->estimate, $this->frontOnly->id, $this->sam);
 
     expect(fn () => $agreement->delete())->toThrow(LogicException::class);
+});
+
+test('the welcome call agenda uses this job’s signed choice and the promises Sales handed to Production', function () {
+    $otherEstimate = estimateFor($this->lead->fresh(), $this->sam, ['Garage ceiling' => '900']);
+    app(SaveHomeownerPresentation::class)->handle($this->estimate, ['preparation' => 'Protect the entry tiles.', 'exclusions' => 'Skip the upper balcony.'], $this->sam);
+    $this->frontOnly->forceFill(['description' => 'Refinish the front entrance.'])->save();
+    $this->wholeExterior->forceFill(['description' => 'Paint the entire garden wall.'])->save();
+    $job = signFor($this->estimate, $this->frontOnly->id, $this->sam)->proposal->project;
+    $other = presentEstimate($otherEstimate, $this->sam, [$this->appointment->id]);
+    app(RecordProposalResult::class)->handle($this->lead->fresh(), $other, 'sold', ['optionId' => $otherEstimate->options->first()->id], $this->sam);
+    completeHandoff($other->project, $this->sam, ['promises' => 'Only the garage uses the back gate.']);
+    completeHandoff($job, $this->sam, ['includedScope' => HandoffDraft::for($job)['includedScope'], 'promises' => 'Leave the front door usable overnight.']);
+    app(RecordPayments::class)->changeDeposit($job, '0', 'Deposit waived for this test.', $this->manager);
+    $pm = User::factory()->withRoleAt(Role::ProductionManager, $this->lakeview)->create();
+    app(TakeProject::class)->handle($job, $pm);
+
+    $page = $this->actingAs($pm)->get(route('customers.journey', ['account' => $job->account_id, 'project' => $job, 'stage' => 'production']))->assertOk();
+    $document = HTMLDocument::createFromString($page->getContent(), LIBXML_NOERROR);
+    $brief = $document->querySelector('#project-step-welcome [data-test="welcome-call-brief"]');
+    expect($brief->textContent)->toContain('Signed agreement', 'Front only', 'Refinish the front entrance.', 'Protect the entry tiles.',
+        'Skip the upper balcony.', 'Leave the front door usable overnight.')
+        ->not->toContain('Paint the entire garden wall.', 'Only the garage uses the back gate.');
 });
 
 test('Production reads the signed prep once and keeps extra crew instructions in the handoff review', function (bool $released, ?string $separator, string $salesPrep) {

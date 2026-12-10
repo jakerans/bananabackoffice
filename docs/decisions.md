@@ -4978,6 +4978,20 @@ Customer page shows a reminder only when the selected job qualifies for
 that rep. Its action opens that job's handoff, or its signing visit's
 report first when the rep still owes the report.
 
+## Preparing and logging the Production welcome call (2026-12-10)
+
+Jacob approved **Prepare welcome call** as the action on Home and on the
+Customer page when the assigned Production Manager owes the call. It opens
+the selected job. Before dialing, the manager can read what Sales promised
+and see the prompt to discuss the earliest and latest likely start with the
+homeowner. **Call {contact}** opens the device dialer for the named contact
+when a phone number is available.
+
+After the conversation, **Log welcome call** opens the form for the call
+date and optional note. **Save call** records completion, who
+logged it and when. The job then prompts for its rough timeframe if that
+is still outstanding. Changes to a completed call keep their audit history.
+
 ## Future decisions already constrained by the brief
 
 - Estimates hold any number of named, ordered options. No fixed tiers.

@@ -8,6 +8,11 @@ and MySQL 8.4 CI, and was merged into `main` on 2026-10-07.
 
 ## Canonical target and compatibility migration
 
+**Production welcome call, 2026-12-10.** On Home or the Customer page,
+**Prepare welcome call** opens the assigned job's call preparation.
+The Production Manager can choose **Call {contact}** to dial, then
+**Log welcome call** and **Save call** after the conversation.
+
 **Customer work page, 2026-12-07.** Open a customer from the directory to
 see their active inquiry or job. If there are several, select one by its
 work and service address. Use the work selector on the Customer page to

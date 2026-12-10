@@ -90,7 +90,7 @@ final readonly class JobJourneyStep
             $due = RoughTimeframe::welcomeCallDueAt($job)?->timezone(CallingHours::timezoneFor($job->location));
             $detail = $due === null ? __('Introduce yourself and review the promises made at the sale.') : __('Welcome call due :when.', ['when' => $due->format('M j, g:i A T')]);
 
-            return $this->step('production', __('Call the homeowner'), $pm, $detail, $this->journey('production', 'project-step-welcome', 'managePreProduction'));
+            return $this->step('production', __('Prepare welcome call'), $pm, $detail, $this->journey('production', 'project-step-welcome', 'managePreProduction'));
         }
 
         if ($preparing && RoughTimeframe::of($job) === null) {
