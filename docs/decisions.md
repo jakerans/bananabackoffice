@@ -5118,6 +5118,17 @@ Manager responsible for verifying the repair. **Mark repair verified**
 records who actually verified it and the day. Homeowner signoff still
 requires every open punch item to be verified.
 
+## Phone signoff and numbered costing jobs (2026-12-11)
+
+Jacob approved showing the job number on Home and opening the complete
+list of jobs awaiting that manager’s cost submission in their working
+location context. Each row opens its own job. A missing payout takes the
+manager to the relevant package. A submitted job leaves this list.
+
+Recording a phone signoff saves the current method, response and note on
+the first click. A satisfied homeowner may supply a signed sheet by
+phone. The existing in-person requirement and open-punch rules still apply.
+
 ## Future decisions already constrained by the brief
 
 - Estimates hold any number of named, ordered options. No fixed tiers.

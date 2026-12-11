@@ -442,14 +442,14 @@ new class extends Component {
                 <flux:input wire:model="completionPerson" maxlength="120" :label="$stepKind === 'signoff' ? __('Who gave the response?') : __('Who')" data-test="completion-person" />
 
                 @if ($stepKind === 'signoff')
-                    <flux:select wire:model.live="signoffMethod" :label="__('How did they respond?')" data-test="signoff-method">
+                    <flux:select wire:model="signoffMethod" :label="__('How did they respond?')" data-test="signoff-method">
                         <flux:select.option value="">{{ __('Choose a method') }}</flux:select.option>
                         @foreach (ColorApprovalMethod::cases() as $method)
                             <flux:select.option :value="$method->value" wire:key="signoff-method-{{ $method->value }}">{{ __($method->label()) }}</flux:select.option>
                         @endforeach
                     </flux:select>
 
-                    <flux:radio.group wire:model.live="signoffResponse" :label="__('What did the homeowner say?')" data-test="signoff-response">
+                    <flux:radio.group wire:model="signoffResponse" :label="__('What did the homeowner say?')" data-test="signoff-response">
                         <flux:radio value="satisfied" :label="__('They are 100% satisfied')" />
                         <flux:radio value="concerns" :label="__('They still have concerns')" />
                     </flux:radio.group>
@@ -458,15 +458,34 @@ new class extends Component {
                 <flux:input wire:model="completionDay" type="date" :label="__('Day')" class="max-w-52" data-test="completion-day" />
 
                 {{-- Required in person, asked for otherwise (slice 45, step 45b; decision 244). --}}
-                @if ($stepKind === 'signoff' && $signoffResponse === 'satisfied')
-                    <div class="flex flex-col gap-2" data-test="signed-sheet-field">
-                        <flux:input type="file" wire:model="signedSheet" accept=".pdf,.jpg,.jpeg,.png,.heic,application/pdf,image/jpeg,image/png,image/heic" :label="$signoffMethod === ColorApprovalMethod::InPerson->value ? __('The walkthrough sheet they signed (required)') : __('The walkthrough sheet they signed, if there is one')" :description="__('A photo (JPEG, PNG or HEIC) or a PDF, up to 20 MB.')" data-test="signed-sheet-file" />
+                @if ($stepKind === 'signoff')
+                    <div x-cloak x-show="$wire.signoffResponse === 'satisfied'" class="flex flex-col gap-2" data-test="signed-sheet-field">
+                        <flux:field>
+                            <flux:label>
+                                <span x-show="$wire.signoffMethod === 'in_person'">{{ __('The walkthrough sheet they signed (required)') }}</span>
+                                <span x-show="$wire.signoffMethod !== 'in_person'">{{ __('The walkthrough sheet they signed, if there is one') }}</span>
+                            </flux:label>
+                            <flux:description>{{ __('A photo (JPEG, PNG or HEIC) or a PDF, up to 20 MB.') }}</flux:description>
+                            <flux:input type="file" wire:model="signedSheet" accept=".pdf,.jpg,.jpeg,.png,.heic,application/pdf,image/jpeg,image/png,image/heic" data-test="signed-sheet-file" />
+                            <flux:error name="signedSheet" />
+                        </flux:field>
                         <flux:text size="sm" wire:loading wire:target="signedSheet">{{ __('Uploading...') }}</flux:text>
                         <flux:error name="attachment" />
                     </div>
                 @endif
 
-                <flux:textarea wire:model="completionNote" rows="2" :label="$stepKind === 'signoff' && $signoffResponse === 'concerns' ? __('What they are not satisfied with (required)') : __('Note (optional)')" data-test="completion-note" />
+                <flux:field>
+                    <flux:label>
+                        @if ($stepKind === 'signoff')
+                            <span x-show="$wire.signoffResponse === 'concerns'">{{ __('What they are not satisfied with (required)') }}</span>
+                            <span x-show="$wire.signoffResponse !== 'concerns'">{{ __('Note (optional)') }}</span>
+                        @else
+                            {{ __('Note (optional)') }}
+                        @endif
+                    </flux:label>
+                    <flux:textarea wire:model="completionNote" rows="2" data-test="completion-note" />
+                    <flux:error name="completionNote" />
+                </flux:field>
 
                 <div class="flex justify-end gap-2">
                     <flux:modal.close>

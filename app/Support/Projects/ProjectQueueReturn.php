@@ -15,6 +15,9 @@ final class ProjectQueueReturn
     public static function parameters(array $query, User $viewer): array
     {
         $queue = $query['queue'] ?? null;
+        if ($queue === 'awaiting-costs' && $viewer->can(Permission::ProductionAccess)) {
+            return ['queue' => 'awaiting-costs'];
+        }
         if ($queue === 'home' && ($viewer->locationsWhere(Permission::ProductionAccess)->isNotEmpty()
             || $viewer->canAny([Permission::SalesAccess, Permission::FinanceAccess]))) {
             return ['queue' => 'home'];
@@ -52,6 +55,10 @@ final class ProjectQueueReturn
     {
         if (($parameters['queue'] ?? null) === 'home') {
             return ['label' => __('My work today'), 'url' => route('dashboard'), 'route' => 'dashboard'];
+        }
+
+        if (($parameters['queue'] ?? null) === 'awaiting-costs') {
+            return ['label' => __('Jobs awaiting costs'), 'url' => route('production.awaiting-costs'), 'route' => 'production.awaiting-costs'];
         }
 
         $target = match ($parameters['queue'] ?? null) {

@@ -199,7 +199,7 @@ final readonly class MyWorkToday
                 continue;
             }
             $tasks[] = [
-                'customer' => $job->account->display_name, 'action' => Lang::string('Complete sales handoff'),
+                'customer' => $job->customerAndJobNumber(), 'action' => Lang::string('Complete sales handoff'),
                 'customerUrl' => $this->projectCustomerUrl($job),
                 'detail' => $job->title.' · '.$job->location->name, 'url' => route('projects.handoff', $job),
             ];
@@ -260,6 +260,20 @@ final readonly class MyWorkToday
     {
         return $this->viewer->can('viewOnJourney', [$job, $job->account_id])
             ? route('customers.journey', ['account' => $job->account_id, 'project' => $job->id, 'queue' => 'home']) : null;
+    }
+
+    /** @return Builder<Project> */
+    public function awaitingCosts(): Builder
+    {
+        $locations = $this->viewer->locationsWhere(Permission::ProductionAccess)
+            ->filter(fn (Location $location): bool => ($this->context->isAllLocations || $this->context->is($location))
+                && $this->viewer->hasPermissionAt(Permission::ViewProjects, $location)
+                && $this->viewer->hasPermissionAt(Permission::ViewPayouts, $location));
+
+        return Project::query()->standing()->whereIn('location_id', $locations->modelKeys())
+            ->where('production_manager_id', $this->viewer->id)
+            ->where('production_state', ProjectProductionState::SignedOff)
+            ->whereDoesntHave('jobCostingSteps');
     }
 
     /** @return list<Task> */
@@ -352,7 +366,7 @@ final readonly class MyWorkToday
             }
             $job = $package->project;
             $starts[] = [
-                'customer' => $job->account->display_name, 'package' => $package->name, 'location' => $job->location->name,
+                'customer' => $job->customerAndJobNumber(), 'package' => $package->name, 'location' => $job->location->name,
                 'date' => JobJourneyStep::crewStartLabel($package->scheduled_first_day, RoughTimeframe::today($job->location)),
                 'url' => route('customers.journey', ['account' => $job->account_id, 'project' => $job->id, 'stage' => 'production', 'queue' => 'home']).'#work-schedule-'.$package->id,
             ];
@@ -401,7 +415,7 @@ final readonly class MyWorkToday
         foreach ($packages as $package) {
             if ($package->latestDailyUpdate !== null) {
                 $job = $package->project;
-                $rows[] = ['customer' => $job->account->display_name, 'package' => $package->name, 'author' => $package->latestDailyUpdate->recorded_by_name,
+                $rows[] = ['customer' => $job->customerAndJobNumber(), 'package' => $package->name, 'author' => $package->latestDailyUpdate->recorded_by_name,
                     'url' => route('customers.journey', ['account' => $job->account_id, 'project' => $job->id, 'stage' => 'production', 'queue' => 'home']).'#work-progress-'.$package->id,
                     'finishUrl' => $this->crewFinishUrl($package)];
             }
@@ -452,7 +466,7 @@ final readonly class MyWorkToday
     /** @return Task */
     private function jobTask(Project $job, string $action, string $url): array
     {
-        return ['customer' => $job->account->display_name, 'customerUrl' => $this->projectCustomerUrl($job), 'action' => $action,
+        return ['customer' => $job->customerAndJobNumber(), 'customerUrl' => $this->projectCustomerUrl($job), 'action' => $action,
             'detail' => $job->title.' · '.$job->location->name, 'url' => ProjectQueueReturn::carry($url, ['queue' => 'home'])];
     }
 
@@ -496,7 +510,7 @@ final readonly class MyWorkToday
             ->orderByDesc(ProjectHandoff::query()->select('completed_at')->whereColumn('project_id', 'projects.id'))
             ->orderByDesc('id')->limit(self::PER_LIST)->get()
             ->map(fn (Project $job): array => [
-                'customer' => $job->account->display_name,
+                'customer' => $job->customerAndJobNumber(),
                 'customerUrl' => JobJourneyStep::reviewHandoffUrl($job, ['queue' => 'home']),
                 'action' => $job->proposal->getAttribute('agreement_exists') ? Lang::string('Review signed scope') : Lang::string('Review handoff'),
                 'detail' => Lang::string('Handoff from :name', ['name' => $job->handoff->completed_by_name ?? $job->salesperson_name ?? Lang::string('Sales')]).' · '.$job->title.' · '.$job->location->name,
@@ -520,7 +534,7 @@ final readonly class MyWorkToday
         foreach ($payments as $payment) {
             $job = $payment->project;
             if ($this->viewer->can('approvePayments', $job)) {
-                $tasks[] = ['customer' => $job->account->display_name, 'action' => __('Review the payment'),
+                $tasks[] = ['customer' => $job->customerAndJobNumber(), 'action' => __('Review the payment'),
                     'customerUrl' => $this->projectCustomerUrl($job),
                     'detail' => $job->title.' · '.$job->location->name, 'url' => route('projects.show', $job).'#payment-'.$payment->id];
             }
@@ -531,7 +545,7 @@ final readonly class MyWorkToday
                 ->with(['account', 'location'])->orderBy('sold_at')->orderBy('id')->limit(self::PER_LIST - count($tasks))->get();
             foreach ($jobs as $job) {
                 if ($this->viewer->can('recordPayments', $job)) {
-                    $tasks[] = ['customer' => $job->account->display_name, 'action' => __('Review final billing'),
+                    $tasks[] = ['customer' => $job->customerAndJobNumber(), 'action' => __('Review final billing'),
                         'customerUrl' => $this->projectCustomerUrl($job),
                         'detail' => $job->title.' · '.$job->location->name, 'url' => route('projects.show', $job).'#project-step-payments'];
                 }

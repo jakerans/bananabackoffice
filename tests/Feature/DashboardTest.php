@@ -324,6 +324,35 @@ test('production sees its released assigned work and finance can open final bill
     $this->get($customerJob($finished))->assertOk()->assertSee($finished->title)->assertSee('My work today');
 });
 
+test('the complete costing list distinguishes jobs for one customer beyond the Home preview', function () {
+    $location = Location::factory()->create();
+    $other = Location::factory()->create();
+    $rep = User::factory()->withRoleAt(Role::SalesConsultant, $location)->withRoleAt(Role::SalesConsultant, $other)->create();
+    $pm = User::factory()->withRoleAt(Role::ProductionManager, $location)->withRoleAt(Role::ProductionManager, $other)->create();
+    $attributes = ['production_state' => ProjectProductionState::SignedOff, 'production_manager_id' => $pm->id, 'production_manager_name' => $pm->name];
+    $first = soldProject($location, $rep, $attributes);
+    $second = soldProject($location, $rep, ['account_id' => $first->account_id, ...$attributes]);
+    $third = soldProject($location, $rep, ['account_id' => $first->account_id, ...$attributes]);
+    $outside = soldProject($other, $rep, $attributes);
+    $unassigned = soldProject($location, $rep, ['production_state' => ProjectProductionState::SignedOff]);
+    foreach ([$first, $second, $third] as $job) {
+        completeHandoff($job, $rep);
+    }
+    $this->actingAs($pm)->withSession([CurrentLocation::SESSION_KEY => $location->id]);
+    $this->get(route('dashboard'))->assertOk()->assertSee($first->customerAndJobNumber())
+        ->assertSee('View all jobs awaiting costs')->assertDontSee($third->customerAndJobNumber());
+
+    $list = $this->get(route('production.awaiting-costs'))->assertOk()
+        ->assertDontSee($outside->customerAndJobNumber())->assertDontSee($unassigned->customerAndJobNumber());
+    foreach ([$first, $second, $third] as $job) {
+        $url = route('projects.show', ['project' => $job, 'queue' => 'awaiting-costs']).'#project-step-costing';
+        $list->assertSee($job->customerAndJobNumber())->assertSee($url);
+    }
+    $this->get($url)->assertOk()->assertSee('Job costing · Job #'.$third->id)->assertSee('Back to Jobs awaiting costs');
+    app(RecordJobCosts::class)->submit($third, $pm);
+    $this->get(route('production.awaiting-costs'))->assertOk()->assertDontSee($third->customerAndJobNumber());
+});
+
 test('Home keeps the right branch and owner on each job through financial close and reopening', function () {
     $this->travelTo('2026-12-11 17:00:00');
     $here = Location::factory()->create();

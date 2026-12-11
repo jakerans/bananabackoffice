@@ -313,7 +313,7 @@ new class extends Component {
 
     <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
-            <flux:heading size="lg" level="2">{{ __('Job costing') }}</flux:heading>
+            <flux:heading size="lg" level="2">{{ __('Job costing') }} · {{ __('Job #:number', ['number' => $projectId]) }}</flux:heading>
             <flux:subheading>{{ __('The budget, and every direct cost with its receipt. Before allocations, which Finance adds at the monthly close.') }}</flux:subheading>
         </div>
 

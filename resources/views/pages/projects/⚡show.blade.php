@@ -482,7 +482,7 @@ new #[Title('Project')] class extends Component {
                     <flux:badge size="sm" color="zinc" data-test="project-payment-state">{{ __('Payment: :state', ['state' => mb_strtolower(__(Payments::for($project)->stateLabel()))]) }}</flux:badge>
                 @endif
 
-                <span class="text-sm text-zinc-600">{{ $project->location->name }}</span>
+                <span class="text-sm text-zinc-600">{{ __('Job #:number', ['number' => $project->id]) }} · {{ $project->location->name }}</span>
             </div>
         </div>
         @endunless

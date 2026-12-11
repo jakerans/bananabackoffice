@@ -71,6 +71,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('projects/{project}/work-orders/{workPackage}/pdf', DownloadWorkOrderController::class)->can('viewPayouts', 'project')->scopeBindings()->name('projects.work-order.pdf');
     Route::get('projects/{project}/work-orders/{workPackage}/photos/{photo}', WorkOrderPhotoController::class)->can('viewPayouts', 'project')->scopeBindings()->name('projects.work-order.photo');
     Route::livewire('production/workspace', 'pages::production.workspace')->can(Permission::ProductionAccess)->name('production.workspace');
+    Route::livewire('production/awaiting-costs', 'pages::production.awaiting-costs')->can(Permission::ProductionAccess)->name('production.awaiting-costs');
     Route::livewire('production/schedule', 'pages::production.schedule')->can(Permission::ProductionAccess)->name('production.schedule');
     // Warranty (slice 22): the cases at the Location, and each case on its job.
     Route::livewire('production/warranty', 'pages::production.warranty')->can(Permission::ProductionAccess)->name('production.warranty');

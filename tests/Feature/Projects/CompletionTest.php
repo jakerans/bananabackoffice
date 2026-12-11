@@ -275,6 +275,29 @@ test('the page takes the job from inspection to signoff, and the project shows S
         ->assertSee('Customer signed off, 100% satisfied');
 });
 
+test('the first phone signoff submission records the current answers together without a sheet', function () {
+    inspected($this);
+    walkedThrough($this);
+
+    Livewire::actingAs($this->pat)->test('pages::projects.completion', ['project' => $this->project])
+        ->call('openStep', 'signoff')
+        ->assertSeeHtml('wire:model="signoffMethod"')
+        ->assertSeeHtml('wire:model="signoffResponse"')
+        ->assertSeeHtml('data-test="signed-sheet-file"')
+        ->update(
+            calls: [['method' => 'saveStep', 'params' => [], 'path' => '']],
+            updates: ['signoffMethod' => 'phone', 'signoffResponse' => 'satisfied', 'completionNote' => 'Homeowner accepted the hallway repair.'],
+        )
+        ->assertHasNoErrors()
+        ->assertSee('signed off by phone')
+        ->assertSee('After signoff');
+
+    $signoff = ProjectCompletionStep::query()->where('project_id', $this->project->id)->where('kind', ProjectCompletionStep::KIND_SIGNOFF)->sole();
+    expect($signoff->recorded_by)->toBe($this->pat->id)
+        ->and($signoff->note)->toBe('Homeowner accepted the hallway repair.')
+        ->and($signoff->signedSheets()->exists())->toBeFalse();
+});
+
 test('each repair on a multi-crew job belongs to the chosen awarded crew or Banana and records the person who verifies it', function () {
     inspected($this);
     walkedThrough($this);

@@ -70,7 +70,7 @@ new class extends Component
                     @endphp
                     <li wire:key="crew-blocker-{{ $blocker->id }}" class="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
                         <div class="flex min-w-0 flex-1 flex-col gap-1">
-                            <flux:link :href="$url" wire:navigate class="font-semibold">{{ $job->account->display_name }}</flux:link>
+                            <flux:link :href="$url" wire:navigate class="font-semibold">{{ $job->customerAndJobNumber() }}</flux:link>
                             <p class="text-sm text-zinc-600">{{ $package->name }} · {{ $job->location->name }}</p>
                             <p class="whitespace-pre-line break-words text-sm font-medium text-ink">{{ $blocker->blocker }}</p>
                             <p class="text-sm text-zinc-700">{{ __('Owner · :name', ['name' => auth()->user()->name]) }} · {{ __('Reported :day', ['day' => $blocker->work_day->format('M j, Y')]) }}</p>
@@ -120,6 +120,11 @@ new class extends Component
             @endforeach
         </ul>
     @endif
+    @can(\App\Enums\Permission::ProductionAccess)
+        @if ($work?->awaitingCosts()->exists())
+            <flux:link :href="route('production.awaiting-costs')" wire:navigate>{{ __('View all jobs awaiting costs') }}</flux:link>
+        @endif
+    @endcan
     @if ($crewStarts !== [])
         <section aria-label="{{ __('Upcoming crew starts') }}">
             <h2 class="font-nav text-lg font-bold text-ink">{{ __('Upcoming crew starts') }}</h2>
@@ -187,7 +192,7 @@ new class extends Component
             action="confirmResolve" :confirm-label="__('Mark resolved')" confirm-variant="primary">
             @if (($selected = $blockers->firstWhere('id', $resolvingId)) !== null)
                 <div class="flex flex-col gap-1 text-sm">
-                    <p class="font-semibold text-ink">{{ $selected->workPackage->project->account->display_name }} · {{ $selected->workPackage->name }}</p>
+                    <p class="font-semibold text-ink">{{ $selected->workPackage->project->customerAndJobNumber() }} · {{ $selected->workPackage->name }}</p>
                     <p class="whitespace-pre-line break-words">{{ $selected->blocker }}</p>
                 </div>
             @endif

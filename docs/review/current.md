@@ -19,7 +19,10 @@ to the saved finish. Record the inspection and walkthrough, then add a
 punch item for the awarded crew. Check its repair crew and verifier.
 Check that homeowner signoff waits for the open item, then choose **Mark
 repair verified**. Record the sample homeowner's practice phone signoff.
-Return to Home and check the manager's next action on the same job.
+Click **Record** once and check the signoff. Return to Home, choose
+**View all jobs awaiting costs** and find the same job number among the
+customer's other jobs. Choose **Submit job costs** on that row and match
+the number at the costing heading.
 
 1. From the Production Manager's Home, open a sample job with a signed
    estimate and completed welcome call and rough timeframe. Choose **Review

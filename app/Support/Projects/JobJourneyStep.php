@@ -250,7 +250,9 @@ final readonly class JobJourneyStep
 
         if ($state === JobCosting::OPEN) {
             $canManage = $viewer->can('manageCosts', $job);
-            $missing = $job->workPackages()->whereNull('payout_cents')->first();
+            $missing = $job->relationLoaded('workPackages')
+                ? $job->workPackages->first(fn (WorkPackage $package): bool => $package->payout_cents === null)
+                : $job->workPackages()->whereNull('payout_cents')->first();
             if ($missing !== null) {
                 return self::step('completion', __('Set crew payout'), $pm, __('Set the payout for :package before submitting job costs.', ['package' => $missing->name]), $canManage ? route('projects.show', $job).'#work-package-'.$missing->id : null);
             }

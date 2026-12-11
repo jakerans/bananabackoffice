@@ -422,6 +422,11 @@ class Project extends Model implements HasPhotos
         return $this->cancelled_at !== null;
     }
 
+    public function customerAndJobNumber(): string
+    {
+        return __(':customer · Job #:number', ['customer' => $this->account->display_name, 'number' => $this->id]);
+    }
+
     /**
      * What it sold for in dollars, as it is shown.
      */
