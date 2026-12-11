@@ -11,6 +11,7 @@ use App\Enums\ColorReadiness;
 use App\Enums\Permission;
 use App\Enums\ProjectProductionState;
 use App\Models\Project;
+use App\Models\ProjectCompletionStep;
 use App\Models\Subcontractor;
 use App\Models\WorkPackage;
 use App\Models\WorkPackageAward;
@@ -103,7 +104,11 @@ new class extends Component {
     public string $acceptedOn = '';
 
     /** The work in progress (slice 14, step 14a): which it is, the day, and a later last day with its cause. */
+    #[Locked]
     public string $workStep = '';
+
+    #[Locked]
+    public ?int $justFinishedPackageId = null;
 
     public string $workDay = '';
 
@@ -208,6 +213,22 @@ new class extends Component {
     public function mayRecordWork(): bool
     {
         return Auth::user()->can('managePreProduction', $this->project);
+    }
+
+    #[Computed]
+    public function startInspectionUrl(): ?string
+    {
+        $project = $this->project;
+        if ($project->production_state !== ProjectProductionState::WorkComplete || ! $this->mayRecordWork
+            || ProjectCompletionStep::query()->where('project_id', $project->id)->where('kind', ProjectCompletionStep::KIND_INSPECTION)->exists()) {
+            return null;
+        }
+
+        $parameters = ['start_inspection' => $project->id, ...$this->queueContext];
+
+        return ($this->journeyAccountId === null
+            ? route('projects.show', ['project' => $project, ...$parameters])
+            : route('customers.journey', ['account' => $this->journeyAccountId, 'project' => $project, 'stage' => 'completion', ...$parameters])).'#completion-inspection';
     }
 
     /**
@@ -370,6 +391,7 @@ new class extends Component {
      * whether the job is ready to schedule may have changed too.
      */
     #[On('project-readiness-changed')]
+    #[On('project-completion-changed')]
     #[On('project-colors-changed')]
     #[On('project-photos-changed')]
     public function readinessChanged(): void
@@ -618,6 +640,7 @@ new class extends Component {
 
         if ($this->workStep === 'finish') {
             $recordWork->finish($this->project, $packageId, $this->workDay, Auth::user());
+            $this->justFinishedPackageId = $packageId;
             $this->dispatch('project-readiness-changed');
             $this->saved('work-day', __('Work finished.'));
 
@@ -788,6 +811,7 @@ new class extends Component {
         $readiness = $this->readiness;
         $mayChange = $this->mayChange;
         $chosen = $packageId === null ? null : $packages->firstWhere('id', $packageId);
+        $inspectionPackageId = $justFinishedPackageId ?? $packages->first()?->id;
     @endphp
 
     <div class="flex flex-wrap items-start justify-between gap-3">
@@ -999,8 +1023,14 @@ new class extends Component {
                                             <div @if ($journeyAccountId === $project->account_id && request()->integer('daily_update') === $shown->id && $shown->dailyUpdates->first()?->work_day->toDateString() !== RoughTimeframe::today($project->location)->toDateString()) wire:init="openDailyUpdate({{ $shown->id }})" @endif>
                                                 <flux:button size="sm" variant="primary" wire:click="openDailyUpdate({{ $shown->id }})" data-test="log-daily-update">{{ __('Log daily update') }}</flux:button>
                                             </div>
-                                            <flux:button size="sm" wire:click="openWorkDay({{ $shown->id }}, 'finish')" data-test="work-finish">{{ __('Work finished') }}</flux:button>
+                                            <div @if ($journeyAccountId === $project->account_id && request()->integer('finish_package') === $shown->id) wire:init="openWorkDay({{ $shown->id }}, 'finish')" @endif>
+                                                <flux:button size="sm" wire:click="openWorkDay({{ $shown->id }}, 'finish')" data-test="work-finish">{{ __('Mark crew work finished') }}</flux:button>
+                                            </div>
                                             <flux:button size="sm" wire:click="openExtend({{ $shown->id }})" data-test="work-extend">{{ __('More days') }}</flux:button>
+                                        @elseif ($shown->id === $inspectionPackageId && $this->startInspectionUrl !== null)
+                                            <flux:button size="sm" variant="primary" :href="$this->startInspectionUrl"
+                                                x-init="if (@js($justFinishedPackageId === $shown->id)) $nextTick(() => $el.focus())"
+                                                wire:navigate>{{ __('Start internal inspection') }}</flux:button>
                                         @endif
                                     </div>
                                 @endif
@@ -1523,8 +1553,8 @@ new class extends Component {
                 <flux:error name="work" />
 
                 <div>
-                    <flux:heading size="lg">{{ $workStep === 'finish' ? __('Work finished') : __('Confirm crew started') }}</flux:heading>
-                    <flux:subheading>{{ $chosen?->name }}</flux:subheading>
+                    <flux:heading size="lg">{{ $workStep === 'finish' ? __('Mark crew work finished') : __('Confirm crew started') }}</flux:heading>
+                    <flux:subheading>{{ $chosen?->name }} @if ($workStep === 'finish' && ($crew = $chosen?->awards->firstWhere('ended_at', null)?->subcontractor)) · {{ $crew->business_name }} @endif</flux:subheading>
                 </div>
 
                 <flux:input wire:model="workDay" type="date" :label="$workStep === 'finish' ? __('Day it finished') : __('Day it started')" class="max-w-52" data-test="work-day" />
@@ -1534,7 +1564,7 @@ new class extends Component {
                         <flux:button type="button" variant="ghost">{{ __('Cancel') }}</flux:button>
                     </flux:modal.close>
 
-                    <flux:button type="submit" variant="primary" data-test="save-work-day">{{ __('Record') }}</flux:button>
+                    <flux:button type="submit" variant="primary" data-test="save-work-day">{{ $workStep === 'finish' ? __('Mark finished') : __('Record') }}</flux:button>
                 </div>
             </form>
         </flux:modal>

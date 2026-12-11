@@ -2,6 +2,11 @@
 
 ## Where we are
 
+**Crew closeout (2026-12-11).** The manager can mark a crew finished from
+Home and start the internal inspection after the last package finishes.
+Punch items identify who repairs them and who verifies them. See the
+[crew closeout decision](decisions.md#crew-finish-inspection-and-punch-ownership-2026-12-11).
+
 **Open crew blockers (2026-12-11).** A Production Manager can see and
 resolve the blockers they own from Home. Each stays open across daily
 updates until explicitly resolved. See the [crew blocker decision](decisions.md#open-crew-blockers-on-production-home-2026-12-11).

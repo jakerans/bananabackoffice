@@ -5103,6 +5103,21 @@ resolution clears that blocker and preserves its text, who resolved it
 and when in the job history. It changes no crew dates, completion state
 or work order and sends no message.
 
+## Crew finish, inspection and punch ownership (2026-12-11)
+
+Jacob approved giving the assigned Production Manager a **Mark crew work
+finished** action on Home alongside the daily update. Open the finish form
+for that customer's specific job and work package. After the last package
+finishes, offer **Start internal inspection** where the manager saved the
+finish. A job with unfinished packages still waits for them.
+
+On each punch item, identify the awarded crew that will repair it or show
+Banana for an in-house repair. If several crews worked on the job, the
+person recording the item chooses the repair crew. Name the Production
+Manager responsible for verifying the repair. **Mark repair verified**
+records who actually verified it and the day. Homeowner signoff still
+requires every open punch item to be verified.
+
 ## Future decisions already constrained by the brief
 
 - Estimates hold any number of named, ordered options. No fixed tiers.

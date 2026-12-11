@@ -82,15 +82,21 @@ test('Home separates logged updates from crews still due and resets on the locat
     $log = ['work_done' => 'Patched the walls.', 'recorded_by' => $pm->id, 'recorded_by_name' => $pm->name, 'work_day' => '2026-12-11'];
     $kitchen->dailyUpdates()->forceCreate($log);
     $home = fn () => $this->actingAs($pm)->get(route('dashboard'));
+    $finish = fn ($package): string => route('customers.journey', ['account' => $job->account_id, 'project' => $job->id,
+        'stage' => 'production', 'finish_package' => $package->id, 'queue' => 'home']).'#work-progress-'.$package->id;
 
     $home()->assertSee('daily_update='.$hall->id.'&amp;queue=home#work-progress-'.$hall->id, false)
-        ->assertSee('Crew updates logged today')->assertSee('Updated today by '.$pm->name)->assertSee('View daily update');
+        ->assertSeeInOrder([$hall->name, 'Log daily update', $finish($hall), 'Mark crew work finished',
+            'Crew updates logged today', $kitchen->name, 'Updated today by '.$pm->name, 'View daily update', $finish($kitchen), 'Mark crew work finished']);
     $hall->dailyUpdates()->forceCreate($log);
     $home()->assertDontSee('Log daily update')->assertSee('Updated today by '.$pm->name);
-    $this->actingAs($colleague)->get(route('dashboard'))->assertDontSee('Crew updates logged today');
+    $this->actingAs($colleague)->get(route('dashboard'))->assertDontSee('Crew updates logged today')->assertDontSee('Mark crew work finished');
+
+    $hall->forceFill(['work_finished_on' => '2026-12-11'])->save();
+    $home()->assertDontSee($finish($hall))->assertSee($finish($kitchen));
 
     $this->travel(1)->minute();
-    $home()->assertSee('Log daily update')->assertDontSee('Crew updates logged today');
+    $home()->assertSee('Log daily update')->assertSee($finish($kitchen))->assertDontSee('Crew updates logged today');
 });
 
 test('Home offers branch handoffs for review alongside the PM’s own work', function () {

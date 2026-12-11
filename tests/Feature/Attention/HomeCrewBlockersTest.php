@@ -3,6 +3,7 @@
 use App\Enums\ProjectProductionState;
 use App\Enums\Role;
 use App\Models\Location;
+use App\Models\Subcontractor;
 use App\Models\User;
 use App\Models\WorkPackage;
 use App\Models\WorkPackageDailyUpdate;
@@ -32,6 +33,8 @@ test('every open blocker stays on the assigned manager’s Home until individual
     $dana = User::factory()->withRoleAt(Role::ProductionManager, $location)->create(['name' => 'Dana Production']);
     $author = User::factory()->withRoleAt(Role::LocationManager, $location)->create();
     $crew = blockerHomePackage($location, $dana);
+    $crew->awards()->forceCreate(['subcontractor_id' => Subcontractor::factory()->create()->id, 'first_day' => '2026-12-09',
+        'last_day' => '2026-12-11', 'payout_cents' => 80000, 'accepted_by' => 'Crew lead', 'acceptance_method' => 'phone', 'accepted_on' => '2026-12-08']);
     $first = blockerHomeEntry($crew, $author, 'The entry bench blocks access.', '2026-12-09');
     $second = blockerHomeEntry($crew, $dana, 'Waiting on keys.', '2026-12-10');
     $third = blockerHomeEntry($crew, $dana, 'Furniture still on the landing.', '2026-12-10');
@@ -39,7 +42,8 @@ test('every open blocker stays on the assigned manager’s Home until individual
 
     $this->actingAs($dana)->get(route('dashboard'))->assertSeeInOrder(['Open crew blockers', $crew->project->account->display_name,
         $crew->name, $first->blocker, 'Owner · Dana Production', $second->blocker, $third->blocker])
-        ->assertSee('#crew-blocker-'.$first->id)->assertDontSee('Crew updates logged today');
+        ->assertSee('#crew-blocker-'.$first->id)->assertDontSee('Crew updates logged today')
+        ->assertSeeText('Mark crew work finished')->assertSee('finish_package='.$crew->id.'&amp;queue=home#work-progress-'.$crew->id, false);
     $component = Livewire::test('pages::attention.daily-work')
         ->call('openResolve', $first->id)->assertSet('resolvingId', $first->id)->assertSee('Mark this blocker resolved?');
     expect($first->resolution()->exists())->toBeFalse();

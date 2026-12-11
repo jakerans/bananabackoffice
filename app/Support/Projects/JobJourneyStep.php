@@ -17,7 +17,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * @phpstan-type Step array{stage:string, action:string, owner:string, detail:string, url:?string, upcomingStart?:string, updatedToday?:bool}
+ * @phpstan-type Step array{stage:string, action:string, owner:string, detail:string, url:?string, upcomingStart?:string, updatedToday?:bool, progressPackage?:array{id:int, name:string}}
  */
 final readonly class JobJourneyStep
 {
@@ -166,9 +166,9 @@ final readonly class JobJourneyStep
                     $this->journey('production', $anchor, 'managePreProduction')), 'updatedToday' => true];
             }
 
-            return $this->step('production', __('Log daily update'), $pm,
+            return [...$this->step('production', __('Log daily update'), $pm,
                 __('Record what the crew got done on :package and anything holding up work.', ['package' => $package->name]),
-                $this->journey('production', $anchor, 'managePreProduction', ['daily_update' => $package->id]));
+                $this->journey('production', $anchor, 'managePreProduction', ['daily_update' => $package->id])), 'progressPackage' => ['id' => $package->id, 'name' => $package->name]];
         }
 
         [$action, $ability] = match (true) {

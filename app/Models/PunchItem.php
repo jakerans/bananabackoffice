@@ -21,6 +21,7 @@ use LogicException;
  * @property int $project_id
  * @property string $description
  * @property string $fixer Who fixes it: one of the FIXER_ constants.
+ * @property int|null $subcontractor_id
  * @property Carbon|null $done_on
  * @property int|null $done_by
  * @property string|null $done_by_name
@@ -29,6 +30,7 @@ use LogicException;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Project $project
+ * @property-read Subcontractor|null $subcontractor
  * @property-read Collection<int, Attachment> $photos What was found and it fixed (slice 16, step 16c).
  */
 class PunchItem extends Model implements HasPhotos
@@ -80,6 +82,12 @@ class PunchItem extends Model implements HasPhotos
     public function project(): BelongsTo
     {
         return $this->belongsTo(Project::class);
+    }
+
+    /** @return BelongsTo<Subcontractor, $this> */
+    public function subcontractor(): BelongsTo
+    {
+        return $this->belongsTo(Subcontractor::class);
     }
 
     public function photoKinds(): array

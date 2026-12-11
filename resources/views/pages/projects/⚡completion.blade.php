@@ -123,7 +123,7 @@ new class extends Component {
     #[Computed]
     public function punchItems(): Collection
     {
-        return PunchItem::query()->where('project_id', $this->projectId)->orderBy('id')->get();
+        return PunchItem::query()->where('project_id', $this->projectId)->with('subcontractor:id,business_name')->orderBy('id')->get();
     }
 
     /**
@@ -135,6 +135,13 @@ new class extends Component {
     public function jobSubcontractors(): Collection
     {
         return Subcontractor::query()->whereKey(CompleteProject::jobSubcontractorIds($this->project)->all())->orderBy('business_name')->get();
+    }
+
+    /** @return Collection<int, Subcontractor> */
+    #[Computed]
+    public function repairCrews(): Collection
+    {
+        return CompleteProject::repairCrews($this->project)->orderBy('business_name')->get(['id', 'business_name']);
     }
 
     #[Computed]
@@ -199,7 +206,11 @@ new class extends Component {
         $this->authorize('managePreProduction', $this->project);
 
         $this->punchDescription = '';
-        $this->punchFixer = PunchItem::FIXER_SUBCONTRACTOR;
+        $this->punchFixer = match ($this->repairCrews->count()) {
+            0 => PunchItem::FIXER_BANANA,
+            1 => (string) $this->repairCrews->sole()->id,
+            default => '',
+        };
         $this->resetValidation();
 
         Flux::modal('punch-item')->show();
@@ -210,7 +221,9 @@ new class extends Component {
         $this->authorize('managePreProduction', $this->project);
         $this->resetValidation();
 
-        $completeProject->addPunchItem($this->project, $this->punchDescription, $this->punchFixer, Auth::user());
+        $crewId = ctype_digit($this->punchFixer) ? (int) $this->punchFixer : null;
+        $fixer = $crewId === null ? $this->punchFixer : PunchItem::FIXER_SUBCONTRACTOR;
+        $completeProject->addPunchItem($this->project, $this->punchDescription, $fixer, Auth::user(), $crewId);
 
         $this->saved('punch-item', __('Punch item added.'));
     }
@@ -233,7 +246,7 @@ new class extends Component {
 
         $completeProject->finishPunchItem($this->project, $this->punchItemId ?? abort(409, __('Choose the item again. Reload the page.')), $this->punchDoneOn, Auth::user());
 
-        $this->saved('punch-done', __('Punch item done.'));
+        $this->saved('punch-done', __('Repair verified.'));
     }
 
     private function saved(string $modal, string $message): void
@@ -256,6 +269,9 @@ new class extends Component {
         $signoff = $latest(ProjectCompletionStep::KIND_SIGNOFF);
         $notSatisfied = $this->steps->where('kind', ProjectCompletionStep::KIND_NOT_SATISFIED);
         $openPunch = $this->punchItems->reject(fn (PunchItem $item): bool => $item->isDone())->count();
+        $verifier = $project->production_manager_name
+            ? __(':name verifies it', ['name' => $project->production_manager_name])
+            : __('Verification owner unassigned');
         $mayChange = $this->mayChange;
     @endphp
 
@@ -279,7 +295,9 @@ new class extends Component {
                 <span class="text-sm text-zinc-700">{{ $inspection === null ? __('Not done yet.') : __('Done on :day by :name.', ['day' => $inspection->day->format('M j, Y'), 'name' => $inspection->person]) }}</span>
             </div>
             @if ($mayChange && $inspection === null)
-                <flux:button size="sm" variant="primary" wire:click="openStep('inspection')" data-test="record-inspection">{{ __('Inspection done') }}</flux:button>
+                <div @if (request()->integer('start_inspection') === $project->id) wire:init="openStep('inspection')" @endif>
+                    <flux:button size="sm" variant="primary" wire:click="openStep('inspection')" data-test="record-inspection">{{ __('Record internal inspection') }}</flux:button>
+                </div>
             @endif
         </li>
 
@@ -306,12 +324,31 @@ new class extends Component {
                     </div>
                     @forelse ($this->punchItems as $item)
                         <div wire:key="punch-{{ $item->id }}" class="flex flex-col gap-2 border-b border-zinc-200 pb-2 last:border-b-0 last:pb-0" data-test="punch-item">
-                            <div class="flex items-start justify-between gap-3">
-                                <span class="text-sm {{ $item->isDone() ? 'text-zinc-500 line-through' : 'text-ink' }}">
-                                    {{ $item->description }} &middot; {{ $item->fixer === PunchItem::FIXER_BANANA ? __('Banana fixes it') : __('the subcontractor fixes it') }}@if ($item->isDone()) &middot; {{ __('done :day', ['day' => $item->done_on->format('M j')]) }}@endif
-                                </span>
+                            <div class="flex flex-wrap items-start justify-between gap-3">
+                                <div class="min-w-0 text-sm">
+                                    <p class="font-medium text-ink">{{ $item->description }}</p>
+                                    <p class="text-zinc-700">
+                                        @if ($item->fixer === PunchItem::FIXER_BANANA)
+                                            {{ __('Banana fixes it') }}
+                                        @elseif ($item->subcontractor !== null)
+                                            {{ __(':name fixes it', ['name' => $item->subcontractor->business_name]) }}
+                                        @else
+                                            {{ __('Repair crew not recorded') }}
+                                            @if ($this->repairCrews->containsOneItem())
+                                                · {{ __(':name is the only awarded crew', ['name' => $this->repairCrews->sole()->business_name]) }}
+                                            @endif
+                                        @endif
+                                    </p>
+                                    <p class="text-zinc-700">
+                                        @if ($item->isDone())
+                                            {{ $item->done_by_name ? __('Verified by :name on :day', ['name' => $item->done_by_name, 'day' => $item->done_on->format('M j, Y')]) : __('Verified on :day', ['day' => $item->done_on->format('M j, Y')]) }}
+                                        @else
+                                            {{ $verifier }}
+                                        @endif
+                                    </p>
+                                </div>
                                 @if ($mayChange && ! $item->isDone())
-                                    <flux:button size="sm" variant="ghost" wire:click="openPunchDone({{ $item->id }})" data-test="punch-done">{{ __('Done') }}</flux:button>
+                                    <flux:button size="sm" wire:click="openPunchDone({{ $item->id }})" data-test="punch-done">{{ __('Mark repair verified') }}</flux:button>
                                 @endif
                             </div>
                             {{-- What was found, and it fixed (slice 16, step 16c). --}}
@@ -449,9 +486,12 @@ new class extends Component {
                 <flux:textarea wire:model="punchDescription" rows="2" maxlength="{{ PunchItem::DESCRIPTION_LENGTH }}" :label="__('What needs touching up')" data-test="punch-description" />
 
                 <flux:radio.group wire:model="punchFixer" :label="__('Who fixes it')" data-test="punch-fixer">
-                    <flux:radio :value="PunchItem::FIXER_SUBCONTRACTOR" :label="__('The subcontractor')" />
+                    @foreach ($this->repairCrews as $crew)
+                        <flux:radio :value="(string) $crew->id" :label="$crew->business_name" wire:key="punch-crew-{{ $crew->id }}" />
+                    @endforeach
                     <flux:radio :value="PunchItem::FIXER_BANANA" :label="__('Banana')" />
                 </flux:radio.group>
+                <flux:text>{{ $verifier }}</flux:text>
 
                 <div class="flex justify-end gap-2">
                     <flux:modal.close>
@@ -463,21 +503,17 @@ new class extends Component {
             </form>
         </flux:modal>
 
-        <flux:modal name="punch-done" class="w-full max-w-md">
-            <form wire:submit="savePunchDone" class="flex flex-col gap-5">
-                <flux:error name="completion" />
-                <flux:heading size="lg">{{ __('Punch item done') }}</flux:heading>
-
-                <flux:input wire:model="punchDoneOn" type="date" :label="__('Day it was done')" class="max-w-52" data-test="punch-done-on" />
-
-                <div class="flex justify-end gap-2">
-                    <flux:modal.close>
-                        <flux:button type="button" variant="ghost">{{ __('Cancel') }}</flux:button>
-                    </flux:modal.close>
-
-                    <flux:button type="submit" variant="primary" data-test="save-punch-done">{{ __('Record') }}</flux:button>
-                </div>
-            </form>
-        </flux:modal>
+        <x-confirmation-modal
+            name="punch-done"
+            :title="__('Verify repair')"
+            :description="$this->punchItems->firstWhere('id', $punchItemId)?->description ?? ''"
+            action="savePunchDone"
+            :confirm-label="__('Mark repair verified')"
+            confirm-variant="primary"
+            error="completion"
+        >
+            <flux:text>{{ __('Verifying as :name', ['name' => Auth::user()->name]) }}</flux:text>
+            <flux:input wire:model="punchDoneOn" type="date" :label="__('Day you verified the repair')" class="max-w-52" data-test="punch-done-on" />
+        </x-confirmation-modal>
     @endcan
 </div>

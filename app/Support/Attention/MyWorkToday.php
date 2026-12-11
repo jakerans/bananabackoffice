@@ -40,7 +40,7 @@ use Illuminate\Support\LazyCollection;
 /**
  * A short preview of the next items a person can act on in their working location.
  *
- * @phpstan-type Task array{customer: string, customerUrl: ?string, action: string, detail: string, url: string, status?: string, callbacks?: list<array{label: string, url: string}>, otherVisits?: list<array{action: string, detail: string, url: string}>}
+ * @phpstan-type Task array{customer: string, customerUrl: ?string, action: string, detail: string, url: string, finishUrl?: string, status?: string, callbacks?: list<array{label: string, url: string}>, otherVisits?: list<array{action: string, detail: string, url: string}>}
  */
 final readonly class MyWorkToday
 {
@@ -310,7 +310,12 @@ final readonly class MyWorkToday
                 $step = $job->production_state === ProjectProductionState::SignedOff
                     ? JobJourneyStep::costingStep($job, $this->viewer) : JobJourneyStep::for($job, $this->viewer);
                 if ($step !== null && $step['url'] !== null && ! isset($step['upcomingStart']) && ! ($step['updatedToday'] ?? false)) {
-                    $tasks[] = $this->jobTask($job, $step['action'], $step['url']);
+                    $task = $this->jobTask($job, $step['action'], $step['url']);
+                    if (isset($step['progressPackage'])) {
+                        $task['status'] = $step['progressPackage']['name'];
+                        $task['finishUrl'] = self::finishUrl($job, $step['progressPackage']['id']);
+                    }
+                    $tasks[] = $task;
                 }
                 if (count($tasks) === self::PER_LIST) {
                     return false;
@@ -368,7 +373,7 @@ final readonly class MyWorkToday
             ->with(['workPackage.project.account', 'workPackage.project.location']);
     }
 
-    /** @return list<array{customer:string, package:string, author:string, url:string}> */
+    /** @return list<array{customer:string, package:string, author:string, url:string, finishUrl:?string}> */
     public function updatedCrewsToday(): array
     {
         if (! $this->viewer->hasPermissionIn(Permission::ProductionAccess, $this->context)) {
@@ -390,18 +395,32 @@ final readonly class MyWorkToday
                         ->whereHas('latestDailyUpdate', fn (Builder $update) => $update->whereDate('work_day', $day)));
                 }
             })
-            ->with(['project.account', 'latestDailyUpdate'])->withMax('dailyUpdates', 'id')
+            ->with(['project.account', 'project.location', 'currentAward', 'latestDailyUpdate'])->withMax('dailyUpdates', 'id')
             ->orderByDesc('daily_updates_max_id')->limit(self::PER_LIST)->get();
         $rows = [];
         foreach ($packages as $package) {
             if ($package->latestDailyUpdate !== null) {
                 $job = $package->project;
                 $rows[] = ['customer' => $job->account->display_name, 'package' => $package->name, 'author' => $package->latestDailyUpdate->recorded_by_name,
-                    'url' => route('customers.journey', ['account' => $job->account_id, 'project' => $job->id, 'stage' => 'production', 'queue' => 'home']).'#work-progress-'.$package->id];
+                    'url' => route('customers.journey', ['account' => $job->account_id, 'project' => $job->id, 'stage' => 'production', 'queue' => 'home']).'#work-progress-'.$package->id,
+                    'finishUrl' => $this->crewFinishUrl($package)];
             }
         }
 
         return $rows;
+    }
+
+    public function crewFinishUrl(WorkPackage $package): ?string
+    {
+        return $package->hasStarted() && ! $package->hasFinished() && $package->currentAward !== null
+            && $this->viewer->can('managePreProduction', $package->project)
+            ? self::finishUrl($package->project, $package->id) : null;
+    }
+
+    private static function finishUrl(Project $job, int $packageId): string
+    {
+        return route('customers.journey', ['account' => $job->account_id, 'project' => $job->id, 'stage' => 'production',
+            'finish_package' => $packageId, 'queue' => 'home']).'#work-progress-'.$packageId;
     }
 
     /** @return array<string, list<int>> Visible Location IDs grouped by their local calendar date. */

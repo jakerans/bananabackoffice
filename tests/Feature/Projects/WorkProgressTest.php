@@ -90,9 +90,42 @@ test('a job with two parts is complete only when both have finished', function (
     $deck->forceFill(['scheduled_first_day' => '2026-11-23', 'scheduled_last_day' => '2026-11-23'])->save();
 
     workStarted($this);
-    app(RecordWork::class)->finish($this->project, $this->package->id, '2026-11-16', $this->pat);
+    Livewire::actingAs($this->pat)->test('pages::projects.work', ['project' => $this->project])
+        ->call('openWorkDay', $this->package->id, 'finish')->call('saveWorkDay')
+        ->assertHasNoErrors()->assertSee('Finished on Nov 16, 2026')->assertDontSee('Start internal inspection');
 
     expect($this->project->fresh()->production_state)->toBe(ProjectProductionState::InProgress);
+});
+
+test('the finish link opens the selected running crew and leads directly to its pending inspection', function () {
+    workStarted($this);
+    $project = $this->project->fresh();
+    $customer = ['account' => $project->account_id, 'project' => $project];
+    $finish = route('customers.journey', [...$customer, 'stage' => 'production', 'finish_package' => $this->package->id, 'queue' => 'home']);
+    $inspection = route('customers.journey', [...$customer, 'stage' => 'completion', 'start_inspection' => $project->id, 'queue' => 'home']).'#completion-inspection';
+    $finishForm = "wire:init=\"openWorkDay({$this->package->id}, 'finish')\"";
+    $inspectionForm = 'wire:init="openStep(\'inspection\')"';
+
+    $this->actingAs($this->pat)->get($finish)->assertOk()->assertSeeHtml($finishForm);
+    $this->actingAs($this->pam)->get($finish)->assertOk()->assertDontSeeHtml($finishForm);
+    $this->actingAs($this->pat)->get(route('customers.journey', [...$customer, 'stage' => 'production', 'finish_package' => $this->package->id + 1]))
+        ->assertOk()->assertDontSeeHtml($finishForm);
+
+    Livewire::actingAs($this->pat)->test('pages::projects.work', [
+        'project' => $project, 'journeyAccountId' => $project->account_id, 'queueContext' => ['queue' => 'home'],
+    ])->call('openWorkDay', $this->package->id, 'finish')->call('saveWorkDay')->assertHasNoErrors()
+        ->assertSeeInOrder(['Finished on Nov 16, 2026', 'Start internal inspection'])->assertSee($inspection);
+
+    $this->get($finish)->assertOk()->assertDontSeeHtml($finishForm);
+    $this->get($inspection)->assertOk()->assertSeeHtml($inspectionForm);
+    $standalone = route('projects.show', ['project' => $project, 'start_inspection' => $project->id]).'#completion-inspection';
+    $this->get(route('projects.show', $project))->assertOk()->assertSee($standalone)->assertDontSeeHtml($inspectionForm);
+    $this->get($standalone)->assertOk()->assertSeeHtml($inspectionForm);
+
+    Livewire::actingAs($this->pat)->test('pages::projects.completion', ['project' => $project->fresh()])
+        ->call('openStep', 'inspection')->call('saveStep')->assertHasNoErrors();
+    $this->get($finish)->assertOk()->assertDontSee('Start internal inspection');
+    $this->get($inspection)->assertOk()->assertDontSeeHtml($inspectionForm)->assertSee('Done on Nov 16, 2026 by Pat Production.');
 });
 
 test('what cannot be recorded is refused', function () {

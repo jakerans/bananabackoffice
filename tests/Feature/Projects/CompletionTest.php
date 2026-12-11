@@ -98,9 +98,9 @@ test('inspection, walkthrough, punch list and signoff, in that order, and the jo
 
     $item = app(CompleteProject::class)->addPunchItem($this->project, '  Touch up the garage door trim.  ', 'subcontractor', $this->pat);
 
-    expect($item->only(['description', 'fixer', 'done_on']))->toBe(['description' => 'Touch up the garage door trim.', 'fixer' => 'subcontractor', 'done_on' => null]);
+    expect($item->only(['description', 'fixer', 'subcontractor_id', 'done_on']))->toBe(['description' => 'Touch up the garage door trim.', 'fixer' => 'subcontractor', 'subcontractor_id' => $this->sandia->id, 'done_on' => null]);
     expect(fn () => app(CompleteProject::class)->signOff($this->project, 'Pat Customer', 'phone', '2026-11-23', true, null, $this->pat))
-        ->toThrow(ValidationException::class, 'Tick the 1 open punch item done before the customer signs off.');
+        ->toThrow(ValidationException::class, 'Verify the 1 open repair before the customer signs off.');
 
     app(CompleteProject::class)->finishPunchItem($this->project, $item->id, '2026-11-23', $this->pat);
 
@@ -236,9 +236,11 @@ test('the page takes the job from inspection to signoff, and the project shows S
         ->assertHasNoErrors()
         ->assertSee('conducted by Rosa Alvarez (Sandia Brush Co.)')
         ->call('openPunch')
+        ->assertSet('punchFixer', (string) $this->sandia->id)
         ->set('punchDescription', 'Garage door trim.')
         ->call('savePunch')
         ->assertHasNoErrors()
+        ->assertSeeInOrder(['Garage door trim.', 'Sandia Brush Co. fixes it', 'Pat Production verifies it', 'Mark repair verified'])
         ->assertSee('1 punch item is still open.');
 
     $item = PunchItem::query()->sole();
@@ -246,6 +248,7 @@ test('the page takes the job from inspection to signoff, and the project shows S
     $part->call('openPunchDone', $item->id)
         ->call('savePunchDone')
         ->assertHasNoErrors()
+        ->assertSee('Verified by Pat Production on Nov 23, 2026')
         ->call('openStep', 'signoff')
         ->assertSet('signoffResponse', '')
         ->call('saveStep')
@@ -270,4 +273,54 @@ test('the page takes the job from inspection to signoff, and the project shows S
     Livewire::actingAs($this->sam)->test('pages::projects.show', ['project' => $this->project->fresh()])
         ->assertSee('Production: Signed off')
         ->assertSee('Customer signed off, 100% satisfied');
+});
+
+test('each repair on a multi-crew job belongs to the chosen awarded crew or Banana and records the person who verifies it', function () {
+    inspected($this);
+    walkedThrough($this);
+    $trimCrew = Subcontractor::factory()->at($this->lakeview)->create(['business_name' => 'Trim Team']);
+    $unrelated = Subcontractor::factory()->at($this->lakeview)->create();
+    $trimPackage = $this->package->replicate()->forceFill(['name' => 'Trim', 'position' => 2]);
+    $trimPackage->save();
+    $this->package->currentAward->replicate()->forceFill(['work_package_id' => $trimPackage->id, 'work_package_window_id' => null, 'subcontractor_id' => $trimCrew->id])->save();
+
+    $part = Livewire::actingAs($this->manager)->test('pages::projects.completion', ['project' => $this->project])
+        ->call('openPunch')
+        ->assertSet('punchFixer', '')
+        ->set('punchDescription', 'Second coat on trim')
+        ->call('savePunch')
+        ->assertHasErrors(['punchFixer'])
+        ->set('punchFixer', (string) $unrelated->id)
+        ->call('savePunch')
+        ->assertHasErrors(['punchFixer'])
+        ->set('punchFixer', (string) $trimCrew->id)
+        ->call('savePunch')
+        ->assertHasNoErrors()
+        ->assertSeeInOrder(['Second coat on trim', 'Trim Team fixes it', 'Pat Production verifies it']);
+
+    $item = PunchItem::query()->sole();
+    expect($item->subcontractor_id)->toBe($trimCrew->id);
+    expect(AuditEvent::query()->where('action', AuditAction::ProjectPunchItemAdded)->sole()->values_after['subcontractor_id'])->toBe($trimCrew->id);
+
+    $part->call('openPunchDone', $item->id)
+        ->call('savePunchDone')
+        ->assertHasNoErrors()
+        ->assertSee('Verified by Morgan Manager on Nov 23, 2026')
+        ->call('openPunch')
+        ->set('punchDescription', 'Site cleanup')
+        ->set('punchFixer', PunchItem::FIXER_BANANA)
+        ->call('savePunch')
+        ->assertHasNoErrors()
+        ->assertSeeInOrder(['Site cleanup', 'Banana fixes it', 'Pat Production verifies it']);
+    expect(PunchItem::query()->where('description', 'Site cleanup')->sole()->subcontractor_id)->toBeNull();
+});
+
+test('a historical subcontractor repair distinguishes the only awarded crew from a recorded assignment', function () {
+    inspected($this);
+    walkedThrough($this);
+    PunchItem::query()->forceCreate(['project_id' => $this->project->id, 'description' => 'Original trim item', 'fixer' => PunchItem::FIXER_SUBCONTRACTOR]);
+
+    Livewire::actingAs($this->pat)->test('pages::projects.completion', ['project' => $this->project])
+        ->assertSeeInOrder(['Original trim item', 'Repair crew not recorded', 'Sandia Brush Co. is the only awarded crew', 'Pat Production verifies it'])
+        ->assertDontSee('Sandia Brush Co. fixes it');
 });

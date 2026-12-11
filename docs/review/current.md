@@ -12,6 +12,15 @@ the restore drill waits until later (decision 217). The plan:
 
 ## Reviewing scope and closeout on staging
 
+For an in-progress sample job, start on the assigned manager's Home.
+Choose **Mark crew work finished**, check the package and save the finish
+date. After the final package, choose **Start internal inspection** next
+to the saved finish. Record the inspection and walkthrough, then add a
+punch item for the awarded crew. Check its repair crew and verifier.
+Check that homeowner signoff waits for the open item, then choose **Mark
+repair verified**. Record the sample homeowner's practice phone signoff.
+Return to Home and check the manager's next action on the same job.
+
 1. From the Production Manager's Home, open a sample job with a signed
    estimate and completed welcome call and rough timeframe. Choose **Review
    scope from estimate**. Identify the option and rooms the homeowner

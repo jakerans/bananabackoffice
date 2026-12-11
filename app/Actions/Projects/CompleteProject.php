@@ -10,12 +10,14 @@ use App\Enums\ProjectProductionState;
 use App\Models\Project;
 use App\Models\ProjectCompletionStep;
 use App\Models\PunchItem;
+use App\Models\Subcontractor;
 use App\Models\User;
 use App\Models\WorkPackageAward;
 use App\Support\Projects\RoughTimeframe;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -79,9 +81,9 @@ class CompleteProject
      * @throws ValidationException
      * @throws AuthorizationException
      */
-    public function addPunchItem(Project $project, ?string $description, ?string $fixer, User $actor): PunchItem
+    public function addPunchItem(Project $project, ?string $description, ?string $fixer, User $actor, ?int $subcontractorId = null): PunchItem
     {
-        return $this->held($project, $actor, function (Project $project) use ($description, $fixer, $actor): PunchItem {
+        return $this->held($project, $actor, function (Project $project) use ($description, $fixer, $actor, $subcontractorId): PunchItem {
             if (self::latest($project, ProjectCompletionStep::KIND_WALKTHROUGH) === null) {
                 throw ValidationException::withMessages(['completion' => __('Record the customer walkthrough first.')]);
             }
@@ -100,10 +102,28 @@ class CompleteProject
                 throw ValidationException::withMessages(['punchFixer' => __('Choose who fixes it.')]);
             }
 
-            $item = new PunchItem;
-            $item->forceFill(['project_id' => $project->id, 'description' => $description, 'fixer' => $fixer, 'created_by' => $actor->id, 'created_by_name' => $actor->name])->save();
+            if ($fixer === PunchItem::FIXER_SUBCONTRACTOR) {
+                $crews = self::repairCrews($project)->pluck('id');
+                $subcontractorId ??= $crews->containsOneItem() ? $crews->first() : null;
 
-            $this->recordAuditEvent->handle(AuditAction::ProjectPunchItemAdded, $project, actor: $actor, after: ['punch_item' => $description, 'fixer' => $fixer], location: $project->location);
+                if ($subcontractorId === null || ! $crews->contains($subcontractorId)) {
+                    throw ValidationException::withMessages(['punchFixer' => __('Choose a crew that worked on this job.')]);
+                }
+            } else {
+                $subcontractorId = null;
+            }
+
+            $item = new PunchItem;
+            $item->forceFill([
+                'project_id' => $project->id,
+                'description' => $description,
+                'fixer' => $fixer,
+                'subcontractor_id' => $subcontractorId,
+                'created_by' => $actor->id,
+                'created_by_name' => $actor->name,
+            ])->save();
+
+            $this->recordAuditEvent->handle(AuditAction::ProjectPunchItemAdded, $project, actor: $actor, after: ['punch_item' => $description, 'fixer' => $fixer, 'subcontractor_id' => $subcontractorId], location: $project->location);
 
             return $item;
         });
@@ -169,7 +189,7 @@ class CompleteProject
             $open = PunchItem::query()->where('project_id', $project->id)->whereNull('done_on')->count();
 
             if ($open > 0) {
-                throw ValidationException::withMessages(['completion' => trans_choice('Tick the :count open punch item done before the customer signs off.|Tick the :count open punch items done before the customer signs off.', $open)]);
+                throw ValidationException::withMessages(['completion' => trans_choice('Verify the :count open repair before the customer signs off.|Verify the :count open repairs before the customer signs off.', $open)]);
             }
 
             if ($how === ColorApprovalMethod::InPerson && $signedSheet === null) {
@@ -209,6 +229,15 @@ class CompleteProject
             ->pluck('subcontractor_id')
             ->unique()
             ->values();
+    }
+
+    /** @return Builder<Subcontractor> */
+    public static function repairCrews(Project $project): Builder
+    {
+        return Subcontractor::query()->whereIn('id', WorkPackageAward::query()
+            ->select('subcontractor_id')
+            ->whereIn('work_package_id', $project->workPackages()->select('id'))
+            ->whereNull('ended_at'));
     }
 
     private function step(Project $project, string $kind, ?string $day, ?string $person, ?int $subcontractorId, ?ColorApprovalMethod $method, ?string $note, User $actor, AuditAction $action): ProjectCompletionStep

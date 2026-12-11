@@ -52,7 +52,9 @@ new class extends Component
     $tasks = $work?->tasks() ?? [];
     $crewStarts = $work?->upcomingCrewStarts() ?? [];
     $crewUpdates = $work?->updatedCrewsToday() ?? [];
-    $blockers = $work?->assignedCrewUpdates()->openBlockers()->orderBy('work_day')->orderBy('id')->get() ?? collect();
+    $blockers = $work?->assignedCrewUpdates()->openBlockers()->with('workPackage.currentAward')->orderBy('work_day')->orderBy('id')->get() ?? collect();
+    $blockerFinishLinks = $blockers->toBase()->unique('work_package_id')->mapWithKeys(fn ($entry) => [$entry->id => $work->crewFinishUrl($entry->workPackage)])
+        ->filter()->diff(array_column($tasks, 'finishUrl'));
 @endphp
 
 <section aria-label="{{ __('Daily tasks and work lists') }}" class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5">
@@ -73,7 +75,12 @@ new class extends Component
                             <p class="whitespace-pre-line break-words text-sm font-medium text-ink">{{ $blocker->blocker }}</p>
                             <p class="text-sm text-zinc-700">{{ __('Owner · :name', ['name' => auth()->user()->name]) }} · {{ __('Reported :day', ['day' => $blocker->work_day->format('M j, Y')]) }}</p>
                         </div>
-                        <flux:button size="sm" wire:click="openResolve({{ $blocker->id }})">{{ __('Mark resolved') }}</flux:button>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <flux:button size="sm" wire:click="openResolve({{ $blocker->id }})">{{ __('Mark resolved') }}</flux:button>
+                            @if (isset($blockerFinishLinks[$blocker->id]))
+                                <flux:link class="text-sm" :href="$blockerFinishLinks[$blocker->id]" wire:navigate>{{ __('Mark crew work finished') }}</flux:link>
+                            @endif
+                        </div>
                     </li>
                 @endforeach
             </ul>
@@ -99,6 +106,9 @@ new class extends Component
                     </div>
                     <div class="flex flex-col items-start gap-2 sm:items-end">
                         <flux:button size="sm" :variant="$loop->first ? 'primary' : 'outline'" :href="$task['url']" wire:navigate>{{ $task['action'] }}</flux:button>
+                        @isset($task['finishUrl'])
+                            <flux:link class="text-sm" :href="$task['finishUrl']" wire:navigate>{{ __('Mark crew work finished') }}</flux:link>
+                        @endisset
                         @foreach ($task['otherVisits'] ?? [] as $visit)
                             <flux:button size="sm" :href="$visit['url']" wire:navigate>{{ $visit['action'] }} · {{ $visit['detail'] }}</flux:button>
                         @endforeach
@@ -139,7 +149,12 @@ new class extends Component
                             <span class="font-semibold text-ink">{{ $update['customer'] }}</span>
                             <flux:text size="sm">{{ $update['package'] }} · {{ __('Updated today by :name', ['name' => $update['author']]) }}</flux:text>
                         </div>
-                        <flux:link class="text-sm" :href="$update['url']" wire:navigate>{{ __('View daily update') }}</flux:link>
+                        <div class="flex flex-wrap items-center gap-3">
+                            <flux:link class="text-sm" :href="$update['url']" wire:navigate>{{ __('View daily update') }}</flux:link>
+                            @isset($update['finishUrl'])
+                                <flux:button size="sm" :href="$update['finishUrl']" wire:navigate>{{ __('Mark crew work finished') }}</flux:button>
+                            @endisset
+                        </div>
                     </li>
                 @endforeach
             </ul>
