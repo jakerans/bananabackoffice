@@ -136,6 +136,9 @@ new #[Title('Work order')] class extends Component {
             @unless ($order->canBeSent())
                 <flux:callout icon="exclamation-triangle" color="amber" data-test="work-order-missing">
                     <flux:callout.text>{{ __('It cannot be sent yet. It still needs :things.', ['things' => implode(', ', array_map(fn (string $thing): string => __($thing), $order->missing()))]) }}</flux:callout.text>
+                    @if ($order->colors === null && $this->mayRecord)
+                        <flux:link :href="str($returnUrl)->before('#').'#project-step-colors'" wire:navigate>{{ __('Review colors') }}</flux:link>
+                    @endif
                 </flux:callout>
             @endunless
 
@@ -185,10 +188,10 @@ new #[Title('Work order')] class extends Component {
             </dl>
 
             <div data-test="work-order-scope">
-                <h2 class="text-sm font-medium text-zinc-500">{{ __('The work') }}</h2>
+                <h2 class="text-sm font-medium text-zinc-500">{{ __('Crew instructions') }}</h2>
                 <p class="whitespace-pre-line text-ink">{{ $package->scope }}</p>
-                @if ($handoff !== null && trim($handoff->exclusions) !== '' && mb_strtolower(trim($handoff->exclusions)) !== 'none')
-                    <p class="mt-2 whitespace-pre-line text-sm text-zinc-700">{{ __('Not included: :exclusions', ['exclusions' => $handoff->exclusions]) }}</p>
+                @if ($exclusions = $order->handoffExclusions())
+                    <p class="mt-2 whitespace-pre-line text-sm text-zinc-700">{{ __('Not included: :exclusions', ['exclusions' => $exclusions]) }}</p>
                 @endif
             </div>
 

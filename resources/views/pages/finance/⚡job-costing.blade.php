@@ -150,7 +150,7 @@ new #[Title('Job Costing')] class extends Component {
                         @endphp
                         <li wire:key="job-costing-{{ $list['key'] }}-{{ $costing->project->id }}" class="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0" data-test="job-costing-item">
                             <div class="flex min-w-0 flex-1 flex-col">
-                                <flux:link :href="route('projects.show', $costing->project)" wire:navigate class="font-semibold">{{ $costing->project->title }}</flux:link>
+                                <flux:link :href="route('projects.show', $costing->project).'#project-step-costing'" wire:navigate class="font-semibold">{{ $costing->project->title }}</flux:link>
                                 <span class="text-sm text-zinc-700">
                                     @if ($list['key'] === 'reconcile')
                                         {{ __('Provisional gross margin :figure, submitted by :name', ['figure' => $costing->provisional()?->marginWords() ?? $costing->marginWords(), 'name' => $costing->provisional()?->recorded_by_name ?? __('Unknown')]) }}

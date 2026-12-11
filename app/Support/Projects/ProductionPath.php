@@ -22,12 +22,14 @@ final readonly class ProductionPath
      */
     private function __construct(public array $steps) {}
 
-    public static function for(Project $project): self
+    public static function for(Project $project, bool $mayViewCosts = false): self
     {
         $project->loadMissing(['handoff', 'workPackages.currentAward']);
 
         $payments = Payments::for($project);
         $packages = $project->workPackages;
+        $costing = $project->latestCostingStep->kind ?? JobCosting::OPEN;
+        $costingAnchor = $mayViewCosts ? 'project-step-costing' : 'project-step-completion';
         $reached = fn (ProjectProductionState $state): bool => self::order($project->production_state) >= self::order($state);
 
         return new self([
@@ -38,7 +40,7 @@ final readonly class ProductionPath
             self::step('timeframe', __('Rough timeframe'), RoughTimeframe::of($project) !== null, 'project-step-pre-production'),
             // Colors are approved beside the rest and never hold the job up (slice 12).
             self::step('colors', __('Colors approved'), Readiness::for($project)->colorsApproved(), 'project-step-colors', needed: false),
-            self::step('work_package', __('Work package'), $packages->isNotEmpty(), 'project-step-work'),
+            self::step('work_package', WorkFromEstimate::reviewLabel($project), $packages->isNotEmpty(), 'project-step-work'),
             self::step('given_out', __('Work given out'), $packages->isNotEmpty() && $packages->every(fn (WorkPackage $package): bool => $package->currentAward !== null), 'project-step-work'),
             self::step('dates', __('Dates confirmed'), $reached(ProjectProductionState::Scheduled), 'project-step-work'),
             self::step('started', __('Work started'), $reached(ProjectProductionState::InProgress), 'project-step-work'),
@@ -46,6 +48,9 @@ final readonly class ProductionPath
             self::step('signed_off', __('Walkthrough and signoff'), $reached(ProjectProductionState::SignedOff), 'project-step-completion'),
             self::step('final_invoice', __('Final invoice'), $payments->final() !== null, 'project-step-payments'),
             self::step('paid', __('Paid in full'), $payments->state() === Payments::PAID_IN_FULL, 'project-step-payments'),
+            self::step('costs_submitted', __('Job costs submitted'), $costing !== JobCosting::OPEN, $costingAnchor),
+            self::step('margin_approved', __('Final margin approved'), in_array($costing, [JobCosting::APPROVED, JobCosting::CLOSED], true), $costingAnchor),
+            self::step('closed', __('Financial close'), $costing === JobCosting::CLOSED, $costingAnchor),
         ]);
     }
 

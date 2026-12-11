@@ -25,6 +25,7 @@ use Illuminate\Support\Carbon;
  * @property int $position Its place in the list.
  * @property string $name "Deck and rail".
  * @property string $scope What the work is, in words.
+ * @property bool $scope_reviewed Whether the saved instructions include Production's review of the job exclusions.
  * @property int $working_days How many working days it is expected to take.
  * @property int $minimum_crew The smallest crew it needs.
  * @property Carbon|null $scheduled_first_day The first day the customer confirmed (step 11b). Empty until they confirm.
@@ -75,6 +76,7 @@ class WorkPackage extends Model implements HasPhotos
     {
         return [
             'position' => 'integer',
+            'scope_reviewed' => 'boolean',
             'working_days' => 'integer',
             'minimum_crew' => 'integer',
             'scheduled_first_day' => 'date',

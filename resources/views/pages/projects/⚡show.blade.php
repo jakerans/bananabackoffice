@@ -538,7 +538,7 @@ new #[Title('Project')] class extends Component {
 
         {{-- The whole way through, in order, with what is next (slice 39). --}}
         @unless ($journeyMode)
-            <x-project.path :path="\App\Support\Projects\ProductionPath::for($project)" />
+            <x-project.path :path="\App\Support\Projects\ProductionPath::for($project, Auth::user()->can('viewPayouts', $project))" />
         @endunless
 
         {{-- Ready to schedule? Worked out from what is recorded; nobody ticks it (slice 10, step 10c). --}}

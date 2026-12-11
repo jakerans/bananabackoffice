@@ -2,25 +2,31 @@
 
 use App\Actions\Agreements\SignAgreement;
 use App\Actions\Estimates\SaveHomeownerPresentation;
+use App\Actions\Projects\AwardWorkPackage;
+use App\Actions\Projects\ChangeWorkPackages;
 use App\Actions\Projects\RecordPayments;
 use App\Actions\Projects\TakeProject;
 use App\Actions\Proposals\CorrectProposalResult;
 use App\Actions\Proposals\RecordProposalResult;
+use App\Actions\Subcontractors\RecordCompliance;
 use App\Enums\AppointmentState;
 use App\Enums\AuditAction;
 use App\Enums\LeadStatus;
 use App\Enums\ProposalResult;
 use App\Enums\Role;
+use App\Enums\SubcontractorStanding;
 use App\Mail\SignedAgreementCopy;
 use App\Models\Agreement;
 use App\Models\AgreementWording;
 use App\Models\AuditEvent;
+use App\Models\ComplianceRequirement;
 use App\Models\Estimate;
 use App\Models\EstimateArea;
 use App\Models\EstimateLineItem;
 use App\Models\Location;
 use App\Models\Objection;
 use App\Models\Proposal;
+use App\Models\Subcontractor;
 use App\Models\User;
 use App\Support\Projects\HandoffDraft;
 use App\Support\Projects\WorkFromEstimate;
@@ -368,6 +374,52 @@ test('the welcome call agenda uses this job’s signed choice and the promises S
     expect($brief->textContent)->toContain('Signed agreement', 'Front only', 'Refinish the front entrance.', 'Protect the entry tiles.',
         'Skip the upper balcony.', 'Leave the front door usable overnight.')
         ->not->toContain('Paint the entire garden wall.', 'Only the garage uses the back gate.');
+});
+
+test('Production reviews the signed choice and Sales additions, then its confirmed instructions reach the awarded crew', function () {
+    $this->frontOnly->forceFill(['description' => 'Finish the entry door.'])->save();
+    $this->wholeExterior->forceFill(['description' => 'Paint every side.'])->save();
+    app(SaveHomeownerPresentation::class)->handle($this->estimate, ['preparation' => 'Mask the hardware.', 'exclusions' => 'Leave the sidelights alone.'], $this->sam);
+    EstimateArea::factory()->for($this->frontOnly, 'option')->create(['name' => 'Porch']);
+    $job = signFor($this->estimate, $this->frontOnly->id, $this->sam)->proposal->project;
+    $draft = HandoffDraft::for($job);
+    completeHandoff($job, $this->sam, [
+        ...$draft,
+        'conditionPrep' => $draft['conditionPrep']."\nKeep the door usable each evening.",
+        'customerPriorities' => 'Finish before the weekend.',
+        'otherNotes' => 'Private sales follow-up.',
+    ]);
+    $this->frontOnly->forceFill(['name' => 'Later option name'])->save();
+    app(RecordPayments::class)->changeDeposit($job, '0', 'Deposit waived.', $this->manager);
+    $pm = User::factory()->withRoleAt(Role::ProductionManager, $this->lakeview)->create();
+    app(TakeProject::class)->handle($job, $pm);
+    $job->forceFill(['welcome_call_on' => now(), 'timeframe_earliest' => now(), 'timeframe_latest' => now()])->save();
+
+    $review = Livewire::actingAs($pm)->test('pages::projects.work', ['project' => $job])->call('openAdd')
+        ->assertSet('package.name', 'Front only')->assertSet('package.workingDays', '')
+        ->assertSee('The estimate has no labor hours.')
+        ->assertSeeInOrder(['What the homeowner accepted', 'Front only', 'Finish the entry door.', 'Porch', 'Mask the hardware.', 'Leave the sidelights alone.', 'What Sales added', 'Keep the door usable each evening.', 'Private sales follow-up.', 'What Production needs to confirm'])
+        ->assertDontSee('Paint every side.')->assertDontSee('Later option name');
+    $document = HTMLDocument::createFromString($review->html(), LIBXML_NOERROR);
+    expect($document->querySelector('[data-test="work-package-sales"]')->textContent)->not->toContain('Mask the hardware.', 'Leave the sidelights alone.', 'Finish the entry door.');
+    $instructions = $review->get('package.scope')."\nUse the small scaffold.";
+    $review->set('package.scope', $instructions)->set('package.workingDays', '1')->call('savePackage')->assertHasNoErrors();
+    $package = $job->workPackages()->sole();
+    $crew = Subcontractor::factory()->standing(SubcontractorStanding::Active)->at($this->lakeview)->create();
+    foreach (ComplianceRequirement::query()->whereNotNull('base_key')->get() as $requirement) {
+        app(RecordCompliance::class)->handle($crew, $requirement->id, '2026-10-01', $requirement->expires ? '2027-09-30' : null, false, null, $pm);
+    }
+    $packages = app(ChangeWorkPackages::class);
+    $packages->setPayout($job, $package->id, '500', null, $pm);
+    $window = $packages->proposeWindow($job, $package->id, '2026-10-12', '2026-10-12', $pm);
+    app(AwardWorkPackage::class)->award($job, $package->id, $crew->id, $window->id, $crew->contact_name, 'phone', '2026-10-08', $pm);
+    completeHandoff($job, $this->sam, ['exclusions' => 'Later change from Sales about the entry door.']);
+
+    $order = $this->actingAs($pm)->get(route('projects.work-order', [$job, $package]))->assertOk();
+    $article = HTMLDocument::createFromString($order->getContent(), LIBXML_NOERROR)->querySelector('[data-test="work-order"]');
+    expect($article->textContent)->toContain('Front only', 'Finish the entry door.', 'Porch', 'Mask the hardware.', 'Keep the door usable each evening.', 'Use the small scaffold.')
+        ->not->toContain('Private sales follow-up.', 'Paint every side.', 'Later option name', 'Later change from Sales about the entry door.')
+        ->and(substr_count($article->textContent, 'Leave the sidelights alone.'))->toBe(1);
 });
 
 test('Production reads the signed prep once and keeps extra crew instructions in the handoff review', function (bool $released, ?string $separator, string $salesPrep) {

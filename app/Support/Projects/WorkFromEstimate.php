@@ -4,7 +4,6 @@ namespace App\Support\Projects;
 
 use App\Models\EstimateOption;
 use App\Models\Project;
-use App\Models\WorkPackage;
 use App\Support\Pricing\EstimatePricing;
 
 /**
@@ -28,41 +27,64 @@ final readonly class WorkFromEstimate
         public string $scope,
         public float $hours,
         public int $crew,
-        public int $workingDays,
+        public ?int $workingDays,
     ) {}
 
+    public static function reviewLabel(Project $project): string
+    {
+        $proposal = $project->proposal;
+        $fromEstimate = $proposal->estimate_option_id !== null
+            || ($proposal->getAttribute('agreement_exists') ?? $proposal->agreement !== null);
+
+        return $fromEstimate ? __('Review scope from estimate') : __('Review job scope');
+    }
+
     /**
-     * Nothing when the job was not sold from an estimate, or its option is gone.
+     * Use the agreement as the source of the accepted work even on older jobs
+     * whose estimate option is unavailable. Labor hours are planning figures.
      */
     public static function for(Project $project): ?self
     {
         $optionId = $project->proposal->estimate_option_id;
         $option = $optionId === null ? null : EstimateOption::query()->with('estimate')->find($optionId);
 
-        if ($option === null) {
+        $signed = $project->proposal->agreement?->details;
+        if ($option === null && $signed === null) {
             return null;
         }
 
-        $priced = app(EstimatePricing::class)->price($option->estimate, $option);
-        $hours = $priced->hours + $priced->prepHours;
-
-        $handoff = HandoffDraft::for($project);
-        $scope = [$handoff['includedScope']];
-        if ($handoff['conditionPrep'] !== '') {
-            $scope[] = __('Preparation and protection').': '.$handoff['conditionPrep'];
-        }
-        if ($handoff['exclusions'] !== '') {
-            $scope[] = __('Excluded work').': '.$handoff['exclusions'];
-        }
-        $crewScope = trim(implode("\n", $scope));
+        $priced = $option === null ? null : app(EstimatePricing::class)->price($option->estimate, $option);
+        $hours = $priced === null ? 0.0 : $priced->hours + $priced->prepHours;
 
         return new self(
-            $option->name,
-            mb_strlen($crewScope) <= WorkPackage::SCOPE_LENGTH ? $crewScope : $handoff['includedScope'],
+            $signed['option']['name'] ?? $option->name ?? $project->proposal->name,
+            self::crewScope($project),
             $hours,
             self::USUAL_CREW,
-            self::daysFor($hours, self::USUAL_CREW),
+            $hours > 0 ? self::daysFor($hours, self::USUAL_CREW) : null,
         );
+    }
+
+    public static function crewScope(Project $project): string
+    {
+        $signed = $project->proposal->agreement->details ?? [];
+        $handoff = $project->handoff;
+        $sales = $handoff === null ? [] : HandoffReview::salesNotes($handoff, $signed);
+        $lines = [
+            $signed === [] && $handoff === null ? HandoffDraft::for($project)['includedScope'] : HandoffDraft::signedScope($signed),
+            $sales['included_scope'] ?? null,
+        ];
+        foreach ([
+            __('Preparation and protection') => [$signed['scope']['preparation'] ?? null, $sales['condition_prep'] ?? null],
+            __('Excluded work') => [$signed['scope']['exclusions'] ?? null, $sales['exclusions'] ?? null],
+        ] as $label => $answers) {
+            $instructions = array_filter($answers, fn (?string $answer): bool => filled($answer) && mb_strtolower(rtrim(trim((string) $answer), '.')) !== 'none');
+            if ($instructions !== []) {
+                $lines[] = $label."\n".implode("\n", $instructions);
+            }
+        }
+
+        return implode("\n", array_filter($lines, filled(...)));
     }
 
     /**

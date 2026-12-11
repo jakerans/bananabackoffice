@@ -80,6 +80,21 @@ final readonly class WorkOrder
     }
 
     /**
+     * Older packages use the handoff. On a reviewed scope only a package
+     * revision can change the instructions the crew accepted.
+     */
+    public function handoffExclusions(): ?string
+    {
+        if ($this->package->scope_reviewed) {
+            return null;
+        }
+
+        $exclusions = trim((string) $this->project->handoff?->exclusions);
+
+        return $exclusions === '' || mb_strtolower($exclusions) === 'none' ? null : $exclusions;
+    }
+
+    /**
      * What stops it being sent: the colors approved (decision 141), and the
      * subcontractor's acceptance of the payout it has now. In English; the
      * page and the refusal translate each.

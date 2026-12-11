@@ -1481,6 +1481,14 @@ note. Saving creates the completion record with its author and timestamp.
 If a rough timeframe is still due, the next step is to record the earliest
 and latest expected start. The existing scheduling and audit rules apply.
 
+**Reviewing scope and closing the job (Jacob, 2026-12-11).** For the
+first package, keep what the homeowner signed readable alongside additions
+from Sales and the instructions Production confirms for the crew. Each
+assigned crew gets the work order for its package. After the homeowner
+signs off, Production submits its costs while Finance handles billing.
+The job's progress continues through approval of the final gross margin
+and the financial close.
+
 Each new feature identifies its responsible role, customer stage, entry
 condition and destination after save. Name actions that actually send
 customer communication separately from actions that record a conversation.

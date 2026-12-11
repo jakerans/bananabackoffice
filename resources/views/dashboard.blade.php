@@ -84,6 +84,7 @@
                         @endcan
                         @can(\App\Enums\Permission::FinanceAccess)
                             <flux:button :href="route('finance.receivables', ['location' => $context?->location?->id])" wire:navigate>{{ __('Review customer receivables') }}</flux:button>
+                            <flux:button :href="route('finance.job-costing', ['location' => $context?->location?->id])" wire:navigate>{{ __('Review job costs and close jobs') }}</flux:button>
                         @endcan
                         @can(\App\Enums\Permission::ManageLeads)
                             @can(\App\Enums\Permission::ViewAccounts)

@@ -153,7 +153,7 @@ class FinalizeSaleInQuickBooks
             $address = $this->syncEstimateToQuickBooks->address($lead);
             // A sale that never went through an estimate has no customer in QuickBooks yet: matched or added now.
             $customerId = $this->syncEstimateToQuickBooks->customer($connection, $lead, $address);
-            $email = $project->contact->email ?? $lead->inquiry_email;
+            $email = $project->billingEmail();
 
             $kept = $this->client->post($connection, 'invoice', array_filter([
                 'CustomerRef' => ['value' => $customerId],
@@ -200,7 +200,7 @@ class FinalizeSaleInQuickBooks
         }
 
         if ($invoice->quickbooks_invoice_id !== null && $invoice->quickbooks_emailed_at === null) {
-            $email = $project->contact->email ?? $lead->inquiry_email;
+            $email = $project->billingEmail();
 
             if (filled($email)) {
                 $this->client->email($connection, 'invoice/'.$invoice->quickbooks_invoice_id, (string) $email);

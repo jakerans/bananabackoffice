@@ -1,9 +1,11 @@
-@props(['project', 'forReview' => false])
+@props(['project', 'forReview' => false, 'forWorkPackage' => false])
 @php($details = $project->proposal->agreement?->details)
 @if ($details)
-    <details class="rounded-lg border border-zinc-200 p-3" data-test="signed-scope-reference">
+    <details class="rounded-lg border border-zinc-200 p-3" data-test="signed-scope-reference" @if ($forWorkPackage) open @endif>
         <summary class="cursor-pointer font-medium text-ink">
-            @if ($forReview && isset($details['option']['name']))
+            @if ($forWorkPackage)
+                {{ __('What the homeowner accepted') }}
+            @elseif ($forReview && isset($details['option']['name']))
                 {{ __('Signed option') }} · {{ $details['option']['name'] }}@isset($details['total_cents']) · {{ \App\Support\Money::format($details['total_cents']) }}@endisset
                 <span class="ms-1 text-sm font-normal text-zinc-600">{{ __('View signed scope') }}</span>
             @else
@@ -54,6 +56,6 @@
             @endforeach
         </dl>
     </details>
-@elseif ($forReview)
+@elseif ($forReview || $forWorkPackage)
     <flux:text>{{ __('This job has no signed agreement in Backoffice. Review the scope recorded by Sales below.') }}</flux:text>
 @endif

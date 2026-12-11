@@ -12,6 +12,7 @@ use App\Models\Account;
 use App\Models\Appointment;
 use App\Models\Location;
 use App\Models\Project;
+use App\Models\ProjectAmbassadorObligation;
 use App\Models\ProjectHandoff;
 use App\Models\ProjectInvoice;
 use App\Models\ProjectPayment;
@@ -19,8 +20,10 @@ use App\Models\Proposal;
 use App\Models\User;
 use App\Support\Access\LocationContext;
 use App\Support\Customers\LeadJourneyStep;
+use App\Support\Projects\JobCosting;
 use App\Support\Projects\JobJourneyStep;
 use App\Support\Projects\Payments;
+use App\Support\Projects\ProjectQueueReturn;
 use App\Support\Proposals\ProposalValidity;
 use App\Support\Sales\VisitContext;
 use Illuminate\Database\Eloquent\Builder;
@@ -50,6 +53,7 @@ final readonly class MyWorkToday
         }
         if ($this->viewer->hasPermissionIn(Permission::FinanceAccess, $this->context)) {
             $tasks = [...$tasks, ...$this->billing()];
+            $tasks = [...$tasks, ...$this->financeCosting(array_column($tasks, 'customerUrl'))];
         }
 
         return $tasks;
@@ -257,14 +261,53 @@ final readonly class MyWorkToday
         $jobs = Project::query()->standing()->releasedToProduction()->visibleOnJourneyTo($this->viewer)
             ->whereIn('location_id', $this->locations(Permission::ProductionAccess))
             ->where('production_manager_id', $this->viewer->id)->whereHas('handoff')
-            ->where('production_state', '!=', ProjectProductionState::SignedOff)->with(['account', 'location'])
+            ->where(fn (Builder $open) => $open->where('production_state', '!=', ProjectProductionState::SignedOff)
+                ->orWhereDoesntHave('jobCostingSteps')
+                ->orWhere(fn (Builder $obligations) => $obligations
+                    ->whereHas('latestCostingStep', fn (Builder $step) => $step->where('kind', JobCosting::APPROVED))
+                    ->whereHas('ambassadorObligations', fn (Builder $items) => $items->where('state', ProjectAmbassadorObligation::OPEN))))
+            ->with(['account', 'location', 'latestCostingStep'])
             ->orderBy('sold_at')->orderBy('id')->lazy(10);
         $tasks = [];
         foreach ($jobs as $job) {
-            $step = JobJourneyStep::for($job, $this->viewer);
-            if ($step['url'] !== null) {
-                $tasks[] = ['customer' => $job->account->display_name, 'customerUrl' => $this->projectCustomerUrl($job),
-                    'action' => $step['action'], 'detail' => $job->title.' · '.$job->location->name, 'url' => $step['url']];
+            $step = $job->production_state === ProjectProductionState::SignedOff
+                ? JobJourneyStep::costingStep($job, $this->viewer) : JobJourneyStep::for($job, $this->viewer);
+            if ($step !== null && $step['url'] !== null) {
+                $tasks[] = $this->jobTask($job, $step['action'], $step['url']);
+            }
+            if (count($tasks) === self::PER_LIST) {
+                break;
+            }
+        }
+
+        return $tasks;
+    }
+
+    /** @return Task */
+    private function jobTask(Project $job, string $action, string $url): array
+    {
+        return ['customer' => $job->account->display_name, 'customerUrl' => $this->projectCustomerUrl($job), 'action' => $action,
+            'detail' => $job->title.' · '.$job->location->name, 'url' => ProjectQueueReturn::carry($url, ['queue' => 'home'])];
+    }
+
+    /**
+     * @param  list<string|null>  $alreadyShown
+     * @return list<Task>
+     */
+    private function financeCosting(array $alreadyShown): array
+    {
+        $jobs = Project::query()->standing()->where('production_state', ProjectProductionState::SignedOff)
+            ->whereIn('location_id', $this->locations(Permission::FinanceAccess))
+            ->whereHas('latestCostingStep', fn (Builder $step) => $step->whereIn('kind', [JobCosting::SUBMITTED, JobCosting::REOPENED, JobCosting::APPROVED]))
+            ->with(['account', 'location', 'latestCostingStep'])->orderBy('sold_at')->orderBy('id')->lazy(10);
+        $tasks = [];
+        foreach ($jobs as $job) {
+            if (in_array($this->projectCustomerUrl($job), $alreadyShown, true)) {
+                continue;
+            }
+            $step = JobJourneyStep::costingStep($job, $this->viewer);
+            if ($step !== null && $step['url'] !== null) {
+                $tasks[] = $this->jobTask($job, $step['action'], $step['url']);
             }
             if (count($tasks) === self::PER_LIST) {
                 break;

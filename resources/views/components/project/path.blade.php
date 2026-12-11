@@ -5,13 +5,13 @@
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
             <flux:heading size="lg" level="2">{{ __('Where this job is') }}</flux:heading>
-            <flux:subheading data-test="project-path-count">{{ __(':done of :all steps done, in the order the work goes. Each is ticked by what is recorded.', ['done' => $path->done(), 'all' => $path->needed()]) }}</flux:subheading>
+            <flux:subheading data-test="project-path-count">{{ __(':done of :all steps done through financial close.', ['done' => $path->done(), 'all' => $path->needed()]) }}</flux:subheading>
         </div>
 
         @if ($path->next() !== null)
             <flux:button size="sm" variant="primary" icon:trailing="arrow-down" :href="'#'.$path->next()['anchor']" data-test="project-path-next">{{ __('Next: :step', ['step' => $path->next()['label']]) }}</flux:button>
         @else
-            <flux:badge color="emerald" data-test="project-path-finished">{{ __('Production and customer payment complete') }}</flux:badge>
+            <flux:badge color="emerald" data-test="project-path-finished">{{ __('Financially closed') }}</flux:badge>
         @endif
     </div>
 

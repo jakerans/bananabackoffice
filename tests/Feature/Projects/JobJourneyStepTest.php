@@ -3,6 +3,8 @@
 use App\Actions\Projects\ChangeWorkPackages;
 use App\Actions\Projects\CompleteProject;
 use App\Actions\Projects\ManageWarrantyCases;
+use App\Actions\Projects\ReconcileJobCosts;
+use App\Actions\Projects\RecordJobCosts;
 use App\Actions\Projects\RecordPayments;
 use App\Enums\ProjectProductionState;
 use App\Enums\Role;
@@ -91,6 +93,8 @@ test('a work package with expired proposed dates never sends its manager to give
         ->assertSet('returnUrl', route('customers.journey', ['account' => $this->job->account_id, 'project' => $this->job->id, 'stage' => 'production', ...$queue]).'#work-package-'.$package->id);
     expect(JobJourneyStep::for($this->job->fresh(), $this->pm)['action'])->toBe('Record dates offered to the homeowner');
     $work->proposeWindow($this->job, $package->id, '2026-11-09', '2026-11-10', $this->pm);
+    expect(JobJourneyStep::for($this->job->fresh(), $this->pm)['action'])->toBe('Set crew payout');
+    $work->setPayout($this->job, $package->id, '800', null, $this->pm);
     expect(JobJourneyStep::for($this->job->fresh(), $this->pm)['action'])->toBe('Arrange the crew');
     $this->travelTo('2026-11-10 17:00:00');
     expect(JobJourneyStep::for($this->job->fresh(), $this->pm)['action'])->toBe('Record dates offered to the homeowner');
@@ -113,10 +117,20 @@ test('after signoff payment and an open warranty case keep their own owners', fu
     $this->travelTo('2026-11-02 17:00:00');
     $this->job->forceFill(['production_manager_id' => $this->pm->id, 'production_manager_name' => $this->pm->name, 'production_state' => ProjectProductionState::SignedOff])->save();
     $billing = app(RecordPayments::class);
+    expect(JobJourneyStep::for($this->job->fresh(), $this->pm))->toMatchArray(['action' => 'Submit job costs', 'owner' => $this->pm->name]);
+    app(RecordJobCosts::class)->submit($this->job, $this->pm);
     $final = $billing->recordInvoice($this->job, 'final', '1100', '500', '2026-11-02', $this->finance);
     expect(JobJourneyStep::for($this->job->fresh(), $this->pm))->toMatchArray(['action' => 'Check final payment status', 'owner' => $this->pm->name]);
     $billing->recordPayment($this->job, $final->id, '500', 'card', '2026-11-02', 'ref_500', null, $this->finance);
-    expect(JobJourneyStep::for($this->job->fresh(), $this->pm)['action'])->toBe('Job signed off and paid');
+    expect(JobJourneyStep::for($this->job->fresh(), $this->pm))->toMatchArray(['action' => 'Approve final gross margin', 'owner' => 'Finance at Northside', 'url' => null]);
+    $receipt = Livewire::actingAs($this->finance)->test('pages::projects.payments', ['project' => $this->job])
+        ->assertSee('Approve final gross margin')->assertSee('href="#project-step-costing"', false);
+    $finance = app(ReconcileJobCosts::class);
+    $finance->approve($this->job, $this->finance);
+    $receipt->dispatch('project-job-costing-changed')->assertSee('Close job financially');
+    expect(JobJourneyStep::for($this->job->fresh(), $this->finance))->toMatchArray(['action' => 'Close job financially', 'url' => route('projects.show', $this->job).'#project-step-costing']);
+    $finance->close($this->job, $this->finance);
+    expect(JobJourneyStep::for($this->job->fresh(), $this->pm)['action'])->toBe('Financially closed');
     $case = app(ManageWarrantyCases::class)->open($this->job, 'Front door paint', 'Homeowner by phone', $this->pm);
     expect(JobJourneyStep::for($this->job->fresh(), $this->pm)['url'])->toBe(route('projects.warranty-case', [$this->job, $case]));
 });

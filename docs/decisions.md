@@ -4992,6 +4992,29 @@ date and optional note. **Save call** records completion, who
 logged it and when. The job then prompts for its rough timeframe if that
 is still outstanding. Changes to a completed call keep their audit history.
 
+## From scope review to financial close (2026-12-11)
+
+Jacob approved **Review scope from estimate** as the first package step for
+an estimate-backed job. Show the option the homeowner accepted, Sales'
+additions, and the scope, duration and crew size Production must confirm.
+Label a sale recorded without an in-app signature accordingly. A crew work
+order still belongs to one awarded package. The first review saves the crew
+instructions, including applicable exclusions. Later edits to the Sales
+handoff cannot change that reviewed scope. Existing packages keep their
+previous display, and changes to awarded scope follow the revision process.
+
+Surface missing payout and eligible-crew actions on the selected job.
+Crew setup must return to that assignment and respect each location's
+permissions. Show color readiness before field work. Approved colors are
+required to record sending the work order. Customer signoff requires an
+explicit satisfaction response.
+
+After signoff, the Production Manager owns cost submission and Finance owns
+billing. Home and the job identify the work each role still owes through
+margin approval and financial close. Distinguish a paid balance from a
+financially closed job. Final invoice confirmation reflects the available
+billing email.
+
 ## Future decisions already constrained by the brief
 
 - Estimates hold any number of named, ordered options. No fixed tiers.

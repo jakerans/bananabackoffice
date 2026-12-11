@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use Livewire\Component;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Livewire\WithFileUploads;
@@ -54,7 +55,7 @@ new class extends Component {
 
     public string $signoffMethod = '';
 
-    public bool $signoffSatisfied = true;
+    public string $signoffResponse = '';
 
     /** @var TemporaryUploadedFile|null The walkthrough sheet the customer signed. */
     public $signedSheet = null;
@@ -92,6 +93,13 @@ new class extends Component {
     public function updated(string $property): void
     {
         $this->resetValidation($property);
+    }
+
+    #[On('project-job-costing-changed')]
+    #[On('project-payments-changed')]
+    public function refreshCloseout(): void
+    {
+        unset($this->project);
     }
 
     #[Computed]
@@ -147,7 +155,7 @@ new class extends Component {
         $this->completionNote = '';
         $this->walkthroughSubcontractorId = '';
         $this->signoffMethod = '';
-        $this->signoffSatisfied = true;
+        $this->signoffResponse = '';
         $this->signedSheet = null;
         $this->resetValidation();
 
@@ -170,9 +178,15 @@ new class extends Component {
 
         $sheet = $this->signedSheet instanceof TemporaryUploadedFile ? $this->signedSheet : null;
 
+        if ($this->stepKind === ProjectCompletionStep::KIND_SIGNOFF) {
+            $this->validate(['signoffResponse' => 'required|in:satisfied,concerns'], [
+                'signoffResponse.required' => __('Choose the homeowner’s response.'),
+            ]);
+        }
+
         match ($this->stepKind) {
             ProjectCompletionStep::KIND_WALKTHROUGH => $completeProject->walkthrough($this->project, $this->completionDay, $this->completionPerson, $this->walkthroughSubcontractorId === '' ? null : (int) $this->walkthroughSubcontractorId, $this->completionNote, Auth::user()),
-            ProjectCompletionStep::KIND_SIGNOFF => $completeProject->signOff($this->project, $this->completionPerson, $this->signoffMethod, $this->completionDay, $this->signoffSatisfied, $this->completionNote, Auth::user(), $sheet),
+            ProjectCompletionStep::KIND_SIGNOFF => $completeProject->signOff($this->project, $this->completionPerson, $this->signoffMethod, $this->completionDay, $this->signoffResponse === 'satisfied', $this->completionNote, Auth::user(), $sheet),
             default => $completeProject->inspect($this->project, $this->completionDay, $this->completionPerson, $this->completionNote, Auth::user()),
         };
 
@@ -340,10 +354,23 @@ new class extends Component {
     @if ($project->production_state === ProjectProductionState::SignedOff)
         @php
             $billing = Payments::for($project);
+            $costingStep = \App\Support\Projects\JobJourneyStep::costingStep($project, Auth::user(), $billing);
         @endphp
         <div class="flex flex-col items-start gap-2 rounded-xl border border-zinc-200 p-4" data-test="project-closeout">
             <flux:heading level="3">{{ __('After signoff') }}</flux:heading>
-            <flux:text>{{ $billing->final() === null ? __('Final invoice still to review at :location.', ['location' => $project->location->name]) : __('Final invoice: :state.', ['state' => __($billing->stateLabel())]) }}</flux:text>
+            @if ($costingStep !== null)
+                <flux:text>
+                    {{ $costingStep['owner'] }} ·
+                    @if ($costingStep['url'] !== null)
+                        <flux:link :href="ProjectQueueReturn::carry($costingStep['url'], $queueContext)" wire:navigate>{{ $costingStep['action'] }}</flux:link>
+                    @else
+                        {{ $costingStep['action'] }}
+                    @endif
+                </flux:text>
+            @elseif ($project->latestCostingStep?->kind === \App\Support\Projects\JobCosting::CLOSED)
+                <flux:text>{{ __('Financially closed') }}</flux:text>
+            @endif
+            <flux:text>{{ $billing->final() === null ? __('Finance at :location reviews the final invoice.', ['location' => $project->location->name]) : __('Final invoice: :state.', ['state' => __($billing->stateLabel())]) }}</flux:text>
             @can('recordPayments', $project)
                 <flux:link :href="route('projects.show', ['project' => $project, ...$queueContext]).'#project-step-payments'" wire:navigate>{{ __('Review billing for this job') }}</flux:link>
             @endcan
@@ -375,23 +402,26 @@ new class extends Component {
                     </flux:select>
                 @endif
 
-                <flux:input wire:model="completionPerson" maxlength="120" :label="$stepKind === 'signoff' ? __('Who signed off') : __('Who')" data-test="completion-person" />
+                <flux:input wire:model="completionPerson" maxlength="120" :label="$stepKind === 'signoff' ? __('Who gave the response?') : __('Who')" data-test="completion-person" />
 
                 @if ($stepKind === 'signoff')
-                    <flux:select wire:model.live="signoffMethod" :label="__('How')" data-test="signoff-method">
-                        <flux:select.option value="">{{ __('Choose how they signed off') }}</flux:select.option>
+                    <flux:select wire:model.live="signoffMethod" :label="__('How did they respond?')" data-test="signoff-method">
+                        <flux:select.option value="">{{ __('Choose a method') }}</flux:select.option>
                         @foreach (ColorApprovalMethod::cases() as $method)
                             <flux:select.option :value="$method->value" wire:key="signoff-method-{{ $method->value }}">{{ __($method->label()) }}</flux:select.option>
                         @endforeach
                     </flux:select>
 
-                    <flux:checkbox wire:model.live="signoffSatisfied" :label="__('They are 100% satisfied')" data-test="signoff-satisfied" />
+                    <flux:radio.group wire:model.live="signoffResponse" :label="__('What did the homeowner say?')" data-test="signoff-response">
+                        <flux:radio value="satisfied" :label="__('They are 100% satisfied')" />
+                        <flux:radio value="concerns" :label="__('They still have concerns')" />
+                    </flux:radio.group>
                 @endif
 
                 <flux:input wire:model="completionDay" type="date" :label="__('Day')" class="max-w-52" data-test="completion-day" />
 
                 {{-- Required in person, asked for otherwise (slice 45, step 45b; decision 244). --}}
-                @if ($stepKind === 'signoff' && $signoffSatisfied)
+                @if ($stepKind === 'signoff' && $signoffResponse === 'satisfied')
                     <div class="flex flex-col gap-2" data-test="signed-sheet-field">
                         <flux:input type="file" wire:model="signedSheet" accept=".pdf,.jpg,.jpeg,.png,.heic,application/pdf,image/jpeg,image/png,image/heic" :label="$signoffMethod === ColorApprovalMethod::InPerson->value ? __('The walkthrough sheet they signed (required)') : __('The walkthrough sheet they signed, if there is one')" :description="__('A photo (JPEG, PNG or HEIC) or a PDF, up to 20 MB.')" data-test="signed-sheet-file" />
                         <flux:text size="sm" wire:loading wire:target="signedSheet">{{ __('Uploading...') }}</flux:text>
@@ -399,7 +429,7 @@ new class extends Component {
                     </div>
                 @endif
 
-                <flux:textarea wire:model="completionNote" rows="2" :label="$stepKind === 'signoff' && ! $signoffSatisfied ? __('What they are not satisfied with (required)') : __('Note (optional)')" data-test="completion-note" />
+                <flux:textarea wire:model="completionNote" rows="2" :label="$stepKind === 'signoff' && $signoffResponse === 'concerns' ? __('What they are not satisfied with (required)') : __('Note (optional)')" data-test="completion-note" />
 
                 <div class="flex justify-end gap-2">
                     <flux:modal.close>

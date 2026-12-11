@@ -5,6 +5,7 @@ namespace App\Support\Projects;
 use App\Enums\ProjectProductionState;
 use App\Enums\Role;
 use App\Models\Project;
+use App\Models\ProjectAmbassadorObligation;
 use App\Models\ProjectCompletionStep;
 use App\Models\ProjectPayment;
 use App\Models\PunchItem;
@@ -102,7 +103,7 @@ final readonly class JobJourneyStep
             ?? $packages->first(fn (WorkPackage $item): bool => ! $item->hasFinished());
 
         if ($package === null) {
-            return $this->step('production', __('Review the work package'), $pm, __('Set out the work and working days for the crew.'), $this->journey('production', 'project-step-work', 'managePreProduction'));
+            return $this->step('production', WorkFromEstimate::reviewLabel($job), $pm, __('Review the scope and confirm the crew instructions, working days and crew size.'), $this->journey('production', 'project-step-work', 'managePreProduction', ['review_scope' => $job->id]));
         }
 
         $anchor = 'work-package-'.$package->id;
@@ -110,6 +111,7 @@ final readonly class JobJourneyStep
         [$action, $ability] = match (true) {
             $package->hasStarted() => [__('Record work progress'), 'managePreProduction'],
             ! $package->isScheduled() && $package->windows->where('first_day', '>=', $today)->isEmpty() => [__('Record dates offered to the homeowner'), 'managePreProduction'],
+            $package->currentAward === null && $package->payout_cents === null => [__('Set crew payout'), 'managePayouts'],
             $package->currentAward === null => [__('Arrange the crew'), 'managePayouts'],
             ! $package->isScheduled() => [__('Record the homeowner’s confirmed dates'), 'managePreProduction'],
             default => [__('Record the start of work'), 'managePreProduction'],
@@ -138,6 +140,11 @@ final readonly class JobJourneyStep
         $job = $this->job;
         $payments = Payments::for($job);
         $paymentUrl = $this->viewer->can('recordPayments', $job) ? route('projects.show', $job).'#project-step-payments' : null;
+        $costing = self::costingStep($job, $this->viewer, $payments);
+
+        if ($costing !== null && $costing['url'] !== null && ($job->production_manager_id === $this->viewer->id || $payments->final() !== null)) {
+            return $costing;
+        }
 
         if ($payments->final() === null) {
             return $this->step('completion', __('Review final billing'), __('Finance at :location', ['location' => $job->location->name]), __('The job is signed off. Check the final invoice and any outstanding change orders.'), $paymentUrl);
@@ -151,23 +158,71 @@ final readonly class JobJourneyStep
             return $this->step('completion', $action, $payments->chasedBy(), $due === null ? __('The final invoice has a balance.') : __('Final balance due :day.', ['day' => $due->format('M j, Y')]), $paymentUrl);
         }
 
+        if ($costing !== null) {
+            return $costing;
+        }
+
         $case = $job->warrantyCases()->whereIn('state', [WarrantyCase::OPEN, WarrantyCase::SCHEDULED])->oldest('id')->first();
         if ($case !== null) {
             return $this->step('completion', __('Review the open warranty case'), $case->owner_name ?? __('Location manager'), __('Track the reported concern separately from the completed job.'), route('projects.warranty-case', [$job, $case]));
         }
 
-        return $this->step('completion', __('Job signed off and paid'), $job->production_manager_name ?? __('Production'), __('If the homeowner calls about the finished work, record a warranty concern on this job.'), null);
+        return $this->step('completion', __('Financially closed'), __('Finance at :location', ['location' => $job->location->name]), __('The homeowner signed off, the balance is settled and Finance closed the job.'), null);
     }
 
-    private function journey(string $stage, string $anchor, string $ability): ?string
+    /**
+     * Production and Finance can work on costing while final billing is under way.
+     * The URL is present only for someone who can do the displayed task.
+     *
+     * @return Step|null
+     */
+    public static function costingStep(Project $job, User $viewer, ?Payments $payments = null): ?array
+    {
+        $state = $job->latestCostingStep->kind ?? JobCosting::OPEN;
+        if ($job->production_state !== ProjectProductionState::SignedOff || $state === JobCosting::CLOSED || $job->isCancelled()) {
+            return null;
+        }
+
+        $pm = $job->production_manager_name ?? __('Production Manager');
+        $finance = __('Finance at :location', ['location' => $job->location->name]);
+        $costsUrl = route('projects.show', $job).'#project-step-costing';
+
+        if ($state === JobCosting::OPEN) {
+            $canManage = $viewer->can('manageCosts', $job);
+            $missing = $job->workPackages()->whereNull('payout_cents')->first();
+            if ($missing !== null) {
+                return self::step('completion', __('Set crew payout'), $pm, __('Set the payout for :package before submitting job costs.', ['package' => $missing->name]), $canManage ? route('projects.show', $job).'#work-package-'.$missing->id : null);
+            }
+
+            return self::step('completion', __('Submit job costs'), $pm, __('Check the crew payouts and direct costs, then submit them to Finance.'), $canManage ? $costsUrl : null);
+        }
+
+        $canReconcile = $viewer->can('reconcileCosts', $job) && $viewer->can('viewPayouts', $job);
+        if ($state === JobCosting::SUBMITTED || $state === JobCosting::REOPENED) {
+            return self::step('completion', __('Approve final gross margin'), $finance, __('Review the submitted costs and approve the final margin.'), $canReconcile ? $costsUrl : null);
+        }
+
+        if ($job->ambassadorObligations()->where('state', ProjectAmbassadorObligation::OPEN)->exists()) {
+            return self::step('completion', __('Review Brand Ambassador obligations'), $pm, __('Record the outcome of each remaining obligation or defer it to a date before Finance closes the job.'), $viewer->can('handleAmbassador', $job) ? route('projects.show', $job).'#project-step-ambassador' : null);
+        }
+
+        if (($payments ?? Payments::for($job))->state() !== Payments::PAID_IN_FULL) {
+            return null;
+        }
+
+        return self::step('completion', __('Close job financially'), $finance, __('The homeowner signed off, the invoice is settled and Finance approved the margin.'), $canReconcile ? $costsUrl : null);
+    }
+
+    /** @param array<string, int> $query */
+    private function journey(string $stage, string $anchor, string $ability, array $query = []): ?string
     {
         return $this->viewer->can($ability, $this->job)
-            ? route('customers.journey', ['account' => $this->job->account_id, 'project' => $this->job->id, 'stage' => $stage]).'#'.$anchor
+            ? route('customers.journey', ['account' => $this->job->account_id, 'project' => $this->job->id, 'stage' => $stage, ...$query]).'#'.$anchor
             : null;
     }
 
     /** @return Step */
-    private function step(string $stage, string $action, string $owner, string $detail, ?string $url): array
+    private static function step(string $stage, string $action, string $owner, string $detail, ?string $url): array
     {
         return compact('stage', 'action', 'owner', 'detail', 'url');
     }

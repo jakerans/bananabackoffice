@@ -2,6 +2,11 @@
 
 ## Where we are
 
+**Production scope and closeout (2026-12-11).** Jacob approved tracing the
+accepted estimate through Sales' handoff and the crew's work order, guiding
+crew setup from the job, and keeping costs, billing and financial close
+visible to their owners. See the [scope and closeout decision](decisions.md#from-scope-review-to-financial-close-2026-12-11).
+
 **Production welcome call (2026-12-10).** Jacob approved a preparation
 step for the assigned Production Manager. It brings the Sales commitments,
 rough start-window prompt and contact number together before the call.

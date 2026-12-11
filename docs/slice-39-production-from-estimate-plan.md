@@ -29,12 +29,14 @@ and the ready-for-Production notice still require deposit clearance.
   deposit** for whoever assigns Production Managers there, with the deposit
   asked for and how long ago it sold. The job's own page says it is waiting.
   The salesperson can complete the handoff meanwhile.
-- **The first work package starts from the signed estimate:** its name is
-  the option the customer signed; its work is what the salesperson handed
-  over, or the option's rooms and surfaces when there is no handoff yet; its
-  working days are the estimate's hours (painting and prep) for a crew of two
-  at eight hours a day, rounded up; its crew is two. The form says where the
-  figures come from; the Production Manager changes any of it before saving.
+- **Review scope from estimate** opens the first package review. Production
+  sees the homeowner's signed option, the work it includes, and additions
+  from Sales. The crew instructions start with the accepted scope and relevant
+  handoff details. Production confirms the instructions, working days and crew
+  size before saving. The estimate's painting and prep hours suggest working
+  days for two people at eight hours each. When labor hours are missing,
+  Production enters the duration. Sales recorded without an in-app signature
+  show the available estimate and handoff information with their source.
 - **A window's last day fills in from its first:** offering dates, or
   rescheduling, the last day is the first day plus the package's working
   days, Monday to Friday (decision 235). It can still be changed. Public

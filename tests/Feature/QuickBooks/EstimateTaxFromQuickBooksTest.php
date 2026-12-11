@@ -751,6 +751,7 @@ test('the final invoice is made in QuickBooks: the work and each signed change o
         ->assertSeeHtml('data-test="make-final-invoice"')
         ->assertDontSeeHtml('data-test="record-final-invoice"')
         ->call('openFinal')
+        ->assertSee('The invoice will be emailed to pat@example.test.')
         ->call('makeFinalInvoice')
         ->assertHasNoErrors()
         ->assertDontSeeHtml('data-test="make-final-invoice"');
@@ -789,8 +790,15 @@ test('a final invoice stands when QuickBooks cannot email it, and is emailed lat
     $this->lead->contact?->forceFill(['email' => null])->save();
     $this->lead->forceFill(['inquiry_email' => null])->save();
 
-    $final = app(MakeFinalInvoiceInQuickBooks::class)->handle($project, $this->manager);
+    Livewire::actingAs($this->manager)->test('pages::projects.payments', ['project' => $project])
+        ->call('openFinal')
+        ->assertSee('The invoice will be created without sending an email.')
+        ->assertDontSee('Make and send it')
+        ->call('makeFinalInvoice')
+        ->assertHasNoErrors()
+        ->assertDontSeeHtml('data-test="email-invoice"');
 
+    $final = Payments::for($project)->final();
     expect($final->quickbooks_emailed_at)->toBeNull();
 
     $this->lead->forceFill(['inquiry_email' => 'pat@example.test'])->save();

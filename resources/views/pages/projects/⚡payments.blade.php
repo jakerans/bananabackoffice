@@ -81,6 +81,7 @@ new class extends Component {
      * A change order was signed (slice 18): the final invoice's suggestion
      * follows the contract total.
      */
+    #[On('project-job-costing-changed')]
     #[On('project-payments-changed')]
     public function refresh(): void
     {
@@ -449,6 +450,7 @@ new class extends Component {
         $standing = $this->standing;
         $state = $standing->state();
         $mayRecord = $this->mayRecord;
+        $billingEmail = $mayRecord ? $this->project->billingEmail() : null;
         $mayApprove = $this->mayApprove;
         $awaiting = $standing->awaitingApprovalCents();
         $paying = $paymentInvoiceId === null ? null : $standing->invoices->firstWhere('id', $paymentInvoiceId);
@@ -520,6 +522,22 @@ new class extends Component {
         </div>
     </dl>
 
+    @if ($state === Payments::PAID_IN_FULL)
+        @php
+            $nextCost = \App\Support\Projects\JobJourneyStep::costingStep($this->project, Auth::user(), $standing);
+        @endphp
+        @if ($nextCost !== null)
+            <div class="flex flex-wrap items-center justify-between gap-3" data-test="payment-next-owner">
+                <flux:text>{{ __('Next for :owner', ['owner' => $nextCost['owner']]) }}</flux:text>
+                @if ($nextCost['url'] !== null)
+                    <flux:button size="sm" :href="'#'.\Illuminate\Support\Str::after($nextCost['url'], '#')">{{ $nextCost['action'] }}</flux:button>
+                @else
+                    <flux:text>{{ $nextCost['action'] }}</flux:text>
+                @endif
+            </div>
+        @endif
+    @endif
+
     @if ($this->checksQuickBooks)
         <div class="flex flex-wrap items-center justify-between gap-3 text-sm" data-test="quickbooks-check">
             <span class="min-w-56 flex-1 text-zinc-500">
@@ -581,7 +599,7 @@ new class extends Component {
                                 {{ __(':invoice #:number', ['invoice' => __($invoice->label()), 'number' => $invoice->number]) }} &middot; {{ $invoice->amount() }}
                             </span>
                             <span class="text-sm text-zinc-500">
-                                {{ __('Sent :day', ['day' => $invoice->sent_on->format('M j, Y')]) }} &middot; {{ __('recorded by :name', ['name' => $invoice->recorded_by_name ?? __('Unknown')]) }}@if ($invoice->quickbooks_invoice_id !== null) &middot; {{ $invoice->quickbooks_emailed_at === null ? __('made in QuickBooks, not emailed') : __('made and emailed by QuickBooks') }}@endif
+                                {{ $invoice->quickbooks_invoice_id === null ? __('Sent :day', ['day' => $invoice->sent_on->format('M j, Y')]) : __('Issued :day', ['day' => $invoice->sent_on->format('M j, Y')]) }} &middot; {{ __('recorded by :name', ['name' => $invoice->recorded_by_name ?? __('Unknown')]) }}@if ($invoice->quickbooks_invoice_id !== null) &middot; {{ $invoice->quickbooks_emailed_at === null ? __('made in QuickBooks, not emailed') : __('made and emailed by QuickBooks') }}@endif
                             </span>
                             @if ($invoice->isVoided())
                                 <span class="text-sm text-zinc-600" data-test="invoice-voided">{{ __('Voided by :name: ":reason"', ['name' => $invoice->voided_by_name ?? __('Unknown'), 'reason' => $invoice->voided_reason]) }}</span>
@@ -593,7 +611,7 @@ new class extends Component {
                                 @if ($owed > 0)
                                     <flux:button size="sm" variant="primary" wire:click="openPayment({{ $invoice->id }})" data-test="record-payment">{{ __('Record a payment') }}</flux:button>
                                 @endif
-                                @if ($invoice->kind === ProjectInvoice::KIND_FINAL && $invoice->quickbooks_invoice_id !== null && $invoice->quickbooks_emailed_at === null && $this->checksQuickBooks)
+                                @if ($invoice->kind === ProjectInvoice::KIND_FINAL && $invoice->quickbooks_invoice_id !== null && $invoice->quickbooks_emailed_at === null && $this->checksQuickBooks && filled($billingEmail))
                                     <flux:button size="sm" icon="paper-airplane" wire:click="emailInvoice({{ $invoice->id }})" data-test="email-invoice">{{ __('Email it') }}</flux:button>
                                 @endif
                                 @if ($invoice->payments->every(fn (ProjectPayment $payment): bool => $payment->isReversed()))
@@ -648,7 +666,7 @@ new class extends Component {
     @if ($this->quickBooksFinal)
         <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-zinc-50 p-3" data-test="quickbooks-final">
             <div class="min-w-56 flex-1 text-sm text-ink">
-                {{ __('When the job is done, QuickBooks makes the final invoice: the work with its tax, less the deposit invoiced, and emails it to the customer to pay online.') }}
+                {{ filled($billingEmail) ? __('QuickBooks will create the final invoice and email it to :email.', ['email' => $billingEmail]) : __('QuickBooks will create the final invoice. Add a customer email address if you want to send it.') }}
             </div>
             <flux:button size="sm" variant="primary" icon="document-text" wire:click="openFinal" data-test="make-final-invoice">{{ __('Make the final invoice') }}</flux:button>
         </div>
@@ -693,10 +711,10 @@ new class extends Component {
 
         <x-confirmation-modal
             name="make-final-invoice"
-            :title="__('Make and send the final invoice?')"
-            :description="__('QuickBooks makes it for :work of work before tax, works out the tax, takes off the :deposit deposit invoiced, and emails it to the customer. Do this once the job is done and every change order is signed.', ['work' => Money::format($standing->contractCents() + $standing->creditedCents()), 'deposit' => Money::format($standing->deposit()?->amount_cents ?? 0)])"
+            :title="filled($billingEmail) ? __('Make and send the final invoice?') : __('Make the final invoice?')"
+            :description="__('QuickBooks calculates tax on :work of work and deducts the :deposit deposit invoiced. Confirm that the work is complete and every change order is signed.', ['work' => Money::format($standing->contractCents() + $standing->creditedCents()), 'deposit' => Money::format($standing->deposit()?->amount_cents ?? 0)]).' '.(filled($billingEmail) ? __('The invoice will be emailed to :email.', ['email' => $billingEmail]) : __('This customer has no billing email. The invoice will be created without sending an email.'))"
             action="makeFinalInvoice"
-            :confirm-label="__('Make and send it')"
+            :confirm-label="filled($billingEmail) ? __('Make and send it') : __('Create invoice')"
             confirm-variant="primary"
             :error="['quickBooksFinal']"
         />

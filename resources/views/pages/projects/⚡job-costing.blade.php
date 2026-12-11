@@ -297,7 +297,7 @@ new class extends Component {
     }
 }; ?>
 
-<div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="project-job-costing">
+<div id="project-step-costing" class="flex scroll-mt-20 flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="project-job-costing">
     @php
         $costing = $this->costing;
         $mayRecord = $this->mayRecord;
@@ -447,10 +447,10 @@ new class extends Component {
             </flux:text>
             <div class="flex flex-wrap gap-1">
                 @if (in_array($state, ['submitted', 'reopened'], true))
-                    <flux:button size="sm" variant="primary" wire:click="openApprove" data-test="approve-job-costing">{{ __('Approve the final gross margin') }}</flux:button>
+                    <flux:button size="sm" variant="primary" wire:click="openApprove" data-test="approve-job-costing">{{ __('Approve final gross margin') }}</flux:button>
                 @endif
                 @if ($state === 'approved' && $closeHolds === [])
-                    <flux:button size="sm" variant="primary" wire:click="openClose" data-test="close-job">{{ __('Close financially') }}</flux:button>
+                    <flux:button size="sm" variant="primary" wire:click="openClose" data-test="close-job">{{ __('Close job financially') }}</flux:button>
                 @endif
                 @if (in_array($state, ['approved', 'closed'], true))
                     <flux:button size="sm" variant="ghost" wire:click="openReopen" data-test="reopen-job-costing">{{ __('Reopen') }}</flux:button>
@@ -499,7 +499,7 @@ new class extends Component {
                 {{ $this->project->production_state === ProjectProductionState::SignedOff ? __('When every cost is in, submit job costing. Changes after that are corrections, with why.') : __('Job costing is submitted once the customer has signed off.') }}
             </flux:text>
             @if ($this->project->production_state === ProjectProductionState::SignedOff)
-                <flux:button size="sm" variant="primary" wire:click="openSubmit" data-test="submit-job-costing">{{ __('Submit job costing') }}</flux:button>
+                <flux:button size="sm" variant="primary" wire:click="openSubmit" data-test="submit-job-costing">{{ __('Submit job costs') }}</flux:button>
             @endif
         </div>
     @endif

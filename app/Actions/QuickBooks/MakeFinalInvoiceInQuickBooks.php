@@ -98,7 +98,7 @@ class MakeFinalInvoiceInQuickBooks
             $lines[] = $this->line($this->finalizeSaleInQuickBooks->depositItem($connection), -$deposit->amount_cents, 'NON', __('Deposit, invoice :number', ['number' => $deposit->number]));
         }
 
-        $email = $project->contact->email ?? $lead->inquiry_email;
+        $email = $project->billingEmail();
         $today = now()->setTimezone(CallingHours::timezoneFor($project->location));
 
         $kept = $this->client->post($connection, 'invoice', array_filter([
@@ -172,7 +172,7 @@ class MakeFinalInvoiceInQuickBooks
         Gate::forUser($actor)->authorize('recordPayments', $project);
 
         $project->loadMissing(['location', 'lead', 'contact']);
-        $email = $project->contact->email ?? $project->lead->inquiry_email;
+        $email = $project->billingEmail();
 
         if ($invoice->project_id !== $project->id || $invoice->quickbooks_invoice_id === null || $invoice->isVoided() || blank($email)) {
             return false;

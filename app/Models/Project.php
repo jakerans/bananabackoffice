@@ -194,6 +194,11 @@ class Project extends Model implements HasPhotos
         return $this->belongsTo(Contact::class);
     }
 
+    public function billingEmail(): ?string
+    {
+        return $this->contact->email ?? $this->lead->inquiry_email;
+    }
+
     /**
      * @return BelongsTo<Property, $this>
      */
@@ -464,6 +469,12 @@ class Project extends Model implements HasPhotos
     public function jobCostingSteps(): HasMany
     {
         return $this->hasMany(ProjectJobCostingStep::class)->orderBy('id');
+    }
+
+    /** @return HasOne<ProjectJobCostingStep, $this> */
+    public function latestCostingStep(): HasOne
+    {
+        return $this->hasOne(ProjectJobCostingStep::class)->latestOfMany();
     }
 
     /**

@@ -39,6 +39,12 @@ class HandoffReview
             }
         }
 
-        return $answer;
+        // A handoff can add notes between the lines of the signed option or
+        // expand individual rooms with production details from the estimate.
+        $signedLines = array_map(Str::squish(...), explode("\n", $signed));
+        $additional = array_filter(explode("\n", $answer), fn (string $line): bool => ! in_array(Str::squish($line), $signedLines, true));
+        $text = trim(implode("\n", $additional));
+
+        return $text !== '' ? $text : null;
     }
 }

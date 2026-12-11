@@ -285,6 +285,7 @@ test('the work order page shows where, when, the work, the colors and the pay, a
         ->assertSee('Mon, Nov 16 – Fri, Nov 20, 2026')
         ->assertSee('All four sides, two coats.')
         ->assertSee('The colors are not approved by the customer yet.')
+        ->assertSee(route('projects.show', $this->project).'#project-step-colors')
         ->assertSee('$4,250')
         ->assertSee('Insurance deduction: Banana\'s coverage, 10%')
         ->assertSee('$3,825')

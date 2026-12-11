@@ -14,6 +14,8 @@ use App\Models\User;
 use App\Models\WorkPackage;
 use App\Models\WorkPackageWindow;
 use App\Support\Customers\CustomerActivity;
+use App\Support\Projects\JobJourneyStep;
+use App\Support\Projects\ProjectQueueReturn;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
@@ -363,16 +365,40 @@ test('a cancelled job takes no work', function () {
 |--------------------------------------------------------------------------
 */
 
+test('Home and Customer open the selected first scope review and an old link cannot open a split', function () {
+    $job = $this->project;
+    $url = ProjectQueueReturn::carry(JobJourneyStep::for($job, $this->pat)['url'], ['queue' => 'home']);
+    expect($url)->toContain('review_scope='.$job->id, 'queue=home');
+
+    $this->actingAs($this->pat)->get(route('dashboard'))->assertOk()->assertSee($url);
+    $this->get(route('customers.journey', ['account' => $job->account_id, 'project' => $job, 'queue' => 'home']))
+        ->assertOk()->assertSee($url)->assertDontSeeHtml('wire:init="openScopeReview"');
+    $this->get($url)->assertOk()->assertSeeHtml('wire:init="openScopeReview"');
+    $firstReview = workPart($this->pat, $job)->call('openScopeReview')
+        ->assertSet('package.scope', fn (string $scope): bool => str_contains($scope, $job->handoff->included_scope))
+        ->set('package.minimumCrew', '2')->set('package.workingDays', '1');
+    workPart($this->sam, $job)->call('openScopeReview')->assertForbidden();
+
+    wholeExterior($this);
+    $this->actingAs($this->pat);
+    $firstReview->call('savePackage')->assertHasErrors(['work'])
+        ->assertSee('The first work package was already confirmed.');
+    expect($job->workPackages()->count())->toBe(1);
+    $this->actingAs($this->pat)->get($url)->assertOk()->assertDontSeeHtml('wire:init="openScopeReview"');
+    workPart($this->pat, $job)->call('openScopeReview')->assertSet('package.name', '')->assertSet('package.scope', '');
+});
+
 test('a ready job has the work part, and the first package starts from what was sold and handed over', function () {
+    completeHandoff($this->project, $this->sam, ['exclusions' => 'Exclude the roof.']);
     Livewire::actingAs($this->pat)->test('pages::projects.show', ['project' => $this->project])
         ->assertSeeHtml('data-test="project-work-schedule"');
 
     workPart($this->pat, $this->project)
         ->assertSee('No work package yet.')
-        ->assertSee('Write the work package')
+        ->assertSee('Review job scope')
         ->call('openAdd')
         ->assertSet('package.name', $this->project->proposal->name)
-        ->assertSet('package.scope', 'All four sides, trim and both doors. Two coats.')
+        ->assertSet('package.scope', "All four sides, trim and both doors. Two coats.\nPreparation and protection\nPeeling on the south side.\nExcluded work\nExclude the roof.")
         ->call('savePackage')
         ->assertHasErrors(['package.workingDays', 'package.minimumCrew'])
         ->assertSee('Give a whole number of working days, from 1 to 120.')
@@ -388,7 +414,9 @@ test('a ready job has the work part, and the first package starts from what was 
         // A second package starts empty.
         ->call('openAdd')
         ->assertSet('package.name', '')
-        ->assertSet('package.scope', '');
+        ->assertSet('package.scope', '')
+        ->set('package', workPackage(['name' => 'Separate deck package']))->call('savePackage')->assertHasNoErrors();
+    expect($this->project->workPackages()->orderBy('position')->pluck('scope_reviewed')->all())->toBe([true, false]);
 });
 
 test('dates are offered and withdrawn from the page, and a short window is pointed out', function () {

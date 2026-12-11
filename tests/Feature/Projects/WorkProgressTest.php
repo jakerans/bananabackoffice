@@ -153,12 +153,15 @@ test('who may record the work', function (Closure $person, bool $may) {
 test('the page records the work, and the workspace and schedule show it under way and running over', function () {
     Livewire::actingAs($this->pat)->test('pages::projects.work', ['project' => $this->project])
         ->assertSee('Not started yet')
+        ->assertSee('The crew’s work order needs the homeowner’s color approval before it can be sent.')
+        ->assertSeeHtml('href="#project-step-colors"')
         ->assertDontSeeHtml('data-test="work-finish"')
         ->call('openWorkDay', $this->package->id, 'start')
         ->assertSet('workDay', '2026-11-16')
         ->call('saveWorkDay')
         ->assertHasNoErrors()
         ->assertSee('In progress since Nov 16, 2026')
+        ->assertDontSeeHtml('data-test="before-work-colors"')
         ->assertDontSeeHtml('data-test="reschedule-work"')
         ->assertSeeHtml('data-test="work-finish"');
 

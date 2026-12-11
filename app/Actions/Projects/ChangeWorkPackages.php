@@ -52,12 +52,19 @@ class ChangeWorkPackages
      * @throws ValidationException
      * @throws AuthorizationException
      */
-    public function addPackage(Project $project, array $package, User $actor): WorkPackage
+    public function addPackage(Project $project, array $package, User $actor, ?bool $firstPackage = null): WorkPackage
     {
-        return $this->change($project, $actor, function (Project $project) use ($package, $actor): WorkPackage {
-            $values = self::readPackage($package);
+        return $this->change($project, $actor, function (Project $project) use ($package, $actor, $firstPackage): WorkPackage {
+            $count = $project->workPackages()->count();
+            if ($firstPackage === true && $count > 0) {
+                throw ValidationException::withMessages(['work' => __('The first work package was already confirmed. Close this form to review it.')]);
+            }
+            if ($firstPackage === false && $count === 0) {
+                throw ValidationException::withMessages(['work' => __('The original work package was removed. Close this form and review the job scope first.')]);
+            }
 
-            if ($project->workPackages()->count() >= WorkPackage::MAX_PER_PROJECT) {
+            $values = self::readPackage($package);
+            if ($count >= WorkPackage::MAX_PER_PROJECT) {
                 throw ValidationException::withMessages(['work' => __('A job can be split into :max packages at most.', ['max' => WorkPackage::MAX_PER_PROJECT])]);
             }
 
@@ -67,6 +74,7 @@ class ChangeWorkPackages
                 'position' => ((int) $project->workPackages()->max('position')) + 1,
                 'created_by' => $actor->id,
                 'created_by_name' => $actor->name,
+                'scope_reviewed' => $firstPackage === true,
                 ...$values,
             ])->save();
 

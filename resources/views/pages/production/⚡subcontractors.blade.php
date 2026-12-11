@@ -3,6 +3,7 @@
 use App\Actions\Subcontractors\ChangeSubcontractor;
 use App\Enums\Permission;
 use App\Enums\SubcontractorStanding;
+use App\Support\Subcontractors\CrewAssignmentReturn;
 use App\Models\ComplianceRequirement;
 use App\Models\Location;
 use App\Models\Service;
@@ -13,6 +14,7 @@ use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -27,6 +29,10 @@ use Livewire\Component;
  * browser asks for is checked against that, and adding one checks again.
  */
 new #[Title('Subcontractors')] class extends Component {
+    /** @var array<string, int|string> */
+    #[Locked]
+    public array $crewAssignmentContext = [];
+
     /** The most subcontractors shown in one list. More than this is said, not hidden. */
     public const int LIMIT = 200;
 
@@ -44,6 +50,7 @@ new #[Title('Subcontractors')] class extends Component {
         $this->authorize(Permission::ViewSubcontractors);
 
         $this->locationId = $this->location?->id;
+        $this->crewAssignmentContext = CrewAssignmentReturn::parameters(request(), $this->locationId, Auth::user());
     }
 
     /**
@@ -145,6 +152,7 @@ new #[Title('Subcontractors')] class extends Component {
 
     public function updatedLocationId(): void
     {
+        $this->crewAssignmentContext = [];
         unset($this->location, $this->mayAdd, $this->subcontractors);
     }
 
@@ -178,7 +186,8 @@ new #[Title('Subcontractors')] class extends Component {
         Flux::modal('add-subcontractor')->close();
         Flux::toast(variant: 'success', text: __(':name was added as a prospect.', ['name' => $subcontractor->business_name]));
 
-        $this->redirectRoute('production.subcontractors.show', $subcontractor, navigate: true);
+        $assignment = CrewAssignmentReturn::link($this->crewAssignmentContext, Auth::user());
+        $this->redirectRoute('production.subcontractors.show', ['subcontractor' => $subcontractor, ...($assignment['context'] ?? [])], navigate: true);
     }
 }; ?>
 
@@ -192,6 +201,10 @@ new #[Title('Subcontractors')] class extends Component {
             'past' => [__('Past'), __('Offboarded, or not hired. Kept with their history.'), __('Nobody here has left or was not hired.')],
         ];
     @endphp
+
+    @if ($assignment = CrewAssignmentReturn::link($crewAssignmentContext, Auth::user()))
+        <div><flux:button :href="$assignment['url']" wire:navigate icon="arrow-left">{{ $assignment['label'] }}</flux:button></div>
+    @endif
 
     <div class="flex flex-wrap items-start justify-between gap-4">
         <div>
@@ -247,7 +260,7 @@ new #[Title('Subcontractors')] class extends Component {
                         @foreach ($members as $subcontractor)
                             <li wire:key="subcontractor-{{ $subcontractor->id }}" class="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0" data-test="subcontractor-row">
                                 <div class="flex min-w-0 flex-1 flex-col">
-                                    <a href="{{ route('production.subcontractors.show', $subcontractor) }}" wire:navigate class="font-semibold text-ink underline decoration-zinc-300 underline-offset-2 hover:decoration-ink">{{ $subcontractor->business_name }}</a>
+                                    <a href="{{ route('production.subcontractors.show', ['subcontractor' => $subcontractor, ...($assignment['context'] ?? [])]) }}" wire:navigate class="font-semibold text-ink underline decoration-zinc-300 underline-offset-2 hover:decoration-ink">{{ $subcontractor->business_name }}</a>
                                     <span class="text-sm text-zinc-700">
                                         {{ $subcontractor->contact_name }}@if ($subcontractor->phoneForDisplay() !== null) &middot; {{ $subcontractor->phoneForDisplay() }}@endif
                                     </span>

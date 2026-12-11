@@ -1,5 +1,10 @@
 <?php
 
+use App\Actions\Projects\HandleAmbassadorObligation;
+use App\Actions\Projects\ReconcileJobCosts;
+use App\Actions\Projects\RecordAmbassadorPackage;
+use App\Actions\Projects\RecordJobCosts;
+use App\Actions\Projects\RecordPayments;
 use App\Enums\AppointmentState;
 use App\Enums\LeadStatus;
 use App\Enums\ProjectProductionState;
@@ -222,6 +227,43 @@ test('production sees its released assigned work and finance can open final bill
     $this->actingAs($finance)->get(route('dashboard'))->assertOk()->assertSeeInOrder([$customerJob($finished), $finished->account->display_name, 'Review final billing'])
         ->assertSeeHtml(route('projects.show', $finished).'#project-step-payments')->assertDontSee('Prepare welcome call');
     $this->get($customerJob($finished))->assertOk()->assertSee($finished->title)->assertSee('My work today');
+});
+
+test('Home keeps the right branch and owner on each job through financial close and reopening', function () {
+    $this->travelTo('2026-12-11 17:00:00');
+    $here = Location::factory()->create();
+    $other = Location::factory()->create();
+    $rep = User::factory()->withRoleAt(Role::SalesConsultant, $here)->create();
+    $pm = User::factory()->withRoleAt(Role::ProductionManager, $here)->create();
+    $finance = User::factory()->withRoleAt(Role::Finance, $here)->withRoleAt(Role::Finance, $other)->create();
+    $job = soldProject($here, $rep, ['title' => 'Studio closeout', 'production_manager_id' => $pm->id, 'production_manager_name' => $pm->name]);
+    app(RecordAmbassadorPackage::class)->correct($job, ['ambassadorTier' => 'bronze'], null, $rep);
+    completeHandoff($job, $rep);
+    $job->forceFill(['production_state' => ProjectProductionState::SignedOff])->save();
+    $home = fn (User $viewer, Location $location) => $this->actingAs($viewer)->withSession([CurrentLocation::SESSION_KEY => $location->id])->get(route('dashboard'))->assertOk();
+
+    $home($pm, $here)->assertSee('Submit job costs')->assertSee('#project-step-costing');
+    $home($finance, $here)->assertSee('Review final billing')->assertDontSee('Submit job costs');
+    $payments = app(RecordPayments::class);
+    $final = $payments->recordInvoice($job, 'final', 'F101', '500', '2026-12-11', $finance);
+    $payments->recordPayment($job, $final->id, '500', 'card', '2026-12-11', 'test-ref', null, $finance);
+    $home($pm, $here)->assertSee('Submit job costs');
+    app(RecordJobCosts::class)->submit($job, $pm);
+    $home($pm, $here)->assertDontSee('Submit job costs')->assertDontSee('Approve final gross margin');
+    $home($finance, $other)->assertDontSee('Studio closeout');
+    $home($finance, $here)->assertSee('Approve final gross margin')->assertSee('Studio closeout');
+    $reconcile = app(ReconcileJobCosts::class);
+    $reconcile->approve($job, $finance);
+    $home($finance, $here)->assertDontSee('Close job financially');
+    $home($pm, $here)->assertSee('Review Brand Ambassador obligations')->assertSee('#project-step-ambassador');
+    foreach ($job->ambassadorObligations as $obligation) {
+        app(HandleAmbassadorObligation::class)->handle($job, $obligation->id, 'deferred', ['day' => '2026-12-14'], $pm);
+    }
+    $home($finance, $here)->assertSee('Close job financially');
+    $reconcile->close($job, $finance);
+    $home($finance, $here)->assertDontSee('Studio closeout');
+    $reconcile->reopen($job, 'Review the corrected supplier receipt.', $finance);
+    $home($finance, $here)->assertSee('Approve final gross margin')->assertSee('Studio closeout');
 });
 
 test('a deactivated location is not offered in the location switcher', function () {

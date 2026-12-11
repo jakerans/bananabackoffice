@@ -7,6 +7,7 @@ use App\Actions\Subcontractors\RecordCompliance;
 use App\Enums\AuditAction;
 use App\Enums\Permission;
 use App\Enums\SubcontractorStanding;
+use App\Support\Subcontractors\CrewAssignmentReturn;
 use App\Models\Attachment;
 use App\Models\AuditEvent;
 use App\Models\ComplianceRequirement;
@@ -42,6 +43,10 @@ use Livewire\WithFileUploads;
  */
 new #[Title('Subcontractor')] class extends Component {
     use WithFileUploads;
+
+    /** @var array<string, int|string> */
+    #[Locked]
+    public array $crewAssignmentContext = [];
 
     #[Locked]
     public int $subcontractorId;
@@ -86,6 +91,10 @@ new #[Title('Subcontractor')] class extends Component {
         $this->authorize('view', $subcontractor);
 
         $this->subcontractorId = $subcontractor->id;
+        $locationId = request()->integer('location');
+        if ($locationId > 0 && $subcontractor->locations->contains('id', $locationId)) {
+            $this->crewAssignmentContext = CrewAssignmentReturn::parameters(request(), $locationId, Auth::user());
+        }
     }
 
     /**
@@ -410,8 +419,11 @@ new #[Title('Subcontractor')] class extends Component {
         $documentTypes = '.pdf,.jpg,.jpeg,.png,.heic,application/pdf,image/jpeg,image/png,image/heic';
     @endphp
 
-    <div>
-        <flux:link :href="route('production.subcontractors')" wire:navigate class="text-sm" data-test="subcontractors-link">&larr; {{ __('Subcontractors') }}</flux:link>
+    <div class="flex flex-wrap items-center gap-4">
+        @if ($assignment = CrewAssignmentReturn::link($crewAssignmentContext, Auth::user()))
+            <flux:button :href="$assignment['url']" wire:navigate icon="arrow-left">{{ $assignment['label'] }}</flux:button>
+        @endif
+        <flux:link :href="route('production.subcontractors', $assignment['context'] ?? [])" wire:navigate class="text-sm" data-test="subcontractors-link">&larr; {{ __('Subcontractors') }}</flux:link>
     </div>
 
     <div class="flex flex-wrap items-start justify-between gap-4">

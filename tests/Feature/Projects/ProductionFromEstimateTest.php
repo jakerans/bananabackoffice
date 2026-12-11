@@ -151,7 +151,7 @@ test('an estimate sold with a Brand Ambassador discount carries its package into
     'another discount' => [['name' => 'Paying by check', 'kind' => 'percentage', 'value' => '10'], null],
 ]);
 
-test('the first work package starts from the signed estimate: its name, its work, and the days its hours take', function () {
+test('an estimate marked sold starts a crew package with the handoff scope and its priced working days', function () {
     $project = sellFromEstimate();
     completeHandoff($project, $this->sam);
 
@@ -167,7 +167,7 @@ test('the first work package starts from the signed estimate: its name, its work
 
     // 46 hours for a crew of 2 at 8 hours a day is 2.9 days: 3 working days.
     expect($from)->hours->toBe(46.0)->crew->toBe(2)->workingDays->toBe(3)
-        ->and($from->scope)->toContain('Walls and trim')
+        ->and($from->scope)->toContain($project->handoff->included_scope, $project->handoff->condition_prep)
         ->and(WorkFromEstimate::daysFor(4, 2))->toBe(1)
         ->and(WorkFromEstimate::daysFor(80, 2))->toBe(5);
 
@@ -177,6 +177,9 @@ test('the first work package starts from the signed estimate: its name, its work
         ->assertSet('package.workingDays', '3')
         ->assertSet('package.minimumCrew', '2')
         ->assertSeeHtml('data-test="work-package-from-estimate"')
+        ->assertSee('Review scope from estimate')
+        ->assertSee('This job has no signed agreement in Backoffice.')
+        ->assertDontSee('From the signed estimate')
         ->assertSee('46 hours of work, about 3 working days for a crew of 2')
         ->call('savePackage')
         ->assertHasNoErrors();
@@ -185,7 +188,7 @@ test('the first work package starts from the signed estimate: its name, its work
 
     expect($package)->name->toBe('Whole interior')->working_days->toBe(3)->minimum_crew->toBe(2)
         // What the salesperson handed over says what the work is, once there is a handoff.
-        ->and($package->scope)->toBe('All four sides, trim and both doors. Two coats.');
+        ->and($package->scope)->toContain('All four sides, trim and both doors. Two coats.', 'Peeling on the south side.');
 
     // The first day chosen, the last follows: three working days from a Friday end on the Tuesday.
     Livewire::actingAs($this->pat)->test('pages::projects.work', ['project' => $project])
@@ -220,7 +223,7 @@ test('the job page shows the whole way through Production, and what is next', fu
 
     $path = ProductionPath::for($project);
 
-    expect(array_column($path->steps, 'key'))->toBe(['deposit', 'handoff', 'production_manager', 'welcome_call', 'timeframe', 'colors', 'work_package', 'given_out', 'dates', 'started', 'finished', 'signed_off', 'final_invoice', 'paid'])
+    expect(array_column($path->steps, 'key'))->toBe(['deposit', 'handoff', 'production_manager', 'welcome_call', 'timeframe', 'colors', 'work_package', 'given_out', 'dates', 'started', 'finished', 'signed_off', 'final_invoice', 'paid', 'costs_submitted', 'margin_approved', 'closed'])
         ->and($path->next()['key'])->toBe('deposit')
         ->and($path->done())->toBe(0);
 
@@ -232,10 +235,10 @@ test('the job page shows the whole way through Production, and what is next', fu
     expect($path->next()['key'])->toBe('production_manager')
         ->and($path->done())->toBe(2)
         // Colors never hold a job up, so they are never what is next.
-        ->and($path->needed())->toBe(13);
+        ->and($path->needed())->toBe(16);
 
     Livewire::actingAs($this->manager)->test('pages::projects.show', ['project' => $project])
         ->assertSeeHtml('data-test="project-path"')
         ->assertSee('Next: Production Manager')
-        ->assertSee('2 of 13 steps done');
+        ->assertSee('2 of 16 steps done through financial close');
 });

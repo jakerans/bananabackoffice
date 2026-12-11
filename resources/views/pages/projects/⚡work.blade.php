@@ -6,6 +6,8 @@ use App\Actions\Projects\RecordWork;
 use App\Actions\Subcontractors\ScoreSubcontractor;
 use App\Models\SubcontractorScorecard;
 use App\Enums\ColorApprovalMethod;
+use App\Enums\ColorReadiness;
+use App\Enums\Permission;
 use App\Enums\ProjectProductionState;
 use App\Models\Project;
 use App\Models\Subcontractor;
@@ -15,6 +17,7 @@ use App\Models\WorkPackageExtension;
 use App\Models\WorkPackagePayout;
 use App\Models\WorkPackageSchedule;
 use App\Models\WorkPackageWindow;
+use App\Support\Projects\HandoffReview;
 use App\Support\Projects\Readiness;
 use App\Support\Projects\RoughTimeframe;
 use App\Support\Projects\WorkFromEstimate;
@@ -51,6 +54,10 @@ new class extends Component {
     /** The package the open dialog is about, or nothing for a new one. */
     #[Locked]
     public ?int $packageId = null;
+
+    /** The kind of new package the person opened, kept across concurrent saves. */
+    #[Locked]
+    public ?bool $firstPackage = null;
 
     /** The window the withdraw or confirm dialog is about. */
     #[Locked]
@@ -148,7 +155,7 @@ new class extends Component {
     #[Computed]
     public function project(): Project
     {
-        return Project::query()->with(['location', 'handoff', 'proposal', 'contact', 'account', 'workPackages.windows', 'workPackages.schedules', 'workPackages.payouts', 'workPackages.awards.subcontractor', 'workPackages.extensions', 'workPackages.revisions.changeOrder'])->findOrFail($this->projectId);
+        return Project::query()->with(['location', 'handoff', 'proposal.agreement', 'contact', 'account', 'workPackages.windows', 'workPackages.schedules', 'workPackages.payouts', 'workPackages.awards.subcontractor', 'workPackages.extensions', 'workPackages.revisions.changeOrder'])->findOrFail($this->projectId);
     }
 
     #[Computed]
@@ -347,6 +354,7 @@ new class extends Component {
      * whether the job is ready to schedule may have changed too.
      */
     #[On('project-readiness-changed')]
+    #[On('project-colors-changed')]
     public function readinessChanged(): void
     {
         unset($this->project, $this->readiness, $this->mayChange);
@@ -386,6 +394,15 @@ new class extends Component {
         return WorkPackageWindow::lastDayFor(CarbonImmutable::parse($firstDay), $package->working_days)->toDateString();
     }
 
+    public function openScopeReview(): void
+    {
+        $this->authorize('managePreProduction', $this->project);
+
+        if ($this->readiness->isReadyToSchedule() && $this->project->workPackages->isEmpty()) {
+            $this->openAdd();
+        }
+    }
+
     public function openAdd(): void
     {
         $this->authorize('managePreProduction', $this->project);
@@ -396,10 +413,11 @@ new class extends Component {
         // The first package is the whole job, so it starts from what was sold and handed over,
         // and from the hours the signed estimate priced (slice 39).
         $this->packageId = null;
+        $this->firstPackage = $first;
         $this->package = [
             'name' => $first ? ($estimated->name ?? $this->project->proposal->name) : '',
-            'scope' => $first ? (filled($this->project->handoff?->included_scope) ? (string) $this->project->handoff->included_scope : (string) $estimated?->scope) : '',
-            'workingDays' => $estimated === null ? '' : (string) min(WorkPackage::MAX_WORKING_DAYS, $estimated->workingDays),
+            'scope' => $first ? ($estimated->scope ?? WorkFromEstimate::crewScope($this->project)) : '',
+            'workingDays' => $estimated?->workingDays === null ? '' : (string) min(WorkPackage::MAX_WORKING_DAYS, $estimated->workingDays),
             'minimumCrew' => $estimated === null ? '' : (string) $estimated->crew,
             'revisionReason' => '',
             'changeOrderId' => '',
@@ -416,6 +434,7 @@ new class extends Component {
         $package = $this->shownPackage($packageId);
 
         $this->packageId = $package->id;
+        $this->firstPackage = null;
         $this->package = [
             'name' => $package->name,
             'scope' => $package->scope,
@@ -435,7 +454,7 @@ new class extends Component {
         $this->resetValidation();
 
         if ($this->packageId === null) {
-            $changeWorkPackages->addPackage($this->project, $this->package, Auth::user());
+            $changeWorkPackages->addPackage($this->project, $this->package, Auth::user(), $this->firstPackage ?? true);
         } else {
             $changeWorkPackages->changePackage($this->project, $this->packageId, $this->package, Auth::user());
         }
@@ -708,6 +727,7 @@ new class extends Component {
         unset($this->project, $this->readiness, $this->mayChange, $this->mayPay, $this->candidates);
 
         $this->packageId = null;
+        $this->firstPackage = null;
         $this->windowId = null;
         $this->dispatch('project-work-changed');
 
@@ -720,6 +740,8 @@ new class extends Component {
     @php
         $project = $this->project;
         $packages = $project->workPackages;
+        $reviewingScope = $packageId === null && ($firstPackage ?? $packages->isEmpty());
+        $scopeAction = WorkFromEstimate::reviewLabel($project);
         $readiness = $this->readiness;
         $mayChange = $this->mayChange;
         $chosen = $packageId === null ? null : $packages->firstWhere('id', $packageId);
@@ -747,7 +769,7 @@ new class extends Component {
     @endunless
 
     @if ($packages->isEmpty())
-        <flux:text data-test="work-none">{{ __('No work package yet. Start with one for the whole job; a large job can be split into more.') }}</flux:text>
+        <flux:text data-test="work-none">{{ __('No work package yet. Confirm the work for the crew. You can split the job between crews later.') }}</flux:text>
     @else
         <ul class="flex flex-col divide-y divide-zinc-200" data-test="work-packages">
             @foreach ($packages as $shown)
@@ -766,7 +788,7 @@ new class extends Component {
                                     <span class="text-zinc-500">{{ __('Payout') }}</span>
                                     <span class="font-semibold text-ink tabular-nums">{{ $shown->payout_cents === null ? __('Not set yet') : \App\Support\Money::format($shown->payout_cents) }}</span>
                                     @if ($this->mayPay)
-                                        <flux:button size="xs" variant="ghost" wire:click="openPayout({{ $shown->id }})" data-test="set-work-payout">{{ $shown->payout_cents === null ? __('Set') : __('Change') }}</flux:button>
+                                        <flux:button size="sm" :variant="$shown->payout_cents === null ? 'primary' : 'ghost'" wire:click="openPayout({{ $shown->id }})" data-test="set-work-payout">{{ $shown->payout_cents === null ? __('Set crew payout') : __('Change payout') }}</flux:button>
                                     @endif
                                 </div>
                                 @if ($shown->payouts->count() > 1)
@@ -854,7 +876,9 @@ new class extends Component {
                             @if ($shown->payout_cents === null)
                                 <flux:text class="text-sm" data-test="work-award-needs-payout">{{ __('Set the payout to give this work to a subcontractor.') }}</flux:text>
                             @else
-                                <flux:button size="sm" variant="primary" wire:click="openAward({{ $shown->id }})" data-test="give-work">{{ __('Give this work to a subcontractor') }}</flux:button>
+                                <div @if (request()->integer('assign_crew') === $shown->id) wire:init="openAward({{ $shown->id }})" @endif>
+                                    <flux:button size="sm" variant="primary" wire:click="openAward({{ $shown->id }})" data-test="give-work">{{ __('Give this work to a subcontractor') }}</flux:button>
+                                </div>
                             @endif
                         </div>
                     @endif
@@ -900,6 +924,15 @@ new class extends Component {
                             @php
                                 $runningOver = $shown->isRunningOver(RoughTimeframe::today($project->location));
                             @endphp
+                            @if ($award !== null && ! $shown->hasStarted())
+                                <div class="flex flex-wrap items-center gap-2 border-t border-emerald-200 pt-2 text-sm" data-test="before-work-colors">
+                                    <flux:badge size="sm" :color="$project->color_readiness->color()">{{ __('Colors') }} · {{ __($project->color_readiness->label()) }}</flux:badge>
+                                    @if ($project->color_readiness !== ColorReadiness::Approved)
+                                        <span>{{ __('The crew’s work order needs the homeowner’s color approval before it can be sent.') }}</span>
+                                        <flux:link href="#project-step-colors">{{ __('Review colors') }}</flux:link>
+                                    @endif
+                                </div>
+                            @endif
                             <div class="flex flex-wrap items-center justify-between gap-2 border-t border-emerald-200 pt-2" data-test="work-progress">
                                 <div class="flex flex-wrap items-center gap-2 text-sm text-ink">
                                     @if ($shown->hasFinished())
@@ -1013,28 +1046,65 @@ new class extends Component {
     @endif
 
     @if ($mayChange)
-        <div>
-            <flux:button :variant="$packages->isEmpty() ? 'primary' : 'filled'" icon="plus" wire:click="openAdd" data-test="add-work-package">
-                {{ $packages->isEmpty() ? __('Write the work package') : __('Split off another package') }}
+        <div @if ($packages->isEmpty() && $journeyAccountId === $project->account_id && request()->integer('review_scope') === $project->id) wire:init="openScopeReview" @endif>
+            <flux:button :variant="$packages->isEmpty() ? 'primary' : 'filled'" icon="plus" wire:click="{{ $packages->isEmpty() ? 'openScopeReview' : 'openAdd' }}" data-test="add-work-package">
+                {{ $packages->isEmpty() ? $scopeAction : __('Split off another package') }}
             </flux:button>
         </div>
     @endif
 
     {{-- Kept on the page by what the person may do, so each dialog can close properly. --}}
     @can('managePreProduction', $project)
-        <flux:modal name="work-package" class="w-full max-w-lg">
+        <flux:modal name="work-package" class="w-full max-w-2xl">
             <form wire:submit="savePackage" class="flex flex-col gap-5">
                 <flux:error name="work" />
 
                 <div>
-                    <flux:heading size="lg">{{ $packageId === null ? ($packages->isEmpty() ? __('The work package') : __('Split off another package')) : __('Change this work package') }}</flux:heading>
-                    <flux:subheading>{{ $packageId === null && $packages->isEmpty() ? __('The first package is the whole job. It starts from what was sold and what the salesperson said is included.') : __('What this part of the work is, how long it takes and the smallest crew that can do it.') }}</flux:subheading>
+                    <flux:heading size="lg">{{ $reviewingScope ? $scopeAction : ($packageId === null ? __('Split off another package') : __('Change this work package')) }}</flux:heading>
+                    <flux:subheading>{{ $reviewingScope ? $project->title : __('What this part of the work is, how long it takes and the smallest crew that can do it.') }}</flux:subheading>
                 </div>
 
-                <flux:input wire:model="package.name" maxlength="{{ WorkPackage::NAME_LENGTH }}" :label="__('Name')" data-test="work-package-name-input" />
+                <x-project.signed-scope :project="$project" :for-work-package="$reviewingScope" />
 
-                <x-project.signed-scope :project="$project" />
-                <flux:textarea wire:model="package.scope" rows="4" maxlength="{{ WorkPackage::SCOPE_LENGTH }}" :label="__('What the work is')" data-test="work-package-scope-input" />
+                @if ($reviewingScope)
+                    @php
+                        $handoff = $project->handoff;
+                        $notes = $handoff === null ? [] : HandoffReview::salesNotes($handoff, $project->proposal->agreement?->details ?? []);
+                        $salesFields = array_filter([
+                            __('Scope notes') => $notes['included_scope'] ?? null,
+                            __('Additional exclusions') => $notes['exclusions'] ?? null,
+                            __('Crew prep') => $notes['condition_prep'] ?? null,
+                            __('Sales promises') => $handoff?->promises,
+                            __('Access') => $handoff?->access,
+                            __('Customer priorities') => $handoff?->customer_priorities,
+                            __('Timing') => $handoff?->timing,
+                            __('Color notes') => $handoff?->colors_details,
+                            __('Other notes') => $handoff?->other_notes,
+                        ], filled(...));
+                    @endphp
+                    <section data-test="work-package-sales">
+                        <flux:heading level="3">{{ __('What Sales added') }}</flux:heading>
+                        @if ($salesFields)
+                            <dl class="mt-2 grid gap-3 sm:grid-cols-2">
+                                @foreach ($salesFields as $label => $value)
+                                    <div><dt class="text-sm text-zinc-600">{{ $label }}</dt><dd class="whitespace-pre-line break-words text-ink">{{ $value }}</dd></div>
+                                @endforeach
+                            </dl>
+                        @else
+                            <flux:text>{{ __('No additional Sales notes.') }}</flux:text>
+                        @endif
+                    </section>
+
+                    <div class="border-t border-zinc-200 pt-4">
+                        <flux:heading level="3">{{ __('What Production needs to confirm') }}</flux:heading>
+                        <flux:text>{{ __('Check the crew instructions, working days and smallest crew. The crew’s work order uses these details once the work is assigned.') }}</flux:text>
+                    </div>
+                @endif
+                <flux:input wire:model="package.name" maxlength="{{ WorkPackage::NAME_LENGTH }}" :label="__('Work package name')" data-test="work-package-name-input" />
+                <flux:textarea wire:model="package.scope" rows="4" maxlength="{{ WorkPackage::SCOPE_LENGTH }}" :label="__('Crew instructions')" data-test="work-package-scope-input" />
+                @if ($reviewingScope && mb_strlen($package['scope']) > WorkPackage::SCOPE_LENGTH)
+                    <flux:text>{{ __('Summarize the crew instructions within :limit characters. You can refer to the source details above.', ['limit' => WorkPackage::SCOPE_LENGTH]) }}</flux:text>
+                @endif
 
                 {{-- Work given out: a change of scope is a revision they accept (slice 18, step 18b). --}}
                 @php
@@ -1055,9 +1125,13 @@ new class extends Component {
                     @endif
                 @endif
 
-                @if ($packageId === null && $packages->isEmpty() && $this->fromEstimate !== null)
+                @if ($reviewingScope && $this->fromEstimate !== null)
                     <flux:text size="sm" data-test="work-package-from-estimate">
-                        {{ __('From the signed estimate: :hours hours of work, about :days for a crew of :crew at :each hours a day. Change either if the crew differs.', ['hours' => $this->fromEstimate->hoursWords(), 'days' => trans_choice(':count working day|:count working days', $this->fromEstimate->workingDays), 'crew' => $this->fromEstimate->crew, 'each' => WorkFromEstimate::HOURS_A_DAY]) }}
+                        @if ($this->fromEstimate->workingDays === null)
+                            {{ __('The estimate has no labor hours. Enter the working days you expect.') }}
+                        @else
+                            {{ __('The estimate includes :hours hours of work, about :days for a crew of :crew at :each hours a day.', ['hours' => $this->fromEstimate->hoursWords(), 'days' => trans_choice(':count working day|:count working days', $this->fromEstimate->workingDays), 'crew' => $this->fromEstimate->crew, 'each' => WorkFromEstimate::HOURS_A_DAY]) }}
+                        @endif
                     </flux:text>
                 @endif
 
@@ -1071,7 +1145,7 @@ new class extends Component {
                         <flux:button type="button" variant="ghost">{{ __('Cancel') }}</flux:button>
                     </flux:modal.close>
 
-                    <flux:button type="submit" variant="primary" data-test="save-work-package">{{ __('Save') }}</flux:button>
+                    <flux:button type="submit" variant="primary" data-test="save-work-package">{{ $reviewingScope ? __('Confirm work package') : __('Save') }}</flux:button>
                 </div>
             </form>
         </flux:modal>
@@ -1143,55 +1217,65 @@ new class extends Component {
                         $candidate = $this->candidates->firstWhere('id', (int) $awardSubcontractorId);
                     @endphp
 
-                    <flux:select wire:model.live="awardSubcontractorId" :label="__('Subcontractor')" data-test="award-subcontractor">
-                        <flux:select.option value="">{{ __('Choose an Active, compliant subcontractor') }}</flux:select.option>
-                        @foreach ($this->candidates as $option)
-                            <flux:select.option :value="$option->id" wire:key="award-candidate-{{ $option->id }}">{{ $option->business_name }}{{ $option->crew_size === null ? '' : ' · '.trans_choice('crew of :count|crew of :count', $option->crew_size) }}{{ $option->is_vip ? ' · VIP' : '' }}</flux:select.option>
-                        @endforeach
-                    </flux:select>
-
                     @if ($this->candidates->isEmpty())
-                        <flux:text class="text-sm" data-test="award-no-candidates">{{ __('No Active, compliant subcontractor works at :location yet.', ['location' => $project->location->name]) }}</flux:text>
-                    @endif
-
-                    @if ($candidate !== null && $chosen !== null && ($candidate->crew_size === null || $candidate->crew_size < $chosen->minimum_crew))
-                        <flux:text class="text-sm text-amber-700" data-test="award-crew-warning">
-                            {{ $candidate->crew_size === null
-                                ? __('Their crew size is not known. This work needs at least :count.', ['count' => $chosen->minimum_crew])
-                                : __('Their crew of :crew is smaller than the :count this work needs.', ['crew' => $candidate->crew_size, 'count' => $chosen->minimum_crew]) }}
-                        </flux:text>
-                    @endif
-
-                    @if ($chosen?->isScheduled())
-                        <flux:text class="text-sm" data-test="award-confirmed-dates">{{ __('They take the dates the customer confirmed: :days.', ['days' => WorkPackageWindow::describe($chosen->scheduled_first_day, $chosen->scheduled_last_day)]) }}</flux:text>
+                        <div class="flex flex-col items-start gap-2">
+                            <flux:text data-test="award-no-candidates">{{ __('No Active, compliant subcontractor works at :location yet.', ['location' => $project->location->name]) }}</flux:text>
+                            @if ($chosen && Auth::user()->hasPermissionAt(Permission::ManageSubcontractors, $project->location) && Auth::user()->hasPermissionAt(Permission::ViewSubcontractors, $project->location))
+                                <flux:text>{{ __('Add a crew or complete its standing and compliance, then return here to assign the work.') }}</flux:text>
+                                <flux:button variant="primary" :href="route('production.subcontractors', ['location' => $project->location_id, 'crew_package' => $chosen->id, 'via' => $journeyAccountId === null ? null : 'journey', ...$queueContext])" wire:navigate>{{ __('Manage crews for :location', ['location' => $project->location->name]) }}</flux:button>
+                            @else
+                                <flux:text>{{ __('Ask the location manager at :location to make a crew eligible.', ['location' => $project->location->name]) }}</flux:text>
+                            @endif
+                        </div>
                     @else
-                        <flux:select wire:model="awardWindowId" :label="__('The dates they take')" data-test="award-window">
-                            <flux:select.option value="">{{ __('Choose one of the dates offered to the customer') }}</flux:select.option>
-                            @foreach ($chosen?->windows ?? [] as $window)
-                                <flux:select.option :value="$window->id" wire:key="award-window-{{ $window->id }}">{{ $window->words() }}</flux:select.option>
+                        <flux:select wire:model.live="awardSubcontractorId" :label="__('Subcontractor')" data-test="award-subcontractor">
+                            <flux:select.option value="">{{ __('Choose an Active, compliant subcontractor') }}</flux:select.option>
+                            @foreach ($this->candidates as $option)
+                                <flux:select.option :value="$option->id" wire:key="award-candidate-{{ $option->id }}">{{ $option->business_name }}{{ $option->crew_size === null ? '' : ' · '.trans_choice('crew of :count|crew of :count', $option->crew_size) }}{{ $option->is_vip ? ' · VIP' : '' }}</flux:select.option>
                             @endforeach
                         </flux:select>
+
+                        @if ($candidate !== null && $chosen !== null && ($candidate->crew_size === null || $candidate->crew_size < $chosen->minimum_crew))
+                            <flux:text class="text-sm text-amber-700" data-test="award-crew-warning">
+                                {{ $candidate->crew_size === null
+                                    ? __('Their crew size is not known. This work needs at least :count.', ['count' => $chosen->minimum_crew])
+                                    : __('Their crew of :crew is smaller than the :count this work needs.', ['crew' => $candidate->crew_size, 'count' => $chosen->minimum_crew]) }}
+                            </flux:text>
+                        @endif
+
+                        @if ($chosen?->isScheduled())
+                            <flux:text class="text-sm" data-test="award-confirmed-dates">{{ __('They take the dates the customer confirmed: :days.', ['days' => WorkPackageWindow::describe($chosen->scheduled_first_day, $chosen->scheduled_last_day)]) }}</flux:text>
+                        @else
+                            <flux:select wire:model="awardWindowId" :label="__('The dates they take')" data-test="award-window">
+                                <flux:select.option value="">{{ __('Choose one of the dates offered to the customer') }}</flux:select.option>
+                                @foreach ($chosen?->windows ?? [] as $window)
+                                    <flux:select.option :value="$window->id" wire:key="award-window-{{ $window->id }}">{{ $window->words() }}</flux:select.option>
+                                @endforeach
+                            </flux:select>
+                        @endif
+
+                        <flux:input wire:model="acceptedBy" maxlength="{{ Subcontractor::NAME_LENGTH }}" :label="__('Who accepted for them')" data-test="award-accepted-by" />
+
+                        <div class="grid gap-4 sm:grid-cols-2">
+                            <flux:select wire:model="acceptanceMethod" :label="__('How')" data-test="award-method">
+                                <flux:select.option value="">{{ __('Choose how they accepted') }}</flux:select.option>
+                                @foreach (ColorApprovalMethod::cases() as $method)
+                                    <flux:select.option :value="$method->value" wire:key="award-method-{{ $method->value }}">{{ __($method->label()) }}</flux:select.option>
+                                @endforeach
+                            </flux:select>
+
+                            <flux:input wire:model="acceptedOn" type="date" :label="__('Day they accepted')" data-test="award-accepted-on" />
+                        </div>
                     @endif
-
-                    <flux:input wire:model="acceptedBy" maxlength="{{ Subcontractor::NAME_LENGTH }}" :label="__('Who accepted for them')" data-test="award-accepted-by" />
-
-                    <div class="grid gap-4 sm:grid-cols-2">
-                        <flux:select wire:model="acceptanceMethod" :label="__('How')" data-test="award-method">
-                            <flux:select.option value="">{{ __('Choose how they accepted') }}</flux:select.option>
-                            @foreach (ColorApprovalMethod::cases() as $method)
-                                <flux:select.option :value="$method->value" wire:key="award-method-{{ $method->value }}">{{ __($method->label()) }}</flux:select.option>
-                            @endforeach
-                        </flux:select>
-
-                        <flux:input wire:model="acceptedOn" type="date" :label="__('Day they accepted')" data-test="award-accepted-on" />
-                    </div>
 
                     <div class="flex justify-end gap-2">
                         <flux:modal.close>
                             <flux:button type="button" variant="ghost">{{ __('Cancel') }}</flux:button>
                         </flux:modal.close>
 
-                        <flux:button type="submit" variant="primary" data-test="save-award">{{ __('Give the work') }}</flux:button>
+                        @if ($this->candidates->isNotEmpty())
+                            <flux:button type="submit" variant="primary" data-test="save-award">{{ __('Give the work') }}</flux:button>
+                        @endif
                     </div>
                 </form>
             </flux:modal>

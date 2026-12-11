@@ -89,6 +89,36 @@ function awarded($test, ?Subcontractor $subcontractor = null, ?int $windowId = -
     );
 }
 
+test('a manager can resolve an empty crew roster and resume the exact customer package', function () {
+    app(ChangeSubcontractor::class)->moveTo($this->sandia, 'benched', 'Unavailable this month.', $this->pat);
+    $context = ['location' => $this->lakeview->id, 'crew_package' => $this->package->id, 'via' => 'journey', 'queue' => 'home'];
+    $return = route('customers.journey', [
+        'account' => $this->project->account_id, 'project' => $this->project->id, 'assign_crew' => $this->package->id,
+        'queue' => 'home', 'stage' => 'production',
+    ]).'#work-package-'.$this->package->id;
+
+    Livewire::actingAs($this->pat)->test('pages::projects.work', [
+        'project' => $this->project, 'journeyAccountId' => $this->project->account_id, 'queueContext' => ['queue' => 'home'],
+    ])->call('openAward', $this->package->id)
+        ->assertSee(route('production.subcontractors', $context))
+        ->assertDontSeeHtml('data-test="save-award"');
+    $roster = Livewire::actingAs($this->pat)->withQueryParams($context)->test('pages::production.subcontractors');
+    $roster->assertSee($return)->assertSee(route('production.subcontractors.show', [
+        'subcontractor' => $this->sandia, 'location' => $this->lakeview->id, 'crew_package' => $this->package->id, 'queue' => 'home', 'via' => 'journey',
+    ]));
+    Livewire::actingAs($this->pat)->withQueryParams($context)->test('pages::production.subcontractor', ['subcontractor' => $this->sandia])
+        ->assertSee($return);
+    app(ChangeSubcontractor::class)->moveTo($this->sandia->fresh(), 'active', 'Available again.', $this->pat);
+    $this->actingAs($this->pat)->get($return)
+        ->assertOk()->assertSee('wire:init="openAward('.$this->package->id.')"', false);
+    Livewire::actingAs($this->pat)->test('pages::projects.work', ['project' => $this->project])
+        ->call('openAward', $this->package->id)->assertSee($this->sandia->business_name)
+        ->assertSee($this->first->words())->assertSee($this->second->words());
+
+    Livewire::actingAs($this->pam)->withQueryParams($context)->test('pages::production.subcontractors')
+        ->assertDontSee('Return to crew assignment')->assertDontSee($this->project->title);
+});
+
 /*
 |--------------------------------------------------------------------------
 | Giving the work

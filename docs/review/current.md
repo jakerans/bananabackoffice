@@ -3,12 +3,28 @@
 How this file is used: [../collaboration.md](../collaboration.md), "Review handoff".
 No secrets or customer information belong here.
 
-**Updated:** 2026-12-10
+**Updated:** 2026-12-11
 
 **State:** production is deployed (2026-11-03) and first use goes ahead now;
 the restore drill waits until later (decision 217). The plan:
 [../slice-30-production-readiness-plan.md](../slice-30-production-readiness-plan.md),
 "Step 30c: the plan", 30c-5.
+
+## Reviewing scope and closeout on staging
+
+1. From the Production Manager's Home, open a sample job with a signed
+   estimate and completed welcome call and rough timeframe. Choose **Review
+   scope from estimate**. Identify the option and rooms the homeowner
+   accepted, Sales' additional instructions, and the editable crew plan.
+2. Confirm the scope and record dates offered. Set the crew payout and
+   assign an eligible crew. From an empty roster, follow the action to
+   manage crews and return to the same package.
+3. Open **Work order**. Check the scope, exclusions, dates and payout.
+   Confirm the color specification before recording that the order was
+   sent. Only record simulated events on sample jobs.
+4. On a sample signed-off job, check the assigned Production Manager's
+   cost submission and Finance's billing, margin approval and close.
+   Verify that paying the invoice leaves the financial close visible.
 
 ## Reviewing the Production welcome call on staging
 
