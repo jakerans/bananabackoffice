@@ -117,7 +117,7 @@ test('after signoff payment and an open warranty case keep their own owners', fu
     $this->travelTo('2026-11-02 17:00:00');
     $this->job->forceFill(['production_manager_id' => $this->pm->id, 'production_manager_name' => $this->pm->name, 'production_state' => ProjectProductionState::SignedOff])->save();
     $billing = app(RecordPayments::class);
-    expect(JobJourneyStep::for($this->job->fresh(), $this->pm))->toMatchArray(['action' => 'Submit job costs', 'owner' => $this->pm->name]);
+    expect(JobJourneyStep::for($this->job->fresh(), $this->pm))->toMatchArray(['action' => 'Enter job costs', 'owner' => $this->pm->name]);
     app(RecordJobCosts::class)->submit($this->job, $this->pm);
     $final = $billing->recordInvoice($this->job, 'final', '1100', '500', '2026-11-02', $this->finance);
     expect(JobJourneyStep::for($this->job->fresh(), $this->pm))->toMatchArray(['action' => 'Check final payment status', 'owner' => $this->pm->name]);

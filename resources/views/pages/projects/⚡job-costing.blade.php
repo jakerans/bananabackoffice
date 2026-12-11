@@ -499,7 +499,7 @@ new class extends Component {
                 {{ $this->project->production_state === ProjectProductionState::SignedOff ? __('When every cost is in, submit job costing. Changes after that are corrections, with why.') : __('Job costing is submitted once the customer has signed off.') }}
             </flux:text>
             @if ($this->project->production_state === ProjectProductionState::SignedOff)
-                <flux:button size="sm" variant="primary" wire:click="openSubmit" data-test="submit-job-costing">{{ __('Submit job costs') }}</flux:button>
+                <flux:button size="sm" variant="primary" wire:click="openSubmit" data-test="submit-job-costing">{{ __('Review submission') }}</flux:button>
             @endif
         </div>
     @endif
@@ -507,10 +507,10 @@ new class extends Component {
     @if ($mayRecord || $mayReconcile)
         <x-confirmation-modal
             name="submit-job-costing"
-            :title="__('Submit job costing?')"
+            :title="__('Submit job costs?')"
             :description="__('The provisional gross margin is kept as it is now: :figure. A cost added or voided after this is a correction, with why; materials or rentals without a purchase order count as accuracy strikes.', ['figure' => $costing->marginWords()])"
             action="submit"
-            :confirm-label="__('Submit')"
+            :confirm-label="__('Submit job costs')"
             confirm-variant="primary"
             :error="['jobCosting']"
         />

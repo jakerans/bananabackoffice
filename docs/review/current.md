@@ -21,8 +21,8 @@ Check that homeowner signoff waits for the open item, then choose **Mark
 repair verified**. Record the sample homeowner's practice phone signoff.
 Click **Record** once and check the signoff. Return to Home, choose
 **View all jobs awaiting costs** and find the same job number among the
-customer's other jobs. Choose **Submit job costs** on that row and match
-the number at the costing heading.
+customer's other jobs. Choose **Enter job costs** on that row and match
+the number at the costing heading. Record sample costs, choose **Review submission**, then **Submit job costs**. Check which team owns the next step.
 
 1. From the Production Manager's Home, open a sample job with a signed
    estimate and completed welcome call and rough timeframe. Choose **Review

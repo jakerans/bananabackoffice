@@ -5123,7 +5123,7 @@ requires every open punch item to be verified.
 Jacob approved showing the job number on Home and opening the complete
 list of jobs awaiting that manager’s cost submission in their working
 location context. Each row opens its own job. A missing payout takes the
-manager to the relevant package. A submitted job leaves this list.
+manager to the relevant package. A submitted job leaves this list. “Enter job costs” opens the job. “Submit job costs” is the final confirmation that sends the costs to Finance.
 
 Recording a phone signoff saves the current method, response and note on
 the first click. A satisfied homeowner may supply a signed sheet by

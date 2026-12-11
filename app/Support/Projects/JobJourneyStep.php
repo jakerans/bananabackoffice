@@ -257,7 +257,7 @@ final readonly class JobJourneyStep
                 return self::step('completion', __('Set crew payout'), $pm, __('Set the payout for :package before submitting job costs.', ['package' => $missing->name]), $canManage ? route('projects.show', $job).'#work-package-'.$missing->id : null);
             }
 
-            return self::step('completion', __('Submit job costs'), $pm, __('Check the crew payouts and direct costs, then submit them to Finance.'), $canManage ? $costsUrl : null);
+            return self::step('completion', __('Enter job costs'), $pm, __('Check the crew payouts and direct costs, then submit them to Finance.'), $canManage ? $costsUrl : null);
         }
 
         $canReconcile = $viewer->can('reconcileCosts', $job) && $viewer->can('viewPayouts', $job);

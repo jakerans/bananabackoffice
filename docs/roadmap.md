@@ -3,7 +3,7 @@
 ## Where we are
 
 **Phone signoff and costing from Home (2026-12-11).** Home shows job
-numbers and links to all signed-off jobs the manager still needs to cost.
+numbers and links to all signed-off jobs the manager still needs to cost. “Enter job costs” opens the form and “Submit job costs” confirms submission to Finance.
 Phone signoff saves the homeowner’s response in one submission.
 
 **Crew closeout (2026-12-11).** The manager can mark a crew finished from

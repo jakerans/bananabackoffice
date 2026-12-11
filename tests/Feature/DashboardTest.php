@@ -366,14 +366,14 @@ test('Home keeps the right branch and owner on each job through financial close 
     $job->forceFill(['production_state' => ProjectProductionState::SignedOff])->save();
     $home = fn (User $viewer, Location $location) => $this->actingAs($viewer)->withSession([CurrentLocation::SESSION_KEY => $location->id])->get(route('dashboard'))->assertOk();
 
-    $home($pm, $here)->assertSee('Submit job costs')->assertSee('#project-step-costing');
-    $home($finance, $here)->assertSee('Review final billing')->assertDontSee('Submit job costs');
+    $home($pm, $here)->assertSee('Enter job costs')->assertSee('#project-step-costing');
+    $home($finance, $here)->assertSee('Review final billing')->assertDontSee('Enter job costs');
     $payments = app(RecordPayments::class);
     $final = $payments->recordInvoice($job, 'final', 'F101', '500', '2026-12-11', $finance);
     $payments->recordPayment($job, $final->id, '500', 'card', '2026-12-11', 'test-ref', null, $finance);
-    $home($pm, $here)->assertSee('Submit job costs');
+    $home($pm, $here)->assertSee('Enter job costs');
     app(RecordJobCosts::class)->submit($job, $pm);
-    $home($pm, $here)->assertDontSee('Submit job costs')->assertDontSee('Approve final gross margin');
+    $home($pm, $here)->assertDontSee('Enter job costs')->assertDontSee('Approve final gross margin');
     $home($finance, $other)->assertDontSee('Studio closeout');
     $home($finance, $here)->assertSee('Approve final gross margin')->assertSee('Studio closeout');
     $reconcile = app(ReconcileJobCosts::class);
