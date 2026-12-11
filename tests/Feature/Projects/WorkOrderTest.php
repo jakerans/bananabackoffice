@@ -285,7 +285,7 @@ test('the work order page shows where, when, the work, the colors and the pay, a
         ->assertSee('Mon, Nov 16 – Fri, Nov 20, 2026')
         ->assertSee('All four sides, two coats.')
         ->assertSee('The colors are not approved by the customer yet.')
-        ->assertSee(route('projects.show', $this->project).'#project-step-colors')
+        ->assertSee(route('projects.show', ['project' => $this->project, 'work_order' => $this->package->id]).'#project-step-colors')
         ->assertSee('$4,250')
         ->assertSee('Insurance deduction: Banana\'s coverage, 10%')
         ->assertSee('$3,825')
@@ -297,6 +297,8 @@ test('the work order page shows where, when, the work, the colors and the pay, a
     Livewire::actingAs($this->pat)->test('pages::projects.work-order', ['project' => $this->project->fresh(), 'workPackage' => $this->package])
         ->assertSeeHtml('Exterior &middot; Siding:')
         ->assertSee('Repose Gray (SW 7015)')
+        ->assertSee('View approved colors')
+        ->assertSee(route('projects.show', ['project' => $this->project, 'work_order' => $this->package->id]).'#project-step-colors')
         ->call('openSent')
         ->call('saveSent')
         ->assertHasErrors(['workOrderMethod'])
@@ -304,6 +306,41 @@ test('the work order page shows where, when, the work, the colors and the pay, a
         ->call('saveSent')
         ->assertHasNoErrors()
         ->assertSee('Sent by email on Oct 14, 2026 by Pat Production.');
+});
+
+test('color approval returns to the originating crew order on the selected customer job', function () {
+    workOrderAwarded($this);
+    $queue = ['queue' => 'home'];
+    $source = ['project' => $this->project, 'workPackage' => $this->package, 'via' => 'journey', ...$queue];
+    $colors = ['account' => $this->project->account_id, 'project' => $this->project->id, 'stage' => 'production', ...$queue, 'work_order' => $this->package->id];
+    $this->actingAs($this->pat)->get(route('projects.work-order', $source))
+        ->assertOk()->assertSee(route('customers.journey', $colors).'#project-step-colors');
+    $this->get(route('customers.journey', $colors))->assertOk()->assertSee('Return to crew work order')->assertSee(route('projects.work-order', $source));
+
+    app(ChangeColorSpecification::class)->addLine($this->project, [
+        'area' => 'Exterior', 'surface' => 'Siding', 'manufacturer' => 'Sherwin-Williams', 'colorName' => 'Repose Gray',
+        'colorCode' => 'SW 7015', 'sheen' => 'satin', 'product' => 'Duration', 'note' => '',
+    ], $this->pat);
+    $page = Livewire::actingAs($this->pat)->withQueryParams($colors)->test('pages::projects.colors', ['project' => $this->project, 'journeyAccountId' => $this->project->account_id])
+        ->call('openApproval')->set('approvedBy', 'Pat Customer')->set('approvalMethod', 'phone')->call('saveApproval')
+        ->assertHasNoErrors()->assertSee('Return to crew work order')->assertSee(route('projects.work-order', $source));
+    app(AwardWorkPackage::class)->takeBack($this->project, $this->package->id, 'customer_or_banana', 'Scheduling changed.', $this->pat);
+    $page->call('$refresh')->assertDontSee('Return to crew work order');
+});
+
+test('the Colors page only offers a return for an authorized work order on this job', function () {
+    workOrderAwarded($this);
+    $context = ['work_order' => $this->package->id];
+    $this->actingAs($this->pat)->get(route('projects.show', $this->project))->assertOk()->assertDontSee('Return to crew work order');
+    $this->get(route('projects.show', ['project' => $this->project, ...$context]))->assertOk()->assertSee('Return to crew work order')
+        ->assertSee(route('projects.work-order', [$this->project, $this->package]));
+    $this->actingAs($this->sam)->get(route('projects.show', ['project' => $this->project, ...$context]))->assertOk()->assertDontSee('Return to crew work order');
+
+    $other = soldProject($this->lakeview, $this->sam);
+    completeHandoff($other, $this->sam);
+    app(TakeProject::class)->handle($other, $this->pat);
+    Livewire::actingAs($this->pat)->withQueryParams($context)->test('pages::projects.colors', ['project' => $other])
+        ->assertDontSee('Return to crew work order');
 });
 
 test('the page needs payouts: finance reads it, the salesperson cannot open it', function () {

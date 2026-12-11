@@ -37,6 +37,9 @@ new #[Title('Work order')] class extends Component {
     #[Locked]
     public string $returnUrl;
 
+    #[Locked]
+    public string $colorsUrl;
+
     public string $workOrderMethod = '';
 
     /** The day it was sent, as "2026-10-14". */
@@ -53,6 +56,7 @@ new #[Title('Work order')] class extends Component {
             ? route('customers.journey', ['account' => $project->account_id, 'project' => $project->id, 'stage' => 'production', ...$context])
             : route('projects.show', ['project' => $project, ...$context]);
         $this->returnUrl = $source.'#work-package-'.$workPackage->id;
+        $this->colorsUrl = url()->query($source, ['work_order' => $workPackage->id]).'#project-step-colors';
     }
 
     #[Computed]
@@ -137,10 +141,14 @@ new #[Title('Work order')] class extends Component {
                 <flux:callout icon="exclamation-triangle" color="amber" data-test="work-order-missing">
                     <flux:callout.text>{{ __('It cannot be sent yet. It still needs :things.', ['things' => implode(', ', array_map(fn (string $thing): string => __($thing), $order->missing()))]) }}</flux:callout.text>
                     @if ($order->colors === null && $this->mayRecord)
-                        <flux:link :href="str($returnUrl)->before('#').'#project-step-colors'" wire:navigate>{{ __('Review colors') }}</flux:link>
+                        <flux:link :href="$colorsUrl" wire:navigate>{{ __('Review colors') }}</flux:link>
                     @endif
                 </flux:callout>
             @endunless
+
+            @if ($order->colors !== null && $this->mayRecord)
+                <flux:link :href="$colorsUrl" wire:navigate>{{ __('View approved colors') }}</flux:link>
+            @endif
 
             @if ($order->lastSent !== null)
                 <flux:text class="mt-2 text-sm" data-test="work-order-last-sent">

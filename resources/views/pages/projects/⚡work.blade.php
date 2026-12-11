@@ -1072,8 +1072,8 @@ new class extends Component {
                         $notes = $handoff === null ? [] : HandoffReview::salesNotes($handoff, $project->proposal->agreement?->details ?? []);
                         $salesFields = array_filter([
                             __('Scope notes') => $notes['included_scope'] ?? null,
-                            __('Additional exclusions') => $notes['exclusions'] ?? null,
-                            __('Crew prep') => $notes['condition_prep'] ?? null,
+                            __('Exclusions recorded by Sales') => $notes['exclusions'] ?? null,
+                            __('Prep recorded by Sales') => $notes['condition_prep'] ?? null,
                             __('Sales promises') => $handoff?->promises,
                             __('Access') => $handoff?->access,
                             __('Customer priorities') => $handoff?->customer_priorities,
@@ -1085,6 +1085,9 @@ new class extends Component {
                     <section data-test="work-package-sales">
                         <flux:heading level="3">{{ __('What Sales added') }}</flux:heading>
                         @if ($salesFields)
+                            @if ($project->proposal->agreement !== null)
+                                <flux:text>{{ __('Sales notes may repeat a signed term in different words.') }}</flux:text>
+                            @endif
                             <dl class="mt-2 grid gap-3 sm:grid-cols-2">
                                 @foreach ($salesFields as $label => $value)
                                     <div><dt class="text-sm text-zinc-600">{{ $label }}</dt><dd class="whitespace-pre-line break-words text-ink">{{ $value }}</dd></div>
@@ -1097,7 +1100,7 @@ new class extends Component {
 
                     <div class="border-t border-zinc-200 pt-4">
                         <flux:heading level="3">{{ __('What Production needs to confirm') }}</flux:heading>
-                        <flux:text>{{ __('Check the crew instructions, working days and smallest crew. The crew’s work order uses these details once the work is assigned.') }}</flux:text>
+                        <flux:text>{{ __('Combine repeated details in the crew instructions. Keep the prep and exclusions the crew needs, then confirm the working days and crew size for the work order.') }}</flux:text>
                     </div>
                 @endif
                 <flux:input wire:model="package.name" maxlength="{{ WorkPackage::NAME_LENGTH }}" :label="__('Work package name')" data-test="work-package-name-input" />

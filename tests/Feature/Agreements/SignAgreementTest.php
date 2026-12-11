@@ -377,7 +377,7 @@ test('the welcome call agenda uses this job’s signed choice and the promises S
 });
 
 test('Production reviews the signed choice and Sales additions, then its confirmed instructions reach the awarded crew', function () {
-    $this->frontOnly->forceFill(['description' => 'Finish the entry door.'])->save();
+    $this->frontOnly->forceFill(['description' => 'Finish the entry door. The frame stays as it is.'])->save();
     $this->wholeExterior->forceFill(['description' => 'Paint every side.'])->save();
     app(SaveHomeownerPresentation::class)->handle($this->estimate, ['preparation' => 'Mask the hardware.', 'exclusions' => 'Leave the sidelights alone.'], $this->sam);
     EstimateArea::factory()->for($this->frontOnly, 'option')->create(['name' => 'Porch']);
@@ -386,6 +386,7 @@ test('Production reviews the signed choice and Sales additions, then its confirm
     completeHandoff($job, $this->sam, [
         ...$draft,
         'conditionPrep' => $draft['conditionPrep']."\nKeep the door usable each evening.",
+        'exclusions' => $draft['exclusions']."\nLeave the frame unpainted.",
         'customerPriorities' => 'Finish before the weekend.',
         'otherNotes' => 'Private sales follow-up.',
     ]);
@@ -401,8 +402,11 @@ test('Production reviews the signed choice and Sales additions, then its confirm
         ->assertSeeInOrder(['What the homeowner accepted', 'Front only', 'Finish the entry door.', 'Porch', 'Mask the hardware.', 'Leave the sidelights alone.', 'What Sales added', 'Keep the door usable each evening.', 'Private sales follow-up.', 'What Production needs to confirm'])
         ->assertDontSee('Paint every side.')->assertDontSee('Later option name');
     $document = HTMLDocument::createFromString($review->html(), LIBXML_NOERROR);
-    expect($document->querySelector('[data-test="work-package-sales"]')->textContent)->not->toContain('Mask the hardware.', 'Leave the sidelights alone.', 'Finish the entry door.');
-    $instructions = $review->get('package.scope')."\nUse the small scaffold.";
+    $sales = $document->querySelector('[data-test="work-package-sales"]')->textContent;
+    expect($sales)->toContain('Sales notes may repeat a signed term in different words.', 'Exclusions recorded by Sales', 'Leave the frame unpainted.', 'Prep recorded by Sales')
+        ->not->toContain('Additional exclusions', 'Mask the hardware.', 'Leave the sidelights alone.', 'Finish the entry door.');
+    expect($review->get('package.scope'))->toContain('The frame stays as it is.', 'Leave the frame unpainted.');
+    $instructions = str_replace("\nLeave the frame unpainted.", '', $review->get('package.scope'))."\nUse the small scaffold.";
     $review->set('package.scope', $instructions)->set('package.workingDays', '1')->call('savePackage')->assertHasNoErrors();
     $package = $job->workPackages()->sole();
     $crew = Subcontractor::factory()->standing(SubcontractorStanding::Active)->at($this->lakeview)->create();
@@ -418,7 +422,8 @@ test('Production reviews the signed choice and Sales additions, then its confirm
     $order = $this->actingAs($pm)->get(route('projects.work-order', [$job, $package]))->assertOk();
     $article = HTMLDocument::createFromString($order->getContent(), LIBXML_NOERROR)->querySelector('[data-test="work-order"]');
     expect($article->textContent)->toContain('Front only', 'Finish the entry door.', 'Porch', 'Mask the hardware.', 'Keep the door usable each evening.', 'Use the small scaffold.')
-        ->not->toContain('Private sales follow-up.', 'Paint every side.', 'Later option name', 'Later change from Sales about the entry door.')
+        ->not->toContain('Private sales follow-up.', 'Paint every side.', 'Later option name', 'Later change from Sales about the entry door.', 'Leave the frame unpainted.')
+        ->and($article->querySelector('[data-test="work-order-scope"] p')->textContent)->toBe($instructions)
         ->and(substr_count($article->textContent, 'Leave the sidelights alone.'))->toBe(1);
 });
 

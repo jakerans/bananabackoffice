@@ -15,16 +15,28 @@ the restore drill waits until later (decision 217). The plan:
 1. From the Production Manager's Home, open a sample job with a signed
    estimate and completed welcome call and rough timeframe. Choose **Review
    scope from estimate**. Identify the option and rooms the homeowner
-   accepted, Sales' additional instructions, and the editable crew plan.
+   accepted, the notes Sales recorded, and the editable crew plan. If Sales
+   restated a signed exclusion, check that the crew instructions say it once.
 2. Confirm the scope and record dates offered. Set the crew payout and
    assign an eligible crew. From an empty roster, follow the action to
    manage crews and return to the same package.
 3. Open **Work order**. Check the scope, exclusions, dates and payout.
-   Confirm the color specification before recording that the order was
-   sent. Only record simulated events on sample jobs.
+   Open the color specification. After approval, choose **Return to crew
+   work order** and verify that the same package shows the approved colors.
+   Only record simulated events on sample jobs.
 4. On a sample signed-off job, check the assigned Production Manager's
    cost submission and Finance's billing, margin approval and close.
    Verify that paying the invoice leaves the financial close visible.
+
+Two Home priorities surfaced during the signed-estimate walkthrough and
+remain open for Jacob's decision.
+
+- Once dates are confirmed, Home offers **Record the start of work** even
+  when the crew order has no recorded delivery. We recommend making the
+  ready order Dana's next action while keeping actual field start available.
+- Home previews the two newest handoffs. Both can be waiting for a deposit
+  while a job Dana can take is in **Production jobs**. We recommend showing
+  claimable handoffs first and keeping held handoffs available for review.
 
 ## Reviewing the Production welcome call on staging
 

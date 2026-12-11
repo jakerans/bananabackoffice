@@ -9,7 +9,9 @@ use App\Enums\Sheen;
 use App\Models\ColorSpecification;
 use App\Models\ColorSpecificationLine;
 use App\Models\Project;
+use App\Models\WorkPackage;
 use App\Support\Projects\ColorChoices;
+use App\Support\Projects\ProjectQueueReturn;
 use App\Support\Projects\RoughTimeframe;
 use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
@@ -35,6 +37,13 @@ new class extends Component {
 
     #[Locked]
     public ?int $journeyAccountId = null;
+
+    #[Locked]
+    public ?int $workOrderPackageId = null;
+
+    /** @var array<string, string> */
+    #[Locked]
+    public array $queueContext = [];
 
     /** The line the open dialog is about, or nothing for a new one. */
     #[Locked]
@@ -67,6 +76,11 @@ new class extends Component {
 
         $this->projectId = $project->id;
         $this->journeyAccountId = $journeyAccountId;
+        $packageId = filter_var(request()->query('work_order'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($packageId !== false) {
+            $this->workOrderPackageId = $packageId;
+            $this->queueContext = ProjectQueueReturn::parameters(request()->query(), Auth::user());
+        }
         if ($journeyAccountId !== null) {
             $this->authorize('viewOnJourney', [$project, $journeyAccountId]);
         }
@@ -108,6 +122,16 @@ new class extends Component {
     public function mayChange(): bool
     {
         return Auth::user()->can('managePreProduction', $this->project);
+    }
+
+    #[Computed]
+    public function workOrderPackage(): ?WorkPackage
+    {
+        if ($this->workOrderPackageId === null || Auth::user()->cannot('managePayouts', $this->project)) {
+            return null;
+        }
+
+        return $this->project->workPackages()->whereHas('currentAward')->find($this->workOrderPackageId);
     }
 
     public function openAdd(): void
@@ -340,6 +364,13 @@ new class extends Component {
     </div>
 
     <flux:error name="colors" />
+
+    @if ($workOrderPackage = $this->workOrderPackage)
+        <div class="flex flex-wrap items-center gap-3">
+            <flux:button :variant="$readiness === ColorReadiness::Approved ? 'primary' : 'filled'" :href="route('projects.work-order', ['project' => $project, 'workPackage' => $workOrderPackage, 'via' => $journeyAccountId === null ? null : 'journey', ...$queueContext])" wire:navigate icon="arrow-left">{{ __('Return to crew work order') }}</flux:button>
+            <flux:text>{{ $project->title }} · {{ $workOrderPackage->name }}</flux:text>
+        </div>
+    @endif
 
     {{-- What the salesperson said about colors when they handed the job over. --}}
     @if ($handoff !== null)

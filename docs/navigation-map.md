@@ -11,7 +11,9 @@ and MySQL 8.4 CI, and was merged into `main` on 2026-10-07.
 **Production and Finance, 2026-12-11.** From Home, open the selected
 customer job to **Review scope from estimate**. Set its crew payout,
 resolve any location roster issue and return to the package to assign the
-work. Open **Work order** on that package. After signoff, Production and
+work. Open **Work order** on that package. From the order, review its colors
+and choose **Return to crew work order** to reopen the same package.
+After signoff, Production and
 Finance can each find their outstanding closeout work from Home.
 
 **Production welcome call, 2026-12-10.** On Home or the Customer page,
