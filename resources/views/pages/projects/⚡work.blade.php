@@ -901,7 +901,7 @@ new class extends Component {
                         @endphp
 
                         {{-- Confirmed by the customer (slice 11, step 11b). --}}
-                        <div class="flex flex-col gap-2 rounded-lg bg-emerald-50 p-3" data-test="work-confirmed">
+                        <div id="work-schedule-{{ $shown->id }}" class="flex scroll-mt-20 flex-col gap-2 rounded-lg bg-emerald-50 p-3" data-test="work-confirmed">
                             <div class="flex items-start justify-between gap-3">
                                 <div class="flex min-w-0 flex-1 flex-col">
                                     <span class="text-sm font-medium text-emerald-800">{{ __('Confirmed with the customer') }}</span>
@@ -933,7 +933,7 @@ new class extends Component {
                                     @endif
                                 </div>
                             @endif
-                            <div class="flex flex-wrap items-center justify-between gap-2 border-t border-emerald-200 pt-2" data-test="work-progress">
+                            <div id="work-progress-{{ $shown->id }}" class="flex scroll-mt-20 flex-wrap items-center justify-between gap-2 border-t border-emerald-200 pt-2" data-test="work-progress">
                                 <div class="flex flex-wrap items-center gap-2 text-sm text-ink">
                                     @if ($shown->hasFinished())
                                         <flux:badge size="sm" color="emerald" data-test="work-finished">{{ __('Finished on :day', ['day' => $shown->work_finished_on->format('M j, Y')]) }}</flux:badge>
@@ -951,7 +951,7 @@ new class extends Component {
                                 @if ($this->mayRecordWork && $award !== null)
                                     <div class="flex flex-wrap gap-1">
                                         @if (! $shown->hasStarted())
-                                            <flux:button size="sm" variant="primary" wire:click="openWorkDay({{ $shown->id }}, 'start')" data-test="work-start">{{ __('Work started') }}</flux:button>
+                                            <flux:button id="crew-start-{{ $shown->id }}" class="scroll-mt-20" size="sm" variant="primary" wire:click="openWorkDay({{ $shown->id }}, 'start')" data-test="work-start">{{ __('Confirm crew started') }}</flux:button>
                                         @elseif (! $shown->hasFinished())
                                             <flux:button size="sm" variant="primary" wire:click="openWorkDay({{ $shown->id }}, 'finish')" data-test="work-finish">{{ __('Work finished') }}</flux:button>
                                             <flux:button size="sm" wire:click="openExtend({{ $shown->id }})" data-test="work-extend">{{ __('More days') }}</flux:button>
@@ -1425,7 +1425,7 @@ new class extends Component {
                 <flux:error name="work" />
 
                 <div>
-                    <flux:heading size="lg">{{ $workStep === 'finish' ? __('Work finished') : __('Work started') }}</flux:heading>
+                    <flux:heading size="lg">{{ $workStep === 'finish' ? __('Work finished') : __('Confirm crew started') }}</flux:heading>
                     <flux:subheading>{{ $chosen?->name }}</flux:subheading>
                 </div>
 

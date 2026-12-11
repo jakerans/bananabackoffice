@@ -14,6 +14,7 @@ use App\Models\Appointment;
 use App\Models\Location;
 use App\Models\Project;
 use App\Models\Proposal;
+use App\Models\Subcontractor;
 use App\Models\User;
 use App\Support\Access\CurrentLocation;
 use App\Support\Projects\JobJourneyStep;
@@ -21,6 +22,41 @@ use App\Support\Projects\JobJourneyStep;
 test('guests are redirected to the login page', function () {
     $response = $this->get(route('dashboard'));
     $response->assertRedirect(route('login'));
+});
+
+test('upcoming crews are a dated schedule preview and leave both Home task slots available', function () {
+    $this->travelTo('2026-12-11 16:00:00');
+    $location = Location::factory()->create(['timezone' => 'America/New_York']);
+    $rep = User::factory()->withRoleAt(Role::SalesConsultant, $location)->create();
+    $pm = User::factory()->withRoleAt(Role::ProductionManager, $location)->create();
+    $otherPm = User::factory()->withRoleAt(Role::ProductionManager, $location)->create();
+    $crew = Subcontractor::factory()->create();
+    $schedule = function (string $name, string $day, User $owner) use ($location, $rep, $crew): void {
+        $job = soldProject($location, $rep, ['production_manager_id' => $owner->id, 'production_state' => ProjectProductionState::Scheduled]);
+        completeHandoff($job, $rep);
+        $package = $job->workPackages()->forceCreate(['position' => 1, 'name' => $name, 'scope' => 'Paint walls.', 'working_days' => 1,
+            'minimum_crew' => 1, 'scheduled_first_day' => $day, 'scheduled_last_day' => $day, 'payout_cents' => 80000]);
+        $package->awards()->forceCreate(['subcontractor_id' => $crew->id, 'first_day' => $day, 'last_day' => $day, 'payout_cents' => 80000,
+            'accepted_by' => 'Crew lead', 'acceptance_method' => 'phone', 'accepted_on' => '2026-12-10']);
+    };
+    $schedule('Later package beyond preview', '2026-12-18', $pm);
+    $schedule('Second upcoming package', '2026-12-15', $pm);
+    $schedule('Earliest upcoming package', '2026-12-14', $pm);
+    $schedule('Other manager package', '2026-12-14', $otherPm);
+    foreach (['Due first', 'Due second'] as $name) {
+        $job = soldProject($location, $rep, ['title' => $name, 'production_manager_id' => $pm->id, 'production_state' => ProjectProductionState::PreProduction]);
+        completeHandoff($job, $rep);
+    }
+
+    $this->actingAs($pm)->get(route('dashboard'))->assertOk()->assertSeeTextInOrder([
+        'Next customer tasks', 'Due first', 'Prepare welcome call', 'Due second', 'Prepare welcome call',
+        'Upcoming crew starts', 'Earliest upcoming package', 'Crew starts Mon, Dec 14', 'Second upcoming package', 'Crew starts Tue, Dec 15',
+    ])->assertDontSee('Later package beyond preview')->assertDontSee('Other manager package')->assertDontSee('Confirm crew started');
+    $schedule('Newer job starting now', '2026-12-11', $pm);
+    $this->get(route('dashboard'))->assertOk()->assertSeeTextInOrder([
+        'Confirm crew started', 'Due first', 'Prepare welcome call', 'Upcoming crew starts', 'Earliest upcoming package',
+    ])->assertDontSee('Due second');
+    $this->actingAs($rep)->get(route('dashboard'))->assertOk()->assertDontSee('Upcoming crew starts');
 });
 
 test('Home offers branch handoffs for review alongside the PM’s own work', function () {

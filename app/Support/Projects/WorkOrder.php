@@ -12,6 +12,7 @@ use App\Models\WorkPackage;
 use App\Models\WorkPackageAward;
 use App\Support\Subcontractors\Compliance;
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
@@ -44,8 +45,9 @@ final readonly class WorkOrder
      * the Project its colors.
      *
      * @param  Collection<int, ComplianceRequirement>|null  $requirements
+     * @param  (Closure(CarbonImmutable): ?InsuranceDeductionRate)|null  $rateOn
      */
-    public static function for(Project $project, WorkPackage $package, ?Collection $requirements = null): ?self
+    public static function for(Project $project, WorkPackage $package, ?Collection $requirements = null, ?Closure $rateOn = null): ?self
     {
         $award = $package->currentAward;
 
@@ -60,7 +62,7 @@ final readonly class WorkOrder
         $payout = (int) $package->payout_cents;
         $subcontractor = $award->subcontractor;
         $covered = collect(Compliance::for($subcontractor, $requirements)->items)->contains(fn (array $item): bool => $item['state'] === Compliance::COVERED);
-        $rate = $covered ? InsuranceDeductionRate::inForceOn($first) : null;
+        $rate = $covered ? ($rateOn ?? InsuranceDeductionRate::inForceOn(...))($first) : null;
 
         $colors = $project->color_readiness === ColorReadiness::Approved ? $project->colorSpecifications->first() : null;
 
@@ -69,21 +71,33 @@ final readonly class WorkOrder
         return new self($project, $package, $award, $first, $last, $payout, $rate, $rate?->of($payout) ?? 0, $colors, $lastSent);
     }
 
-    /** @param Collection<int, WorkPackage> $packages In job order, with current awards and revision counts. */
-    public static function nextForCrew(Project $project, Collection $packages, bool $beforeStart): ?self
+    /**
+     * @param  Collection<int, WorkPackage>  $packages  In job order, with current awards and revision counts.
+     * @param  Collection<int, ComplianceRequirement>|null  $requirements
+     * @param  (Closure(CarbonImmutable): ?InsuranceDeductionRate)|null  $rateOn
+     */
+    public static function nextForCrew(Project $project, Collection $packages, bool $beforeStart, ?int $duePackageId = null, ?Collection $requirements = null, ?Closure $rateOn = null): ?self
     {
-        $candidates = $packages->filter(fn (WorkPackage $package): bool => ! $package->hasFinished() && $package->currentAward !== null
-            && ($package->revisions_count > 0 || ($beforeStart && ! $package->hasStarted() && $package->isScheduled() && $project->color_readiness === ColorReadiness::Approved)))
-            ->sortByDesc(fn (WorkPackage $package): bool => $package->revisions_count > 0);
+        $candidates = $packages->filter(function (WorkPackage $package) use ($beforeStart, $duePackageId, $project): bool {
+            if ($package->hasFinished() || $package->currentAward === null) {
+                return false;
+            }
+            if ($package->revisions_count > 0) {
+                return true;
+            }
+
+            return $beforeStart && ($duePackageId === null || $package->id === $duePackageId)
+                && ! $package->hasStarted() && $package->isScheduled() && $project->color_readiness === ColorReadiness::Approved;
+        })->sortByDesc(fn (WorkPackage $package): bool => $package->revisions_count > 0);
         if ($candidates->isEmpty()) {
             return null;
         }
 
         $candidates->loadMissing(['currentAward.subcontractor.locations', 'currentAward.subcontractor.complianceRecords',
             'workOrdersSent' => fn ($sends) => $sends->limit(1)]);
-        $requirements = ComplianceRequirement::query()->active()->ordered()->get();
+        $requirements ??= ComplianceRequirement::query()->active()->ordered()->get();
         foreach ($candidates as $package) {
-            $order = self::for($project, $package, $requirements);
+            $order = self::for($project, $package, $requirements, $rateOn);
             if ($order !== null && ($package->revisions_count > 0 || $order->canBeSent())
                 && ($order->lastSent === null || $order->changedSinceSent() || ! $order->award->matches($package))) {
                 return $order;

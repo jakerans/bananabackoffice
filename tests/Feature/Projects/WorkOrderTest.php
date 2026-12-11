@@ -26,6 +26,7 @@ use App\Models\User;
 use App\Models\WorkOrderSent;
 use App\Models\WorkPackage;
 use App\Support\Customers\CustomerActivity;
+use App\Support\Projects\JobJourneyStep;
 use App\Support\Projects\WorkOrder;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -119,26 +120,26 @@ test('Home links to the ready crew order until its current delivery is recorded'
     $workOrder = route('projects.work-order', [$this->project, $this->package, 'via' => 'journey', 'queue' => 'home']);
     app(ChangeWorkPackages::class)->confirmWindow($this->project, $this->first->id, 'Pat Customer', 'phone', '2026-10-14', $this->pat);
 
-    $home()->assertSee('Record the start of work')->assertDontSee($workOrder);
+    $home()->assertSee('Crew starts Mon, Nov 16')->assertDontSee($workOrder);
     workOrderColorsApproved($this);
-    $home()->assertSee('Review and send crew work order')->assertSee($workOrder)->assertDontSee('Record the start of work');
+    $home()->assertSee('Review and send crew work order')->assertSee($workOrder)->assertDontSee('Confirm crew started');
     $this->get($workOrder)->assertOk()->assertSee('All four sides, two coats.')->assertSee('Not sent yet.')
         ->assertSee(route('customers.journey', ['account' => $this->project->account_id, 'project' => $this->project->id, 'stage' => 'production', 'queue' => 'home']).'#work-package-'.$this->package->id);
 
     workOrderSent($this);
-    $home()->assertDontSee($workOrder)->assertSee('Record the start of work');
+    $home()->assertDontSee($workOrder)->assertSee('Crew starts Mon, Nov 16');
     app(ChangeWorkPackages::class)->changePackage($this->project, $this->package->id, [
         'name' => 'Whole exterior', 'scope' => 'All four sides, including railings.', 'workingDays' => '5', 'minimumCrew' => '3', 'revisionReason' => 'The railings were added.',
     ], $this->pat);
     $acceptance = route('customers.journey', ['account' => $this->project->account_id, 'project' => $this->project->id, 'stage' => 'production', 'queue' => 'home']).'#crew-acceptance-'.$this->package->id;
-    $home()->assertSee('Get crew acceptance for revised scope')->assertSee($acceptance)->assertDontSee($workOrder)->assertDontSee('Record the start of work');
+    $home()->assertSee('Get crew acceptance for revised scope')->assertSee($acceptance)->assertDontSee($workOrder)->assertDontSee('Confirm crew started');
     $this->get($acceptance)->assertOk()->assertSeeHtml('id="crew-acceptance-'.$this->package->id.'"')
         ->assertSee('They accepted the revised work')->assertSee('The railings were added.');
     app(AwardWorkPackage::class)->acceptAgain($this->project, $this->package->id, 'Rosa Alvarez', 'phone', '2026-10-14', $this->pat);
-    $home()->assertSee('Send revised work order')->assertSee($workOrder)->assertDontSee($acceptance)->assertDontSee('Record the start of work');
+    $home()->assertSee('Send revised work order')->assertSee($workOrder)->assertDontSee($acceptance)->assertDontSee('Confirm crew started');
     $this->get($workOrder)->assertOk()->assertSee('Revision 1')->assertSee('All four sides, including railings.');
     workOrderSent($this);
-    $home()->assertDontSee($workOrder)->assertSee('Record the start of work');
+    $home()->assertDontSee($workOrder)->assertSee('Crew starts Mon, Nov 16');
 });
 
 test('Home selects the unsent package even when an earlier package was sent and still allows actual field start', function () {
@@ -167,6 +168,53 @@ test('Home selects the unsent package even when an earlier package was sent and 
     $this->get(route('dashboard'))->assertSee('Send revised work order')->assertSee($orderUrl($second))->assertDontSee($orderUrl($this->package));
     app(SendWorkOrder::class)->handle($this->project, $second->id, 'email', '2026-10-14', $this->pat);
     $this->get(route('dashboard'))->assertSee('Record work progress')->assertDontSee('Send revised work order');
+});
+
+test('a scheduled crew becomes due at local midnight and stays due until its actual start is recorded', function () {
+    $this->lakeview->update(['timezone' => 'America/Los_Angeles']);
+    workOrderAwarded($this);
+    $work = app(ChangeWorkPackages::class);
+    $work->confirmWindow($this->project, $this->first->id, 'Pat Customer', 'phone', '2026-10-14', $this->pat);
+    $work->reschedule($this->project, $this->package->id, '2026-11-23', '2026-11-27', 'The homeowner requested the later week.', 'Pat Customer', 'phone', '2026-10-14', $this->pat);
+    workOrderColorsApproved($this);
+    workOrderSent($this);
+    $this->actingAs($this->pat);
+    $home = fn () => $this->get(route('dashboard'));
+    $journey = route('customers.journey', ['account' => $this->project->account_id, 'project' => $this->project->id, 'stage' => 'production', 'queue' => 'home']);
+
+    $this->travelTo(CarbonImmutable::parse('2026-11-23 07:59:59', 'UTC'));
+    $home()->assertSee('Crew starts Mon, Nov 23')->assertSee($journey.'#work-schedule-'.$this->package->id)->assertDontSee('Confirm crew started');
+    $this->travel(1)->second();
+    $home()->assertSee('Confirm crew started')->assertSee($journey.'#crew-start-'.$this->package->id)->assertDontSee('Crew starts Mon, Nov 23');
+    $this->get($journey)->assertSeeHtml('id="crew-start-'.$this->package->id.'"');
+
+    $this->travel(1)->day();
+    $home()->assertSee('Confirm crew started');
+    app(RecordWork::class)->start($this->project, $this->package->id, '2026-11-23', $this->pat);
+    $home()->assertSee('Record work progress')->assertSee($journey.'#work-progress-'.$this->package->id)->assertDontSee('Confirm crew started');
+});
+
+test('a due crew is confirmed before routine progress or a future crew order, after its own order is sent', function () {
+    $crew = workOrderAwarded($this);
+    $work = app(ChangeWorkPackages::class);
+    $fence = $work->addPackage($this->project, ['name' => 'Fence', 'scope' => 'Stain the fence.', 'workingDays' => '1', 'minimumCrew' => '2'], $this->pat);
+    $work->setPayout($this->project, $fence->id, '400', null, $this->pat);
+    $window = $work->proposeWindow($this->project, $fence->id, '2026-11-23', '2026-11-23', $this->pat);
+    app(AwardWorkPackage::class)->award($this->project, $fence->id, $crew->id, $window->id, 'Rosa Alvarez', 'phone', '2026-10-14', $this->pat);
+    $work->confirmWindow($this->project, $this->first->id, 'Pat Customer', 'phone', '2026-10-14', $this->pat);
+    $work->confirmWindow($this->project, $window->id, 'Pat Customer', 'phone', '2026-10-14', $this->pat);
+    workOrderColorsApproved($this);
+    workOrderSent($this);
+    $step = fn () => JobJourneyStep::for($this->project->fresh(), $this->pat);
+
+    $this->travelTo('2026-11-16 15:00:00');
+    expect($step()['url'])->toEndWith('#crew-start-'.$this->package->id);
+    app(RecordWork::class)->start($this->project, $this->package->id, '2026-11-16', $this->pat);
+    expect($step()['url'])->toEndWith('#work-progress-'.$this->package->id);
+    $this->travelTo('2026-11-23 15:00:00');
+    expect($step()['action'])->toBe('Review and send crew work order');
+    app(SendWorkOrder::class)->handle($this->project, $fence->id, 'email', '2026-11-23', $this->pat);
+    expect($step()['url'])->toEndWith('#crew-start-'.$fence->id);
 });
 
 test('Home resolves outstanding revision acceptance and color approval before offering delivery', function () {

@@ -10,6 +10,8 @@ use App\Enums\ProposalResult;
 use App\Enums\Role;
 use App\Models\Account;
 use App\Models\Appointment;
+use App\Models\ComplianceRequirement;
+use App\Models\InsuranceDeductionRate;
 use App\Models\Location;
 use App\Models\Project;
 use App\Models\ProjectAmbassadorObligation;
@@ -18,14 +20,18 @@ use App\Models\ProjectInvoice;
 use App\Models\ProjectPayment;
 use App\Models\Proposal;
 use App\Models\User;
+use App\Models\WorkPackage;
 use App\Support\Access\LocationContext;
 use App\Support\Customers\LeadJourneyStep;
 use App\Support\Projects\JobCosting;
 use App\Support\Projects\JobJourneyStep;
 use App\Support\Projects\Payments;
 use App\Support\Projects\ProjectQueueReturn;
+use App\Support\Projects\RoughTimeframe;
+use App\Support\Projects\WorkOrder;
 use App\Support\Proposals\ProposalValidity;
 use App\Support\Sales\VisitContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\LazyCollection;
@@ -258,6 +264,10 @@ final readonly class MyWorkToday
     /** @return list<Task> */
     private function jobs(): array
     {
+        $cutoffs = $this->crewStartCutoffs();
+        $firstDue = WorkPackage::query()->selectRaw('coalesce(min(work_packages.scheduled_first_day), ?)', ['9999-12-31'])
+            ->whereColumn('work_packages.project_id', 'projects.id')->whereNull('work_started_on')->whereNull('work_finished_on')
+            ->whereHas('currentAward')->where(fn (Builder $day) => self::matchCrewStartDay($day, $cutoffs, upcoming: false));
         $jobs = Project::query()->standing()->releasedToProduction()->visibleOnJourneyTo($this->viewer)
             ->whereIn('location_id', $this->locations(Permission::ProductionAccess))
             ->where('production_manager_id', $this->viewer->id)->whereHas('handoff')
@@ -267,20 +277,108 @@ final readonly class MyWorkToday
                     ->whereHas('latestCostingStep', fn (Builder $step) => $step->where('kind', JobCosting::APPROVED))
                     ->whereHas('ambassadorObligations', fn (Builder $items) => $items->where('state', ProjectAmbassadorObligation::OPEN))))
             ->with(['account', 'location', 'latestCostingStep'])
-            ->orderBy('sold_at')->orderBy('id')->lazy(10);
+            ->orderBy($firstDue)->orderBy('sold_at')->orderBy('id');
         $tasks = [];
-        foreach ($jobs as $job) {
-            $step = $job->production_state === ProjectProductionState::SignedOff
-                ? JobJourneyStep::costingStep($job, $this->viewer) : JobJourneyStep::for($job, $this->viewer);
-            if ($step !== null && $step['url'] !== null) {
-                $tasks[] = $this->jobTask($job, $step['action'], $step['url']);
+        $requirements = null;
+        $rates = null;
+        $rateOn = static function (CarbonImmutable $day) use (&$rates): ?InsuranceDeductionRate {
+            $rates ??= InsuranceDeductionRate::query()->orderByDesc('effective_on')->orderByDesc('id')->get();
+
+            return $rates->first(fn (InsuranceDeductionRate $rate): bool => $rate->effective_on->lessThanOrEqualTo($day));
+        };
+        $jobs->chunk(25, function ($batch) use (&$tasks, &$requirements, $rateOn): bool {
+            $scheduled = $batch->filter(fn (Project $job): bool => $job->production_state === ProjectProductionState::Scheduled);
+            $scheduled->load(['workPackages' => fn ($packages) => $packages->withCount('revisions')->with('currentAward')]);
+            $futureOnly = $scheduled->filter(function (Project $job): bool {
+                $today = RoughTimeframe::today($job->location);
+                $remaining = $job->workPackages->reject(fn (WorkPackage $package): bool => $package->hasFinished());
+
+                return $remaining->isNotEmpty() && $remaining->every(fn (WorkPackage $package): bool => ! $package->hasStarted()
+                    && $package->currentAward !== null && $package->isScheduled() && $package->scheduled_first_day?->greaterThan($today) === true);
+            });
+            if ($futureOnly->isNotEmpty()) {
+                $futureOnly->loadMissing(['colorSpecifications' => fn ($colors) => $colors->limit(1),
+                    'workPackages.currentAward.subcontractor.locations', 'workPackages.currentAward.subcontractor.complianceRecords',
+                    'workPackages.workOrdersSent' => fn ($sent) => $sent->limit(1)]);
+                $requirements ??= ComplianceRequirement::query()->active()->ordered()->get();
             }
-            if (count($tasks) === self::PER_LIST) {
-                break;
+            foreach ($batch as $job) {
+                if ($futureOnly->contains($job) && WorkOrder::nextForCrew($job, $job->workPackages, true, requirements: $requirements, rateOn: $rateOn) === null) {
+                    continue;
+                }
+                $step = $job->production_state === ProjectProductionState::SignedOff
+                    ? JobJourneyStep::costingStep($job, $this->viewer) : JobJourneyStep::for($job, $this->viewer);
+                if ($step !== null && $step['url'] !== null && ! isset($step['upcomingStart'])) {
+                    $tasks[] = $this->jobTask($job, $step['action'], $step['url']);
+                }
+                if (count($tasks) === self::PER_LIST) {
+                    return false;
+                }
             }
-        }
+
+            return true;
+        });
 
         return $tasks;
+    }
+
+    /** @return list<array{customer: string, package: string, location: string, date: string, url: string}> */
+    public function upcomingCrewStarts(): array
+    {
+        if (! $this->viewer->hasPermissionIn(Permission::ProductionAccess, $this->context)) {
+            return [];
+        }
+
+        $cutoffs = $this->crewStartCutoffs();
+        if ($cutoffs === []) {
+            return [];
+        }
+
+        $packages = WorkPackage::query()->whereNull('work_started_on')->whereNull('work_finished_on')->whereHas('currentAward')
+            ->whereHas('project', fn (Builder $job) => $job->standing()->releasedToProduction()->visibleOnJourneyTo($this->viewer)
+                ->where('production_manager_id', $this->viewer->id)->whereHas('handoff')
+                ->where(fn (Builder $day) => self::matchCrewStartDay($day, $cutoffs, upcoming: true)))
+            ->with(['project.location', 'project.account'])->orderBy('scheduled_first_day')->orderBy('id')->limit(self::PER_LIST)->get();
+        $starts = [];
+        foreach ($packages as $package) {
+            if ($package->scheduled_first_day === null) {
+                continue;
+            }
+            $job = $package->project;
+            $starts[] = [
+                'customer' => $job->account->display_name, 'package' => $package->name, 'location' => $job->location->name,
+                'date' => JobJourneyStep::crewStartLabel($package->scheduled_first_day, RoughTimeframe::today($job->location)),
+                'url' => route('customers.journey', ['account' => $job->account_id, 'project' => $job->id, 'stage' => 'production', 'queue' => 'home']).'#work-schedule-'.$package->id,
+            ];
+        }
+
+        return $starts;
+    }
+
+    /** @return array<string, list<int>> Location IDs grouped by tomorrow's date there. */
+    private function crewStartCutoffs(): array
+    {
+        $locations = $this->context->location === null
+            ? $this->viewer->locationsWhere(Permission::ProductionAccess)
+            : [$this->context->location];
+        $cutoffs = [];
+        foreach ($locations as $location) {
+            $cutoffs[RoughTimeframe::today($location)->addDay()->toDateString()][] = $location->id;
+        }
+
+        return $cutoffs;
+    }
+
+    /**
+     * @param  Builder<WorkPackage>|Builder<Project>  $day
+     * @param  array<string, list<int>>  $cutoffs
+     */
+    private static function matchCrewStartDay(Builder $day, array $cutoffs, bool $upcoming): void
+    {
+        foreach ($cutoffs as $tomorrow => $locations) {
+            $day->orWhere(fn (Builder $branch) => $branch->whereIn('projects.location_id', $locations)
+                ->where('work_packages.scheduled_first_day', $upcoming ? '>=' : '<', $tomorrow));
+        }
     }
 
     /** @return Task */

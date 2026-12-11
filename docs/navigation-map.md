@@ -20,7 +20,10 @@ needs delivery before prompting Dana to record the start. For a scope revision,
 **Get crew acceptance for revised scope** opens the affected package's
 acceptance section. Once the crew accepts and the colors are approved,
 **Send revised work order** opens that package's work order. This also
-applies to an unfinished package after work has started. Home lists
+applies to an unfinished package after work has started. After delivery,
+Home shows the scheduled crew start date. On the first day, **Confirm crew
+started** opens the start control for that package. Recording the actual
+start changes the next Home action to **Record work progress**. Home lists
 claimable handoffs ahead of those waiting on Finance for a deposit.
 After signoff, Production and Finance can each find their outstanding
 closeout work from Home.

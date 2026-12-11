@@ -2,6 +2,11 @@
 
 ## Where we are
 
+**The crew's first day (2026-12-11).** Production Home distinguishes a
+future crew start from an actual start due for confirmation. The due-day
+action takes the Production Manager to the selected package. See the
+[crew start decision](decisions.md#the-crews-start-day-on-production-home-2026-12-11).
+
 **Revised crew orders and field references (2026-12-11).** Production Home
 points to the affected package for acceptance, then to the revised order
 for delivery. The crew's copy carries that package's photos and a QR code

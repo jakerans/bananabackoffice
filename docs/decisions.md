@@ -5056,6 +5056,17 @@ completed Sales handoff. Sales chooses a link the subcontractor can open.
 Backoffice generates the code locally. Photos and the link are optional
 and do not change the acceptance or delivery record.
 
+## The crew's start day on Production Home (2026-12-11)
+
+Jacob approved showing the crew's confirmed first day on Home before it
+arrives. Home lists the next two confirmed crew starts separately from
+the tasks Dana can act on today. On the first day, and until the actual start is recorded, the action is
+**Confirm crew started**. Use the job Location's calendar day and the
+package's current confirmed dates, including reschedules. Outstanding crew
+acceptance or work order delivery still comes first. The Production Manager
+records the day work actually began. A scheduled date alone never records
+a start. After confirmation, the next action is **Record work progress**.
+
 ## Future decisions already constrained by the brief
 
 - Estimates hold any number of named, ordered options. No fixed tiers.

@@ -13,14 +13,20 @@ use App\Models\User;
 use App\Models\WarrantyCase;
 use App\Models\WorkPackage;
 use App\Support\Queue\CallingHours;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * @phpstan-type Step array{stage:string, action:string, owner:string, detail:string, url:?string}
+ * @phpstan-type Step array{stage:string, action:string, owner:string, detail:string, url:?string, upcomingStart?:string}
  */
 final readonly class JobJourneyStep
 {
     private function __construct(private Project $job, private User $viewer) {}
+
+    public static function crewStartLabel(CarbonInterface $start, CarbonInterface $today): string
+    {
+        return __('Crew starts :day', ['day' => $start->format($start->year === $today->year ? 'D, M j' : 'D, M j, Y')]);
+    }
 
     /** @param array<string, string|int|null> $context */
     public static function reviewHandoffUrl(Project $project, array $context = []): string
@@ -99,8 +105,14 @@ final readonly class JobJourneyStep
         }
 
         $packages = $job->workPackages()->withCount('revisions')->with(['currentAward', 'windows'])->get();
-        $package = $packages->first(fn (WorkPackage $item): bool => $item->hasStarted() && ! $item->hasFinished())
-            ?? $packages->first(fn (WorkPackage $item): bool => ! $item->hasFinished());
+        $today = RoughTimeframe::today($job->location);
+        $unfinished = $packages->reject(fn (WorkPackage $item): bool => $item->hasFinished());
+        $scheduledCrews = $unfinished->filter(fn (WorkPackage $item): bool => ! $item->hasStarted() && $item->isScheduled() && $item->currentAward !== null)
+            ->sortBy('scheduled_first_day');
+        $dueStart = $scheduledCrews->first(fn (WorkPackage $item): bool => $item->scheduled_first_day?->lessThanOrEqualTo($today) === true);
+        $package = $dueStart ?? $unfinished->first(fn (WorkPackage $item): bool => $item->hasStarted())
+            ?? $unfinished->first(fn (WorkPackage $item): bool => ! $item->isScheduled() || $item->currentAward === null)
+            ?? $scheduledCrews->first();
 
         if ($package === null) {
             return $this->step('production', WorkFromEstimate::reviewLabel($job), $pm, __('Review the scope and confirm the crew instructions, working days and crew size.'), $this->journey('production', 'project-step-work', 'managePreProduction', ['review_scope' => $job->id]));
@@ -108,7 +120,7 @@ final readonly class JobJourneyStep
 
         if ($this->viewer->can('managePayouts', $job)) {
             $beforeStart = ! $package->hasStarted() && $package->isScheduled() && $package->currentAward !== null;
-            $order = WorkOrder::nextForCrew($job, $packages, $beforeStart);
+            $order = WorkOrder::nextForCrew($job, $packages, $beforeStart, $dueStart?->id);
             if ($order !== null) {
                 if (! $order->award->matches($order->package)) {
                     $action = $order->award->hasAcceptedScope($order->package) ? __('Get crew acceptance for revised payout') : __('Get crew acceptance for revised scope');
@@ -130,16 +142,28 @@ final readonly class JobJourneyStep
             }
         }
 
-        $anchor = 'work-package-'.$package->id;
-        $today = RoughTimeframe::today($job->location);
+        $start = $package->scheduled_first_day;
+        if (! $package->hasStarted() && $package->currentAward !== null && $package->isScheduled() && $start !== null) {
+            if ($start->greaterThan($today)) {
+                return [...$this->step('production', self::crewStartLabel($start, $today), $pm,
+                    __('The homeowner confirmed this start date for :package. Confirm the actual start once work begins.', ['package' => $package->name]),
+                    $this->journey('production', 'work-schedule-'.$package->id, 'managePreProduction')), 'upcomingStart' => $start->toDateString()];
+            }
+
+            return $this->step('production', __('Confirm crew started'), $pm,
+                __('The crew was scheduled for :day. Confirm with the crew, then record the day work actually began on :package.', ['day' => $start->format('D, M j, Y'), 'package' => $package->name]),
+                $this->journey('production', 'crew-start-'.$package->id, 'managePreProduction'));
+        }
+
         [$action, $ability] = match (true) {
             $package->hasStarted() => [__('Record work progress'), 'managePreProduction'],
             ! $package->isScheduled() && $package->windows->where('first_day', '>=', $today)->isEmpty() => [__('Record dates offered to the homeowner'), 'managePreProduction'],
             $package->currentAward === null && $package->payout_cents === null => [__('Set crew payout'), 'managePayouts'],
             $package->currentAward === null => [__('Arrange the crew'), 'managePayouts'],
-            ! $package->isScheduled() => [__('Record the homeowner’s confirmed dates'), 'managePreProduction'],
-            default => [__('Record the start of work'), 'managePreProduction'],
+            default => [__('Record the homeowner’s confirmed dates'), 'managePreProduction'],
         };
+
+        $anchor = ($package->hasStarted() ? 'work-progress-' : 'work-package-').$package->id;
 
         return $this->step('production', $action, $pm, __('Work package: :name.', ['name' => $package->name]), $this->journey('production', $anchor, $ability));
     }

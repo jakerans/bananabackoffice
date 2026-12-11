@@ -33,8 +33,13 @@ the restore drill waits until later (decision 217). The plan:
 1. As a sample Production Manager, open Home with an assigned, scheduled
    sample package whose crew order is ready and unsent. Choose **Review and
    send crew work order**. Check the crew and package, then record a
-   simulated delivery. Return to Home and find **Record the start of work**
-   on that customer's row. No real delivery is needed for this rehearsal.
+   simulated delivery. If the confirmed start is in the future, check that
+   **Upcoming crew starts** gives the crew's start date and offers to show
+   the scheduled work separately from today's tasks.
+   On the start day, choose **Confirm crew started**, check the package
+   and record the practice start. From Home, choose **Record work progress**
+   and add a **Progress** photo. Reopen the package and check the photo and
+   start date. Leave the job in progress. No real delivery is needed.
 2. With both a claimable and a deposit-held handoff in the same location,
    check that **Ready to take** appears first even if a held handoff is
    newer. Open the ready review to find **Take this job**, then open the

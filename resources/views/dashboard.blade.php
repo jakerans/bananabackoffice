@@ -4,7 +4,9 @@
     $hasAccess = $shell->centers() !== [] || $shell->externalSurfaces() !== [];
     $context = $shell->locationContext();
     $queueUrl = $shell->shortcutUrl('marketing.call_center.queue');
-    $tasks = $context === null ? [] : (new \App\Support\Attention\MyWorkToday(auth()->user(), $context))->tasks();
+    $work = $context === null ? null : new \App\Support\Attention\MyWorkToday(auth()->user(), $context);
+    $tasks = $work?->tasks() ?? [];
+    $crewStarts = $work?->upcomingCrewStarts() ?? [];
 @endphp
 
 <x-layouts::app :title="__('Home')">
@@ -70,6 +72,25 @@
                                 </li>
                             @endforeach
                         </ul>
+                    @endif
+                    @if ($crewStarts !== [])
+                        <section aria-label="{{ __('Upcoming crew starts') }}">
+                            <h2 class="font-nav text-lg font-bold text-ink">{{ __('Upcoming crew starts') }}</h2>
+                            <ul class="divide-y divide-zinc-200">
+                                @foreach ($crewStarts as $start)
+                                    <li class="flex flex-wrap items-center justify-between gap-2 py-2">
+                                        <div>
+                                            <span class="font-semibold text-ink">{{ $start['customer'] }}</span>
+                                            <flux:text size="sm">{{ $start['package'] }} · {{ $start['location'] }}</flux:text>
+                                        </div>
+                                        <div class="flex flex-col items-start gap-1 sm:items-end">
+                                            <span class="text-sm font-medium text-ink">{{ $start['date'] }}</span>
+                                            <flux:link class="text-sm" :href="$start['url']" wire:navigate>{{ __('View scheduled work') }}</flux:link>
+                                        </div>
+                                    </li>
+                                @endforeach
+                            </ul>
+                        </section>
                     @endif
                     <h2 class="font-nav text-lg font-bold text-ink">{{ __('Open a work list') }}</h2>
                     <div class="flex flex-wrap gap-2">
