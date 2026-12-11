@@ -7,6 +7,7 @@
     $work = $context === null ? null : new \App\Support\Attention\MyWorkToday(auth()->user(), $context);
     $tasks = $work?->tasks() ?? [];
     $crewStarts = $work?->upcomingCrewStarts() ?? [];
+    $crewUpdates = $work?->updatedCrewsToday() ?? [];
 @endphp
 
 <x-layouts::app :title="__('Home')">
@@ -87,6 +88,22 @@
                                             <span class="text-sm font-medium text-ink">{{ $start['date'] }}</span>
                                             <flux:link class="text-sm" :href="$start['url']" wire:navigate>{{ __('View scheduled work') }}</flux:link>
                                         </div>
+                                    </li>
+                                @endforeach
+                            </ul>
+                        </section>
+                    @endif
+                    @if ($crewUpdates !== [])
+                        <section aria-label="{{ __('Crew updates logged today') }}">
+                            <h2 class="font-nav text-lg font-bold text-ink">{{ __('Crew updates logged today') }}</h2>
+                            <ul class="divide-y divide-zinc-200">
+                                @foreach ($crewUpdates as $update)
+                                    <li class="flex flex-wrap items-center justify-between gap-2 py-2">
+                                        <div>
+                                            <span class="font-semibold text-ink">{{ $update['customer'] }}</span>
+                                            <flux:text size="sm">{{ $update['package'] }} · {{ __('Updated today by :name', ['name' => $update['author']]) }}</flux:text>
+                                        </div>
+                                        <flux:link class="text-sm" :href="$update['url']" wire:navigate>{{ __('View daily update') }}</flux:link>
                                     </li>
                                 @endforeach
                             </ul>

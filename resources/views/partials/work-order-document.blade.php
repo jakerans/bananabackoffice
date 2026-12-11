@@ -15,13 +15,18 @@
         <div class="crew-letterhead-reference">
             <div class="crew-label">{{ __('Subcontractor work order') }}</div>
             <div>{{ __('Job #:job · Package #:package', ['job' => $project->id, 'package' => $package->id]) }}</div>
-            <div class="crew-revision">{{ $package->revisions_count > 0 ? __('Revision :number', ['number' => $package->revisions_count]) : __('Original') }}</div>
+            <div class="crew-copy-number">{{ $copy->label() }}</div>
+            <div>{{ __('Issued :when', ['when' => $copy->issuedAt->format('M j, Y · g:i A T')]) }}</div>
+            <div class="crew-revision">{{ __('Scope') }} · {{ $package->revisions_count > 0 ? __('Revision :number', ['number' => $package->revisions_count]) : __('Original') }}</div>
         </div>
     </header>
 
     <h1 id="crew-document-title" data-test="work-order-title">{{ $package->name }}</h1>
     @if ($project->title !== $package->name)
         <p class="crew-job">{{ $project->title }}</p>
+    @endif
+    @if ($order->canBeSent())
+        <p class="crew-copy-guide">{{ __('Use the highest numbered crew copy for this package. Disregard drafts and older unnumbered copies.') }}</p>
     @endif
     @unless ($order->canBeSent())
         <div class="crew-draft" data-test="work-order-draft">
@@ -46,6 +51,8 @@
     <section class="crew-section" data-test="work-order-where">
         <h2>{{ __('Job site and access') }}</h2>
         <p class="crew-text">{{ $project->property->address }}</p>
+        <p class="crew-text"><strong>{{ __('First-day arrival') }}</strong> &middot; {{ ($arrivalWindow = $package->arrivalWindowForCrew()) !== null ? __(':window (site local time)', ['window' => $arrivalWindow]) : __('Time not confirmed') }}</p>
+        <p class="crew-text"><strong>{{ __('On arrival or for access') }}</strong> &middot; {{ $package->arrival_contact_name !== null && $package->arrival_contact_phone !== null ? __('Call :name at :phone.', ['name' => $package->arrival_contact_name, 'phone' => $package->arrival_contact_phone]) : __('Contact not confirmed. Ask Production before heading to the site.') }}</p>
         @if (filled($project->handoff?->access))
             <p class="crew-text crew-muted">{{ __('Access: :access', ['access' => $project->handoff->access]) }}</p>
         @endif

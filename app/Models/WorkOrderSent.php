@@ -21,6 +21,8 @@ use LogicException;
  * @property Carbon $sent_on
  * @property Carbon $first_day
  * @property Carbon $last_day
+ * @property int|null $crew_copy_number Null for deliveries made before copies were numbered.
+ * @property string|null $arrival_hash
  * @property int $payout_cents
  * @property string|null $scope What the work was, as the work order said (slice 18, step 18b).
  * @property int $deduction_cents
@@ -57,6 +59,7 @@ class WorkOrderSent extends Model
             'sent_on' => 'date',
             'first_day' => 'date',
             'last_day' => 'date',
+            'crew_copy_number' => 'integer',
             'payout_cents' => 'integer',
             'deduction_cents' => 'integer',
             'deduction_basis_points' => 'integer',

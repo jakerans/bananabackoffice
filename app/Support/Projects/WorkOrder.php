@@ -20,9 +20,8 @@ use Illuminate\Database\Eloquent\Collection;
  * step 13c; product-architecture.md, 6.6 and 7.2; decision 151, questions 7
  * to 9).
  *
- * Nothing is stored for it but the record of each time it was sent. It is
- * worked out from the package, its award, the job's colors and the deduction
- * rate in force, so it cannot disagree with them.
+ * The contents come from the package and the job. WorkOrderCopy numbers the
+ * crew document separately from the record of each delivery.
  */
 final readonly class WorkOrder
 {
@@ -78,6 +77,8 @@ final readonly class WorkOrder
      */
     public static function nextForCrew(Project $project, Collection $packages, bool $beforeStart, ?int $duePackageId = null, ?Collection $requirements = null, ?Closure $rateOn = null): ?self
     {
+        $packages->filter(fn (WorkPackage $item): bool => $item->currentAward !== null && $item->hasStarted() && ! $item->hasFinished())
+            ->loadMissing(['workOrdersSent' => fn ($sends) => $sends->limit(1)]);
         $candidates = $packages->filter(function (WorkPackage $package) use ($beforeStart, $duePackageId, $project): bool {
             if ($package->hasFinished() || $package->currentAward === null) {
                 return false;
@@ -85,9 +86,14 @@ final readonly class WorkOrder
             if ($package->revisions_count > 0) {
                 return true;
             }
+            if ($package->hasStarted()) {
+                $lastSent = $package->workOrdersSent->first();
+
+                return $lastSent !== null && $lastSent->arrival_hash !== self::packageArrivalHash($package);
+            }
 
             return $beforeStart && ($duePackageId === null || $package->id === $duePackageId)
-                && ! $package->hasStarted() && $package->isScheduled() && $project->color_readiness === ColorReadiness::Approved;
+                && $package->isScheduled() && $project->color_readiness === ColorReadiness::Approved;
         })->sortByDesc(fn (WorkPackage $package): bool => $package->revisions_count > 0);
         if ($candidates->isEmpty()) {
             return null;
@@ -169,6 +175,18 @@ final readonly class WorkOrder
         return $this->missing() === [];
     }
 
+    public function arrivalHash(): ?string
+    {
+        return self::packageArrivalHash($this->package);
+    }
+
+    private static function packageArrivalHash(WorkPackage $package): ?string
+    {
+        $fields = [$package->arrival_from, $package->arrival_until, $package->arrival_contact_name, $package->arrival_contact_phone];
+
+        return array_filter($fields) === [] ? null : hash('sha256', json_encode($fields, JSON_THROW_ON_ERROR));
+    }
+
     /**
      * Whether what it says has changed since it was last sent: another
      * subcontractor, another payout or deduction, other days, or another
@@ -183,6 +201,7 @@ final readonly class WorkOrder
             || ($sent->scope !== null && $sent->scope !== $this->package->scope)
             || $sent->payout_cents !== $this->payoutCents
             || $sent->deduction_cents !== $this->deductionCents
+            || $sent->arrival_hash !== $this->arrivalHash()
             || ! $sent->first_day->isSameDay($this->firstDay)
             || ! $sent->last_day->isSameDay($this->lastDay)
         );

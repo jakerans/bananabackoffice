@@ -2,6 +2,11 @@
 
 ## Where we are
 
+**Daily updates and first-day crew copies (2026-12-11).** Production can
+share the arrival window and a designated access contact on a numbered
+crew copy. From Home, a manager can record daily progress and see who
+updated the crew today. See the [first-day decision](decisions.md#daily-crew-updates-arrival-details-and-current-copies-2026-12-11).
+
 **The crew's first day (2026-12-11).** Production Home distinguishes a
 future crew start from an actual start due for confirmation. The due-day
 action takes the Production Manager to the selected package. See the

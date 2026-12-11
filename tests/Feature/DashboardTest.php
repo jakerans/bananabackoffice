@@ -59,6 +59,40 @@ test('upcoming crews are a dated schedule preview and leave both Home task slots
     $this->actingAs($rep)->get(route('dashboard'))->assertOk()->assertDontSee('Upcoming crew starts');
 });
 
+test('Home separates logged updates from crews still due and resets on the location’s next day', function () {
+    $this->travelTo('2026-12-12 07:59:00');
+    $location = Location::factory()->create(['timezone' => 'America/Los_Angeles']);
+    $rep = User::factory()->withRoleAt(Role::SalesConsultant, $location)->create();
+    $pm = User::factory()->withRoleAt(Role::ProductionManager, $location)->create();
+    $colleague = User::factory()->withRoleAt(Role::ProductionManager, $location)->create();
+    $job = soldProject($location, $rep, ['production_manager_id' => $pm->id, 'production_state' => ProjectProductionState::InProgress]);
+    completeHandoff($job, $rep);
+    $crew = Subcontractor::factory()->create();
+    $underway = function (string $name, int $position) use ($job, $crew) {
+        $package = $job->workPackages()->forceCreate(['name' => $name, 'position' => $position, 'payout_cents' => 80000,
+            'scope' => 'Paint walls.', 'working_days' => 3, 'minimum_crew' => 1, 'work_started_on' => '2026-12-10',
+            'scheduled_first_day' => '2026-12-10', 'scheduled_last_day' => '2026-12-14']);
+        $package->awards()->forceCreate(['subcontractor_id' => $crew->id, 'first_day' => '2026-12-10', 'last_day' => '2026-12-14',
+            'payout_cents' => 80000, 'accepted_by' => 'Crew lead', 'acceptance_method' => 'phone', 'accepted_on' => '2026-12-09']);
+
+        return $package;
+    };
+    $kitchen = $underway('Kitchen', 1);
+    $hall = $underway('Hall', 2);
+    $log = ['work_done' => 'Patched the walls.', 'recorded_by' => $pm->id, 'recorded_by_name' => $pm->name, 'work_day' => '2026-12-11'];
+    $kitchen->dailyUpdates()->forceCreate($log);
+    $home = fn () => $this->actingAs($pm)->get(route('dashboard'));
+
+    $home()->assertSee('daily_update='.$hall->id.'&amp;queue=home#work-progress-'.$hall->id, false)
+        ->assertSee('Crew updates logged today')->assertSee('Updated today by '.$pm->name)->assertSee('View daily update');
+    $hall->dailyUpdates()->forceCreate($log);
+    $home()->assertDontSee('Log daily update')->assertSee('Updated today by '.$pm->name);
+    $this->actingAs($colleague)->get(route('dashboard'))->assertDontSee('Crew updates logged today');
+
+    $this->travel(1)->minute();
+    $home()->assertSee('Log daily update')->assertDontSee('Crew updates logged today');
+});
+
 test('Home offers branch handoffs for review alongside the PM’s own work', function () {
     $here = Location::factory()->create();
     $elsewhere = Location::factory()->create();

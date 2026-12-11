@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use Livewire\Component;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Livewire\WithFileUploads;
@@ -114,6 +115,12 @@ new class extends Component {
         $this->resetValidation();
 
         Flux::modal('add-photos-'.$this->getId())->show();
+    }
+
+    #[On('daily-photo-added.{attachableType}.{attachableId}')]
+    public function dailyPhotoAdded(): void
+    {
+        unset($this->photosByKind);
     }
 
     public function savePhotos(AddPhotos $addPhotos): void

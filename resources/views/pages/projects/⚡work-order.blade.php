@@ -1,12 +1,14 @@
 <?php
 
 use App\Actions\Projects\SendWorkOrder;
+use App\Actions\Projects\SetCrewArrival;
 use App\Enums\ColorApprovalMethod;
 use App\Models\Project;
 use App\Models\WorkPackage;
 use App\Support\Projects\ProjectQueueReturn;
 use App\Support\Projects\RoughTimeframe;
 use App\Support\Projects\WorkOrder;
+use App\Support\Projects\WorkOrderCopy;
 use App\Support\Projects\WorkOrderPhotos;
 use App\Support\Projects\WorkOrderWalkthrough;
 use Flux\Flux;
@@ -42,8 +44,19 @@ new #[Title('Work order')] class extends Component {
 
     public string $workOrderMethod = '';
 
+    #[Locked]
+    public ?int $sendingCopy = null;
+
     /** The day it was sent, as "2026-10-14". */
     public string $workOrderSentOn = '';
+
+    public string $arrivalFrom = '';
+
+    public string $arrivalUntil = '';
+
+    public string $arrivalName = '';
+
+    public string $arrivalPhone = '';
 
     public function mount(Project $project, WorkPackage $workPackage): void
     {
@@ -62,25 +75,33 @@ new #[Title('Work order')] class extends Component {
     #[Computed]
     public function project(): Project
     {
-        return Project::query()->with(['location', 'property', 'account', 'handoff', 'colorSpecifications.lines'])->findOrFail($this->projectId);
+        return Project::query()->with('location')->findOrFail($this->projectId);
+    }
+
+    #[Computed]
+    public function document(): ?WorkOrderCopy
+    {
+        $this->authorize('viewPayouts', $this->project);
+
+        return WorkOrderCopy::current($this->projectId, $this->packageId);
     }
 
     #[Computed]
     public function package(): WorkPackage
     {
-        return $this->project->workPackages()->withCount('revisions')->with(['currentAward.subcontractor.locations', 'currentAward.subcontractor.complianceRecords', 'workOrdersSent'])->findOrFail($this->packageId);
+        return $this->document?->order->package ?? $this->project->workPackages()->findOrFail($this->packageId);
     }
 
     #[Computed]
     public function order(): ?WorkOrder
     {
-        return WorkOrder::for($this->project, $this->package);
+        return $this->document?->order;
     }
 
     #[Computed]
     public function walkthrough(): ?WorkOrderWalkthrough
     {
-        return WorkOrderWalkthrough::fromHandoff($this->project->handoff);
+        return $this->document?->walkthrough;
     }
 
     #[Computed]
@@ -99,18 +120,39 @@ new #[Title('Work order')] class extends Component {
     #[On('project-photos-changed')]
     public function photosChanged(): void
     {
-        unset($this->crewPhotos);
+        unset($this->document, $this->package, $this->order, $this->crewPhotos);
     }
 
-    public function openSent(): void
+    public function openSent(?int $displayedCopy = null): void
     {
         $this->authorize('managePayouts', $this->project);
 
         $this->workOrderMethod = '';
+        $this->sendingCopy = $displayedCopy ?? $this->document?->number;
         $this->workOrderSentOn = RoughTimeframe::today($this->project->location)->toDateString();
         $this->resetValidation();
 
         Flux::modal('work-order-sent')->show();
+    }
+
+    public function openArrival(): void
+    {
+        $this->authorize('managePayouts', $this->project);
+        $this->arrivalFrom = $this->package->arrival_from ?? '';
+        $this->arrivalUntil = $this->package->arrival_until ?? '';
+        $this->arrivalName = $this->package->arrival_contact_name ?? '';
+        $this->arrivalPhone = $this->package->arrival_contact_phone ?? '';
+        $this->resetValidation();
+        Flux::modal('crew-arrival')->show();
+    }
+
+    public function saveArrival(SetCrewArrival $setCrewArrival): void
+    {
+        $this->authorize('managePayouts', $this->project);
+        $setCrewArrival->handle($this->project, $this->packageId, $this->arrivalFrom, $this->arrivalUntil, $this->arrivalName, $this->arrivalPhone, Auth::user());
+        unset($this->package, $this->order, $this->document);
+        Flux::modal('crew-arrival')->close();
+        Flux::toast(variant: 'success', text: __('Crew arrival details saved.'));
     }
 
     public function saveSent(SendWorkOrder $sendWorkOrder): void
@@ -118,9 +160,9 @@ new #[Title('Work order')] class extends Component {
         $this->authorize('managePayouts', $this->project);
         $this->resetValidation();
 
-        $sendWorkOrder->handle($this->project, $this->packageId, $this->workOrderMethod, $this->workOrderSentOn, Auth::user());
+        $sendWorkOrder->handle($this->project, $this->packageId, $this->workOrderMethod, $this->workOrderSentOn, Auth::user(), $this->sendingCopy);
 
-        unset($this->package, $this->order);
+        unset($this->package, $this->order, $this->document);
 
         Flux::modal('work-order-sent')->close();
         Flux::toast(variant: 'success', text: __('Recorded as sent.'));
@@ -132,6 +174,7 @@ new #[Title('Work order')] class extends Component {
         $project = $this->project;
         $package = $this->package;
         $order = $this->order;
+        $copy = $this->document;
         $walkthrough = $order === null ? null : $this->walkthrough;
     @endphp
 
@@ -145,7 +188,7 @@ new #[Title('Work order')] class extends Component {
                     data-test="print-work-order"><span x-show="!preparing">{{ __('Print') }}</span><span x-cloak x-show="preparing">{{ __('Preparing photos…') }}</span></flux:button>
                 <flux:button icon="arrow-down-tray" :href="route('projects.work-order.pdf', [$project, $package])" data-test="download-work-order">{{ __('Download PDF') }}</flux:button>
                 @if ($this->mayRecord)
-                    <flux:button variant="primary" wire:click="openSent" :disabled="! $order->canBeSent()" data-test="record-work-order-sent">{{ __('Record that the work order was sent') }}</flux:button>
+                    <flux:button variant="primary" wire:click="openSent({{ $copy->number }})" :disabled="! $order->canBeSent()" data-test="record-work-order-sent">{{ __('Record that the work order was sent') }}</flux:button>
                 @endif
             </div>
         @endif
@@ -177,6 +220,10 @@ new #[Title('Work order')] class extends Component {
             @if ($order->lastSent !== null)
                 <flux:text class="mt-2 text-sm" data-test="work-order-last-sent">
                     {{ __('Sent :how on :day by :name.', ['how' => mb_strtolower(__($order->lastSent->method->label())), 'day' => $order->lastSent->sent_on->format('M j, Y'), 'name' => $order->lastSent->sent_by_name ?? __('Unknown')]) }}
+                    {{ $order->lastSent->crew_copy_number === null ? __('That delivery was an unnumbered copy.') : __('Delivered crew copy :number.', ['number' => $order->lastSent->crew_copy_number]) }}
+                    @if ($order->lastSent->crew_copy_number !== $copy->number)
+                        <span>{{ __('Current crew copy :number has no recorded delivery.', ['number' => $copy->number]) }}</span>
+                    @endif
                     @if ($order->changedSinceSent())
                         <span class="font-medium text-amber-700" data-test="work-order-changed">{{ $order->canBeSent() ? __('The order has changed. Send the updated copy to the crew.') : __('The order has changed since that delivery.') }}</span>
                     @endif
@@ -195,7 +242,7 @@ new #[Title('Work order')] class extends Component {
         </div>
 
         @php
-            $printReference = __('Job #:job · Package #:package', ['job' => $project->id, 'package' => $package->id]).' · '.($package->revisions_count > 0 ? __('Revision :number', ['number' => $package->revisions_count]) : __('Original'));
+            $printReference = __('Job #:job · Package #:package', ['job' => $project->id, 'package' => $package->id]).' · '.$copy->label().' · '.($package->revisions_count > 0 ? __('Revision :number', ['number' => $package->revisions_count]) : __('Original'));
             if (! $order->canBeSent()) {
                 $printReference .= ' · '.__('Draft');
             }
@@ -215,16 +262,43 @@ new #[Title('Work order')] class extends Component {
                 </div>
             </details>
         @endcan
+        @if ($this->mayRecord && ! $package->hasFinished())
+            <div class="flex flex-wrap items-center gap-2 print:hidden">
+                <flux:button wire:click="openArrival" size="sm">{{ $package->arrival_from === null && $package->arrival_contact_name === null ? __('Set arrival details') : __('Edit arrival details') }}</flux:button>
+                @if ($package->arrival_from === null || $package->arrival_contact_name === null)
+                    <flux:text size="sm">{{ __('Give the crew an arrival window and someone to call for access.') }}</flux:text>
+                @endif
+            </div>
+        @endif
         @include('partials.work-order-document', ['order' => $order, 'showPay' => true, 'crewPhotos' => $this->crewPhotos])
 
         @if ($this->mayRecord)
+            <flux:modal name="crew-arrival" class="w-full max-w-md">
+                <form wire:submit="saveArrival" class="flex flex-col gap-4">
+                    <div>
+                        <flux:heading size="lg">{{ __('First-day arrival') }}</flux:heading>
+                        <flux:subheading>{{ __('These details go on the crew copy for :package. Use local time at the job site and a number you can share with the subcontractor.', ['package' => $package->name]) }}</flux:subheading>
+                    </div>
+                    <flux:error name="arrival" />
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <flux:input type="time" wire:model="arrivalFrom" :label="__('Arrive from')" />
+                        <flux:input type="time" wire:model="arrivalUntil" :label="__('Arrive by')" />
+                    </div>
+                    <flux:input wire:model="arrivalName" :label="__('Arrival and access contact')" :description="__('Who should the crew call when they arrive or need help getting in?')" maxlength="120" />
+                    <flux:input type="tel" wire:model="arrivalPhone" :label="__('Contact phone')" maxlength="50" />
+                    <div class="flex justify-end gap-2">
+                        <flux:modal.close><flux:button type="button" variant="ghost">{{ __('Cancel') }}</flux:button></flux:modal.close>
+                        <flux:button type="submit" variant="primary">{{ __('Save arrival details') }}</flux:button>
+                    </div>
+                </form>
+            </flux:modal>
             <flux:modal name="work-order-sent" class="w-full max-w-md">
                 <form wire:submit="saveSent" class="flex flex-col gap-5">
                     <flux:error name="workOrder" />
 
                     <div>
                         <flux:heading size="lg">{{ __('Work order sent') }}</flux:heading>
-                        <flux:subheading>{{ __('Record how and when it went to :name. Backoffice sends nothing.', ['name' => $order->award->subcontractor->business_name]) }}</flux:subheading>
+                        <flux:subheading>{{ __('Record how and when crew copy :number went to :name. Backoffice sends nothing.', ['number' => $sendingCopy, 'name' => $order->award->subcontractor->business_name]) }}</flux:subheading>
                     </div>
 
                     <div class="grid gap-4 sm:grid-cols-2">

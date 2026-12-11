@@ -9,7 +9,7 @@ use App\Models\Project;
 use App\Models\User;
 use App\Models\WorkOrderSent;
 use App\Support\Projects\RoughTimeframe;
-use App\Support\Projects\WorkOrder;
+use App\Support\Projects\WorkOrderCopy;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -33,21 +33,28 @@ class SendWorkOrder
      * @throws ValidationException
      * @throws AuthorizationException
      */
-    public function handle(Project $project, int $packageId, ?string $method, ?string $sentOn, User $actor): WorkOrderSent
+    public function handle(Project $project, int $packageId, ?string $method, ?string $sentOn, User $actor, ?int $expectedCopy = null): WorkOrderSent
     {
-        return DB::transaction(function () use ($project, $packageId, $method, $sentOn, $actor): WorkOrderSent {
-            $project = Project::query()->with(['location', 'colorSpecifications.lines'])->lockForUpdate()->findOrFail($project->id);
+        return DB::transaction(function () use ($project, $packageId, $method, $sentOn, $actor, $expectedCopy): WorkOrderSent {
+            $project = Project::query()->lockForUpdate()->findOrFail($project->id);
 
             Gate::forUser($actor)->authorize('managePayouts', $project);
 
-            $package = $project->workPackages()->with(['currentAward.subcontractor.locations', 'currentAward.subcontractor.complianceRecords'])->whereKey($packageId)->first()
-                ?? throw ValidationException::withMessages(['workOrder' => __('This work package is no longer here. Reload the page.')]);
+            if (! $project->workPackages()->whereKey($packageId)->exists()) {
+                throw ValidationException::withMessages(['workOrder' => __('This work package is no longer here. Reload the page.')]);
+            }
 
-            $order = WorkOrder::for($project, $package)
+            $copy = WorkOrderCopy::current($project->id, $packageId)
                 ?? throw ValidationException::withMessages(['workOrder' => __('This work is not given to a subcontractor.')]);
+            $order = $copy->order;
+            $project = $order->project;
+            $package = $order->package;
 
             if (! $order->canBeSent()) {
                 throw ValidationException::withMessages(['workOrder' => __('It cannot be sent yet. It still needs :things.', ['things' => implode(', ', array_map(fn (string $thing): string => __($thing), $order->missing()))])]);
+            }
+            if ($expectedCopy !== null && $expectedCopy !== $copy->number) {
+                throw ValidationException::withMessages(['workOrder' => __('The crew copy changed. Cancel, review the latest copy and record delivery again.')]);
             }
 
             $how = ColorApprovalMethod::tryFrom((string) $method);
@@ -80,6 +87,8 @@ class SendWorkOrder
                 'scope' => $package->scope,
                 'deduction_cents' => $order->deductionCents,
                 'deduction_basis_points' => $order->rate->basis_points ?? 0,
+                'crew_copy_number' => $copy->number,
+                'arrival_hash' => $order->arrivalHash(),
                 'sent_by' => $actor->id,
                 'sent_by_name' => $actor->name,
             ])->save();
@@ -91,6 +100,7 @@ class SendWorkOrder
                 after: [
                     'package' => $package->name,
                     'subcontractor' => $order->award->subcontractor->business_name,
+                    'crew_copy_number' => $copy->number,
                     'first_day' => $order->firstDay->toDateString(),
                     'last_day' => $order->lastDay->toDateString(),
                     'method' => $how->value,

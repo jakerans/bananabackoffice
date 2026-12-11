@@ -28,8 +28,15 @@ use Illuminate\Support\Carbon;
  * @property bool $scope_reviewed Whether the saved instructions include Production's review of the job exclusions.
  * @property int $working_days How many working days it is expected to take.
  * @property int $minimum_crew The smallest crew it needs.
+ * @property int $crew_copy_number Last numbered document prepared for this package.
+ * @property string|null $crew_copy_hash
+ * @property Carbon|null $crew_copy_issued_at
  * @property Carbon|null $scheduled_first_day The first day the customer confirmed (step 11b). Empty until they confirm.
  * @property Carbon|null $scheduled_last_day
+ * @property string|null $arrival_from First-day arrival, in local 24-hour HH:MM.
+ * @property string|null $arrival_until
+ * @property string|null $arrival_contact_name Contact designated for the crew.
+ * @property string|null $arrival_contact_phone
  * @property int|null $payout_cents What Banana will pay for it now (step 13a). Finance-sensitive.
  * @property Carbon|null $work_started_on The day the work started (slice 14, step 14a).
  * @property Carbon|null $work_finished_on
@@ -43,6 +50,8 @@ use Illuminate\Support\Carbon;
  * @property-read Collection<int, WorkPackagePayout> $payouts
  * @property-read Collection<int, WorkPackageAward> $awards
  * @property-read WorkPackageAward|null $currentAward
+ * @property-read Collection<int, WorkPackageDailyUpdate> $dailyUpdates
+ * @property-read WorkPackageDailyUpdate|null $latestDailyUpdate
  * @property-read Collection<int, Attachment> $photos Before, progress and after photos (slice 16, step 16c).
  */
 class WorkPackage extends Model implements HasPhotos
@@ -79,6 +88,8 @@ class WorkPackage extends Model implements HasPhotos
             'scope_reviewed' => 'boolean',
             'working_days' => 'integer',
             'minimum_crew' => 'integer',
+            'crew_copy_number' => 'integer',
+            'crew_copy_issued_at' => 'datetime',
             'scheduled_first_day' => 'date',
             'scheduled_last_day' => 'date',
             'payout_cents' => 'integer',
@@ -170,6 +181,18 @@ class WorkPackage extends Model implements HasPhotos
         return $this->work_started_on !== null;
     }
 
+    /** @return HasMany<WorkPackageDailyUpdate, $this> */
+    public function dailyUpdates(): HasMany
+    {
+        return $this->hasMany(WorkPackageDailyUpdate::class)->orderByDesc('id');
+    }
+
+    /** @return HasOne<WorkPackageDailyUpdate, $this> */
+    public function latestDailyUpdate(): HasOne
+    {
+        return $this->hasOne(WorkPackageDailyUpdate::class)->latestOfMany();
+    }
+
     public function hasFinished(): bool
     {
         return $this->work_finished_on !== null;
@@ -190,6 +213,16 @@ class WorkPackage extends Model implements HasPhotos
     public function isScheduled(): bool
     {
         return $this->scheduled_first_day !== null && $this->scheduled_last_day !== null;
+    }
+
+    public function arrivalWindowForCrew(): ?string
+    {
+        if ($this->arrival_from === null || $this->arrival_until === null) {
+            return null;
+        }
+
+        return Carbon::createFromFormat('!H:i', $this->arrival_from, 'UTC')->format('g:i A')
+            .' – '.Carbon::createFromFormat('!H:i', $this->arrival_until, 'UTC')->format('g:i A');
     }
 
     /**

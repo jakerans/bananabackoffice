@@ -32,6 +32,8 @@
 .crew-logo { display: block; width: 125pt; max-width: 100%; height: auto; }
 .crew-letterhead-reference { text-align: right; font-size: 9pt; color: #44403c; }
 .crew-revision { font-weight: bold; color: #111111; }
+.crew-copy-number { color: #145e66; font-size: 14pt; font-weight: bold; line-height: 1.25; }
+.crew-document .crew-copy-guide { margin-top: 4pt; color: #145e66; font-size: 9pt; }
 .crew-document .crew-label {
     color: #145e66;
     font-size: 8pt;

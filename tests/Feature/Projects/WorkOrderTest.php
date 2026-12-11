@@ -10,6 +10,7 @@ use App\Actions\Projects\RecordColorApproval;
 use App\Actions\Projects\RecordWelcomeCall;
 use App\Actions\Projects\RecordWork;
 use App\Actions\Projects\SendWorkOrder;
+use App\Actions\Projects\SetCrewArrival;
 use App\Actions\Projects\SetProjectTimeframe;
 use App\Actions\Projects\TakeProject;
 use App\Actions\Subcontractors\ChangeSubcontractor;
@@ -30,6 +31,7 @@ use App\Support\Projects\JobJourneyStep;
 use App\Support\Projects\WorkOrder;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -157,17 +159,17 @@ test('Home selects the unsent package even when an earlier package was sent and 
     $orderUrl = fn (WorkPackage $package): string => route('projects.work-order', [$this->project, $package, 'via' => 'journey', 'queue' => 'home']);
     $this->actingAs($this->pat)->get(route('dashboard'))->assertOk()->assertSee($orderUrl($second))->assertDontSee($orderUrl($this->package));
     app(RecordWork::class)->start($this->project, $second->id, '2026-10-14', $this->pat);
-    $this->get(route('dashboard'))->assertOk()->assertSee('Record work progress')->assertDontSee('Review and send crew work order');
+    $this->get(route('dashboard'))->assertOk()->assertSee('Log daily update')->assertDontSee('Review and send crew work order');
 
     $packages->changePackage($this->project, $second->id, [
         'name' => 'Fence', 'scope' => 'Stain both sides of the fence.', 'workingDays' => '1', 'minimumCrew' => '2', 'revisionReason' => 'The back face was added.',
     ], $this->pat);
     $this->get(route('dashboard'))->assertSee('Get crew acceptance for revised scope')->assertSee('#crew-acceptance-'.$second->id)
-        ->assertDontSee('#crew-acceptance-'.$this->package->id)->assertDontSee('Record work progress');
+        ->assertDontSee('#crew-acceptance-'.$this->package->id)->assertDontSee('Log daily update');
     app(AwardWorkPackage::class)->acceptAgain($this->project, $second->id, 'Rosa Alvarez', 'phone', '2026-10-14', $this->pat);
     $this->get(route('dashboard'))->assertSee('Send revised work order')->assertSee($orderUrl($second))->assertDontSee($orderUrl($this->package));
     app(SendWorkOrder::class)->handle($this->project, $second->id, 'email', '2026-10-14', $this->pat);
-    $this->get(route('dashboard'))->assertSee('Record work progress')->assertDontSee('Send revised work order');
+    $this->get(route('dashboard'))->assertSee('Log daily update')->assertDontSee('Send revised work order');
 });
 
 test('a scheduled crew becomes due at local midnight and stays due until its actual start is recorded', function () {
@@ -191,7 +193,8 @@ test('a scheduled crew becomes due at local midnight and stays due until its act
     $this->travel(1)->day();
     $home()->assertSee('Confirm crew started');
     app(RecordWork::class)->start($this->project, $this->package->id, '2026-11-23', $this->pat);
-    $home()->assertSee('Record work progress')->assertSee($journey.'#work-progress-'.$this->package->id)->assertDontSee('Confirm crew started');
+    $daily = route('customers.journey', ['account' => $this->project->account_id, 'project' => $this->project->id, 'stage' => 'production', 'daily_update' => $this->package->id, 'queue' => 'home']);
+    $home()->assertSee('Log daily update')->assertSee($daily.'#work-progress-'.$this->package->id)->assertDontSee('Confirm crew started');
 });
 
 test('a due crew is confirmed before routine progress or a future crew order, after its own order is sent', function () {
@@ -281,6 +284,53 @@ test('the dates are the confirmed ones once the customer confirms', function () 
     expect([$order->firstDay->toDateString(), $order->lastDay->toDateString()])->toBe(['2026-11-30', '2026-12-04']);
 });
 
+test('Production names the arrival window and crew contact on the awarded first-day copy', function () {
+    workOrderAwarded($this);
+    $page = Livewire::actingAs($this->pat)->test('pages::projects.work-order', ['project' => $this->project, 'workPackage' => $this->package])
+        ->assertSee('Time not confirmed')->assertSee('Contact not confirmed')->call('openArrival')
+        ->set('arrivalFrom', '08:15')->set('arrivalUntil', '09:00')
+        ->set('arrivalName', 'Pat Field Coordinator')->set('arrivalPhone', '5055550114 ext 2')
+        ->call('saveArrival')->assertHasNoErrors()
+        ->assertSee('8:15 AM – 9:00 AM (site local time)')->assertSee('Call Pat Field Coordinator at (505) 555-0114 ext. 2.')
+        ->assertDontSee('Contact not confirmed');
+    expect($this->package->fresh()->arrival_until)->toBe('09:00');
+    $event = AuditEvent::query()->where('action', AuditAction::ProjectCrewArrivalChanged)->sole();
+    expect($event->actor_id)->toBe($this->pat->id)
+        ->and($event->values_after['package_id'])->toBe($this->package->id);
+    $page->call('openArrival')->assertSet('arrivalFrom', '08:15')->assertSet('arrivalPhone', '(505) 555-0114 ext. 2')
+        ->set('arrivalFrom', '')->set('arrivalUntil', '')->call('saveArrival')
+        ->assertHasNoErrors()->assertSee('Time not confirmed')->assertSee('Call Pat Field Coordinator');
+});
+
+test('invalid or incomplete arrival instructions do not change the work order', function () {
+    workOrderAwarded($this);
+    $page = Livewire::actingAs($this->pat)->test('pages::projects.work-order', ['project' => $this->project, 'workPackage' => $this->package]);
+    $page->set('arrivalFrom', '11:00')->set('arrivalUntil', '08:00')->set('arrivalPhone', '5055550114')
+        ->call('saveArrival')->assertHasErrors(['arrivalUntil', 'arrivalName']);
+    $page->set('arrivalUntil', '')->set('arrivalName', 'Crew contact')->set('arrivalPhone', 'not a phone')
+        ->call('saveArrival')->assertHasErrors('arrivalUntil');
+    $page->set('arrivalUntil', '11:30')->call('saveArrival')->assertHasErrors('arrivalPhone');
+    expect($this->package->fresh()->arrival_from)->toBeNull();
+    expect(AuditEvent::query()->where('action', AuditAction::ProjectCrewArrivalChanged)->exists())->toBeFalse();
+});
+
+test('arrival changes require an award on the selected job and Production authority', function () {
+    $set = fn (Project $project, User $actor) => app(SetCrewArrival::class)->handle($project, $this->package->id, '08:00', '09:00', 'Desk', '5055550140', $actor);
+    expect(fn () => $set($this->project, $this->pat))->toThrow(ValidationException::class);
+    workOrderAwarded($this);
+    expect(fn () => $set($this->project, $this->finance))->toThrow(AuthorizationException::class);
+    $other = soldProject($this->lakeview, $this->sam);
+    completeHandoff($other, $this->sam);
+    app(TakeProject::class)->handle($other, $this->pat);
+    expect(fn () => $set($other, $this->pat))->toThrow(ModelNotFoundException::class);
+    app(ChangeWorkPackages::class)->confirmWindow($this->project, $this->first->id, 'Pat Customer', 'phone', '2026-10-14', $this->pat);
+    $this->travelTo('2026-11-20 15:00:00');
+    app(RecordWork::class)->start($this->project, $this->package->id, '2026-11-16', $this->pat);
+    app(RecordWork::class)->finish($this->project, $this->package->id, '2026-11-20', $this->pat);
+    expect(fn () => $set($this->project, $this->pat))->toThrow(ValidationException::class);
+    expect($this->package->fresh()->arrival_contact_phone)->toBeNull();
+});
+
 /*
 |--------------------------------------------------------------------------
 | Sending it
@@ -300,7 +350,7 @@ test('sending it keeps what it said, and is in the customer\'s Activity without 
 
     $event = AuditEvent::query()->where('action', AuditAction::ProjectWorkOrderSent)->sole();
 
-    expect($event->values_after)->toEqual(['package' => 'Whole exterior', 'subcontractor' => 'Sandia Brush Co.', 'first_day' => '2026-11-16', 'last_day' => '2026-11-20', 'method' => 'email', 'sent_on' => '2026-10-14']);
+    expect($event->values_after)->toEqual(['package' => 'Whole exterior', 'subcontractor' => 'Sandia Brush Co.', 'crew_copy_number' => 1, 'first_day' => '2026-11-16', 'last_day' => '2026-11-20', 'method' => 'email', 'sent_on' => '2026-10-14']);
     expect(CustomerActivity::label(AuditAction::ProjectWorkOrderSent))->toBe('Work order sent');
 
     // What was sent is kept as it was.
@@ -515,11 +565,58 @@ test('download is a private branded PDF of the awarded crew order and never reco
     $response = $this->actingAs($this->pat)->get(route('projects.work-order.pdf', [$this->project, $this->package]));
 
     $response->assertOk()->assertHeader('Content-Type', 'application/pdf')
-        ->assertDownload('banana-work-order-'.$this->project->id.'-'.$this->package->id.'-original.pdf');
+        ->assertDownload('banana-work-order-'.$this->project->id.'-'.$this->package->id.'-copy-1-original.pdf');
     expect($response->headers->hasCacheControlDirective('private'))->toBeTrue()
         ->and($response->headers->hasCacheControlDirective('no-store'))->toBeTrue()
         ->and($response->getContent())->toStartWith('%PDF-')->toContain('/Subtype /Image');
     $this->assertDatabaseCount('work_orders_sent', 0);
+});
+
+test('the issued number and local time survive reprints and resending until the work dates change', function () {
+    $this->lakeview->update(['timezone' => 'America/Los_Angeles']);
+    workOrderAwarded($this);
+    workOrderColorsApproved($this);
+    $work = app(ChangeWorkPackages::class);
+    $work->confirmWindow($this->project, $this->first->id, 'Pat Customer', 'phone', '2026-10-14', $this->pat);
+    $this->travelTo(CarbonImmutable::parse('2026-10-14 15:00:00', 'UTC'));
+    $page = route('projects.work-order', [$this->project, $this->package]);
+    $pdf = route('projects.work-order.pdf', [$this->project, $this->package]);
+    $name = 'banana-work-order-'.$this->project->id.'-'.$this->package->id;
+
+    $this->actingAs($this->pat)->get($page)->assertSee('Crew copy 1')->assertSee('Issued Oct 14, 2026 · 8:00 AM PDT');
+    $this->travel(40)->minutes();
+    expect(workOrderSent($this)->crew_copy_number)->toBe(1);
+    $this->get($pdf)->assertDownload($name.'-copy-1-original.pdf');
+    $this->get($page)->assertSee('Delivered crew copy 1')->assertSee('Issued Oct 14, 2026 · 8:00 AM PDT');
+    $work->reschedule($this->project, $this->package->id, '2026-11-23', '2026-11-27', 'Homeowner moved the week.', 'Pat Customer', 'phone', '2026-10-14', $this->pat);
+
+    $this->get($pdf)->assertDownload($name.'-copy-2-original.pdf');
+    $this->get($page)->assertSee('Crew copy 2')->assertSee('Issued Oct 14, 2026 · 8:40 AM PDT')->assertSee('Delivered crew copy 1')
+        ->assertSee('Send the updated copy')->assertDontSee('acceptance of the revised scope');
+    expect(workOrderSent($this)->crew_copy_number)->toBe(2);
+});
+
+test('changing a started crew’s arrival details requires delivery of the new copy without new scope acceptance', function () {
+    workOrderAwarded($this);
+    workOrderColorsApproved($this);
+    app(ChangeWorkPackages::class)->confirmWindow($this->project, $this->first->id, 'Pat Customer', 'phone', '2026-10-14', $this->pat);
+    workOrderSent($this);
+    app(RecordWork::class)->start($this->project, $this->package->id, '2026-10-14', $this->pat);
+    $page = Livewire::actingAs($this->pat)->test('pages::projects.work-order', ['project' => $this->project, 'workPackage' => $this->package])
+        ->call('openSent')->set('workOrderMethod', 'phone');
+    app(SetCrewArrival::class)->handle($this->project, $this->package->id, '08:00', '08:30', 'Pat Production', '202-555-0100', $this->pat);
+
+    $page->call('saveSent')->assertHasErrors(['workOrder'])->assertSee('Crew copy 2');
+    $this->assertDatabaseCount('work_orders_sent', 1);
+    $home = fn () => $this->actingAs($this->pat)->get(route('dashboard'));
+    $home()->assertSee('Send revised work order')->assertDontSee('Get crew acceptance');
+    $page->call('openSent')->set('workOrderMethod', 'phone')->call('saveSent')->assertHasNoErrors()->assertSee('Delivered crew copy 2');
+    $home()->assertDontSee('Send revised work order');
+    Storage::fake('files');
+    app(AddPhotos::class)->handle($this->package, 'progress', [UploadedFile::fake()->image('First coat.jpg')], $this->pat);
+    $this->get(route('projects.work-order', [$this->project, $this->package]))->assertSee('Delivered crew copy 2')
+        ->assertSee('Current crew copy 3 has no recorded delivery.');
+    $home()->assertSee('Log daily update')->assertDontSee('Send revised work order');
 });
 
 test('the crew gets offline photos from this package only, with removed photos excluded', function () {
@@ -586,11 +683,11 @@ test('the subcontractor PDF identifies a revised scope as a draft until it is ac
         'revisionReason' => 'New crew instructions.',
     ], $this->pat);
     $url = route('projects.work-order.pdf', [$this->project, $this->package]);
-    $name = 'banana-work-order-'.$this->project->id.'-'.$this->package->id.'-revision-1';
+    $name = 'banana-work-order-'.$this->project->id.'-'.$this->package->id;
 
-    $this->actingAs($this->pat)->get($url)->assertDownload($name.'-draft.pdf');
+    $this->actingAs($this->pat)->get($url)->assertDownload($name.'-copy-1-revision-1-draft.pdf');
     app(AwardWorkPackage::class)->acceptAgain($this->project, $this->package->id, 'Rosa Alvarez', 'phone', '2026-10-14', $this->pat);
-    $this->get($url)->assertDownload($name.'.pdf');
+    $this->get($url)->assertDownload($name.'-copy-2-revision-1.pdf');
     $this->assertDatabaseCount('work_orders_sent', 0);
 });
 

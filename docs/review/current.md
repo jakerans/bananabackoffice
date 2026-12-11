@@ -37,9 +37,14 @@ the restore drill waits until later (decision 217). The plan:
    **Upcoming crew starts** gives the crew's start date and offers to show
    the scheduled work separately from today's tasks.
    On the start day, choose **Confirm crew started**, check the package
-   and record the practice start. From Home, choose **Record work progress**
-   and add a **Progress** photo. Reopen the package and check the photo and
-   start date. Leave the job in progress. No real delivery is needed.
+   and record the practice start. On the crew order, enter a first-day
+   arrival window and a fictional access contact, then download the PDF.
+   Compare its number, time and scope revision to the previous copy.
+   Download again to verify the number stays put. Record only a simulated
+   delivery. From Home, choose **Log daily update**. Describe today's work,
+   optionally add a blocker or Progress photo, then save. Return to Home
+   and use **View daily update** to check the saved entry and its author.
+   Leave the package in progress. No real delivery or call is needed.
 2. With both a claimable and a deposit-held handoff in the same location,
    check that **Ready to take** appears first even if a held handoff is
    newer. Open the ready review to find **Take this job**, then open the

@@ -264,7 +264,7 @@ final readonly class MyWorkToday
     /** @return list<Task> */
     private function jobs(): array
     {
-        $cutoffs = $this->crewStartCutoffs();
+        $cutoffs = $this->productionDays(daysAhead: 1);
         $firstDue = WorkPackage::query()->selectRaw('coalesce(min(work_packages.scheduled_first_day), ?)', ['9999-12-31'])
             ->whereColumn('work_packages.project_id', 'projects.id')->whereNull('work_started_on')->whereNull('work_finished_on')
             ->whereHas('currentAward')->where(fn (Builder $day) => self::matchCrewStartDay($day, $cutoffs, upcoming: false));
@@ -308,7 +308,7 @@ final readonly class MyWorkToday
                 }
                 $step = $job->production_state === ProjectProductionState::SignedOff
                     ? JobJourneyStep::costingStep($job, $this->viewer) : JobJourneyStep::for($job, $this->viewer);
-                if ($step !== null && $step['url'] !== null && ! isset($step['upcomingStart'])) {
+                if ($step !== null && $step['url'] !== null && ! isset($step['upcomingStart']) && ! ($step['updatedToday'] ?? false)) {
                     $tasks[] = $this->jobTask($job, $step['action'], $step['url']);
                 }
                 if (count($tasks) === self::PER_LIST) {
@@ -329,7 +329,7 @@ final readonly class MyWorkToday
             return [];
         }
 
-        $cutoffs = $this->crewStartCutoffs();
+        $cutoffs = $this->productionDays(daysAhead: 1);
         if ($cutoffs === []) {
             return [];
         }
@@ -355,15 +355,50 @@ final readonly class MyWorkToday
         return $starts;
     }
 
-    /** @return array<string, list<int>> Location IDs grouped by tomorrow's date there. */
-    private function crewStartCutoffs(): array
+    /** @return list<array{customer:string, package:string, author:string, url:string}> */
+    public function updatedCrewsToday(): array
+    {
+        if (! $this->viewer->hasPermissionIn(Permission::ProductionAccess, $this->context)) {
+            return [];
+        }
+
+        $days = $this->productionDays();
+        if ($days === []) {
+            return [];
+        }
+
+        $packages = WorkPackage::query()->whereNotNull('work_started_on')->whereNull('work_finished_on')
+            ->whereHas('project', fn (Builder $job) => $job->standing()->releasedToProduction()->visibleOnJourneyTo($this->viewer)
+                ->where('production_manager_id', $this->viewer->id)->whereHas('handoff'))
+            ->where(function (Builder $query) use ($days): void {
+                foreach ($days as $day => $locations) {
+                    $query->orWhere(fn (Builder $local) => $local->whereHas('project', fn (Builder $job) => $job->whereIn('location_id', $locations))
+                        ->whereHas('latestDailyUpdate', fn (Builder $update) => $update->whereDate('work_day', $day)));
+                }
+            })
+            ->with(['project.account', 'latestDailyUpdate'])->withMax('dailyUpdates', 'id')
+            ->orderByDesc('daily_updates_max_id')->limit(self::PER_LIST)->get();
+        $rows = [];
+        foreach ($packages as $package) {
+            if ($package->latestDailyUpdate !== null) {
+                $job = $package->project;
+                $rows[] = ['customer' => $job->account->display_name, 'package' => $package->name, 'author' => $package->latestDailyUpdate->recorded_by_name,
+                    'url' => route('customers.journey', ['account' => $job->account_id, 'project' => $job->id, 'stage' => 'production', 'queue' => 'home']).'#work-progress-'.$package->id];
+            }
+        }
+
+        return $rows;
+    }
+
+    /** @return array<string, list<int>> Visible Location IDs grouped by their local calendar date. */
+    private function productionDays(int $daysAhead = 0): array
     {
         $locations = $this->context->location === null
             ? $this->viewer->locationsWhere(Permission::ProductionAccess)
             : [$this->context->location];
         $cutoffs = [];
         foreach ($locations as $location) {
-            $cutoffs[RoughTimeframe::today($location)->addDay()->toDateString()][] = $location->id;
+            $cutoffs[RoughTimeframe::today($location)->addDays($daysAhead)->toDateString()][] = $location->id;
         }
 
         return $cutoffs;

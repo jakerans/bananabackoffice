@@ -5067,6 +5067,28 @@ acceptance or work order delivery still comes first. The Production Manager
 records the day work actually began. A scheduled date alone never records
 a start. After confirmation, the next action is **Record work progress**.
 
+## Daily crew updates, arrival details and current copies (2026-12-11)
+
+Jacob approved **Log daily update** on the assigned Production Manager's
+Home and the selected Customer job. A started, unfinished package can have
+several dated updates. Each records the author and what got done, with an
+optional blocker and Progress photo. After a save, Home identifies who
+updated the crew today. Logging progress does not finish the work or change
+the schedule. The next day follows the job Location's time zone.
+
+On the work order, Production can enter a first-day arrival window in site
+local time and name a contact and phone number the crew may use for arrival
+or access. Show missing details explicitly. Keep the daily narrative and
+blocker internal. Only deliberately entered arrival contact details go on
+the subcontractor's copy.
+
+Identify the current crew copy by a package-specific sequential number
+and local issue time. Keep the contractual scope revision separate. Give
+unchanged reprints the same identity and distinguish new copies in the
+download name and on every printed page. A change to arrival arrangements
+after delivery calls for sending the updated order. Progress photos and
+the walkthrough remain optional references and do not reopen acceptance.
+
 ## Future decisions already constrained by the brief
 
 - Estimates hold any number of named, ordered options. No fixed tiers.

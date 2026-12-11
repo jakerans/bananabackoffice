@@ -49,7 +49,7 @@ new #[Title('Project')] class extends Component {
         AuditAction::ProjectColorsStarted, AuditAction::ProjectColorsNewVersion, AuditAction::ProjectColorsSentForApproval, AuditAction::ProjectColorsApproved,
         AuditAction::ProjectWindowProposed, AuditAction::ProjectWindowWithdrawn, AuditAction::ProjectScheduleConfirmed, AuditAction::ProjectRescheduled,
         AuditAction::ProjectWorkAwarded, AuditAction::ProjectAwardEnded, AuditAction::ProjectAwardAcceptedAgain, AuditAction::ProjectWorkOrderSent,
-        AuditAction::ProjectWorkStarted, AuditAction::ProjectWorkFinished, AuditAction::ProjectWorkExtended,
+        AuditAction::ProjectWorkStarted, AuditAction::ProjectDailyUpdateLogged, AuditAction::ProjectWorkFinished, AuditAction::ProjectWorkExtended,
         AuditAction::ProjectInspected, AuditAction::ProjectWalkthroughDone, AuditAction::ProjectSignedOff, AuditAction::ProjectNotSatisfied,
         AuditAction::AttachmentAdded, AuditAction::AttachmentRemoved, AuditAction::AttachmentPurged,
         AuditAction::ProjectInvoiceRecorded, AuditAction::ProjectInvoiceVoided,
@@ -169,7 +169,7 @@ new #[Title('Project')] class extends Component {
                 'package' => (string) ($event->values_after['package'] ?? ''),
                 'subcontractor' => (string) ($event->values_after['subcontractor'] ?? ''),
             ]),
-            AuditAction::ProjectWorkStarted, AuditAction::ProjectWorkFinished, AuditAction::ProjectWorkExtended => __(':what: :package, :day', [
+            AuditAction::ProjectWorkStarted, AuditAction::ProjectDailyUpdateLogged, AuditAction::ProjectWorkFinished, AuditAction::ProjectWorkExtended => __(':what: :package, :day', [
                 'what' => CustomerActivity::label($event->action),
                 'package' => (string) ($event->values_after['package'] ?? ''),
                 'day' => is_string($event->values_after['day'] ?? null) ? CarbonImmutable::createFromFormat('!Y-m-d', $event->values_after['day'])->format('M j, Y') : '',

@@ -2,6 +2,7 @@
 
 use App\Actions\Projects\AwardWorkPackage;
 use App\Actions\Projects\ChangeWorkPackages;
+use App\Actions\Projects\LogDailyWorkUpdate;
 use App\Actions\Projects\RecordWork;
 use App\Actions\Subcontractors\ScoreSubcontractor;
 use App\Models\SubcontractorScorecard;
@@ -13,6 +14,7 @@ use App\Models\Project;
 use App\Models\Subcontractor;
 use App\Models\WorkPackage;
 use App\Models\WorkPackageAward;
+use App\Models\WorkPackageDailyUpdate;
 use App\Models\WorkPackageExtension;
 use App\Models\WorkPackagePayout;
 use App\Models\WorkPackageSchedule;
@@ -28,6 +30,8 @@ use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Component;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
+use Livewire\WithFileUploads;
 
 /**
  * The "Work and schedule" part of a Project page
@@ -41,6 +45,8 @@ use Livewire\Component;
  * one window (step 11b); after that, changing them needs a reason.
  */
 new class extends Component {
+    use WithFileUploads;
+
     #[Locked]
     public int $projectId;
 
@@ -101,6 +107,16 @@ new class extends Component {
 
     public string $workDay = '';
 
+    #[Locked]
+    public ?int $dailyPackageId = null;
+
+    public string $workDone = '';
+
+    public string $blocker = '';
+
+    /** @var TemporaryUploadedFile|null */
+    public $dailyPhoto = null;
+
     public string $extendLastDay = '';
 
     public string $extendCause = '';
@@ -155,7 +171,7 @@ new class extends Component {
     #[Computed]
     public function project(): Project
     {
-        return Project::query()->with(['location', 'handoff', 'proposal.agreement', 'contact', 'account', 'workPackages.windows', 'workPackages.schedules', 'workPackages.payouts', 'workPackages.awards.subcontractor', 'workPackages.extensions', 'workPackages.revisions.changeOrder'])->findOrFail($this->projectId);
+        return Project::query()->with(['location', 'handoff', 'proposal.agreement', 'contact', 'account', 'workPackages.windows', 'workPackages.schedules', 'workPackages.payouts', 'workPackages.awards.subcontractor', 'workPackages.extensions', 'workPackages.revisions.changeOrder', 'workPackages.dailyUpdates.photo'])->findOrFail($this->projectId);
     }
 
     #[Computed]
@@ -355,6 +371,7 @@ new class extends Component {
      */
     #[On('project-readiness-changed')]
     #[On('project-colors-changed')]
+    #[On('project-photos-changed')]
     public function readinessChanged(): void
     {
         unset($this->project, $this->readiness, $this->mayChange);
@@ -564,6 +581,32 @@ new class extends Component {
         $this->resetValidation();
 
         Flux::modal('work-day')->show();
+    }
+
+    public function openDailyUpdate(int $packageId): void
+    {
+        $this->authorize('managePreProduction', $this->project);
+        $package = $this->shownPackage($packageId);
+        abort_unless($package->hasStarted() && ! $package->hasFinished() && $package->currentAward !== null, 409, __('This crew is no longer working on the package. Reload the page.'));
+
+        $this->dailyPackageId = $package->id;
+        $this->reset('workDone', 'blocker', 'dailyPhoto');
+        $this->resetValidation();
+        Flux::modal('daily-work-update')->show();
+    }
+
+    public function saveDailyUpdate(LogDailyWorkUpdate $log): void
+    {
+        $this->authorize('managePreProduction', $this->project);
+        $packageId = $this->dailyPackageId ?? abort(409, __('Choose the work package again. Reload the page.'));
+        $this->validate(['dailyPhoto' => ['nullable', 'file']]);
+        $update = $log->handle($this->project, $packageId, $this->workDone, $this->blocker, $this->dailyPhoto, Auth::user());
+
+        if ($update->photo_id !== null) {
+            $this->dispatch('daily-photo-added.work_package.'.$packageId);
+        }
+        $this->reset('dailyPackageId', 'workDone', 'blocker', 'dailyPhoto');
+        $this->saved('daily-work-update', __('Daily update saved.'));
     }
 
     public function saveWorkDay(RecordWork $recordWork): void
@@ -953,12 +996,35 @@ new class extends Component {
                                         @if (! $shown->hasStarted())
                                             <flux:button id="crew-start-{{ $shown->id }}" class="scroll-mt-20" size="sm" variant="primary" wire:click="openWorkDay({{ $shown->id }}, 'start')" data-test="work-start">{{ __('Confirm crew started') }}</flux:button>
                                         @elseif (! $shown->hasFinished())
-                                            <flux:button size="sm" variant="primary" wire:click="openWorkDay({{ $shown->id }}, 'finish')" data-test="work-finish">{{ __('Work finished') }}</flux:button>
+                                            <div @if ($journeyAccountId === $project->account_id && request()->integer('daily_update') === $shown->id && $shown->dailyUpdates->first()?->work_day->toDateString() !== RoughTimeframe::today($project->location)->toDateString()) wire:init="openDailyUpdate({{ $shown->id }})" @endif>
+                                                <flux:button size="sm" variant="primary" wire:click="openDailyUpdate({{ $shown->id }})" data-test="log-daily-update">{{ __('Log daily update') }}</flux:button>
+                                            </div>
+                                            <flux:button size="sm" wire:click="openWorkDay({{ $shown->id }}, 'finish')" data-test="work-finish">{{ __('Work finished') }}</flux:button>
                                             <flux:button size="sm" wire:click="openExtend({{ $shown->id }})" data-test="work-extend">{{ __('More days') }}</flux:button>
                                         @endif
                                     </div>
                                 @endif
                             </div>
+
+                            @if ($shown->dailyUpdates->isNotEmpty())
+                                <section aria-label="{{ __('Daily updates') }}" class="border-t border-emerald-200 pt-2">
+                                    <flux:heading size="sm">{{ __('Daily updates') }}</flux:heading>
+                                    <ul class="space-y-2 pt-2">
+                                        @foreach ($shown->dailyUpdates as $entry)
+                                            <li class="rounded-lg bg-card p-3 text-sm" wire:key="daily-update-{{ $entry->id }}">
+                                                <p class="font-medium">{{ $entry->work_day->format('M j, Y') }} &middot; {{ $entry->recorded_by_name }}</p>
+                                                <p class="whitespace-pre-line break-words">{{ $entry->work_done }}</p>
+                                                @if ($entry->blocker !== null)
+                                                    <p class="whitespace-pre-line break-words"><strong>{{ __('Blocker') }}</strong> &middot; {{ $entry->blocker }}</p>
+                                                @endif
+                                                @if ($entry->photo !== null)
+                                                    <flux:link href="{{ route('attachments.open', $entry->photo) }}" target="_blank" rel="noopener">{{ __('Progress photo') }} · {{ $entry->photo->original_name }}</flux:link>
+                                                @endif
+                                            </li>
+                                        @endforeach
+                                    </ul>
+                                </section>
+                            @endif
 
                             {{-- Before, progress and after photos (slice 16, step 16c). --}}
                             <div class="border-t border-emerald-200 pt-2">
@@ -1416,6 +1482,29 @@ new class extends Component {
                     </flux:modal.close>
 
                     <flux:button type="submit" variant="primary" data-test="save-work-confirmation">{{ __('Confirm these dates') }}</flux:button>
+                </div>
+            </form>
+        </flux:modal>
+
+        <flux:modal name="daily-work-update" class="w-full max-w-lg">
+            <form wire:submit="saveDailyUpdate" class="flex flex-col gap-5">
+                <div>
+                    <flux:heading size="lg">{{ __('Log daily update') }}</flux:heading>
+                    <flux:subheading>{{ $packages->firstWhere('id', $dailyPackageId)?->name }} · {{ RoughTimeframe::today($project->location)->format('D, M j, Y') }}</flux:subheading>
+                </div>
+                <flux:error name="dailyUpdate" />
+                <flux:textarea wire:model="workDone" rows="3" maxlength="{{ WorkPackageDailyUpdate::NOTE_LENGTH }}" :label="__('What got done?')" required />
+                <flux:textarea wire:model="blocker" rows="2" maxlength="{{ WorkPackageDailyUpdate::NOTE_LENGTH }}" :label="__('Anything blocking the crew? (optional)')" />
+                <div wire:key="daily-photo-input-{{ $dailyPackageId ?? 'closed' }}">
+                    <flux:input type="file" wire:model="dailyPhoto" accept=".jpg,.jpeg,.png,.heic,image/jpeg,image/png,image/heic" :label="__('Progress photo (optional)')" :description="__('The photo also appears on the crew work order. Your written update stays internal. JPEG, PNG or HEIC, up to 20 MB.')" />
+                    <flux:error name="attachment" />
+                    <flux:text size="sm" wire:loading wire:target="dailyPhoto">{{ __('Uploading…') }}</flux:text>
+                </div>
+                <div class="flex justify-end gap-2">
+                    <flux:modal.close>
+                        <flux:button type="button" variant="ghost">{{ __('Cancel') }}</flux:button>
+                    </flux:modal.close>
+                    <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="dailyPhoto,saveDailyUpdate">{{ __('Save daily update') }}</flux:button>
                 </div>
             </form>
         </flux:modal>

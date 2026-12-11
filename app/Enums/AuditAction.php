@@ -106,6 +106,7 @@ enum AuditAction: string
     case ProjectWindowProposed = 'project.window_proposed';
     case ProjectWindowWithdrawn = 'project.window_withdrawn';
     case ProjectScheduleConfirmed = 'project.schedule_confirmed';
+    case ProjectCrewArrivalChanged = 'project.crew_arrival_changed';
     case ProjectRescheduled = 'project.rescheduled';
     case ProjectPayoutSet = 'project.payout_set';
     case ProjectWorkAwarded = 'project.work_awarded';
@@ -113,6 +114,7 @@ enum AuditAction: string
     case ProjectAwardAcceptedAgain = 'project.award_accepted_again';
     case ProjectWorkOrderSent = 'project.work_order_sent';
     case ProjectWorkStarted = 'project.work_started';
+    case ProjectDailyUpdateLogged = 'project.daily_update_logged';
     case ProjectWorkFinished = 'project.work_finished';
     case ProjectWorkExtended = 'project.work_extended';
     case ProjectInspected = 'project.inspected';

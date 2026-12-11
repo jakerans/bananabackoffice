@@ -23,7 +23,11 @@ acceptance section. Once the crew accepts and the colors are approved,
 applies to an unfinished package after work has started. After delivery,
 Home shows the scheduled crew start date. On the first day, **Confirm crew
 started** opens the start control for that package. Recording the actual
-start changes the next Home action to **Record work progress**. Home lists
+start changes the next Home action to **Log daily update**. This opens the
+selected crew's form. After saving, **Crew updates logged today** identifies
+the author and offers **View daily update**. On a work order, **Set arrival
+details** records when to arrive and whom the crew should call. The latest
+numbered crew copy carries those details on paper and in the PDF. Home lists
 claimable handoffs ahead of those waiting on Finance for a deposit.
 After signoff, Production and Finance can each find their outstanding
 closeout work from Home.

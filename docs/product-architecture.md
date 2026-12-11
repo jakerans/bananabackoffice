@@ -1498,6 +1498,13 @@ when the manager records delivery. Staff can print or download a branded PDF
 of the subcontractor's copy. A revision awaiting acceptance is labeled for
 review on the copy itself.
 
+Production enters the arrival window and a contact for arrival or access on
+the package. Each crew copy shows its own number and issue time alongside
+the scope revision. Once the crew starts, its Production Manager can record
+what got done, any blocker and an optional Progress photo from Home. Keep
+the daily written update on the job. Home shows who updated the crew today
+and prompts again on the next local day while work continues.
+
 Each new feature identifies its responsible role, customer stage, entry
 condition and destination after save. Name actions that actually send
 customer communication separately from actions that record a conversation.

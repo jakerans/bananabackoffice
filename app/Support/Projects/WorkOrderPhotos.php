@@ -15,7 +15,7 @@ final class WorkOrderPhotos
         $kinds = $package->photoKinds();
         $photos = [];
 
-        foreach ($package->photos()->whereIn('kind', array_keys($kinds))->get() as $photo) {
+        foreach ($package->photos->whereIn('kind', array_keys($kinds)) as $photo) {
             $source = route('projects.work-order.photo', [$package->project_id, $package, $photo]);
             if ($embed) {
                 $base64 = PhotoPreview::base64($photo);
