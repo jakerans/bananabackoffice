@@ -13,8 +13,11 @@ customer job to **Review scope from estimate**. Set its crew payout,
 resolve any location roster issue and return to the package to assign the
 work. Open **Work order** on that package. From the order, review its colors
 and choose **Return to crew work order** to reopen the same package.
-After signoff, Production and
-Finance can each find their outstanding closeout work from Home.
+On Home, **Review and send crew work order** opens a ready order that still
+needs delivery before prompting Dana to record the start. Home lists
+claimable handoffs ahead of those waiting on Finance for a deposit.
+After signoff, Production and Finance can each find their outstanding
+closeout work from Home.
 
 **Production welcome call, 2026-12-10.** On Home or the Customer page,
 **Prepare welcome call** opens the assigned job's call preparation.

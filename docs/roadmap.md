@@ -2,6 +2,10 @@
 
 ## Where we are
 
+**Production Home priorities (2026-12-11).** Jacob approved showing a ready
+crew work order before field start and ranking claimable handoffs ahead of
+deposit-held handoffs. See the [Production Home decision](decisions.md#production-home-priorities-2026-12-11).
+
 **Production scope and closeout (2026-12-11).** Jacob approved tracing the
 accepted estimate through Sales' handoff and the crew's work order, guiding
 crew setup from the job, and keeping costs, billing and financial close

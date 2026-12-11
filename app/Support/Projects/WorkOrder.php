@@ -4,6 +4,7 @@ namespace App\Support\Projects;
 
 use App\Enums\ColorReadiness;
 use App\Models\ColorSpecification;
+use App\Models\ComplianceRequirement;
 use App\Models\InsuranceDeductionRate;
 use App\Models\Project;
 use App\Models\WorkOrderSent;
@@ -11,6 +12,7 @@ use App\Models\WorkPackage;
 use App\Models\WorkPackageAward;
 use App\Support\Subcontractors\Compliance;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Collection;
 
 /**
  * What a Work Package's work order says now (docs/slice-13-giving-work-plan.md,
@@ -40,8 +42,10 @@ final readonly class WorkOrder
      * The work order of a package given out, or nothing when nobody has the
      * work. The package should have its awards, schedules and sent records;
      * the Project its colors.
+     *
+     * @param  Collection<int, ComplianceRequirement>|null  $requirements
      */
-    public static function for(Project $project, WorkPackage $package): ?self
+    public static function for(Project $project, WorkPackage $package, ?Collection $requirements = null): ?self
     {
         $award = $package->currentAward;
 
@@ -55,12 +59,40 @@ final readonly class WorkOrder
 
         $payout = (int) $package->payout_cents;
         $subcontractor = $award->subcontractor;
-        $covered = collect(Compliance::for($subcontractor)->items)->contains(fn (array $item): bool => $item['state'] === Compliance::COVERED);
+        $covered = collect(Compliance::for($subcontractor, $requirements)->items)->contains(fn (array $item): bool => $item['state'] === Compliance::COVERED);
         $rate = $covered ? InsuranceDeductionRate::inForceOn($first) : null;
 
         $colors = $project->color_readiness === ColorReadiness::Approved ? $project->colorSpecifications->first() : null;
 
-        return new self($project, $package, $award, $first, $last, $payout, $rate, $rate?->of($payout) ?? 0, $colors, WorkOrderSent::query()->where('work_package_id', $package->id)->latest('id')->first());
+        $lastSent = $package->relationLoaded('workOrdersSent') ? $package->workOrdersSent->first() : $package->workOrdersSent()->first();
+
+        return new self($project, $package, $award, $first, $last, $payout, $rate, $rate?->of($payout) ?? 0, $colors, $lastSent);
+    }
+
+    /** @param Collection<int, WorkPackage> $packages In the job's package order. */
+    public static function nextDeliveryBeforeStart(Project $project, Collection $packages): ?self
+    {
+        if ($project->color_readiness !== ColorReadiness::Approved) {
+            return null;
+        }
+
+        $scheduled = $packages->filter(fn (WorkPackage $package): bool => ! $package->hasStarted() && ! $package->hasFinished()
+            && $package->isScheduled() && $package->currentAward?->matches($package) === true);
+        if ($scheduled->isEmpty()) {
+            return null;
+        }
+
+        $scheduled->loadMissing(['currentAward.subcontractor.locations', 'currentAward.subcontractor.complianceRecords',
+            'workOrdersSent' => fn ($sends) => $sends->limit(1)]);
+        $requirements = ComplianceRequirement::query()->active()->ordered()->get();
+        foreach ($scheduled as $package) {
+            $order = self::for($project, $package, $requirements);
+            if ($order !== null && $order->canBeSent() && ($order->lastSent === null || $order->changedSinceSent())) {
+                return $order;
+            }
+        }
+
+        return null;
     }
 
     /**

@@ -1489,6 +1489,11 @@ signs off, Production submits its costs while Finance handles billing.
 The job's progress continues through approval of the final gross margin
 and the financial close.
 
+On the Production Manager's Home, show handoffs ready to take before
+handoffs waiting on Finance for a deposit. For a scheduled package, a ready
+crew work order that still needs delivery comes before the field start
+prompt. The manager records delivery after sharing the order with the crew.
+
 Each new feature identifies its responsible role, customer stage, entry
 condition and destination after save. Name actions that actually send
 customer communication separately from actions that record a conversation.

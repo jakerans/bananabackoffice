@@ -326,6 +326,7 @@ final readonly class MyWorkToday
 
         $tasks = Project::query()->unclaimedHandoffs()
             ->whereIn('location_id', $locations->modelKeys())->with(['account', 'location', 'handoff', 'proposal' => fn ($proposal) => $proposal->withExists('agreement')])
+            ->orderBy('projects.awaiting_deposit')
             ->orderByDesc(ProjectHandoff::query()->select('completed_at')->whereColumn('project_id', 'projects.id'))
             ->orderByDesc('id')->limit(self::PER_LIST)->get()
             ->map(fn (Project $job): array => [

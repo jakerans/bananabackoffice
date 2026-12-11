@@ -6,6 +6,7 @@ use App\Actions\Projects\ChangeInsuranceDeduction;
 use App\Actions\Projects\ChangeWorkPackages;
 use App\Actions\Projects\RecordColorApproval;
 use App\Actions\Projects\RecordWelcomeCall;
+use App\Actions\Projects\RecordWork;
 use App\Actions\Projects\SendWorkOrder;
 use App\Actions\Projects\SetProjectTimeframe;
 use App\Actions\Projects\TakeProject;
@@ -106,6 +107,49 @@ function workOrderSent($test, ?User $by = null): WorkOrderSent
 {
     return app(SendWorkOrder::class)->handle($test->project, $test->package->id, 'email', '2026-10-14', $by ?? $test->pat);
 }
+
+test('Home links to the ready crew order until its current delivery is recorded', function () {
+    workOrderAwarded($this);
+    $this->actingAs($this->pat);
+    $home = fn () => $this->get(route('dashboard'))->assertOk();
+    $workOrder = route('projects.work-order', [$this->project, $this->package, 'via' => 'journey', 'queue' => 'home']);
+    app(ChangeWorkPackages::class)->confirmWindow($this->project, $this->first->id, 'Pat Customer', 'phone', '2026-10-14', $this->pat);
+
+    $home()->assertSee('Record the start of work')->assertDontSee($workOrder);
+    workOrderColorsApproved($this);
+    $home()->assertSee('Review and send crew work order')->assertSee($workOrder)->assertDontSee('Record the start of work');
+    $this->get($workOrder)->assertOk()->assertSee('All four sides, two coats.')->assertSee('Not sent yet.')
+        ->assertSee(route('customers.journey', ['account' => $this->project->account_id, 'project' => $this->project->id, 'stage' => 'production', 'queue' => 'home']).'#work-package-'.$this->package->id);
+
+    workOrderSent($this);
+    $home()->assertDontSee($workOrder)->assertSee('Record the start of work');
+    app(ChangeWorkPackages::class)->changePackage($this->project, $this->package->id, [
+        'name' => 'Whole exterior', 'scope' => 'All four sides, including railings.', 'workingDays' => '5', 'minimumCrew' => '3', 'revisionReason' => 'The railings were added.',
+    ], $this->pat);
+    $home()->assertDontSee($workOrder);
+    app(AwardWorkPackage::class)->acceptAgain($this->project, $this->package->id, 'Rosa Alvarez', 'phone', '2026-10-14', $this->pat);
+    $home()->assertSee($workOrder)->assertSee('Review and send crew work order');
+    workOrderSent($this);
+    $home()->assertDontSee($workOrder)->assertSee('Record the start of work');
+});
+
+test('Home selects the unsent package even when an earlier package was sent and still allows actual field start', function () {
+    $crew = workOrderAwarded($this);
+    $packages = app(ChangeWorkPackages::class);
+    $second = $packages->addPackage($this->project, ['name' => 'Fence', 'scope' => 'Stain the fence.', 'workingDays' => '1', 'minimumCrew' => '2'], $this->pat);
+    $packages->setPayout($this->project, $second->id, '400', null, $this->pat);
+    $window = $packages->proposeWindow($this->project, $second->id, '2026-11-23', '2026-11-23', $this->pat);
+    app(AwardWorkPackage::class)->award($this->project, $second->id, $crew->id, $window->id, 'Rosa Alvarez', 'phone', '2026-10-14', $this->pat);
+    $packages->confirmWindow($this->project, $this->first->id, 'Pat Customer', 'phone', '2026-10-14', $this->pat);
+    $packages->confirmWindow($this->project, $window->id, 'Pat Customer', 'phone', '2026-10-14', $this->pat);
+    workOrderColorsApproved($this);
+    workOrderSent($this);
+
+    $orderUrl = fn (WorkPackage $package): string => route('projects.work-order', [$this->project, $package, 'via' => 'journey', 'queue' => 'home']);
+    $this->actingAs($this->pat)->get(route('dashboard'))->assertOk()->assertSee($orderUrl($second))->assertDontSee($orderUrl($this->package));
+    app(RecordWork::class)->start($this->project, $second->id, '2026-10-14', $this->pat);
+    $this->get(route('dashboard'))->assertOk()->assertSee('Record work progress')->assertDontSee('Review and send crew work order');
+});
 
 /*
 |--------------------------------------------------------------------------

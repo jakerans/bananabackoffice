@@ -28,15 +28,23 @@ the restore drill waits until later (decision 217). The plan:
    cost submission and Finance's billing, margin approval and close.
    Verify that paying the invoice leaves the financial close visible.
 
-Two Home priorities surfaced during the signed-estimate walkthrough and
-remain open for Jacob's decision.
+## Reviewing the Production Manager's Home priorities
 
-- Once dates are confirmed, Home offers **Record the start of work** even
-  when the crew order has no recorded delivery. We recommend making the
-  ready order Dana's next action while keeping actual field start available.
-- Home previews the two newest handoffs. Both can be waiting for a deposit
-  while a job Dana can take is in **Production jobs**. We recommend showing
-  claimable handoffs first and keeping held handoffs available for review.
+1. As a sample Production Manager, open Home with an assigned, scheduled
+   sample package whose crew order is ready and unsent. Choose **Review and
+   send crew work order**. Check the crew and package, then record a
+   simulated delivery. Return to Home and find **Record the start of work**
+   on that customer's row. No real delivery is needed for this rehearsal.
+2. With both a claimable and a deposit-held handoff in the same location,
+   check that **Ready to take** appears first even if a held handoff is
+   newer. Open the ready review to find **Take this job**, then open the
+   held review to see the outstanding deposit and its Finance owner.
+
+One existing difference remains for scope-only revisions. Home waits for
+the crew to accept the revised scope before prompting for another delivery.
+The work order opened manually checks approved colors and acceptance of the
+current payout when recording delivery. It does not check a scope-only
+revision there.
 
 ## Reviewing the Production welcome call on staging
 

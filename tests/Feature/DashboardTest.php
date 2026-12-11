@@ -54,6 +54,25 @@ test('Home offers branch handoffs for review alongside the PM’s own work', fun
     $this->get(route('dashboard'))->assertOk()->assertSee($link($other))->assertDontSee($link($ready));
 });
 
+test('Home puts a handoff the PM can take ahead of two newer deposit holds', function () {
+    $location = Location::factory()->create();
+    $rep = User::factory()->withRoleAt(Role::SalesConsultant, $location)->create();
+    $pm = User::factory()->withRoleAt(Role::ProductionManager, $location)->create();
+    $ready = soldProject($location, $rep);
+    $latestHold = soldProject($location, $rep, ['awaiting_deposit' => true]);
+    $earlierHold = soldProject($location, $rep, ['awaiting_deposit' => true]);
+
+    completeHandoff($ready, $rep);
+    $this->travel(1)->minutes();
+    completeHandoff($earlierHold, $rep);
+    $this->travel(1)->minutes();
+    completeHandoff($latestHold, $rep);
+
+    $this->actingAs($pm)->get(route('dashboard'))->assertOk()
+        ->assertSeeTextInOrder([$ready->account->display_name, 'Ready to take', $latestHold->account->display_name, 'Finance'])
+        ->assertDontSee(JobJourneyStep::reviewHandoffUrl($earlierHold, ['queue' => 'home']));
+});
+
 test('authenticated users can visit the dashboard', function () {
     $user = User::factory()->create();
     $this->actingAs($user);

@@ -106,6 +106,15 @@ final readonly class JobJourneyStep
             return $this->step('production', WorkFromEstimate::reviewLabel($job), $pm, __('Review the scope and confirm the crew instructions, working days and crew size.'), $this->journey('production', 'project-step-work', 'managePreProduction', ['review_scope' => $job->id]));
         }
 
+        if (! $package->hasStarted() && $package->isScheduled() && $package->currentAward !== null && $this->viewer->can('managePayouts', $job)) {
+            $order = WorkOrder::nextDeliveryBeforeStart($job, $packages);
+            if ($order !== null) {
+                return $this->step('production', __('Review and send crew work order'), $pm,
+                    __('Send the work order for :package to the crew, then record how and when you sent it.', ['package' => $order->package->name]),
+                    route('projects.work-order', ['project' => $job, 'workPackage' => $order->package, 'via' => 'journey']));
+            }
+        }
+
         $anchor = 'work-package-'.$package->id;
         $today = RoughTimeframe::today($job->location);
         [$action, $ability] = match (true) {

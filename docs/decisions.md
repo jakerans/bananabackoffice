@@ -5015,6 +5015,19 @@ margin approval and financial close. Distinguish a paid balance from a
 financially closed job. Final invoice confirmation reflects the available
 billing email.
 
+## Production Home priorities (2026-12-11)
+
+Jacob approved **Review and send crew work order** as the next Home action
+before **Record the start of work** when an assigned package has a ready
+order that still needs delivery. Open that package's order directly. Once
+its current delivery is recorded, show the start action again. Field staff
+can still record an actual start on the job. This changes guidance on Home
+without adding a prerequisite for work to start or sending a message.
+
+In the limited Home handoff list, rank jobs the local Production Manager
+can take ahead of jobs waiting on a deposit. Keep the most recent handoffs
+first within each group. Held handoffs remain available for early review.
+
 ## Future decisions already constrained by the brief
 
 - Estimates hold any number of named, ordered options. No fixed tiers.
