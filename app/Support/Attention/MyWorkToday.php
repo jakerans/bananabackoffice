@@ -512,7 +512,7 @@ final readonly class MyWorkToday
             return null;
         }
 
-        return [...$this->jobTask($job, $step['action'], $step['url']), 'status' => $step['detail']];
+        return [...$this->jobTask($job, __('Review invoice and margin'), $step['url']), 'status' => $step['detail']];
     }
 
     /** @return list<Task> */
