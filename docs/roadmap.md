@@ -2,6 +2,10 @@
 
 ## Where we are
 
+**Subcontractor work orders (2026-12-11).** Delivery requires acceptance
+of the current scope and payout. Banana Painting crew copies are available
+in print and PDF. See the [work order decision](decisions.md#subcontractor-work-order-delivery-and-copies-2026-12-11).
+
 **Production Home priorities (2026-12-11).** Jacob approved showing a ready
 crew work order before field start and ranking claimable handoffs ahead of
 deposit-held handoffs. See the [Production Home decision](decisions.md#production-home-priorities-2026-12-11).

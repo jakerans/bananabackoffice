@@ -113,8 +113,12 @@ class WorkPackageAward extends Model
      */
     public function matches(WorkPackage $package): bool
     {
-        return $this->payout_cents === $package->payout_cents
-            && ($this->accepted_scope === null || $this->accepted_scope === $package->scope);
+        return $this->payout_cents === $package->payout_cents && $this->hasAcceptedScope($package);
+    }
+
+    public function hasAcceptedScope(WorkPackage $package): bool
+    {
+        return $this->accepted_scope === null || $this->accepted_scope === $package->scope;
     }
 
     /**

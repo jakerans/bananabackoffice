@@ -165,7 +165,9 @@ Built on `checkpoint-slice-18b-revisions` under decisions 166 and 167.
   the work has now.
 - **The work order** says it changed since it was sent when the scope
   changed too (each sent work order now keeps its scope), so it is sent
-  again.
+  again. As of 2026-12-11, recording that delivery requires acceptance of
+  the revised scope even when the payout stays the same. Printed and
+  downloaded copies identify the revision and flag a draft awaiting acceptance.
 - **Who sees what:** everyone who may see the job sees the revisions;
   the payout amounts only those who may see payouts.
 - **History:** each revision is in the job's activity, naming the package,

@@ -143,3 +143,5 @@ each server's environment settings. See [decisions.md](decisions.md), decision 2
 Banana brand files). It may contain real business and customer information from
 another company. It is excluded from version control and must never be copied into
 `public/`, committed, or deployed. See [decisions.md](decisions.md), decision 9.
+The standalone Banana brand assets approved for use in the application and
+in subcontractor documents are listed in [design-system.md](design-system.md).

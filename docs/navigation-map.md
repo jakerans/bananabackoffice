@@ -13,6 +13,8 @@ customer job to **Review scope from estimate**. Set its crew payout,
 resolve any location roster issue and return to the package to assign the
 work. Open **Work order** on that package. From the order, review its colors
 and choose **Return to crew work order** to reopen the same package.
+Use **Print** or **Download PDF** for the subcontractor's copy. Record a
+delivery only after the crew accepts the current scope and payout.
 On Home, **Review and send crew work order** opens a ready order that still
 needs delivery before prompting Dana to record the start. Home lists
 claimable handoffs ahead of those waiting on Finance for a deposit.

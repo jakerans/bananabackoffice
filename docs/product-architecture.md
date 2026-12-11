@@ -1493,6 +1493,10 @@ On the Production Manager's Home, show handoffs ready to take before
 handoffs waiting on Finance for a deposit. For a scheduled package, a ready
 crew work order that still needs delivery comes before the field start
 prompt. The manager records delivery after sharing the order with the crew.
+The work order checks the crew's acceptance of the current scope and payout
+when the manager records delivery. Staff can print or download a branded PDF
+of the subcontractor's copy. A revision awaiting acceptance is labeled for
+review on the copy itself.
 
 Each new feature identifies its responsible role, customer stage, entry
 condition and destination after save. Name actions that actually send

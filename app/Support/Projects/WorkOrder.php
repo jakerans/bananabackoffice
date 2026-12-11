@@ -128,8 +128,8 @@ final readonly class WorkOrder
 
     /**
      * What stops it being sent: the colors approved (decision 141), and the
-     * subcontractor's acceptance of the payout it has now. In English; the
-     * page and the refusal translate each.
+     * subcontractor's acceptance of the current scope and payout.
+     * The page and the refusal translate each reason.
      *
      * @return list<string>
      */
@@ -139,6 +139,10 @@ final readonly class WorkOrder
 
         if ($this->colors === null) {
             $missing[] = 'the customer\'s approval of the colors';
+        }
+
+        if (! $this->award->hasAcceptedScope($this->package)) {
+            $missing[] = 'the subcontractor’s acceptance of the revised scope';
         }
 
         if ($this->award->payout_cents !== $this->payoutCents) {

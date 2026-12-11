@@ -1,0 +1,107 @@
+/* Shared with the PDF renderer. Use print units and solid colors on white. */
+.crew-document {
+    box-sizing: border-box;
+    color: #111111;
+    background: white;
+    font-family: "Outfit", "DejaVu Sans", Arial, sans-serif;
+    font-size: 10.5pt;
+    line-height: 1.45;
+    overflow-wrap: break-word;
+    word-wrap: break-word;
+    font-variant-numeric: tabular-nums;
+    orphans: 3;
+    widows: 3;
+}
+.crew-document * { box-sizing: border-box; }
+.crew-document p, .crew-document h1, .crew-document h2, .crew-document ul,
+.crew-document dl, .crew-document dd { margin: 0; }
+.crew-document h1, .crew-document h2, .crew-label { font-family: "Poppins", "DejaVu Sans", Arial, sans-serif; }
+.crew-letterhead {
+    display: table;
+    width: 100%;
+    table-layout: fixed;
+    border-bottom: 2.5pt solid #ffd21f;
+    page-break-inside: avoid;
+    page-break-after: avoid;
+}
+.crew-letterhead-brand, .crew-letterhead-reference {
+    display: table-cell;
+    vertical-align: middle;
+    padding-bottom: 6pt;
+}
+.crew-logo { display: block; width: 125pt; max-width: 100%; height: auto; }
+.crew-letterhead-reference { text-align: right; font-size: 9pt; color: #44403c; }
+.crew-revision { font-weight: bold; color: #111111; }
+.crew-document .crew-label {
+    color: #145e66;
+    font-size: 8pt;
+    line-height: 1.4;
+    font-weight: bold;
+    text-transform: uppercase;
+    letter-spacing: 0.75pt;
+}
+.crew-document h1 { font-size: 24pt; line-height: 1.18; font-weight: bold; margin: 13pt 0 3pt; }
+.crew-document .crew-job { color: #44403c; font-size: 10pt; }
+.crew-draft {
+    border: 0.7pt solid #ad8f47;
+    border-left: 3pt solid #ad8f47;
+    background: #fff8e8;
+    padding: 6pt 9pt;
+    margin-top: 9pt;
+    font-size: 9.5pt;
+    page-break-inside: avoid;
+}
+.crew-draft strong { display: block; }
+.crew-facts {
+    margin-top: 13pt;
+    display: table;
+    width: 100%;
+    table-layout: fixed;
+    border-top: 0.75pt solid #bdb9b3;
+    border-bottom: 0.75pt solid #bdb9b3;
+    page-break-inside: avoid;
+}
+.crew-fact { display: table-cell; width: 50%; padding: 8pt 0; vertical-align: top; }
+.crew-fact + .crew-fact { padding-left: 12pt; }
+.crew-document .crew-fact-title { font-weight: bold; font-size: 11pt; margin: 2pt 0 1pt; }
+.crew-muted { color: #494640; font-size: 9.5pt; }
+.crew-section { margin-top: 13pt; }
+.crew-section h2 { font-size: 13pt; line-height: 1.3; font-weight: bold; margin-bottom: 3pt; page-break-after: avoid; }
+.crew-text { white-space: pre-line; }
+.crew-document .crew-text + .crew-text { margin-top: 3pt; }
+.crew-exclusions { font-size: 9.5pt; }
+.crew-colors { padding: 0; list-style: none; }
+.crew-colors li { margin-top: 4pt; border-left: 2pt solid #17707a; padding-left: 7pt; page-break-inside: avoid; }
+.crew-colors strong, .crew-colors span { display: block; }
+.crew-pay { border-top: 1pt solid #17707a; padding-top: 8pt; page-break-inside: avoid; }
+.crew-pay dl > div { display: table; width: 100%; table-layout: fixed; padding: 2pt 0; }
+.crew-pay dt, .crew-pay dd { display: table-cell; vertical-align: top; }
+.crew-pay dd { width: 28%; font-weight: bold; text-align: right; }
+
+@page crew-order {
+    size: letter portrait;
+    margin: 0.55in 0.65in;
+}
+@media print {
+    .crew-document {
+        page: crew-order;
+        print-color-adjust: exact;
+        -webkit-print-color-adjust: exact;
+    }
+}
+@media screen {
+    .crew-document {
+        padding: 22pt 27pt;
+        background: white;
+        border: 1px solid #d6d3d1;
+        border-radius: 8px;
+    }
+}
+@media screen and (max-width: 520px) {
+    .crew-document { padding: 14pt 12pt; }
+    .crew-document h1 { font-size: 19pt; }
+    .crew-logo { width: 95pt; }
+    .crew-letterhead-reference { font-size: 8pt; }
+    .crew-facts, .crew-fact { display: block; width: 100%; }
+    .crew-fact + .crew-fact { padding-left: 0; padding-top: 0; }
+}

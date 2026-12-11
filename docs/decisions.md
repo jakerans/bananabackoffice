@@ -5028,6 +5028,19 @@ In the limited Home handoff list, rank jobs the local Production Manager
 can take ahead of jobs waiting on a deposit. Keep the most recent handoffs
 first within each group. Held handoffs remain available for early review.
 
+## Subcontractor work order delivery and copies (2026-12-11)
+
+Jacob approved requiring crew acceptance of the current scope on the work
+order itself, including when the payout stays the same. The same readiness
+rule applies when recording delivery from an already-open form. Keep the
+previous delivery in history.
+
+Subcontractors receive a Banana Painting work order that staff can print or
+download directly as a PDF. Jacob approved adding Dompdf for the download.
+Both copies use the same crew document and the existing work order access
+rules. A copy made before the order is ready is labeled for review.
+Printing or downloading does not record acceptance or delivery.
+
 ## Future decisions already constrained by the brief
 
 - Estimates hold any number of named, ordered options. No fixed tiers.

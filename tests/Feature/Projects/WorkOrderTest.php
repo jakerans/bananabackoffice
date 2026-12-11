@@ -249,6 +249,33 @@ test('a changed payout must be accepted again before it is sent, and marks the s
     expect(WorkOrderSent::query()->count())->toBe(2);
 });
 
+test('an open delivery form cannot mark a scope-only revision sent until the subcontractor accepts it', function () {
+    workOrderAwarded($this);
+    workOrderColorsApproved($this);
+    $original = workOrderSent($this);
+    $stale = Livewire::actingAs($this->pat)->test('pages::projects.work-order', ['project' => $this->project, 'workPackage' => $this->package])
+        ->assertSee('Original')->call('openSent')->set('workOrderMethod', 'phone');
+
+    $scope = 'All four sides and the railings, two coats.';
+    app(ChangeWorkPackages::class)->changePackage($this->project, $this->package->id, [
+        'name' => 'Whole exterior', 'scope' => $scope, 'workingDays' => '5', 'minimumCrew' => '3', 'revisionReason' => 'Added the railings.',
+    ], $this->pat);
+
+    $stale->call('saveSent')->assertHasErrors(['workOrder'])
+        ->assertSee('Revision 1')
+        ->assertSee('the subcontractor’s acceptance of the revised scope')
+        ->assertSee('Go to package to record acceptance');
+    expect(WorkOrderSent::query()->sole()->is($original))->toBeTrue()
+        ->and(AuditEvent::query()->where('action', AuditAction::ProjectWorkOrderSent)->count())->toBe(1);
+
+    $accepted = app(AwardWorkPackage::class)->acceptAgain($this->project, $this->package->id, 'Rosa Alvarez', 'phone', '2026-10-14', $this->pat);
+    $stale->call('openSent')->set('workOrderMethod', 'phone')->call('saveSent')->assertHasNoErrors()
+        ->assertSee('Revision 1')->assertDontSee('Go to package to record acceptance');
+    $resent = WorkOrderSent::query()->whereKeyNot($original->id)->sole();
+    expect([$resent->work_package_award_id, $resent->scope, $resent->payout_cents])->toBe([$accepted->id, $scope, $original->payout_cents])
+        ->and(AuditEvent::query()->where('action', AuditAction::ProjectWorkOrderSent)->count())->toBe(2);
+});
+
 test('what cannot be recorded as sent is refused', function () {
     expect(fn () => workOrderSent($this))->toThrow(ValidationException::class, 'This work is not given to a subcontractor.');
 
@@ -339,7 +366,7 @@ test('the work order page shows where, when, the work, the colors and the pay, a
     workOrderColorsApproved($this);
 
     Livewire::actingAs($this->pat)->test('pages::projects.work-order', ['project' => $this->project->fresh(), 'workPackage' => $this->package])
-        ->assertSeeHtml('Exterior &middot; Siding:')
+        ->assertSeeHtml('Exterior &middot; Siding</strong>')
         ->assertSee('Repose Gray (SW 7015)')
         ->assertSee('View approved colors')
         ->assertSee(route('projects.show', ['project' => $this->project, 'work_order' => $this->package->id]).'#project-step-colors')
@@ -401,4 +428,48 @@ test('the page needs payouts: finance reads it, the salesperson cannot open it',
     // A package of another job is not found under this one.
     $other = soldProject($this->lakeview, $this->sam);
     $this->actingAs($this->pat)->get(route('projects.work-order', [$other, $this->package]))->assertNotFound();
+});
+
+test('download is a private branded PDF of the awarded crew order and never records delivery', function () {
+    workOrderAwarded($this);
+    workOrderColorsApproved($this);
+
+    $response = $this->actingAs($this->pat)->get(route('projects.work-order.pdf', [$this->project, $this->package]));
+
+    $response->assertOk()->assertHeader('Content-Type', 'application/pdf')
+        ->assertDownload('banana-work-order-'.$this->project->id.'-'.$this->package->id.'-original.pdf');
+    expect($response->headers->hasCacheControlDirective('private'))->toBeTrue()
+        ->and($response->headers->hasCacheControlDirective('no-store'))->toBeTrue()
+        ->and($response->getContent())->toStartWith('%PDF-')->toContain('/Subtype /Image');
+    $this->assertDatabaseCount('work_orders_sent', 0);
+});
+
+test('the subcontractor PDF identifies a revised scope as a draft until it is accepted', function () {
+    workOrderAwarded($this);
+    workOrderColorsApproved($this);
+    app(ChangeWorkPackages::class)->changePackage($this->project, $this->package->id, [
+        'name' => 'Whole exterior', 'scope' => 'Revised preparation for the same payout.', 'workingDays' => '5', 'minimumCrew' => '3',
+        'revisionReason' => 'New crew instructions.',
+    ], $this->pat);
+    $url = route('projects.work-order.pdf', [$this->project, $this->package]);
+    $name = 'banana-work-order-'.$this->project->id.'-'.$this->package->id.'-revision-1';
+
+    $this->actingAs($this->pat)->get($url)->assertDownload($name.'-draft.pdf');
+    app(AwardWorkPackage::class)->acceptAgain($this->project, $this->package->id, 'Rosa Alvarez', 'phone', '2026-10-14', $this->pat);
+    $this->get($url)->assertDownload($name.'.pdf');
+    $this->assertDatabaseCount('work_orders_sent', 0);
+});
+
+test('only a viewer of payouts can download an awarded package belonging to this project', function () {
+    workOrderAwarded($this);
+    $url = route('projects.work-order.pdf', [$this->project, $this->package]);
+    $other = soldProject($this->lakeview, $this->sam);
+
+    $this->get($url)->assertRedirect(route('login'));
+    $this->actingAs($this->sam)->get($url)->assertForbidden();
+    $this->actingAs($this->finance)->get($url)->assertDownload();
+    $this->actingAs($this->pat)->get(route('projects.work-order.pdf', [$other, $this->package]))->assertNotFound();
+
+    app(AwardWorkPackage::class)->takeBack($this->project, $this->package->id, 'customer_or_banana', 'Scheduling changed.', $this->pat);
+    $this->get($url)->assertNotFound();
 });

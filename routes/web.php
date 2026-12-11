@@ -2,6 +2,7 @@
 
 use App\Enums\Permission;
 use App\Http\Controllers\CenterController;
+use App\Http\Controllers\DownloadWorkOrderController;
 use App\Http\Controllers\InvitationAcceptanceController;
 use App\Http\Controllers\NavigationLandingController;
 use App\Http\Controllers\OpenAttachmentController;
@@ -66,6 +67,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('projects/{project}/handoff-review', 'pages::projects.handoff-review')->can('reviewUnclaimedHandoff', 'project')->name('projects.handoff-review');
     // A work order shows the payout, so it needs payouts.view (slice 13, step 13c).
     Route::livewire('projects/{project}/work-orders/{workPackage}', 'pages::projects.work-order')->can('viewPayouts', 'project')->scopeBindings()->name('projects.work-order');
+    Route::get('projects/{project}/work-orders/{workPackage}/pdf', DownloadWorkOrderController::class)->can('viewPayouts', 'project')->scopeBindings()->name('projects.work-order.pdf');
     Route::livewire('production/workspace', 'pages::production.workspace')->can(Permission::ProductionAccess)->name('production.workspace');
     Route::livewire('production/schedule', 'pages::production.schedule')->can(Permission::ProductionAccess)->name('production.schedule');
     // Warranty (slice 22): the cases at the Location, and each case on its job.

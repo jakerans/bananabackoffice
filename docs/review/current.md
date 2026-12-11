@@ -40,11 +40,17 @@ the restore drill waits until later (decision 217). The plan:
    newer. Open the ready review to find **Take this job**, then open the
    held review to see the outstanding deposit and its Finance owner.
 
-One existing difference remains for scope-only revisions. Home waits for
-the crew to accept the revised scope before prompting for another delivery.
-The work order opened manually checks approved colors and acceptance of the
-current payout when recording delivery. It does not check a scope-only
-revision there.
+## Reviewing a subcontractor's revised work order
+
+1. As the sample job's Production Manager, change the awarded package's
+   crew instructions and record why. Leave the payout unchanged.
+2. Open **Work order**. The earlier delivery remains in history. Confirm
+   the reason the revised order cannot be recorded as sent. Print or
+   download a review copy and check its status.
+3. Record the subcontractor's practice acceptance of the revised work.
+   Reopen the order and check the revised instructions, same payout, and
+   available delivery action. **Print** and **Download PDF** should each
+   produce the Banana Painting crew document without recording delivery.
 
 ## Reviewing the Production welcome call on staging
 

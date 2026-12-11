@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import '../../vendor/livewire/flux/dist/flux.css';
+@import './work-order-document.css';
 
 @source '../views';
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
@@ -89,4 +90,22 @@ select:focus[data-flux-control] {
 /* A table's scroll area holds its own hidden labels, so they never widen the page on a phone. */
 ui-table-scroll-area {
     position: relative;
+}
+
+/* A crew printout must not include staff banners, notifications or open dialogs. */
+@media print {
+    body:has(.crew-document),
+    body:has(.crew-document) > :has(.crew-document) {
+        display: block;
+        min-height: 0;
+        background: white;
+    }
+    body:has(.crew-document) > :not(:has(.crew-document)),
+    body:has(.crew-document) #main-content > :not(:has(.crew-document)),
+    [data-test="work-order-page"] > :not(.crew-document) {
+        display: none !important;
+    }
+    body:has(.crew-document) #main-content {
+        padding: 0;
+    }
 }

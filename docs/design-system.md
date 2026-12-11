@@ -130,6 +130,9 @@ Status: **Approved** (2026-10-04).
 ## Assets noted on inspection
 
 - `docs/reference/brand/01`–`06` are the public **Banana Painting** logos (PNG only).
+- Subcontractor work orders use the supplied horizontal Banana Painting logo
+  on white. The application copy is `public/images/banana-painting-horizontal.png`.
+  Use the same crew sheet for browser printing and PDF downloads.
 - `Banana Backoffice Brand Guidelines.png` is a single sheet showing the logo
   variants, favicon sizes and colors together. It is a reference, not a source
   file, and nothing is cut out of it.

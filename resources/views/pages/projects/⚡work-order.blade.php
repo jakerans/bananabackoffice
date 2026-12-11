@@ -2,11 +2,8 @@
 
 use App\Actions\Projects\SendWorkOrder;
 use App\Enums\ColorApprovalMethod;
-use App\Models\ColorSpecificationLine;
 use App\Models\Project;
 use App\Models\WorkPackage;
-use App\Models\WorkPackageWindow;
-use App\Support\Money;
 use App\Support\Projects\ProjectQueueReturn;
 use App\Support\Projects\RoughTimeframe;
 use App\Support\Projects\WorkOrder;
@@ -68,7 +65,7 @@ new #[Title('Work order')] class extends Component {
     #[Computed]
     public function package(): WorkPackage
     {
-        return $this->project->workPackages()->with(['currentAward.subcontractor.locations', 'currentAward.subcontractor.complianceRecords', 'workOrdersSent'])->findOrFail($this->packageId);
+        return $this->project->workPackages()->withCount('revisions')->with(['currentAward.subcontractor.locations', 'currentAward.subcontractor.complianceRecords', 'workOrdersSent'])->findOrFail($this->packageId);
     }
 
     #[Computed]
@@ -108,13 +105,11 @@ new #[Title('Work order')] class extends Component {
     }
 }; ?>
 
-<section class="mx-auto flex w-full max-w-3xl flex-col gap-6 print:max-w-none" data-test="work-order-page">
+<section class="mx-auto flex w-full max-w-3xl flex-col gap-4 print:block print:max-w-none" data-test="work-order-page">
     @php
         $project = $this->project;
         $package = $this->package;
         $order = $this->order;
-        $handoff = $project->handoff;
-        $describe = fn (ColorSpecificationLine $line): string => implode(' · ', array_filter([$line->manufacturer, $line->color(), __($line->sheen->label()), $line->product]));
     @endphp
 
     <div class="flex flex-wrap items-center justify-between gap-3 print:hidden">
@@ -122,7 +117,8 @@ new #[Title('Work order')] class extends Component {
 
         @if ($order !== null)
             <div class="flex flex-wrap gap-2">
-                <flux:button icon="printer" onclick="window.print()" data-test="print-work-order">{{ __('Print') }}</flux:button>
+                <flux:button icon="printer" x-on:click="window.print()" data-test="print-work-order">{{ __('Print') }}</flux:button>
+                <flux:button icon="arrow-down-tray" :href="route('projects.work-order.pdf', [$project, $package])" data-test="download-work-order">{{ __('Download PDF') }}</flux:button>
                 @if ($this->mayRecord)
                     <flux:button variant="primary" wire:click="openSent" :disabled="! $order->canBeSent()" data-test="record-work-order-sent">{{ __('Record that the work order was sent') }}</flux:button>
                 @endif
@@ -143,6 +139,9 @@ new #[Title('Work order')] class extends Component {
                     @if ($order->colors === null && $this->mayRecord)
                         <flux:link :href="$colorsUrl" wire:navigate>{{ __('Review colors') }}</flux:link>
                     @endif
+                    @if (! $order->award->matches($package) && $this->mayRecord)
+                        <flux:link :href="$returnUrl" wire:navigate>{{ __('Go to package to record acceptance') }}</flux:link>
+                    @endif
                 </flux:callout>
             @endunless
 
@@ -154,7 +153,7 @@ new #[Title('Work order')] class extends Component {
                 <flux:text class="mt-2 text-sm" data-test="work-order-last-sent">
                     {{ __('Sent :how on :day by :name.', ['how' => mb_strtolower(__($order->lastSent->method->label())), 'day' => $order->lastSent->sent_on->format('M j, Y'), 'name' => $order->lastSent->sent_by_name ?? __('Unknown')]) }}
                     @if ($order->changedSinceSent())
-                        <span class="font-medium text-amber-700" data-test="work-order-changed">{{ __('It has changed since it was sent: send it again.') }}</span>
+                        <span class="font-medium text-amber-700" data-test="work-order-changed">{{ $order->canBeSent() ? __('The order has changed. Send the updated copy to the crew.') : __('The order has changed since that delivery.') }}</span>
                     @endif
                 </flux:text>
             @else
@@ -162,75 +161,19 @@ new #[Title('Work order')] class extends Component {
             @endif
         </div>
 
-        <article class="flex flex-col gap-6 rounded-xl border border-zinc-200 bg-white p-6 print:border-0 print:p-0" data-test="work-order">
-            <header class="flex flex-wrap items-start justify-between gap-3 border-b border-zinc-200 pb-4">
-                <div>
-                    <div class="text-sm font-medium uppercase tracking-wide text-zinc-500">{{ __('Banana Painting · Work order') }}</div>
-                    <h1 class="font-nav text-2xl font-bold text-ink" data-test="work-order-title">{{ $package->name }}</h1>
-                    <div class="text-sm text-zinc-700">{{ $project->title }}</div>
-                </div>
-                <div class="text-end text-sm text-zinc-700">
-                    <div class="font-semibold text-ink">{{ $order->award->subcontractor->business_name }}</div>
-                    <div>{{ $order->award->subcontractor->contact_name }}</div>
-                    @if ($order->award->subcontractor->phoneForDisplay() !== null)
-                        <div>{{ $order->award->subcontractor->phoneForDisplay() }}</div>
-                    @endif
-                </div>
-            </header>
-
-            <dl class="grid gap-4 sm:grid-cols-2">
-                <div data-test="work-order-where">
-                    <dt class="text-sm text-zinc-500">{{ __('Where') }}</dt>
-                    <dd class="text-ink">{{ $project->property->address }}</dd>
-                    @if ($handoff !== null)
-                        <dd class="mt-1 whitespace-pre-line text-sm text-zinc-700">{{ __('Access: :access', ['access' => $handoff->access]) }}</dd>
-                    @endif
-                </div>
-                <div data-test="work-order-when">
-                    <dt class="text-sm text-zinc-500">{{ __('When') }}</dt>
-                    <dd class="text-ink">{{ WorkPackageWindow::describe($order->firstDay, $order->lastDay) }}</dd>
-                    <dd class="text-sm text-zinc-700">
-                        {{ trans_choice(':count working day|:count working days', $package->working_days) }} &middot; {{ trans_choice('smallest crew: :count person|smallest crew: :count people', $package->minimum_crew) }}
-                    </dd>
-                </div>
-            </dl>
-
-            <div data-test="work-order-scope">
-                <h2 class="text-sm font-medium text-zinc-500">{{ __('Crew instructions') }}</h2>
-                <p class="whitespace-pre-line text-ink">{{ $package->scope }}</p>
-                @if ($exclusions = $order->handoffExclusions())
-                    <p class="mt-2 whitespace-pre-line text-sm text-zinc-700">{{ __('Not included: :exclusions', ['exclusions' => $exclusions]) }}</p>
-                @endif
-            </div>
-
-            <div data-test="work-order-colors">
-                <h2 class="text-sm font-medium text-zinc-500">{{ __('Colors') }}</h2>
-                @if ($order->colors === null)
-                    <p class="text-amber-700">{{ __('The colors are not approved by the customer yet.') }}</p>
-                @else
-                    <p class="text-sm text-zinc-500">{{ __('Version :version, approved by the customer on :day.', ['version' => $order->colors->version, 'day' => $order->colors->approved_on?->format('M j, Y')]) }}</p>
-                    <ul class="mt-1 flex flex-col gap-1">
-                        @foreach ($order->colors->lines as $line)
-                            <li wire:key="work-order-color-{{ $line->id }}" class="text-ink"><span class="font-medium">{{ $line->area }} &middot; {{ $line->surface }}:</span> {{ $describe($line) }}</li>
-                        @endforeach
-                    </ul>
-                @endif
-            </div>
-
-            <div class="border-t border-zinc-200 pt-4" data-test="work-order-pay">
-                <h2 class="text-sm font-medium text-zinc-500">{{ __('Pay') }}</h2>
-                <dl class="mt-1 flex flex-col gap-1 tabular-nums">
-                    <div class="flex justify-between gap-3"><dt>{{ __('Payout') }}</dt><dd class="font-semibold text-ink">{{ Money::format($order->payoutCents) }}</dd></div>
-                    @if ($order->hasDeduction())
-                        <div class="flex justify-between gap-3 text-zinc-700" data-test="work-order-deduction">
-                            <dt>{{ __('Insurance deduction: Banana\'s coverage, :rate', ['rate' => $order->rate->percent()]) }}</dt>
-                            <dd>-{{ Money::format($order->deductionCents) }}</dd>
-                        </div>
-                        <div class="flex justify-between gap-3 border-t border-zinc-200 pt-1"><dt>{{ __('Paid after the deduction') }}</dt><dd class="font-semibold text-ink">{{ Money::format($order->payoutAfterDeduction()) }}</dd></div>
-                    @endif
-                </dl>
-            </div>
-        </article>
+        @php
+            $printReference = __('Job #:job · Package #:package', ['job' => $project->id, 'package' => $package->id]).' · '.($package->revisions_count > 0 ? __('Revision :number', ['number' => $package->revisions_count]) : __('Original'));
+            if (! $order->canBeSent()) {
+                $printReference .= ' · '.__('Draft');
+            }
+        @endphp
+        <style>
+            @page crew-order {
+                @bottom-left { content: @json($printReference, JSON_HEX_TAG | JSON_UNESCAPED_UNICODE); font: 8pt Arial, sans-serif; }
+                @bottom-right { content: counter(page) " / " counter(pages); font: 8pt Arial, sans-serif; }
+            }
+        </style>
+        @include('partials.work-order-document', ['order' => $order, 'showPay' => true])
 
         @if ($this->mayRecord)
             <flux:modal name="work-order-sent" class="w-full max-w-md">
