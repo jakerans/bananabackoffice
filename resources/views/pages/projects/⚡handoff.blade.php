@@ -222,8 +222,8 @@ new #[Title('Handoff to Production')] class extends Component {
                 type="url"
                 inputmode="url"
                 maxlength="{{ ProjectHandoff::URL_LENGTH }}"
-                :label="__('10. Company Cam link (optional)')"
-                :description="__('The link Company Cam shares for this job\'s project or walkthrough video. Production opens it from the job.')"
+                :label="__('10. CompanyCam walkthrough or project link (optional)')"
+                :description="__('Paste a link the subcontractor can open. Use the walkthrough video link when available. This link becomes a QR code on the crew work order.')"
                 placeholder="https://app.companycam.com/..."
                 data-test="handoff-companyCamUrl"
             />

@@ -69,25 +69,23 @@ final readonly class WorkOrder
         return new self($project, $package, $award, $first, $last, $payout, $rate, $rate?->of($payout) ?? 0, $colors, $lastSent);
     }
 
-    /** @param Collection<int, WorkPackage> $packages In the job's package order. */
-    public static function nextDeliveryBeforeStart(Project $project, Collection $packages): ?self
+    /** @param Collection<int, WorkPackage> $packages In job order, with current awards and revision counts. */
+    public static function nextForCrew(Project $project, Collection $packages, bool $beforeStart): ?self
     {
-        if ($project->color_readiness !== ColorReadiness::Approved) {
+        $candidates = $packages->filter(fn (WorkPackage $package): bool => ! $package->hasFinished() && $package->currentAward !== null
+            && ($package->revisions_count > 0 || ($beforeStart && ! $package->hasStarted() && $package->isScheduled() && $project->color_readiness === ColorReadiness::Approved)))
+            ->sortByDesc(fn (WorkPackage $package): bool => $package->revisions_count > 0);
+        if ($candidates->isEmpty()) {
             return null;
         }
 
-        $scheduled = $packages->filter(fn (WorkPackage $package): bool => ! $package->hasStarted() && ! $package->hasFinished()
-            && $package->isScheduled() && $package->currentAward?->matches($package) === true);
-        if ($scheduled->isEmpty()) {
-            return null;
-        }
-
-        $scheduled->loadMissing(['currentAward.subcontractor.locations', 'currentAward.subcontractor.complianceRecords',
+        $candidates->loadMissing(['currentAward.subcontractor.locations', 'currentAward.subcontractor.complianceRecords',
             'workOrdersSent' => fn ($sends) => $sends->limit(1)]);
         $requirements = ComplianceRequirement::query()->active()->ordered()->get();
-        foreach ($scheduled as $package) {
+        foreach ($candidates as $package) {
             $order = self::for($project, $package, $requirements);
-            if ($order !== null && $order->canBeSent() && ($order->lastSent === null || $order->changedSinceSent())) {
+            if ($order !== null && ($package->revisions_count > 0 || $order->canBeSent())
+                && ($order->lastSent === null || $order->changedSinceSent() || ! $order->award->matches($package))) {
                 return $order;
             }
         }

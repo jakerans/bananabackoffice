@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\Project;
 use App\Models\WorkPackage;
 use App\Support\Projects\WorkOrder;
+use App\Support\Projects\WorkOrderPhotos;
+use App\Support\Projects\WorkOrderWalkthrough;
 use Dompdf\Dompdf;
 use Dompdf\Options;
 use Illuminate\Http\Response;
@@ -32,6 +34,8 @@ class DownloadWorkOrderController extends Controller
         $document->loadHtml(view('partials.work-order-pdf', [
             'order' => $order,
             'showPay' => true,
+            'crewPhotos' => WorkOrderPhotos::for($workPackage, embed: true),
+            'walkthrough' => WorkOrderWalkthrough::fromHandoff($project->handoff),
             'logoSource' => 'data:image/png;base64,'.base64_encode(File::get(public_path('images/banana-painting-horizontal.png'))),
             'documentStyles' => File::get(resource_path('css/work-order-document.css')),
         ])->render(), 'UTF-8');

@@ -24,6 +24,9 @@ Company Cam link. Approved in the batch of decision 234; "completed"
   240); one given must be a whole link starting with https://. The job's page
   shows it under **Handoff from Sales** as **Open this job in Company Cam**,
   opening in a new tab.
+- The crew work order also carries this link, as a scannable QR code
+  and a clickable link in digital copies. Sales can share a specific
+  walkthrough video or a project link that the crew has permission to open.
 - **A handoff completed before the link was asked for** can still be
   corrected without one; the link can be added to it at any time.
 

@@ -5041,6 +5041,21 @@ Both copies use the same crew document and the existing work order access
 rules. A copy made before the order is ready is labeled for review.
 Printing or downloading does not record acceptance or delivery.
 
+## Revised work on Home and references for the crew (2026-12-11)
+
+Jacob approved **Get crew acceptance for revised scope** on the assigned
+Production Manager's Home, followed by **Send revised work order** once
+the crew accepts and the order is ready. Both actions follow the specific
+work package. Recording delivery returns Home to the next job task.
+
+The screen, printout and downloaded crew order include the active work
+photos attached to that package. Photos from other packages, customer
+signoffs and internal attachments stay separate. The QR code and tappable
+link use the existing optional HTTPS walkthrough or project link from the
+completed Sales handoff. Sales chooses a link the subcontractor can open.
+Backoffice generates the code locally. Photos and the link are optional
+and do not change the acceptance or delivery record.
+
 ## Future decisions already constrained by the brief
 
 - Estimates hold any number of named, ordered options. No fixed tiers.

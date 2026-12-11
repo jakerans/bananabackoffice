@@ -222,7 +222,11 @@ new class extends Component {
             <form wire:submit="savePhotos" class="flex flex-col gap-5">
                 <div>
                     <flux:heading size="lg">{{ __('Add photos') }}</flux:heading>
-                    <flux:subheading>{{ __('JPEG, PNG or HEIC photos, up to 20 MB each, :count at a time. Everyone who may see this job sees them.', ['count' => AddPhotos::MOST_AT_ONCE]) }}</flux:subheading>
+                    <flux:subheading>{{ __('JPEG, PNG or HEIC photos, up to 20 MB each, :count at a time. Everyone who may see this job sees them.', ['count' => AddPhotos::MOST_AT_ONCE]) }}
+                        @if ($this->attachable instanceof \App\Models\WorkPackage)
+                            {{ __('These photos also appear in this package’s subcontractor work order.') }}
+                        @endif
+                    </flux:subheading>
                 </div>
 
                 @if (count($kinds) > 1)

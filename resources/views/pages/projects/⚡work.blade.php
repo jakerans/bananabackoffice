@@ -822,7 +822,7 @@ new class extends Component {
                     @endphp
 
                     @if ($award !== null)
-                        <div class="flex flex-col gap-2 rounded-lg bg-sky-50 p-3" data-test="work-award">
+                        <div id="crew-acceptance-{{ $shown->id }}" class="flex scroll-mt-20 flex-col gap-2 rounded-lg bg-sky-50 p-3" data-test="work-award">
                             <div class="flex items-start justify-between gap-3">
                                 <div class="flex min-w-0 flex-1 flex-col">
                                     <span class="text-sm font-medium text-sky-800">{{ __('Given to') }}</span>

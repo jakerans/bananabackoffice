@@ -46,6 +46,14 @@ class ProjectHandoff extends Model
     /** The longest link kept. */
     public const int URL_LENGTH = 500;
 
+    public static function isValidCompanyCamUrl(string $url): bool
+    {
+        return strlen($url) <= self::URL_LENGTH
+            && str_starts_with(strtolower($url), 'https://')
+            && filter_var($url, FILTER_VALIDATE_URL) !== false
+            && parse_url($url, PHP_URL_USER) === null;
+    }
+
     /**
      * The questions answered in words, in the order they are asked, with the
      * name each has in a form: question => column.

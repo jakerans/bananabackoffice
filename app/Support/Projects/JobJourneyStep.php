@@ -98,7 +98,7 @@ final readonly class JobJourneyStep
             return $this->step('production', __('Set the rough timeframe'), $pm, __('Record the earliest and latest expected start before booking dates.'), $this->journey('production', 'project-step-timeframe', 'managePreProduction'));
         }
 
-        $packages = $job->workPackages()->with(['currentAward', 'windows'])->get();
+        $packages = $job->workPackages()->withCount('revisions')->with(['currentAward', 'windows'])->get();
         $package = $packages->first(fn (WorkPackage $item): bool => $item->hasStarted() && ! $item->hasFinished())
             ?? $packages->first(fn (WorkPackage $item): bool => ! $item->hasFinished());
 
@@ -106,10 +106,25 @@ final readonly class JobJourneyStep
             return $this->step('production', WorkFromEstimate::reviewLabel($job), $pm, __('Review the scope and confirm the crew instructions, working days and crew size.'), $this->journey('production', 'project-step-work', 'managePreProduction', ['review_scope' => $job->id]));
         }
 
-        if (! $package->hasStarted() && $package->isScheduled() && $package->currentAward !== null && $this->viewer->can('managePayouts', $job)) {
-            $order = WorkOrder::nextDeliveryBeforeStart($job, $packages);
+        if ($this->viewer->can('managePayouts', $job)) {
+            $beforeStart = ! $package->hasStarted() && $package->isScheduled() && $package->currentAward !== null;
+            $order = WorkOrder::nextForCrew($job, $packages, $beforeStart);
             if ($order !== null) {
-                return $this->step('production', __('Review and send crew work order'), $pm,
+                if (! $order->award->matches($order->package)) {
+                    $action = $order->award->hasAcceptedScope($order->package) ? __('Get crew acceptance for revised payout') : __('Get crew acceptance for revised scope');
+
+                    return $this->step('production', $action, $pm,
+                        __('Review the changes to :package with the crew and record who accepted them.', ['package' => $order->package->name]),
+                        $this->journey('production', 'crew-acceptance-'.$order->package->id, 'managePayouts'));
+                }
+
+                if ($order->colors === null) {
+                    return $this->step('production', __('Review colors for revised work order'), $pm,
+                        __('The crew accepted :package. Record the homeowner’s color approval before sending the order.', ['package' => $order->package->name]),
+                        $this->journey('production', 'project-step-colors', 'managePayouts', ['work_order' => $order->package->id]));
+                }
+
+                return $this->step('production', $order->package->revisions_count > 0 ? __('Send revised work order') : __('Review and send crew work order'), $pm,
                     __('Send the work order for :package to the crew, then record how and when you sent it.', ['package' => $order->package->name]),
                     route('projects.work-order', ['project' => $job, 'workPackage' => $order->package, 'via' => 'journey']));
             }

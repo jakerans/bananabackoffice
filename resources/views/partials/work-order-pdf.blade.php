@@ -11,6 +11,6 @@
         </style>
     </head>
     <body>
-        @include('partials.work-order-document')
+        @include('partials.work-order-document', ['pdfCopy' => true])
     </body>
 </html>

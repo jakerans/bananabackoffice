@@ -7,10 +7,13 @@ use App\Models\WorkPackage;
 use App\Support\Projects\ProjectQueueReturn;
 use App\Support\Projects\RoughTimeframe;
 use App\Support\Projects\WorkOrder;
+use App\Support\Projects\WorkOrderPhotos;
+use App\Support\Projects\WorkOrderWalkthrough;
 use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
@@ -75,9 +78,28 @@ new #[Title('Work order')] class extends Component {
     }
 
     #[Computed]
+    public function walkthrough(): ?WorkOrderWalkthrough
+    {
+        return WorkOrderWalkthrough::fromHandoff($this->project->handoff);
+    }
+
+    #[Computed]
     public function mayRecord(): bool
     {
         return Auth::user()->can('managePayouts', $this->project);
+    }
+
+    /** @return list<array{id: int, name: string, kind: string, source: ?string}> */
+    #[Computed]
+    public function crewPhotos(): array
+    {
+        return WorkOrderPhotos::for($this->package);
+    }
+
+    #[On('project-photos-changed')]
+    public function photosChanged(): void
+    {
+        unset($this->crewPhotos);
     }
 
     public function openSent(): void
@@ -110,6 +132,7 @@ new #[Title('Work order')] class extends Component {
         $project = $this->project;
         $package = $this->package;
         $order = $this->order;
+        $walkthrough = $order === null ? null : $this->walkthrough;
     @endphp
 
     <div class="flex flex-wrap items-center justify-between gap-3 print:hidden">
@@ -117,7 +140,9 @@ new #[Title('Work order')] class extends Component {
 
         @if ($order !== null)
             <div class="flex flex-wrap gap-2">
-                <flux:button icon="printer" x-on:click="window.print()" data-test="print-work-order">{{ __('Print') }}</flux:button>
+                <flux:button icon="printer" x-data="{ preparing: false }" x-bind:disabled="preparing"
+                    x-on:click="preparing = true; try { await Promise.all(Array.from(document.querySelectorAll('.crew-document img'), image => image.decode().catch(() => {}))); window.print() } finally { preparing = false }"
+                    data-test="print-work-order"><span x-show="!preparing">{{ __('Print') }}</span><span x-cloak x-show="preparing">{{ __('Preparing photos…') }}</span></flux:button>
                 <flux:button icon="arrow-down-tray" :href="route('projects.work-order.pdf', [$project, $package])" data-test="download-work-order">{{ __('Download PDF') }}</flux:button>
                 @if ($this->mayRecord)
                     <flux:button variant="primary" wire:click="openSent" :disabled="! $order->canBeSent()" data-test="record-work-order-sent">{{ __('Record that the work order was sent') }}</flux:button>
@@ -159,6 +184,14 @@ new #[Title('Work order')] class extends Component {
             @else
                 <flux:text class="mt-2 text-sm" data-test="work-order-not-sent">{{ __('Not sent yet.') }}</flux:text>
             @endif
+            @if ($walkthrough === null)
+                <flux:text class="mt-2 text-sm" data-test="work-order-walkthrough-missing">
+                    {{ __('No walkthrough QR yet. Ask :salesperson to add a shareable video or project link to the Sales handoff.', ['salesperson' => $project->salesperson_name ?: __('Sales')]) }}
+                    @can('completeHandoff', $project)
+                        <flux:link :href="route('projects.handoff', $project)" wire:navigate>{{ __('Open Sales handoff') }}</flux:link>
+                    @endcan
+                </flux:text>
+            @endif
         </div>
 
         @php
@@ -173,7 +206,16 @@ new #[Title('Work order')] class extends Component {
                 @bottom-right { content: counter(page) " / " counter(pages); font: 8pt Arial, sans-serif; }
             }
         </style>
-        @include('partials.work-order-document', ['order' => $order, 'showPay' => true])
+        @can('managePhotos', $package)
+            <details class="rounded-lg border border-zinc-200 bg-card p-3 print:hidden" data-test="manage-work-order-photos">
+                <summary class="cursor-pointer text-sm font-medium">{{ __('Add or remove work order photos') }}</summary>
+                <div class="mt-3 flex flex-col gap-3">
+                    <flux:text size="sm">{{ __('Photos on this package appear in the crew’s printed and downloaded work order.') }}</flux:text>
+                    <livewire:pages::projects.photos :attachable="$package" :key="'order-photos-'.$package->id" />
+                </div>
+            </details>
+        @endcan
+        @include('partials.work-order-document', ['order' => $order, 'showPay' => true, 'crewPhotos' => $this->crewPhotos])
 
         @if ($this->mayRecord)
             <flux:modal name="work-order-sent" class="w-full max-w-md">

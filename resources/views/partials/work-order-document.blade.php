@@ -76,6 +76,10 @@
         @endif
     </section>
 
+    @if ($walkthrough !== null)
+        @include('partials.work-order-walkthrough')
+    @endif
+
     @if ($showPay)
         <section class="crew-section crew-pay" data-test="work-order-pay">
             <h2>{{ __('Subcontractor pay') }}</h2>
@@ -91,4 +95,5 @@
             </dl>
         </section>
     @endif
+    @include('partials.work-order-photos')
 </article>

@@ -545,6 +545,7 @@ test('a Company Cam link that is given is a whole https link', function (string 
 })->with([
     'not a link' => ['see Company Cam'],
     'no https' => ['http://app.companycam.com/projects/4411'],
+    'embedded login details' => ['https://user@example.test/walkthrough'],
     'too long' => ['https://app.companycam.com/'.str_repeat('a', 500)],
 ]);
 

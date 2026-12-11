@@ -1,5 +1,7 @@
 <?php
 
+use App\Actions\Attachments\RemoveAttachment;
+use App\Actions\Projects\AddPhotos;
 use App\Actions\Projects\AwardWorkPackage;
 use App\Actions\Projects\ChangeColorSpecification;
 use App\Actions\Projects\ChangeInsuranceDeduction;
@@ -27,6 +29,8 @@ use App\Support\Customers\CustomerActivity;
 use App\Support\Projects\WorkOrder;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
@@ -126,9 +130,13 @@ test('Home links to the ready crew order until its current delivery is recorded'
     app(ChangeWorkPackages::class)->changePackage($this->project, $this->package->id, [
         'name' => 'Whole exterior', 'scope' => 'All four sides, including railings.', 'workingDays' => '5', 'minimumCrew' => '3', 'revisionReason' => 'The railings were added.',
     ], $this->pat);
-    $home()->assertDontSee($workOrder);
+    $acceptance = route('customers.journey', ['account' => $this->project->account_id, 'project' => $this->project->id, 'stage' => 'production', 'queue' => 'home']).'#crew-acceptance-'.$this->package->id;
+    $home()->assertSee('Get crew acceptance for revised scope')->assertSee($acceptance)->assertDontSee($workOrder)->assertDontSee('Record the start of work');
+    $this->get($acceptance)->assertOk()->assertSeeHtml('id="crew-acceptance-'.$this->package->id.'"')
+        ->assertSee('They accepted the revised work')->assertSee('The railings were added.');
     app(AwardWorkPackage::class)->acceptAgain($this->project, $this->package->id, 'Rosa Alvarez', 'phone', '2026-10-14', $this->pat);
-    $home()->assertSee($workOrder)->assertSee('Review and send crew work order');
+    $home()->assertSee('Send revised work order')->assertSee($workOrder)->assertDontSee($acceptance)->assertDontSee('Record the start of work');
+    $this->get($workOrder)->assertOk()->assertSee('Revision 1')->assertSee('All four sides, including railings.');
     workOrderSent($this);
     $home()->assertDontSee($workOrder)->assertSee('Record the start of work');
 });
@@ -149,6 +157,28 @@ test('Home selects the unsent package even when an earlier package was sent and 
     $this->actingAs($this->pat)->get(route('dashboard'))->assertOk()->assertSee($orderUrl($second))->assertDontSee($orderUrl($this->package));
     app(RecordWork::class)->start($this->project, $second->id, '2026-10-14', $this->pat);
     $this->get(route('dashboard'))->assertOk()->assertSee('Record work progress')->assertDontSee('Review and send crew work order');
+
+    $packages->changePackage($this->project, $second->id, [
+        'name' => 'Fence', 'scope' => 'Stain both sides of the fence.', 'workingDays' => '1', 'minimumCrew' => '2', 'revisionReason' => 'The back face was added.',
+    ], $this->pat);
+    $this->get(route('dashboard'))->assertSee('Get crew acceptance for revised scope')->assertSee('#crew-acceptance-'.$second->id)
+        ->assertDontSee('#crew-acceptance-'.$this->package->id)->assertDontSee('Record work progress');
+    app(AwardWorkPackage::class)->acceptAgain($this->project, $second->id, 'Rosa Alvarez', 'phone', '2026-10-14', $this->pat);
+    $this->get(route('dashboard'))->assertSee('Send revised work order')->assertSee($orderUrl($second))->assertDontSee($orderUrl($this->package));
+    app(SendWorkOrder::class)->handle($this->project, $second->id, 'email', '2026-10-14', $this->pat);
+    $this->get(route('dashboard'))->assertSee('Record work progress')->assertDontSee('Send revised work order');
+});
+
+test('Home resolves outstanding revision acceptance and color approval before offering delivery', function () {
+    workOrderAwarded($this);
+    app(ChangeWorkPackages::class)->setPayout($this->project, $this->package->id, '4300', 'Extra setup time.', $this->pat);
+    $this->actingAs($this->pat)->get(route('dashboard'))->assertSee('Get crew acceptance for revised payout');
+    app(AwardWorkPackage::class)->acceptAgain($this->project, $this->package->id, 'Rosa Alvarez', 'phone', '2026-10-14', $this->pat);
+
+    $colors = route('customers.journey', ['account' => $this->project->account_id, 'project' => $this->project->id, 'stage' => 'production', 'work_order' => $this->package->id, 'queue' => 'home']).'#project-step-colors';
+    $this->get(route('dashboard'))->assertSee('Review colors for revised work order')->assertSee($colors)->assertDontSee('Send revised work order');
+    workOrderColorsApproved($this);
+    $this->get(route('dashboard'))->assertSee('Send revised work order');
 });
 
 /*
@@ -441,6 +471,62 @@ test('download is a private branded PDF of the awarded crew order and never reco
     expect($response->headers->hasCacheControlDirective('private'))->toBeTrue()
         ->and($response->headers->hasCacheControlDirective('no-store'))->toBeTrue()
         ->and($response->getContent())->toStartWith('%PDF-')->toContain('/Subtype /Image');
+    $this->assertDatabaseCount('work_orders_sent', 0);
+});
+
+test('the crew gets offline photos from this package only, with removed photos excluded', function () {
+    Storage::fake('files');
+    workOrderAwarded($this);
+    $photos = app(AddPhotos::class);
+    [$kept, $removed] = $photos->handle($this->package, 'before', [
+        UploadedFile::fake()->image('Entry wall.jpg', 1400, 940),
+        UploadedFile::fake()->image('Removed corner.png'),
+    ], $this->pat);
+    app(RemoveAttachment::class)->handle($removed, 'Wrong room.', 'managePhotos', $this->pat);
+    $other = app(ChangeWorkPackages::class)->addPackage($this->project, [
+        'name' => 'Fence', 'scope' => 'Stain the fence.', 'workingDays' => '1', 'minimumCrew' => '2',
+    ], $this->pat);
+    [$otherPhoto] = $photos->handle($other, 'before', [UploadedFile::fake()->image('Private fence.jpg')], $this->pat);
+
+    $orderUrl = route('projects.work-order', [$this->project, $this->package]);
+    $photoUrl = fn ($photo) => route('projects.work-order.photo', [$this->project, $this->package, $photo]);
+    $this->actingAs($this->pat)->get($orderUrl)->assertOk()->assertSee('Add or remove work order photos')
+        ->assertSee($kept->original_name)->assertSee($photoUrl($kept))->assertDontSee($removed->original_name)->assertDontSee('Private fence.jpg');
+    $this->get($photoUrl($otherPhoto))->assertNotFound();
+    $this->get($photoUrl($removed))->assertNotFound();
+    $image = $this->get($photoUrl($kept))->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+    expect($image->headers->hasCacheControlDirective('no-store'))->toBeTrue();
+    $embeddedPhoto = $image->getContent();
+    expect(getimagesizefromstring($embeddedPhoto)[0])->toBeLessThan(1400);
+    Storage::disk('files')->put($kept->path, 'not a readable image');
+    $pdf = $this->get(route('projects.work-order.pdf', [$this->project, $this->package]))->assertOk()->getContent();
+    expect($pdf)->toContain($embeddedPhoto)->not->toContain(route('attachments.open', $kept));
+    $this->actingAs($this->finance)->get($orderUrl)->assertOk()->assertSee($kept->original_name)->assertDontSee('Add or remove work order photos');
+    $this->actingAs($this->sam)->get($photoUrl($kept))->assertForbidden();
+    $this->actingAs($this->pat);
+    $this->travel(11)->minutes();
+    $this->get($photoUrl($kept))->assertUnprocessable();
+    $this->get($orderUrl)->assertOk()->assertSee('Image unavailable. Ask Production for a copy.');
+    app(RemoveAttachment::class)->handle($kept, 'No longer applies.', 'managePhotos', $this->pat);
+    $this->get($photoUrl($kept))->assertNotFound();
+});
+
+test('the crew work order includes the finished Sales handoff walkthrough on paper and as a digital link', function () {
+    workOrderAwarded($this);
+    $link = 'https://share.example.test/walkthrough/morgan?clip=2&view=crew';
+    completeHandoff($this->project, $this->sam, ['companyCamUrl' => $link]);
+    $this->actingAs($this->pat);
+    $orderUrl = route('projects.work-order', [$this->project, $this->package]);
+
+    $this->get($orderUrl)->assertOk()
+        ->assertSee('src="data:image/svg+xml;base64,', false)
+        ->assertSee('href="'.e($link).'"', false);
+    $pdf = $this->get(route('projects.work-order.pdf', [$this->project, $this->package]))->assertOk();
+    expect($pdf->getContent())->toContain('/URI ('.$link.')');
+
+    completeHandoff($this->project, $this->sam, ['companyCamUrl' => '']);
+    $this->get($orderUrl)->assertOk()->assertDontSee('data-test="work-order-walkthrough"', false)->assertDontSee($link)
+        ->assertSee('Ask Sam Sales to add a shareable video or project link');
     $this->assertDatabaseCount('work_orders_sent', 0);
 });
 

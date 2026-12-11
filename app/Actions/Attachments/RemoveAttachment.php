@@ -7,6 +7,7 @@ use App\Enums\AuditAction;
 use App\Models\Attachment;
 use App\Models\User;
 use App\Support\Attachments\Attachable;
+use App\Support\Attachments\PhotoPreview;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -48,6 +49,9 @@ class RemoveAttachment
             }
 
             $attachment->forceFill(['removed_at' => now(), 'removed_by' => $actor->id, 'removed_by_name' => $actor->name, 'removed_reason' => $reason])->save();
+            if (str_starts_with($attachment->mime_type, 'image/')) {
+                PhotoPreview::forget($attachment);
+            }
 
             $this->recordAuditEvent->handle(
                 AuditAction::AttachmentRemoved,

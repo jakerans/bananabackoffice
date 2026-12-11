@@ -44,13 +44,19 @@ the restore drill waits until later (decision 217). The plan:
 
 1. As the sample job's Production Manager, change the awarded package's
    crew instructions and record why. Leave the payout unchanged.
-2. Open **Work order**. The earlier delivery remains in history. Confirm
+2. From Home, choose **Get crew acceptance for revised scope**. Check the
+   package name and its acceptance section. Open **Work order**. The earlier
+   delivery remains in history. Confirm
    the reason the revised order cannot be recorded as sent. Print or
    download a review copy and check its status.
 3. Record the subcontractor's practice acceptance of the revised work.
-   Reopen the order and check the revised instructions, same payout, and
+   Return to Home and choose **Send revised work order**. Check the revised instructions, same payout, and
    available delivery action. **Print** and **Download PDF** should each
    produce the Banana Painting crew document without recording delivery.
+4. Attach a sample work photo to the package. Check for it in the crew copy
+   and confirm that another package's photos stay out. With a shareable
+   video link in the Sales handoff, scan the printed code or tap the PDF
+   link. Both should open the link Sales supplied.
 
 ## Reviewing the Production welcome call on staging
 

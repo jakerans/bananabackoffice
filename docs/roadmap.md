@@ -2,6 +2,11 @@
 
 ## Where we are
 
+**Revised crew orders and field references (2026-12-11).** Production Home
+points to the affected package for acceptance, then to the revised order
+for delivery. The crew's copy carries that package's photos and a QR code
+when Sales has supplied a project or walkthrough link.
+
 **Subcontractor work orders (2026-12-11).** Delivery requires acceptance
 of the current scope and payout. Banana Painting crew copies are available
 in print and PDF. See the [work order decision](decisions.md#subcontractor-work-order-delivery-and-copies-2026-12-11).

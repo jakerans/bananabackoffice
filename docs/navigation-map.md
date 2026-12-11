@@ -16,7 +16,11 @@ and choose **Return to crew work order** to reopen the same package.
 Use **Print** or **Download PDF** for the subcontractor's copy. Record a
 delivery only after the crew accepts the current scope and payout.
 On Home, **Review and send crew work order** opens a ready order that still
-needs delivery before prompting Dana to record the start. Home lists
+needs delivery before prompting Dana to record the start. For a scope revision,
+**Get crew acceptance for revised scope** opens the affected package's
+acceptance section. Once the crew accepts and the colors are approved,
+**Send revised work order** opens that package's work order. This also
+applies to an unfinished package after work has started. Home lists
 claimable handoffs ahead of those waiting on Finance for a deposit.
 After signoff, Production and Finance can each find their outstanding
 closeout work from Home.

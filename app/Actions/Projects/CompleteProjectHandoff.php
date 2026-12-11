@@ -141,7 +141,7 @@ class CompleteProjectHandoff
         // The job's Company Cam link (slice 41): asked for, never required (decision 240).
         $link = $text('companyCamUrl');
 
-        if ($link !== '' && (mb_strlen($link) > ProjectHandoff::URL_LENGTH || filter_var($link, FILTER_VALIDATE_URL) === false || ! str_starts_with(mb_strtolower($link), 'https://'))) {
+        if ($link !== '' && ! ProjectHandoff::isValidCompanyCamUrl($link)) {
             $refused['handoff.companyCamUrl'] = __('Give the whole link, starting with https://, as Company Cam shares it.');
         }
 
