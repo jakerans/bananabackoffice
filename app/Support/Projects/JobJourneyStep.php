@@ -200,6 +200,10 @@ final readonly class JobJourneyStep
     {
         $job = $this->job;
         $payments = Payments::for($job);
+        $handoff = self::financeHandoff($job, $payments->final() !== null);
+        if ($handoff !== null) {
+            return $handoff;
+        }
         $paymentUrl = $this->viewer->can('recordPayments', $job) ? route('projects.show', $job).'#project-step-payments' : null;
         $costing = self::costingStep($job, $this->viewer, $payments);
 
@@ -229,6 +233,18 @@ final readonly class JobJourneyStep
         }
 
         return $this->step('completion', __('Financially closed'), __('Finance at :location', ['location' => $job->location->name]), __('The homeowner signed off, the balance is settled and Finance closed the job.'), null);
+    }
+
+    /** @return Step|null */
+    public static function financeHandoff(Project $job, bool $hasFinalInvoice): ?array
+    {
+        if ($hasFinalInvoice || $job->isCancelled() || $job->production_state !== ProjectProductionState::SignedOff
+            || ! in_array($job->latestCostingStep?->kind, [JobCosting::SUBMITTED, JobCosting::REOPENED], true)) {
+            return null;
+        }
+
+        return self::step('completion', __('With Finance'), __('Finance at :location', ['location' => $job->location->name]),
+            __('Review the final invoice and approve the final gross margin. Either can be done first.'), route('projects.show', $job).'#project-step-finance');
     }
 
     /**

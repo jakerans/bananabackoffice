@@ -19,8 +19,9 @@ final readonly class ProductionPath
 {
     /**
      * @param  list<array{key: string, label: string, done: bool, anchor: string, needed: bool}>  $steps
+     * @param  array{stage:string, action:string, owner:string, detail:string, url:?string}|null  $financeHandoff
      */
-    private function __construct(public array $steps) {}
+    private function __construct(public array $steps, public ?array $financeHandoff) {}
 
     public static function for(Project $project, bool $mayViewCosts = false): self
     {
@@ -51,7 +52,7 @@ final readonly class ProductionPath
             self::step('costs_submitted', __('Job costs submitted'), $costing !== JobCosting::OPEN, $costingAnchor),
             self::step('margin_approved', __('Final margin approved'), in_array($costing, [JobCosting::APPROVED, JobCosting::CLOSED], true), $costingAnchor),
             self::step('closed', __('Financial close'), $costing === JobCosting::CLOSED, $costingAnchor),
-        ]);
+        ], JobJourneyStep::financeHandoff($project, $payments->final() !== null));
     }
 
     /**

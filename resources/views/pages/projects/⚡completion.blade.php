@@ -391,30 +391,37 @@ new class extends Component {
     @if ($project->production_state === ProjectProductionState::SignedOff)
         @php
             $billing = Payments::for($project);
+            $handoff = \App\Support\Projects\JobJourneyStep::financeHandoff($project, $billing->final() !== null);
             $costingStep = \App\Support\Projects\JobJourneyStep::costingStep($project, Auth::user(), $billing);
         @endphp
-        <div class="flex flex-col items-start gap-2 rounded-xl border border-zinc-200 p-4" data-test="project-closeout">
-            <flux:heading level="3">{{ __('After signoff') }}</flux:heading>
-            @if ($costingStep !== null)
-                <flux:text>
-                    {{ $costingStep['owner'] }} ·
-                    @if ($costingStep['url'] !== null)
-                        <flux:link :href="ProjectQueueReturn::carry($costingStep['url'], $queueContext)" wire:navigate>{{ $costingStep['action'] }}</flux:link>
-                    @else
-                        {{ $costingStep['action'] }}
-                    @endif
-                </flux:text>
-            @elseif ($project->latestCostingStep?->kind === \App\Support\Projects\JobCosting::CLOSED)
-                <flux:text>{{ __('Financially closed') }}</flux:text>
+        @if ($handoff !== null)
+            @if ($journeyAccountId !== null)
+                <x-project.finance-handoff :handoff="$handoff" :project="$project" :job-url="route('projects.show', ['project' => $project, ...$queueContext])" />
             @endif
-            <flux:text>{{ $billing->final() === null ? __('Finance at :location reviews the final invoice.', ['location' => $project->location->name]) : __('Final invoice: :state.', ['state' => __($billing->stateLabel())]) }}</flux:text>
-            @can('recordPayments', $project)
-                <flux:link :href="route('projects.show', ['project' => $project, ...$queueContext]).'#project-step-payments'" wire:navigate>{{ __('Review billing for this job') }}</flux:link>
-            @endcan
-            @can('openWarranty', $project)
-                <flux:link :href="route('projects.show', ['project' => $project, ...$queueContext]).'#project-step-warranty'" wire:navigate>{{ __('View or report a warranty concern') }}</flux:link>
-            @endcan
-        </div>
+        @else
+            <div class="flex flex-col items-start gap-2 rounded-xl border border-zinc-200 p-4" data-test="project-closeout">
+                <flux:heading level="3">{{ __('After signoff') }}</flux:heading>
+                @if ($costingStep !== null)
+                    <flux:text>
+                        {{ $costingStep['owner'] }} ·
+                        @if ($costingStep['url'] !== null)
+                            <flux:link :href="ProjectQueueReturn::carry($costingStep['url'], $queueContext)" wire:navigate>{{ $costingStep['action'] }}</flux:link>
+                        @else
+                            {{ $costingStep['action'] }}
+                        @endif
+                    </flux:text>
+                @elseif ($project->latestCostingStep?->kind === \App\Support\Projects\JobCosting::CLOSED)
+                    <flux:text>{{ __('Financially closed') }}</flux:text>
+                @endif
+                <flux:text>{{ $billing->final() === null ? __('Finance at :location reviews the final invoice.', ['location' => $project->location->name]) : __('Final invoice: :state.', ['state' => __($billing->stateLabel())]) }}</flux:text>
+                @can('recordPayments', $project)
+                    <flux:link :href="route('projects.show', ['project' => $project, ...$queueContext]).'#project-step-payments'" wire:navigate>{{ __('Review billing for this job') }}</flux:link>
+                @endcan
+            </div>
+        @endif
+        @can('openWarranty', $project)
+            <flux:link :href="route('projects.show', ['project' => $project, ...$queueContext]).'#project-step-warranty'" wire:navigate>{{ __('View or report a warranty concern') }}</flux:link>
+        @endcan
     @endif
 
     @can('managePreProduction', $project)

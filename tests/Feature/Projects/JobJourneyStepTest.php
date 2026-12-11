@@ -135,6 +135,28 @@ test('after signoff payment and an open warranty case keep their own owners', fu
     expect(JobJourneyStep::for($this->job->fresh(), $this->pm)['url'])->toBe(route('projects.warranty-case', [$this->job, $case]));
 });
 
+test('submitted costs and a missing final invoice share one Finance handoff for the selected job', function () {
+    $this->job->forceFill(['production_manager_id' => $this->pm->id, 'production_manager_name' => $this->pm->name, 'production_state' => ProjectProductionState::SignedOff])->save();
+    app(RecordJobCosts::class)->submit($this->job, $this->pm);
+    $job = $this->job->fresh();
+    $url = route('projects.show', $job).'#project-step-finance';
+
+    expect(JobJourneyStep::for($job, $this->pm))->toMatchArray(['action' => 'With Finance', 'owner' => 'Finance at Northside', 'url' => $url]);
+    $this->actingAs($this->pm)->get(route('projects.show', $job))->assertOk()
+        ->assertSee('With Finance')->assertSee('Owner · Finance at Northside')->assertDontSee('Review costs for margin approval');
+    Livewire::actingAs($this->pm)->test('pages::projects.completion', ['project' => $job, 'journeyAccountId' => $job->account_id])
+        ->assertSee('With Finance')->assertSee('Either can be done first.');
+    $home = $this->actingAs($this->finance)->withSession([CurrentLocation::SESSION_KEY => $this->branch->id])->get(route('dashboard'))->assertOk()
+        ->assertSee($job->customerAndJobNumber())->assertSee(ProjectQueueReturn::carry($url, ['queue' => 'home']))->assertDontSee('Review final billing');
+    expect(substr_count($home->getContent(), $job->customerAndJobNumber()))->toBe(1);
+    $this->get(route('projects.show', $job))->assertOk()->assertSee('Review final invoice')->assertSee('Review costs for margin approval')
+        ->assertDontSee('Next: Final invoice');
+
+    app(ReconcileJobCosts::class)->approve($job, $this->finance);
+    $this->get(route('dashboard'))->assertSee('Review final billing')->assertDontSee('With Finance');
+    expect(JobJourneyStep::for($job->fresh(), $this->finance)['action'])->toBe('Review final billing');
+});
+
 test('a job can return only to an authorized queue and carries the selected calendar week through a task', function () {
     $context = ['queue' => 'schedule', 'queue_location' => (string) $this->branch->id, 'queue_week' => '2026-12-07'];
     expect(ProjectQueueReturn::parameters($context, $this->pm))->toBe($context)

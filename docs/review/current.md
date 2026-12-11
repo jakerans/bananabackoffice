@@ -22,7 +22,7 @@ repair verified**. Record the sample homeowner's practice phone signoff.
 Click **Record** once and check the signoff. Return to Home, choose
 **View all jobs awaiting costs** and find the same job number among the
 customer's other jobs. Choose **Enter job costs** on that row and match
-the number at the costing heading. Record sample costs, choose **Review submission**, then **Submit job costs**. Check which team owns the next step.
+the number at the costing heading. Record sample costs, choose **Review submission**, then **Submit job costs**. On the signed-off job, check **With Finance** and its location owner. From Finance’s Home, open the same job number, then follow **Review final invoice** and **Review costs for margin approval** to their respective sections.
 
 1. From the Production Manager's Home, open a sample job with a signed
    estimate and completed welcome call and rough timeframe. Choose **Review
