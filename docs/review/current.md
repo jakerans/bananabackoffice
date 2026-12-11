@@ -44,6 +44,11 @@ the restore drill waits until later (decision 217). The plan:
    delivery. From Home, choose **Log daily update**. Describe today's work,
    optionally add a blocker or Progress photo, then save. Return to Home
    and use **View daily update** to check the saved entry and its author.
+   For a daily update that includes a blocker, find its customer, package,
+   text and named owner under open crew blockers on the manager's Home.
+   Open **Mark resolved**, cancel and verify the blocker stays. Confirm
+   resolution, reload Home and check that the open entry is gone. Reopen
+   the package and find the original blocker with its resolver and time.
    Leave the package in progress. No real delivery or call is needed.
 2. With both a claimable and a deposit-held handoff in the same location,
    check that **Ready to take** appears first even if a held handoff is

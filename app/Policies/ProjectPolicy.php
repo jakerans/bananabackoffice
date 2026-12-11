@@ -155,6 +155,14 @@ class ProjectPolicy
             && ($project->production_manager_id === $user->id || $user->hasPermissionAt(Permission::ManageProjects, $project->location));
     }
 
+    public function resolveCrewBlocker(User $user, Project $project): bool
+    {
+        return $project->production_manager_id === $user->id
+            && ! $project->awaiting_deposit
+            && $this->managePreProduction($user, $project)
+            && $user->hasPermissionAt(Permission::ProductionAccess, $project->location);
+    }
+
     /**
      * Determine whether the user can add or remove photos of the work on the
      * Project: its Production Manager, or a manager where it is

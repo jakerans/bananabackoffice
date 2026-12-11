@@ -2,8 +2,11 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 use LogicException;
 
@@ -18,10 +21,31 @@ use LogicException;
  * @property string $recorded_by_name
  * @property Carbon $created_at
  * @property-read Attachment|null $photo
+ * @property-read WorkPackage $workPackage
+ * @property-read WorkPackageBlockerResolution|null $resolution
  */
 class WorkPackageDailyUpdate extends Model
 {
     public const int NOTE_LENGTH = 2000;
+
+    /** @param Builder<self> $query */
+    #[Scope]
+    protected function openBlockers(Builder $query): void
+    {
+        $query->whereNotNull('blocker')->whereRaw("trim(blocker) <> ''")->whereDoesntHave('resolution');
+    }
+
+    /** @return BelongsTo<WorkPackage, $this> */
+    public function workPackage(): BelongsTo
+    {
+        return $this->belongsTo(WorkPackage::class);
+    }
+
+    /** @return HasOne<WorkPackageBlockerResolution, $this> */
+    public function resolution(): HasOne
+    {
+        return $this->hasOne(WorkPackageBlockerResolution::class, 'daily_update_id');
+    }
 
     protected static function booted(): void
     {

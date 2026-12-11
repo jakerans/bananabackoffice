@@ -5089,6 +5089,20 @@ download name and on every printed page. A change to arrival arrangements
 after delivery calls for sending the updated order. Progress photos and
 the walkthrough remain optional references and do not reopen acceptance.
 
+## Open crew blockers on Production Home (2026-12-11)
+
+Jacob approved showing blockers from crew daily updates on the assigned
+Production Manager's Home. Show the customer, work package, original
+blocker and manager's name. A blocker already in an update follows the
+same rule as a new one. Later updates and a change of day leave it open.
+Ownership follows the job's current Production Manager.
+
+The assigned manager marks a specific blocker resolved from Home. Show
+the blocker being confirmed and keep Cancel available. A confirmed
+resolution clears that blocker and preserves its text, who resolved it
+and when in the job history. It changes no crew dates, completion state
+or work order and sends no message.
+
 ## Future decisions already constrained by the brief
 
 - Estimates hold any number of named, ordered options. No fixed tiers.

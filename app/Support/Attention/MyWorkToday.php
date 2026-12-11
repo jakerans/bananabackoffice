@@ -21,6 +21,7 @@ use App\Models\ProjectPayment;
 use App\Models\Proposal;
 use App\Models\User;
 use App\Models\WorkPackage;
+use App\Models\WorkPackageDailyUpdate;
 use App\Support\Access\LocationContext;
 use App\Support\Customers\LeadJourneyStep;
 use App\Support\Projects\JobCosting;
@@ -355,6 +356,18 @@ final readonly class MyWorkToday
         return $starts;
     }
 
+    /** @return Builder<WorkPackageDailyUpdate> Crew updates the assigned manager can act on in the current location. */
+    public function assignedCrewUpdates(): Builder
+    {
+        $locations = $this->viewer->hasPermissionIn(Permission::ProductionAccess, $this->context)
+            ? $this->locations(Permission::ProductionAccess) : [];
+
+        return WorkPackageDailyUpdate::query()
+            ->whereHas('workPackage.project', fn (Builder $jobs) => $jobs->standing()->releasedToProduction()->visibleOnJourneyTo($this->viewer)
+                ->whereIn('location_id', $locations)->where('production_manager_id', $this->viewer->id))
+            ->with(['workPackage.project.account', 'workPackage.project.location']);
+    }
+
     /** @return list<array{customer:string, package:string, author:string, url:string}> */
     public function updatedCrewsToday(): array
     {
@@ -368,6 +381,7 @@ final readonly class MyWorkToday
         }
 
         $packages = WorkPackage::query()->whereNotNull('work_started_on')->whereNull('work_finished_on')
+            ->whereDoesntHave('dailyUpdates', fn (Builder $entries) => $entries->openBlockers())
             ->whereHas('project', fn (Builder $job) => $job->standing()->releasedToProduction()->visibleOnJourneyTo($this->viewer)
                 ->where('production_manager_id', $this->viewer->id)->whereHas('handoff'))
             ->where(function (Builder $query) use ($days): void {

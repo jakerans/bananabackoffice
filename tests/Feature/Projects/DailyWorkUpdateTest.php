@@ -2,6 +2,7 @@
 
 use App\Actions\Projects\LogDailyWorkUpdate;
 use App\Actions\Projects\RecordWork;
+use App\Actions\Projects\ResolveWorkPackageBlocker;
 use App\Enums\AuditAction;
 use App\Enums\Role;
 use App\Models\AuditEvent;
@@ -64,6 +65,20 @@ test('the customer page opens the right update form and keeps the local day, aut
     Livewire::actingAs($this->dana)->withQueryParams(['daily_update' => $this->crew->id])
         ->test('pages::projects.work', ['project' => $this->job, 'journeyAccountId' => $this->job->account_id])
         ->assertDontSeeHtml('wire:init="openDailyUpdate(');
+});
+
+test('the package history keeps the original blocker and identifies its owner and eventual resolver', function () {
+    $manager = User::factory()->withRoleAt(Role::LocationManager, $this->branch)->create();
+    $entry = app(LogDailyWorkUpdate::class)->handle($this->job, $this->crew->id, 'First coat complete.', 'The entry bench needs moving.', null, $manager);
+    $history = fn () => Livewire::actingAs($this->dana)->test('pages::projects.work', ['project' => $this->job, 'journeyAccountId' => $this->job->account_id]);
+
+    $history()->assertSeeInOrder([$manager->name, 'First coat complete.', 'Open blocker', 'Owner · '.$this->dana->name, 'The entry bench needs moving.']);
+
+    app(ResolveWorkPackageBlocker::class)->handle($this->job, $this->crew->id, $entry->id, $this->dana);
+    $history()->assertDontSee('Open blocker')->assertSeeInOrder([$manager->name, 'First coat complete.', 'Resolved blocker',
+        'Resolved by '.$this->dana->name, now()->timezone(config('app.display_timezone'))->format('M j, Y g:i A T'), 'The entry bench needs moving.']);
+    $this->actingAs($this->dana)->get(route('projects.work-order', [$this->job, $this->crew]))
+        ->assertOk()->assertSee('Studio walls')->assertDontSee('The entry bench needs moving.')->assertDontSee('First coat complete.');
 });
 
 test('an incomplete or invalid daily update is refused without saving its note or file', function (string $done, string $blocker, bool $badPhoto, string $error) {

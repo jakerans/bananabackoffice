@@ -2,6 +2,10 @@
 
 ## Where we are
 
+**Open crew blockers (2026-12-11).** A Production Manager can see and
+resolve the blockers they own from Home. Each stays open across daily
+updates until explicitly resolved. See the [crew blocker decision](decisions.md#open-crew-blockers-on-production-home-2026-12-11).
+
 **Daily updates and first-day crew copies (2026-12-11).** Production can
 share the arrival window and a designated access contact on a numbered
 crew copy. From Home, a manager can record daily progress and see who

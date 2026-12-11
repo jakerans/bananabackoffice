@@ -171,7 +171,7 @@ new class extends Component {
     #[Computed]
     public function project(): Project
     {
-        return Project::query()->with(['location', 'handoff', 'proposal.agreement', 'contact', 'account', 'workPackages.windows', 'workPackages.schedules', 'workPackages.payouts', 'workPackages.awards.subcontractor', 'workPackages.extensions', 'workPackages.revisions.changeOrder', 'workPackages.dailyUpdates.photo'])->findOrFail($this->projectId);
+        return Project::query()->with(['location', 'handoff', 'proposal.agreement', 'contact', 'account', 'workPackages.windows', 'workPackages.schedules', 'workPackages.payouts', 'workPackages.awards.subcontractor', 'workPackages.extensions', 'workPackages.revisions.changeOrder', 'workPackages.dailyUpdates.photo', 'workPackages.dailyUpdates.resolution'])->findOrFail($this->projectId);
     }
 
     #[Computed]
@@ -1014,8 +1014,17 @@ new class extends Component {
                                             <li class="rounded-lg bg-card p-3 text-sm" wire:key="daily-update-{{ $entry->id }}">
                                                 <p class="font-medium">{{ $entry->work_day->format('M j, Y') }} &middot; {{ $entry->recorded_by_name }}</p>
                                                 <p class="whitespace-pre-line break-words">{{ $entry->work_done }}</p>
-                                                @if ($entry->blocker !== null)
-                                                    <p class="whitespace-pre-line break-words"><strong>{{ __('Blocker') }}</strong> &middot; {{ $entry->blocker }}</p>
+                                                @if (filled($entry->blocker))
+                                                    <div id="crew-blocker-{{ $entry->id }}" class="mt-2 scroll-mt-20">
+                                                        @if ($entry->resolution === null)
+                                                            <flux:badge size="sm" color="amber">{{ __('Open blocker') }}</flux:badge>
+                                                            <span>{{ $project->production_manager_id === null ? __('No Production Manager assigned') : __('Owner · :name', ['name' => $project->production_manager_name ?? __('Production Manager')]) }}</span>
+                                                        @else
+                                                            <flux:badge size="sm" color="green">{{ __('Resolved blocker') }}</flux:badge>
+                                                            <span>{{ __('Resolved by :name', ['name' => $entry->resolution->resolved_by_name]) }} &middot; <x-local-time :at="$entry->resolution->resolved_at" /></span>
+                                                        @endif
+                                                        <p class="whitespace-pre-line break-words">{{ $entry->blocker }}</p>
+                                                    </div>
                                                 @endif
                                                 @if ($entry->photo !== null)
                                                     <flux:link href="{{ route('attachments.open', $entry->photo) }}" target="_blank" rel="noopener">{{ __('Progress photo') }} · {{ $entry->photo->original_name }}</flux:link>

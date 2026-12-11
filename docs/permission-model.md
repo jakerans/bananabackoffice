@@ -635,6 +635,9 @@ Rules:
     decision 144) follow the same rule as the colors, and only while the job
     is ready to schedule; everyone else who may see the Project reads them.
     **Confirming dates and rescheduling** (step 11b) follow the same rule.
+    **Resolving a daily crew blocker** belongs to the currently assigned
+    Production Manager with Production access at the job's Location. Home
+    uses the same ownership and location checks when recording resolution.
 26. **Estimates** (`EstimatePolicy`, slice 31 step 31c, decision 204). Anyone
     who may see the Lead sees its estimates, read-only. Building one follows
     rule 19: a manager where the Lead is, or the salesperson the Lead is with.

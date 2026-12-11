@@ -115,6 +115,7 @@ enum AuditAction: string
     case ProjectWorkOrderSent = 'project.work_order_sent';
     case ProjectWorkStarted = 'project.work_started';
     case ProjectDailyUpdateLogged = 'project.daily_update_logged';
+    case ProjectCrewBlockerResolved = 'project.crew_blocker_resolved';
     case ProjectWorkFinished = 'project.work_finished';
     case ProjectWorkExtended = 'project.work_extended';
     case ProjectInspected = 'project.inspected';

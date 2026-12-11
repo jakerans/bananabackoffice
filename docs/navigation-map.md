@@ -32,6 +32,10 @@ claimable handoffs ahead of those waiting on Finance for a deposit.
 After signoff, Production and Finance can each find their outstanding
 closeout work from Home.
 
+Home also lists open crew blockers for the job's assigned Production
+Manager in the selected location view. Each entry names the owner and
+offers **Mark resolved**. The original daily update keeps the outcome.
+
 **Production welcome call, 2026-12-10.** On Home or the Customer page,
 **Prepare welcome call** opens the assigned job's call preparation.
 The Production Manager can choose **Call {contact}** to dial, then

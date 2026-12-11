@@ -1505,6 +1505,10 @@ what got done, any blocker and an optional Progress photo from Home. Keep
 the daily written update on the job. Home shows who updated the crew today
 and prompts again on the next local day while work continues.
 
+An open blocker in a daily update remains on the assigned Production
+Manager's Home until the manager confirms its resolution. The package
+history preserves both the update and its resolution.
+
 Each new feature identifies its responsible role, customer stage, entry
 condition and destination after save. Name actions that actually send
 customer communication separately from actions that record a conversation.
