@@ -468,7 +468,14 @@ new class extends Component {
             :confirm-label="__('Approve')"
             confirm-variant="primary"
             :error="['jobCosting']"
-        />
+        >
+            @if ($missing->isNotEmpty())
+                <flux:text>
+                    {{ trans_choice(':count cost totaling :total still needs a receipt.|:count costs totaling :total still need receipts.', $missing->count(), ['total' => Money::format($missing->sum('amount_cents'))]) }}
+                    {{ __('You can approve now and attach receipts later.') }}
+                </flux:text>
+            @endif
+        </x-confirmation-modal>
 
         <x-confirmation-modal
             name="close-job"

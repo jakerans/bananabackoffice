@@ -15,6 +15,8 @@ use App\Models\ProjectAccuracyStrike;
 use App\Models\User;
 use App\Support\Projects\JobCosting;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
@@ -153,6 +155,7 @@ test('the job offers Finance the approval, the close and the reopening in turn',
 
     $card()->assertSeeHtml('data-test="approve-job-costing"')
         ->call('openApprove')
+        ->assertSeeInOrder(['Approve the final gross margin?', '1 cost totaling $400 still needs a receipt.', 'You can approve now and attach receipts later.'])
         ->call('approve')
         ->assertHasNoErrors()
         ->assertSee('Final gross margin, approved by Fran Finance: $3,800 (45%)')
@@ -170,6 +173,25 @@ test('the job offers Finance the approval, the close and the reopening in turn',
     Livewire::actingAs($this->pat)->test('pages::projects.job-costing', ['project' => $this->project])
         ->assertDontSeeHtml('data-test="approve-job-costing"')
         ->assertDontSeeHtml('data-test="add-job-cost"');
+});
+
+test('the margin confirmation totals only active costs still awaiting receipts', function () {
+    Storage::fake('files');
+    $finance = app(ReconcileJobCosts::class);
+    $rental = $finance->addCost($this->project, 'rental', '32.40', 'Tool rental', '2026-11-20', null, 'Late rental bill.', $this->fran);
+    $voided = $finance->addCost($this->project, 'other', '10', 'Supplier', '2026-11-20', null, 'Delivery fee.', $this->fran);
+    $finance->voidCostAsFinance($this->project, $voided->id, 'Fee waived.', $this->fran);
+
+    $confirmation = fn () => Livewire::actingAs($this->fran)->test('pages::projects.job-costing', ['project' => $this->project])->call('openApprove');
+    $confirmation()->assertSee('2 costs totaling $432.40 still need receipts.');
+
+    $record = app(RecordJobCosts::class);
+    $record->attachReceipt($this->project, $rental->id, UploadedFile::fake()->image('rental.jpg'), $this->pat);
+    $confirmation()->assertSee('1 cost totaling $400 still needs a receipt.');
+
+    $materials = $this->project->costs()->where('kind', 'materials')->sole();
+    $record->attachReceipt($this->project, $materials->id, UploadedFile::fake()->image('materials.jpg'), $this->pat);
+    $confirmation()->assertDontSee('You can approve now and attach receipts later.');
 });
 
 test('Finance > Job Costing lists what waits, at the Locations the person has Finance for', function () {

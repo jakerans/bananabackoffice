@@ -40,6 +40,8 @@ the number at the costing heading. Record sample costs, choose **Review submissi
    cost submission and Finance's billing, margin approval and close.
    Verify that paying the invoice leaves the financial close visible.
 
+On a submitted sample job with outstanding receipts, choose **Approve final gross margin**. Match the count and total in the confirmation to the costs missing receipts. Approve and check the approved margin, the receipt actions and the remaining invoice task on Finance Home.
+
 ## Reviewing the Production Manager's Home priorities
 
 1. As a sample Production Manager, open Home with an assigned, scheduled

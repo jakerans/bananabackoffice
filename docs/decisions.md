@@ -5133,6 +5133,8 @@ phone. The existing in-person requirement and open-punch rules still apply.
 
 Jacob approved grouping final invoice review and final gross margin approval under **With Finance**. After cost submission, when both are outstanding, the selected job names Finance at its location and shows both tasks together. Finance can do either first. The Finance Home button, **Review invoice and margin**, opens the same job under the **With Finance** heading. When only one task remains, the existing billing and costing workflows continue.
 
+When costs still need receipts, the margin approval confirmation shows how many, their combined dollar amount and that receipts can be attached after approval.
+
 ## Future decisions already constrained by the brief
 
 - Estimates hold any number of named, ordered options. No fixed tiers.
