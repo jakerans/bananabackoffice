@@ -40,7 +40,7 @@ final class Payments
     public const int COLLECTIONS_DAYS = 30;
 
     /** The days after the final invoice it is chased: daily for three days, on the due day and day 14, then weekly. */
-    public const array CHASE_DAYS = [1, 2, 3, 7, 14];
+    public const array CHASE_DAYS = [1, 2, 3, 7, 14, 21, 28];
 
     /** The states, with how each is said, in English. */
     public const array STATES = [
@@ -135,16 +135,27 @@ final class Payments
      */
     public function isToChaseToday(): bool
     {
-        $days = $this->daysSinceFinal();
+        return $this->nextFollowUpOn()?->isSameDay(RoughTimeframe::today($this->project->location)) === true;
+    }
 
-        if (! $this->hasOpenBalance() || $days === null || $days >= self::COLLECTIONS_DAYS) {
-            return false;
+    public function nextFollowUpOn(): ?CarbonImmutable
+    {
+        $final = $this->final();
+        if ($final === null || ! $this->hasOpenBalance()) {
+            return null;
         }
 
-        $chaseDay = in_array($days, self::CHASE_DAYS, true) || ($days > 14 && ($days - 14) % 7 === 0);
-        $today = RoughTimeframe::today($this->project->location)->toDateString();
+        $today = RoughTimeframe::today($this->project->location);
+        $contactedToday = $this->contacts->contains(fn (ProjectCollectionContact $contact): bool => $contact->contacted_on->isSameDay($today));
+        $issued = CarbonImmutable::instance($final->sent_on);
+        foreach (self::CHASE_DAYS as $offset) {
+            $date = $issued->addDays($offset);
+            if ($date->isAfter($today) || ($date->isSameDay($today) && ! $contactedToday)) {
+                return $date;
+            }
+        }
 
-        return $chaseDay && ! $this->contacts->contains(fn (ProjectCollectionContact $contact): bool => $contact->contacted_on->toDateString() === $today);
+        return null;
     }
 
     /**

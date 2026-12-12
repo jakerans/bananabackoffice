@@ -117,15 +117,25 @@ class ProjectInvoice extends Model
 
     public function quickBooksDeliverySummary(): ?string
     {
-        if ($this->quickbooks_invoice_id === null) {
+        $delivery = $this->quickBooksDeliveryStatus();
+        if ($delivery === null) {
             return null;
         }
 
         return __(':invoice #:number · :delivery · Issued :day', [
             'invoice' => __($this->label()),
             'number' => $this->number,
-            'delivery' => $this->quickbooks_emailed_at === null ? __('Created, not emailed') : __('Emailed by QuickBooks'),
+            'delivery' => $delivery,
             'day' => $this->sent_on->format('M j, Y'),
         ]);
+    }
+
+    public function quickBooksDeliveryStatus(): ?string
+    {
+        if ($this->quickbooks_invoice_id === null) {
+            return null;
+        }
+
+        return $this->quickbooks_emailed_at === null ? __('Created, not emailed') : __('Emailed by QuickBooks');
     }
 }

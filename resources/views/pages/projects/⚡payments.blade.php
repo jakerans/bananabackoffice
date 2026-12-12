@@ -77,6 +77,9 @@ new class extends Component {
     /** A note about a contact with the customer about the balance (step 17c). */
     public string $contactNote = '';
 
+    #[Locked]
+    public ?int $contactInvoiceId = null;
+
     /**
      * A change order was signed (slice 18): the final invoice's suggestion
      * follows the contract total.
@@ -145,10 +148,37 @@ new class extends Component {
         return Gate::allows('changeDeposit', $this->project);
     }
 
-    public function openContact(): void
+    /** @return array{name: string, phone: ?string} */
+    #[Computed]
+    public function followUpCall(): array
+    {
+        $job = $this->project;
+        $person = $job->contact ?? $job->lead?->contact;
+        if ($person?->isArchived()) {
+            $person = null;
+        }
+        if ($person === null && Auth::user()->can('view', $job->account)) {
+            $person = $job->account->contactLinks()->where('is_primary', true)->whereNull('archived_at')
+                ->whereHas('contact', fn ($query) => $query->whereNull('archived_at'))->with('contact')->first()?->contact;
+        }
+
+        $phone = $person?->phone_normalized ?? $person?->phone ?? $person?->alternate_phone_normalized ?? $person?->alternate_phone;
+        if (filled($phone)) {
+            return ['name' => $person->first_name ?: ($person->fullName() ?? $job->account->display_name), 'phone' => $phone];
+        }
+
+        return [
+            'name' => filled($job->lead?->inquiry_name) ? \Illuminate\Support\Str::before($job->lead->inquiry_name, ' ') : $job->account->display_name,
+            'phone' => $job->lead?->inquiry_phone_normalized ?? $job->lead?->inquiry_phone,
+        ];
+    }
+
+    public function openContact(?int $invoiceId = null): void
     {
         $this->authorize('recordPayments', $this->project);
 
+        $this->contactInvoiceId = $this->standing->final()?->id ?? abort(409, __('This invoice was changed since. Reload the page.'));
+        abort_if($invoiceId !== null && $this->contactInvoiceId !== $invoiceId, 409, __('This invoice was changed since. Reload the page.'));
         $this->contactNote = '';
         $this->resetValidation();
 
@@ -157,8 +187,9 @@ new class extends Component {
 
     public function saveContact(RecordPayments $recordPayments): void
     {
-        $recordPayments->recordContact($this->project, $this->contactNote, Auth::user());
+        $recordPayments->recordContact($this->project, $this->contactNote, Auth::user(), $this->contactInvoiceId ?? abort(409));
 
+        $this->contactInvoiceId = null;
         $this->done('collection-contact', __('Contact recorded.'));
     }
 
@@ -548,37 +579,6 @@ new class extends Component {
         </div>
     @endif
 
-    {{-- The final balance: when it is due, whether it is late or with Collections, and who contacted the customer (step 17c). --}}
-    @if ($standing->hasOpenBalance())
-        <div class="flex flex-wrap items-start justify-between gap-3 rounded-lg p-3 {{ $standing->isLate() ? 'bg-rose-50' : 'bg-zinc-50' }}" data-test="balance-due">
-            <div class="flex min-w-56 flex-1 flex-col gap-1 text-sm">
-                <span class="flex flex-wrap items-center gap-2 text-ink">
-                    @if ($standing->inCollections())
-                        <flux:badge size="sm" color="rose" data-test="balance-collections">{{ __('Collections') }}</flux:badge>
-                        {{ __('Still owed :days days after the final invoice: Finance chases it now.', ['days' => $standing->daysSinceFinal()]) }}
-                    @elseif ($standing->isLate())
-                        <flux:badge size="sm" color="rose" data-test="balance-late">{{ __('Late') }}</flux:badge>
-                        {{ __('The balance was due on :day. A late fee applies; add it to the invoice in QuickBooks.', ['day' => $standing->balanceDueOn()->format('M j, Y')]) }}
-                    @else
-                        {{ __('The balance is due on :day.', ['day' => $standing->balanceDueOn()->format('M j, Y')]) }}
-                    @endif
-                </span>
-                @if ($standing->isToChaseToday())
-                    <span class="text-amber-700" data-test="balance-chase-today">{{ __('Contact the customer about it today.') }}</span>
-                @endif
-                @foreach ($standing->contacts->take(5) as $contact)
-                    <span wire:key="contact-{{ $contact->id }}" class="text-zinc-600" data-test="balance-contact">
-                        {{ __('Contacted :day by :name', ['day' => $contact->contacted_on->format('M j'), 'name' => $contact->recorded_by_name ?? __('Unknown')]) }}@if ($contact->note !== null): &ldquo;{{ $contact->note }}&rdquo;@endif
-                    </span>
-                @endforeach
-            </div>
-
-            @if ($mayRecord)
-                <flux:button size="sm" variant="ghost" icon="phone" wire:click="openContact" data-test="record-contact">{{ __('Record a contact') }}</flux:button>
-            @endif
-        </div>
-    @endif
-
     @if ($awaiting > 0)
         <flux:text class="text-sm text-amber-700" data-test="payment-awaiting">{{ __(':amount in cash or check waits for Finance\'s approval.', ['amount' => Money::format($awaiting)]) }}</flux:text>
     @endif
@@ -592,7 +592,7 @@ new class extends Component {
                     $owed = $invoice->amount_cents - $standing->paidOnCents($invoice, withAwaiting: true);
                 @endphp
 
-                <li wire:key="invoice-{{ $invoice->id }}" class="flex flex-col gap-2 py-3 first:pt-0 last:pb-0" data-test="invoice" data-kind="{{ $invoice->kind }}">
+                <li id="invoice-{{ $invoice->id }}" wire:key="invoice-{{ $invoice->id }}" class="flex scroll-mt-20 flex-col gap-2 py-3 first:pt-0 last:pb-0" data-test="invoice" data-kind="{{ $invoice->kind }}">
                     <div class="flex flex-wrap items-start justify-between gap-3">
                         <div class="flex min-w-64 flex-1 flex-col">
                             <span class="font-semibold {{ $invoice->isVoided() ? 'text-zinc-500 line-through' : 'text-ink' }}">
@@ -620,6 +620,47 @@ new class extends Component {
                             </div>
                         @endif
                     </div>
+
+                    {{-- The final balance: when it is due, whether it is late or with Collections, and who contacted the customer (step 17c). --}}
+                    @if ($invoice->is($standing->final()) && $standing->hasOpenBalance())
+                        <div class="flex flex-wrap items-start justify-between gap-3 rounded-lg p-3 {{ $standing->isLate() ? 'bg-rose-50' : 'bg-zinc-50' }}" data-test="balance-due">
+                            <div class="flex min-w-56 flex-1 flex-col gap-1 text-sm">
+                                <span class="flex flex-wrap items-center gap-2 text-ink">
+                                    @if ($standing->inCollections())
+                                        <flux:badge size="sm" color="rose" data-test="balance-collections">{{ __('Collections') }}</flux:badge>
+                                        {{ __('Still owed :days days after the final invoice: Finance chases it now.', ['days' => $standing->daysSinceFinal()]) }}
+                                    @elseif ($standing->isLate())
+                                        <flux:badge size="sm" color="rose" data-test="balance-late">{{ __('Late') }}</flux:badge>
+                                        {{ __('The balance was due on :day. A late fee applies; add it to the invoice in QuickBooks.', ['day' => $standing->balanceDueOn()->format('M j, Y')]) }}
+                                    @else
+                                        {{ __('The balance is due on :day.', ['day' => $standing->balanceDueOn()->format('M j, Y')]) }}
+                                    @endif
+                                </span>
+                                @if ($standing->isToChaseToday())
+                                    <span class="text-amber-700" data-test="balance-chase-today">{{ __('Contact the customer about it today.') }}</span>
+                                @elseif ($followUp = $standing->nextFollowUpOn())
+                                    <span>{{ __('Next follow-up :date', ['date' => $followUp->format('M j, Y')]) }}</span>
+                                @endif
+                                @foreach ($standing->contacts->take(5) as $contact)
+                                    <span wire:key="contact-{{ $contact->id }}" class="text-zinc-600" data-test="balance-contact">
+                                        {{ __('Contacted :day by :name', ['day' => $contact->contacted_on->format('M j'), 'name' => $contact->recorded_by_name ?? __('Unknown')]) }}@if ($contact->note !== null): &ldquo;{{ $contact->note }}&rdquo;@endif
+                                    </span>
+                                @endforeach
+                            </div>
+
+                            @if ($mayRecord)
+                                @php($call = $this->followUpCall)
+                                <div class="flex flex-wrap items-center gap-2">
+                                    @if (filled($call['phone']))
+                                        <flux:button size="sm" icon="phone" :href="'tel:'.$call['phone']">{{ __('Call :name', ['name' => $call['name']]) }}</flux:button>
+                                    @else
+                                        <span class="text-sm">{{ __('No phone number on file.') }}</span>
+                                    @endif
+                                    <flux:button size="sm" wire:click="openContact({{ $invoice->id }})" data-test="record-contact">{{ __('Log outcome') }}</flux:button>
+                                </div>
+                            @endif
+                        </div>
+                    @endif
 
                     @if ($invoice->payments->isNotEmpty())
                         <ul class="flex flex-col gap-2 rounded-lg bg-zinc-50 p-3" data-test="payments">
@@ -775,18 +816,18 @@ new class extends Component {
         <flux:modal name="collection-contact" class="w-full max-w-lg">
             <form wire:submit="saveContact" class="flex flex-col gap-5">
                 <div>
-                    <flux:heading size="lg">{{ __('Record a contact') }}</flux:heading>
-                    <flux:subheading>{{ __('You contacted the customer about the balance today. It comes off today\'s list.') }}</flux:subheading>
+                    <flux:heading size="lg">{{ __('Log outcome') }}</flux:heading>
+                    <flux:subheading>{{ __('Record what happened when you contacted the customer about final invoice #:number.', ['number' => $standing->final()?->number]) }}</flux:subheading>
                 </div>
 
-                <flux:textarea wire:model="contactNote" rows="2" :label="__('Note (optional)')" :placeholder="__('Left a voicemail, promised to pay Friday...')" data-test="contact-note" />
+                <flux:textarea wire:model="contactNote" rows="2" :label="__('Outcome (optional)')" :placeholder="__('Left a voicemail, promised to pay Friday...')" data-test="contact-note" />
 
                 <div class="flex justify-end gap-2">
                     <flux:modal.close>
                         <flux:button type="button" variant="ghost">{{ __('Cancel') }}</flux:button>
                     </flux:modal.close>
 
-                    <flux:button type="submit" variant="primary" data-test="save-contact">{{ __('Record') }}</flux:button>
+                    <flux:button type="submit" variant="primary" data-test="save-contact">{{ __('Save outcome') }}</flux:button>
                 </div>
             </form>
         </flux:modal>

@@ -160,6 +160,24 @@ test('the Workspace lists the balances to chase today, and none on other days', 
     $workspace()->assertDontSeeHtml('data-test="workspace-to-chase"');
 });
 
+test('Home opens the assigned manager’s next follow-up at the final invoice and advances after contact', function () {
+    $this->project->lead->contact->forceFill(['first_name' => 'Morgan', 'phone' => '202-555-0148', 'phone_normalized' => '+12025550148'])->save();
+    $url = route('projects.show', ['project' => $this->project, 'queue' => 'home']).'#invoice-'.$this->final->id;
+    $home = fn (User $user) => $this->actingAs($user)->get(route('dashboard'))->assertOk();
+
+    $home($this->pat)->assertSee('Follow up Nov 3')->assertSee($url)->assertSee('Follow up on invoice #1077');
+    $other = User::factory()->withRoleAt(Role::ProductionManager, $this->lakeview)->create();
+    $home($other)->assertDontSee($url);
+    $this->travelTo('2026-11-03 15:00:00');
+    Livewire::actingAs($this->pat)->test('pages::projects.payments', ['project' => $this->project])
+        ->assertSeeInOrder(['id="invoice-'.$this->final->id.'"', 'Final invoice #1077', 'tel:+12025550148', 'Call Morgan', 'Log outcome'], false)
+        ->call('openContact', $this->final->id)->set('contactNote', 'Left a voicemail.')->call('saveContact')->assertHasNoErrors()
+        ->assertSee('Next follow-up Nov 4, 2026');
+    $home($this->pat)->assertSee('Follow up Nov 4')->assertDontSee('Follow up Nov 3');
+    app(RecordPayments::class)->recordPayment($this->project, $this->final->id, '4,562.75', 'ach', '2026-11-03', 'ach_1077', null, $this->fran);
+    $home($this->pat)->assertDontSee($url);
+});
+
 /*
 |--------------------------------------------------------------------------
 | Finance > Receivables

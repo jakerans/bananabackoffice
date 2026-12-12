@@ -5139,6 +5139,8 @@ Finance Home keeps every signed-off job in the selected location scope visible u
 
 Receivables shows **Created, not emailed** for a QuickBooks invoice until QuickBooks records its email. It shows the issue date separately from delivery.
 
+The assigned Production Manager's Home shows the next scheduled final-balance follow-up, its date, job number, balance and available QuickBooks delivery status. The action opens that invoice with the customer's call link and **Log outcome** together. Logging a contact uses the existing collection schedule and history.
+
 ## Future decisions already constrained by the brief
 
 - Estimates hold any number of named, ordered options. No fixed tiers.

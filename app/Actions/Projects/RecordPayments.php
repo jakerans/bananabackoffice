@@ -169,10 +169,14 @@ class RecordPayments
      * @throws ValidationException
      * @throws AuthorizationException
      */
-    public function recordContact(Project $project, ?string $note, User $actor): ProjectCollectionContact
+    public function recordContact(Project $project, ?string $note, User $actor, ?int $invoiceId = null): ProjectCollectionContact
     {
-        return $this->held($project, $actor, 'recordPayments', function (Project $project) use ($note, $actor): ProjectCollectionContact {
-            if (! Payments::for($project)->hasOpenBalance()) {
+        return $this->held($project, $actor, 'recordPayments', function (Project $project) use ($note, $actor, $invoiceId): ProjectCollectionContact {
+            $standing = Payments::for($project);
+            if ($invoiceId !== null && $standing->final()?->id !== $invoiceId) {
+                throw ValidationException::withMessages(['contactNote' => __('The final invoice changed. Reopen the current invoice to log an outcome.')]);
+            }
+            if (! $standing->hasOpenBalance()) {
                 throw ValidationException::withMessages(['contactNote' => __('Nothing is owed on the final invoice.')]);
             }
 

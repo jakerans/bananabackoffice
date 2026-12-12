@@ -56,7 +56,7 @@ final readonly class MyWorkToday
             $tasks = $this->salesTasks();
         }
         if ($this->viewer->hasPermissionIn(Permission::ProductionAccess, $this->context)) {
-            $tasks = [...$tasks, ...$this->jobs(), ...$this->unclaimedHandoffs()];
+            $tasks = [...$tasks, ...$this->jobs(), ...$this->unclaimedHandoffs(), ...$this->invoiceFollowUps()];
         }
         if ($this->viewer->hasPermissionIn(Permission::FinanceAccess, $this->context)) {
             $tasks = [...$tasks, ...$this->billing()];
@@ -468,6 +468,34 @@ final readonly class MyWorkToday
     {
         return ['customer' => $job->customerAndJobNumber(), 'customerUrl' => $this->projectCustomerUrl($job), 'action' => $action,
             'detail' => $job->title.' · '.$job->location->name, 'url' => ProjectQueueReturn::carry($url, ['queue' => 'home'])];
+    }
+
+    /** @return list<Task> */
+    private function invoiceFollowUps(): array
+    {
+        $jobs = Project::query()->standing()->visibleOnJourneyTo($this->viewer)
+            ->whereIn('location_id', $this->locations(Permission::ProductionAccess))
+            ->where('production_manager_id', $this->viewer->id)
+            ->whereHas('invoices', fn (Builder $invoices) => $invoices->where('kind', ProjectInvoice::KIND_FINAL)
+                ->whereNull('voided_at')->where('sent_on', '>=', now()->subDays(Payments::COLLECTIONS_DAYS)->toDateString()))
+            ->with(['account', 'location'])->lazyById(50);
+
+        $byDay = [];
+        foreach ($jobs as $job) {
+            $standing = Payments::for($job);
+            $date = $standing->nextFollowUpOn();
+            $invoice = $standing->final();
+            if ($date === null || $invoice === null || ! $this->viewer->can('recordPayments', $job)) {
+                continue;
+            }
+
+            $task = $this->jobTask($job, __('Follow up on invoice #:number', ['number' => $invoice->number]), route('projects.show', $job).'#invoice-'.$invoice->id);
+            $task['status'] = implode(' · ', array_filter([__('Follow up :date', ['date' => $date->format('M j')]), $standing->balance(), $invoice->quickBooksDeliveryStatus()]));
+            $byDay[$date->toDateString()][] = $task;
+        }
+        ksort($byDay);
+
+        return array_merge([], ...array_values($byDay));
     }
 
     /**
