@@ -136,6 +136,7 @@ test('after signoff payment and an open warranty case keep their own owners', fu
 });
 
 test('submitted costs and a missing final invoice share one Finance handoff for the selected job', function () {
+    $this->travelTo('2026-12-11 17:00:00');
     $this->job->forceFill(['production_manager_id' => $this->pm->id, 'production_manager_name' => $this->pm->name, 'production_state' => ProjectProductionState::SignedOff])->save();
     app(RecordJobCosts::class)->submit($this->job, $this->pm);
     $job = $this->job->fresh();
@@ -153,8 +154,17 @@ test('submitted costs and a missing final invoice share one Finance handoff for 
         ->assertDontSee('Next: Final invoice');
 
     app(ReconcileJobCosts::class)->approve($job, $this->finance);
-    $this->get(route('dashboard'))->assertSee('Review final billing')->assertDontSee('Review invoice and margin');
+    $older = [];
+    foreach ([2, 1] as $daysAgo) {
+        $older[] = soldProject($this->branch, $this->rep, ['account_id' => $job->account_id, 'production_state' => ProjectProductionState::SignedOff, 'sold_at' => now()->subDays($daysAgo)]);
+    }
+    $paymentUrl = route('projects.show', ['project' => $job, 'queue' => 'home']).'#project-step-payments';
+    $this->get(route('dashboard'))->assertSeeInOrder([$older[0]->customerAndJobNumber(), $older[1]->customerAndJobNumber(), $job->customerAndJobNumber(), $paymentUrl, 'Review final billing'])
+        ->assertDontSee('Review invoice and margin');
     expect(JobJourneyStep::for($job->fresh(), $this->finance)['action'])->toBe('Review final billing');
+
+    app(RecordPayments::class)->recordInvoice($job, 'final', 'F-13', '500', '2026-12-11', $this->finance);
+    $this->get(route('dashboard'))->assertDontSee($paymentUrl)->assertSee($older[0]->customerAndJobNumber())->assertSee($older[1]->customerAndJobNumber());
 });
 
 test('a job can return only to an authorized queue and carries the selected calendar week through a task', function () {

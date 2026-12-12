@@ -320,7 +320,7 @@ test('production sees its released assigned work and finance can open final bill
     $this->actingAs($pm)->get(route('dashboard'))->assertOk()->assertSeeInOrder([$customerJob($ready), $ready->account->display_name, 'Prepare welcome call'])
         ->assertSee('Ready exterior')->assertSee('#project-step-welcome')->assertDontSee('Held fence')->assertDontSee('Review final billing');
     $this->actingAs($finance)->get(route('dashboard'))->assertOk()->assertSeeInOrder([$customerJob($finished), $finished->account->display_name, 'Review final billing'])
-        ->assertSeeHtml(route('projects.show', $finished).'#project-step-payments')->assertDontSee('Prepare welcome call');
+        ->assertSeeHtml(route('projects.show', ['project' => $finished, 'queue' => 'home']).'#project-step-payments')->assertDontSee('Prepare welcome call');
     $this->get($customerJob($finished))->assertOk()->assertSee($finished->title)->assertSee('My work today');
 });
 

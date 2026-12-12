@@ -5135,6 +5135,8 @@ Jacob approved grouping final invoice review and final gross margin approval und
 
 When costs still need receipts, the margin approval confirmation shows how many, their combined dollar amount and that receipts can be attached after approval.
 
+Finance Home keeps every signed-off job in the selected location scope visible until its final invoice is recorded. After margin approval the numbered job offers **Review final billing**, which opens its Payments section and carries the return link to Home.
+
 ## Future decisions already constrained by the brief
 
 - Estimates hold any number of named, ordered options. No fixed tiers.

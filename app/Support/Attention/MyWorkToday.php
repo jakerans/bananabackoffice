@@ -477,20 +477,14 @@ final readonly class MyWorkToday
     private function financeCosting(array $alreadyShown): array
     {
         $customerUrls = array_column($alreadyShown, 'customerUrl');
-        $actionUrls = array_column($alreadyShown, 'url');
         $jobs = Project::query()->standing()->where('production_state', ProjectProductionState::SignedOff)
             ->whereIn('location_id', $this->locations(Permission::FinanceAccess))
             ->whereHas('latestCostingStep', fn (Builder $step) => $step->whereIn('kind', [JobCosting::SUBMITTED, JobCosting::REOPENED, JobCosting::APPROVED]))
-            ->withExists(['invoices as has_final_invoice' => fn (Builder $query) => $query->where('kind', ProjectInvoice::KIND_FINAL)->whereNull('voided_at')])
+            ->whereHas('invoices', fn (Builder $invoices) => $invoices->where('kind', ProjectInvoice::KIND_FINAL)->whereNull('voided_at'))
             ->with(['account', 'location', 'latestCostingStep'])->orderBy('sold_at')->orderBy('id')->lazy(10);
         $tasks = [];
         foreach ($jobs as $job) {
-            $handoff = $this->financeHandoffTask($job, (bool) $job->getAttribute('has_final_invoice'));
-            if ($handoff !== null) {
-                if (! in_array($handoff['url'], $actionUrls, true)) {
-                    $tasks[] = $handoff;
-                }
-            } elseif (! in_array($this->projectCustomerUrl($job), $customerUrls, true)) {
+            if (! in_array($this->projectCustomerUrl($job), $customerUrls, true)) {
                 $step = JobJourneyStep::costingStep($job, $this->viewer);
                 if ($step !== null && $step['url'] !== null) {
                     $tasks[] = $this->jobTask($job, $step['action'], $step['url']);
@@ -504,12 +498,12 @@ final readonly class MyWorkToday
         return $tasks;
     }
 
-    /** @return Task|null */
-    private function financeHandoffTask(Project $job, bool $hasFinalInvoice): ?array
+    /** @return Task */
+    private function pendingInvoiceTask(Project $job): array
     {
-        $step = JobJourneyStep::financeHandoff($job, $hasFinalInvoice);
-        if ($step === null || $step['url'] === null || ! $this->viewer->can('view', $job)) {
-            return null;
+        $step = JobJourneyStep::financeHandoff($job, false);
+        if ($step === null || $step['url'] === null) {
+            return $this->jobTask($job, __('Review final billing'), route('projects.show', $job).'#project-step-payments');
         }
 
         return [...$this->jobTask($job, __('Review invoice and margin'), $step['url']), 'status' => $step['detail']];
@@ -557,16 +551,12 @@ final readonly class MyWorkToday
                     'detail' => $job->title.' · '.$job->location->name, 'url' => route('projects.show', $job).'#payment-'.$payment->id];
             }
         }
-        if (count($tasks) < self::PER_LIST) {
-            $jobs = Project::query()->standing()->whereIn('location_id', $locations)->where('production_state', ProjectProductionState::SignedOff)
-                ->whereDoesntHave('invoices', fn (Builder $invoices) => $invoices->where('kind', ProjectInvoice::KIND_FINAL)->whereNull('voided_at'))
-                ->with(['account', 'location', 'latestCostingStep'])->orderBy('sold_at')->orderBy('id')->limit(self::PER_LIST - count($tasks))->get();
-            foreach ($jobs as $job) {
-                if ($this->viewer->can('recordPayments', $job)) {
-                    $tasks[] = $this->financeHandoffTask($job, false) ?? ['customer' => $job->customerAndJobNumber(), 'action' => __('Review final billing'),
-                        'customerUrl' => $this->projectCustomerUrl($job),
-                        'detail' => $job->title.' · '.$job->location->name, 'url' => route('projects.show', $job).'#project-step-payments'];
-                }
+        $jobs = Project::query()->standing()->whereIn('location_id', $locations)->where('production_state', ProjectProductionState::SignedOff)
+            ->whereDoesntHave('invoices', fn (Builder $invoices) => $invoices->where('kind', ProjectInvoice::KIND_FINAL)->whereNull('voided_at'))
+            ->with(['account', 'location', 'latestCostingStep'])->orderBy('sold_at')->orderBy('id')->lazy(50);
+        foreach ($jobs as $job) {
+            if ($this->viewer->can('recordPayments', $job)) {
+                $tasks[] = $this->pendingInvoiceTask($job);
             }
         }
 

@@ -42,6 +42,8 @@ the number at the costing heading. Record sample costs, choose **Review submissi
 
 On a submitted sample job with outstanding receipts, choose **Approve final gross margin**. Match the count and total in the confirmation to the costs missing receipts. Approve and check the approved margin, the receipt actions and the remaining invoice task on Finance Home.
 
+From Finance Home, find the approved sample job among the same customer's other numbered jobs. Choose **Review final billing** on its row and check the job number, the **Payments** section and the link back to **My work today**.
+
 ## Reviewing the Production Manager's Home priorities
 
 1. As a sample Production Manager, open Home with an assigned, scheduled
