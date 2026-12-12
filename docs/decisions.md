@@ -5141,6 +5141,8 @@ Receivables shows **Created, not emailed** for a QuickBooks invoice until QuickB
 
 The assigned Production Manager's Home shows the next scheduled final-balance follow-up, its date, job number, balance and available QuickBooks delivery status. The action opens that invoice with the customer's call link and **Log outcome** together. Logging a contact uses the existing collection schedule and history.
 
+When QuickBooks has created the open final invoice and has yet to email it, the call actions prompt the manager to ask how the customer wants to receive the invoice.
+
 ## Future decisions already constrained by the brief
 
 - Estimates hold any number of named, ordered options. No fixed tiers.

@@ -796,6 +796,7 @@ test('a final invoice stands when QuickBooks cannot email it, and is emailed lat
         ->assertDontSee('Make and send it')
         ->call('makeFinalInvoice')
         ->assertHasNoErrors()
+        ->assertSee('How would you like to receive your invoice?')
         ->assertDontSeeHtml('data-test="email-invoice"');
 
     $final = Payments::for($project)->final();
@@ -810,6 +811,7 @@ test('a final invoice stands when QuickBooks cannot email it, and is emailed lat
         ->assertSeeHtml('data-test="email-invoice"')
         ->call('emailInvoice', $final->id)
         ->assertHasNoErrors()
+        ->assertDontSee('How would you like to receive your invoice?')
         ->assertDontSeeHtml('data-test="email-invoice"');
 
     expect($final->refresh()->quickbooks_emailed_at)->not->toBeNull();

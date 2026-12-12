@@ -650,13 +650,18 @@ new class extends Component {
 
                             @if ($mayRecord)
                                 @php($call = $this->followUpCall)
-                                <div class="flex flex-wrap items-center gap-2">
-                                    @if (filled($call['phone']))
-                                        <flux:button size="sm" icon="phone" :href="'tel:'.$call['phone']">{{ __('Call :name', ['name' => $call['name']]) }}</flux:button>
-                                    @else
-                                        <span class="text-sm">{{ __('No phone number on file.') }}</span>
+                                <div class="flex flex-col gap-2">
+                                    @if ($invoice->quickbooks_invoice_id !== null && $invoice->quickbooks_emailed_at === null)
+                                        <p class="text-sm text-ink">{{ __('Ask “How would you like to receive your invoice?”') }}</p>
                                     @endif
-                                    <flux:button size="sm" wire:click="openContact({{ $invoice->id }})" data-test="record-contact">{{ __('Log outcome') }}</flux:button>
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        @if (filled($call['phone']))
+                                            <flux:button size="sm" icon="phone" :href="'tel:'.$call['phone']">{{ __('Call :name', ['name' => $call['name']]) }}</flux:button>
+                                        @else
+                                            <span class="text-sm">{{ __('No phone number on file.') }}</span>
+                                        @endif
+                                        <flux:button size="sm" wire:click="openContact({{ $invoice->id }})" data-test="record-contact">{{ __('Log outcome') }}</flux:button>
+                                    </div>
                                 </div>
                             @endif
                         </div>
