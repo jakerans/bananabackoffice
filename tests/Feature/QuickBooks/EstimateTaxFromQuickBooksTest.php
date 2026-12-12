@@ -800,6 +800,9 @@ test('a final invoice stands when QuickBooks cannot email it, and is emailed lat
 
     $final = Payments::for($project)->final();
     expect($final->quickbooks_emailed_at)->toBeNull();
+    $receivables = fn () => Livewire::actingAs($this->fran)->test('pages::finance.receivables');
+    $receivables()->assertSee('Final invoice #'.$final->number.' · Created, not emailed')
+        ->assertDontSee('Final invoice #'.$final->number.', sent');
 
     $this->lead->forceFill(['inquiry_email' => 'pat@example.test'])->save();
 
@@ -810,6 +813,8 @@ test('a final invoice stands when QuickBooks cannot email it, and is emailed lat
         ->assertDontSeeHtml('data-test="email-invoice"');
 
     expect($final->refresh()->quickbooks_emailed_at)->not->toBeNull();
+    $receivables()->assertSee('Final invoice #'.$final->number.' · Emailed by QuickBooks')
+        ->assertDontSee('Created, not emailed');
 });
 
 test('a job whose deposit invoice was recorded by hand keeps its final invoice by hand', function () {

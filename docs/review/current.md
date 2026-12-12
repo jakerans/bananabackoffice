@@ -46,6 +46,8 @@ From Finance Home, find the approved sample job among the same customer's other 
 
 ## Reviewing the Production Manager's Home priorities
 
+For a sample job with a QuickBooks final invoice created without email, open Finance > Receivables. Match the invoice number, **Created, not emailed**, due date and follow-up owner to the job. Start again from that Production Manager's Home and look for the next contact date and the control for recording a contact.
+
 1. As a sample Production Manager, open Home with an assigned, scheduled
    sample package whose crew order is ready and unsent. Choose **Review and
    send crew work order**. Check the crew and package, then record a

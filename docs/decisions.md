@@ -5137,6 +5137,8 @@ When costs still need receipts, the margin approval confirmation shows how many,
 
 Finance Home keeps every signed-off job in the selected location scope visible until its final invoice is recorded. After margin approval the numbered job offers **Review final billing**, which opens its Payments section and carries the return link to Home.
 
+Receivables shows **Created, not emailed** for a QuickBooks invoice until QuickBooks records its email. It shows the issue date separately from delivery.
+
 ## Future decisions already constrained by the brief
 
 - Estimates hold any number of named, ordered options. No fixed tiers.

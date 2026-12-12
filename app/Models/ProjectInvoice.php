@@ -114,4 +114,18 @@ class ProjectInvoice extends Model
     {
         return Money::format($this->amount_cents);
     }
+
+    public function quickBooksDeliverySummary(): ?string
+    {
+        if ($this->quickbooks_invoice_id === null) {
+            return null;
+        }
+
+        return __(':invoice #:number · :delivery · Issued :day', [
+            'invoice' => __($this->label()),
+            'number' => $this->number,
+            'delivery' => $this->quickbooks_emailed_at === null ? __('Created, not emailed') : __('Emailed by QuickBooks'),
+            'day' => $this->sent_on->format('M j, Y'),
+        ]);
+    }
 }

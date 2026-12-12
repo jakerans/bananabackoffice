@@ -252,12 +252,19 @@ new #[Title('Receivables')] class extends Component {
                     @foreach ($group as $owed)
                         @php
                             $lastContact = $owed->contacts->first();
+                            $final = $owed->final();
+                            $delivery = $final->quickBooksDeliverySummary();
                         @endphp
                         <li wire:key="receivable-{{ $owed->project->id }}" class="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0" data-test="receivable">
                             <div class="flex min-w-0 flex-1 flex-col">
                                 <flux:link :href="route('projects.show', ['project' => $owed->project, ...$queue]).'#project-step-payments'" wire:navigate class="font-semibold">{{ $owed->project->title }} · {{ __('Review balance') }}</flux:link>
                                 <span class="text-sm text-zinc-700">
-                                    {{ trans_choice('{0} Final invoice #:number, sent today; due :day|{1} Final invoice #:number, sent yesterday; due :day|[2,*] Final invoice #:number, sent :count days ago; due :day', (int) $owed->daysSinceFinal(), ['number' => $owed->final()->number, 'day' => $owed->balanceDueOn()->format('M j, Y')]) }}@if ($owed->isLate()) &middot; {{ __('late fee applies') }}@endif
+                                    @if ($delivery !== null)
+                                        {{ $delivery }} &middot; {{ __('Due :day', ['day' => $owed->balanceDueOn()->format('M j, Y')]) }}
+                                    @else
+                                        {{ trans_choice('{0} Final invoice #:number, sent today; due :day|{1} Final invoice #:number, sent yesterday; due :day|[2,*] Final invoice #:number, sent :count days ago; due :day', (int) $owed->daysSinceFinal(), ['number' => $final->number, 'day' => $owed->balanceDueOn()->format('M j, Y')]) }}
+                                    @endif
+                                    @if ($owed->isLate()) &middot; {{ __('late fee applies') }}@endif
                                 </span>
                                 <span class="text-sm text-zinc-500">
                                     {{ $owed->project->location->name }} &middot; {{ __('chased by :who', ['who' => __($owed->chasedBy())]) }}
@@ -289,7 +296,7 @@ new #[Title('Receivables')] class extends Component {
                     <li wire:key="deposit-owed-{{ $owed->project->id }}" class="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0" data-test="deposit-owed">
                         <div class="flex min-w-0 flex-1 flex-col">
                             <flux:link :href="route('projects.show', ['project' => $owed->project, ...$queue]).'#project-step-payments'" wire:navigate class="font-semibold">{{ $owed->project->title }} · {{ __('Review deposit') }}</flux:link>
-                            <span class="text-sm text-zinc-700">{{ __('Deposit invoice #:number, sent :day', ['number' => $owed->deposit()->number, 'day' => $owed->deposit()->sent_on->format('M j, Y')]) }}</span>
+                            <span class="text-sm text-zinc-700">{{ $owed->deposit()->quickBooksDeliverySummary() ?? __('Deposit invoice #:number, sent :day', ['number' => $owed->deposit()->number, 'day' => $owed->deposit()->sent_on->format('M j, Y')]) }}</span>
                             <span class="text-sm text-zinc-500">{{ $owed->project->location->name }}</span>
                         </div>
                         <span class="font-nav font-bold tabular-nums text-ink">{{ $owed->balance() }}</span>
