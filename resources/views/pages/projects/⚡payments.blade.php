@@ -77,6 +77,10 @@ new class extends Component {
     /** A note about a contact with the customer about the balance (step 17c). */
     public string $contactNote = '';
 
+    public bool $requestInvoiceEmail = false;
+
+    public string $requestedEmail = '';
+
     #[Locked]
     public ?int $contactInvoiceId = null;
 
@@ -180,6 +184,8 @@ new class extends Component {
         $this->contactInvoiceId = $this->standing->final()?->id ?? abort(409, __('This invoice was changed since. Reload the page.'));
         abort_if($invoiceId !== null && $this->contactInvoiceId !== $invoiceId, 409, __('This invoice was changed since. Reload the page.'));
         $this->contactNote = '';
+        $this->requestInvoiceEmail = false;
+        $this->requestedEmail = $this->project->billingEmail() ?? '';
         $this->resetValidation();
 
         Flux::modal('collection-contact')->show();
@@ -187,10 +193,10 @@ new class extends Component {
 
     public function saveContact(RecordPayments $recordPayments): void
     {
-        $recordPayments->recordContact($this->project, $this->contactNote, Auth::user(), $this->contactInvoiceId ?? abort(409));
+        $recordPayments->recordContact($this->project, $this->contactNote, Auth::user(), $this->contactInvoiceId ?? abort(409), $this->requestInvoiceEmail ? $this->requestedEmail : null);
 
         $this->contactInvoiceId = null;
-        $this->done('collection-contact', __('Contact recorded.'));
+        $this->done('collection-contact', $this->requestInvoiceEmail ? __('Email delivery requested.') : __('Contact recorded.'));
     }
 
     public function openDeposit(): void
@@ -611,7 +617,7 @@ new class extends Component {
                                 @if ($owed > 0)
                                     <flux:button size="sm" variant="primary" wire:click="openPayment({{ $invoice->id }})" data-test="record-payment">{{ __('Record a payment') }}</flux:button>
                                 @endif
-                                @if ($invoice->kind === ProjectInvoice::KIND_FINAL && $invoice->quickbooks_invoice_id !== null && $invoice->quickbooks_emailed_at === null && $this->checksQuickBooks && filled($billingEmail))
+                                @if ($invoice->canRequestEmail() && $this->checksQuickBooks && filled($billingEmail))
                                     <flux:button size="sm" icon="paper-airplane" wire:click="emailInvoice({{ $invoice->id }})" data-test="email-invoice">{{ __('Email it') }}</flux:button>
                                 @endif
                                 @if ($invoice->payments->every(fn (ProjectPayment $payment): bool => $payment->isReversed()))
@@ -620,6 +626,26 @@ new class extends Component {
                             </div>
                         @endif
                     </div>
+
+                    @if ($invoice->awaitsEmail())
+                        <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-zinc-50 p-3">
+                            <div>
+                                <p class="font-semibold text-ink">{{ $invoice->quickBooksDeliveryStatus() }}</p>
+                                <p class="text-sm">{{ __('Sender: :owner', ['owner' => $invoice->senderLabel($this->project)]) }}</p>
+                                @if ($mayRecord)
+                                    <p class="text-sm">{{ __('Send to :email', ['email' => $invoice->requested_email]) }}</p>
+                                @endif
+                            </div>
+                            @if ($invoice->isSender(Auth::user(), $this->project))
+                                <div>
+                                    <flux:button variant="primary" size="sm" icon="paper-airplane" wire:click="emailInvoice({{ $invoice->id }})" :disabled="! $this->checksQuickBooks">{{ __('Send invoice') }}</flux:button>
+                                    @if (! $this->checksQuickBooks)
+                                        <p class="text-sm">{{ __('Connect QuickBooks for this location to send the invoice.') }}</p>
+                                    @endif
+                                </div>
+                            @endif
+                        </div>
+                    @endif
 
                     {{-- The final balance: when it is due, whether it is late or with Collections, and who contacted the customer (step 17c). --}}
                     @if ($invoice->is($standing->final()) && $standing->hasOpenBalance())
@@ -651,7 +677,7 @@ new class extends Component {
                             @if ($mayRecord)
                                 @php($call = $this->followUpCall)
                                 <div class="flex flex-col gap-2">
-                                    @if ($invoice->quickbooks_invoice_id !== null && $invoice->quickbooks_emailed_at === null)
+                                    @if ($invoice->canRequestEmail())
                                         <p class="text-sm text-ink">{{ __('Ask “How would you like to receive your invoice?”') }}</p>
                                     @endif
                                     <div class="flex flex-wrap items-center gap-2">
@@ -826,6 +852,14 @@ new class extends Component {
                 </div>
 
                 <flux:textarea wire:model="contactNote" rows="2" :label="__('Outcome (optional)')" :placeholder="__('Left a voicemail, promised to pay Friday...')" data-test="contact-note" />
+
+                @if ($standing->final()?->canRequestEmail())
+                    <flux:checkbox wire:model.live="requestInvoiceEmail" :label="__('Customer requested the invoice by email')" />
+                    @if ($requestInvoiceEmail)
+                        <flux:input wire:model="requestedEmail" type="email" required :label="__('Confirmed email for this invoice')" />
+                        <flux:text>{{ __('Sender: :owner', ['owner' => $standing->final()->senderLabel($this->project)]) }}</flux:text>
+                    @endif
+                @endif
 
                 <div class="flex justify-end gap-2">
                     <flux:modal.close>

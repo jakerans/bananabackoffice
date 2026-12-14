@@ -5143,6 +5143,8 @@ The assigned Production Manager's Home shows the next scheduled final-balance fo
 
 When QuickBooks has created the open final invoice and has yet to email it, the call actions prompt the manager to ask how the customer wants to receive the invoice.
 
+The manager can record an explicit email request and confirm the recipient for that invoice while logging the call. Existing notes stay as written. **Email requested · awaiting delivery** names the invoice recorder as sender while they retain Finance and payment access there. Otherwise Finance at the job's location owns the request. The sender's Home opens the invoice and confirmed address. QuickBooks' successful send clears the delivery task.
+
 ## Future decisions already constrained by the brief
 
 - Estimates hold any number of named, ordered options. No fixed tiers.

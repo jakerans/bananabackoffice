@@ -25,6 +25,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -169,9 +170,9 @@ class RecordPayments
      * @throws ValidationException
      * @throws AuthorizationException
      */
-    public function recordContact(Project $project, ?string $note, User $actor, ?int $invoiceId = null): ProjectCollectionContact
+    public function recordContact(Project $project, ?string $note, User $actor, ?int $invoiceId = null, ?string $requestedEmail = null): ProjectCollectionContact
     {
-        return $this->held($project, $actor, 'recordPayments', function (Project $project) use ($note, $actor, $invoiceId): ProjectCollectionContact {
+        return $this->held($project, $actor, 'recordPayments', function (Project $project) use ($note, $actor, $invoiceId, $requestedEmail): ProjectCollectionContact {
             $standing = Payments::for($project);
             if ($invoiceId !== null && $standing->final()?->id !== $invoiceId) {
                 throw ValidationException::withMessages(['contactNote' => __('The final invoice changed. Reopen the current invoice to log an outcome.')]);
@@ -184,6 +185,18 @@ class RecordPayments
 
             if (mb_strlen($note) > ProjectCollectionContact::NOTE_LENGTH) {
                 throw ValidationException::withMessages(['contactNote' => __('Keep this to :max characters or fewer.', ['max' => ProjectCollectionContact::NOTE_LENGTH])]);
+            }
+
+            $audit = [];
+            if ($requestedEmail !== null) {
+                $invoice = $standing->final();
+                if ($invoiceId === null || $invoice === null || ! $invoice->canRequestEmail()) {
+                    throw ValidationException::withMessages(['requestedEmail' => __('This invoice can no longer be requested for email. Reopen it to check delivery.')]);
+                }
+                $recipient = trim($requestedEmail);
+                Validator::make(['requestedEmail' => $recipient], ['requestedEmail' => ['required', 'email', 'max:254']])->validate();
+                $invoice->forceFill(['requested_email' => $recipient])->save();
+                $audit = ['invoice_id' => $invoice->id, 'email_requested' => true];
             }
 
             $contact = new ProjectCollectionContact;
@@ -199,7 +212,7 @@ class RecordPayments
                 AuditAction::ProjectCollectionContactRecorded,
                 $project,
                 actor: $actor,
-                after: ['contacted_on' => $contact->contacted_on->toDateString()],
+                after: ['contacted_on' => $contact->contacted_on->toDateString(), ...$audit],
                 location: $project->location,
                 reason: $contact->note,
             );

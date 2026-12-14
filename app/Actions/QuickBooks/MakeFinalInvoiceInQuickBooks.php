@@ -149,15 +149,14 @@ class MakeFinalInvoiceInQuickBooks
 
         if (filled($email)) {
             try {
-                $this->client->email($connection, 'invoice/'.$invoice->quickbooks_invoice_id, (string) $email);
-                $invoice->forceFill(['quickbooks_emailed_at' => now()])->save();
+                $this->email($project, $invoice, $actor);
             } catch (QuickBooksUnavailable $unavailable) {
                 // The invoice stands; it is emailed with "Send it again" from the Project's Payments.
                 report($unavailable);
             }
         }
 
-        return $invoice;
+        return $invoice->refresh();
     }
 
     /**
@@ -171,17 +170,29 @@ class MakeFinalInvoiceInQuickBooks
     {
         Gate::forUser($actor)->authorize('recordPayments', $project);
 
-        $project->loadMissing(['location', 'lead', 'contact']);
-        $email = $project->billingEmail();
+        return DB::transaction(function () use ($project, $invoice, $actor): bool {
+            $job = Project::query()->with('location')->lockForUpdate()->findOrFail($project->id);
+            Gate::forUser($actor)->authorize('recordPayments', $job);
+            $current = $job->invoices()->whereKey($invoice->id)->lockForUpdate()->first();
+            if ($current === null || $current->kind !== ProjectInvoice::KIND_FINAL || $current->quickbooks_invoice_id === null || $current->isVoided()) {
+                throw new QuickBooksUnavailable(__('This final invoice is no longer available to send.'));
+            }
+            if ($current->quickbooks_emailed_at !== null) {
+                return true;
+            }
+            if ($current->awaitsEmail() && ! $current->isSender($actor, $job)) {
+                throw new AuthorizationException;
+            }
 
-        if ($invoice->project_id !== $project->id || $invoice->quickbooks_invoice_id === null || $invoice->isVoided() || blank($email)) {
-            return false;
-        }
+            $email = $current->requested_email ?? $job->billingEmail();
+            if (blank($email)) {
+                return false;
+            }
+            $this->client->email($this->finalizeSaleInQuickBooks->connectionFor($job), 'invoice/'.$current->quickbooks_invoice_id, (string) $email);
+            $current->forceFill(['quickbooks_emailed_at' => now()])->save();
 
-        $this->client->email($this->finalizeSaleInQuickBooks->connectionFor($project), 'invoice/'.$invoice->quickbooks_invoice_id, (string) $email);
-        $invoice->forceFill(['quickbooks_emailed_at' => now()])->save();
-
-        return true;
+            return true;
+        });
     }
 
     /**

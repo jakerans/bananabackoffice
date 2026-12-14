@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\Permission;
 use App\Support\Money;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -27,6 +28,8 @@ use LogicException;
  * @property string|null $recorded_by_name
  * @property string|null $quickbooks_invoice_id The invoice in QuickBooks, when Backoffice made it there (slice 38, step 38c).
  * @property Carbon|null $quickbooks_emailed_at When QuickBooks emailed it to the customer.
+ * @property string|null $requested_email The recipient confirmed for this invoice.
+ * @property-read User|null $recorder
  * @property Carbon|null $voided_at
  * @property int|null $voided_by
  * @property string|null $voided_by_name
@@ -57,7 +60,7 @@ class ProjectInvoice extends Model
     protected static function booted(): void
     {
         static::updating(function (self $invoice): void {
-            $allowed = ['voided_at', 'voided_by', 'voided_by_name', 'voided_reason', 'quickbooks_emailed_at', 'updated_at'];
+            $allowed = ['voided_at', 'voided_by', 'voided_by_name', 'voided_reason', 'quickbooks_emailed_at', 'requested_email', 'updated_at'];
 
             if (array_diff(array_keys($invoice->getDirty()), $allowed) !== [] || $invoice->getOriginal('voided_at') !== null) {
                 throw new LogicException('An invoice is kept as it was. Void it and record it again.');
@@ -110,6 +113,43 @@ class ProjectInvoice extends Model
         return self::KINDS[$this->kind] ?? $this->kind;
     }
 
+    /** @return BelongsTo<User, $this> */
+    public function recorder(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'recorded_by');
+    }
+
+    public function canRequestEmail(): bool
+    {
+        return $this->kind === self::KIND_FINAL && ! $this->isVoided() && $this->quickbooks_invoice_id !== null
+            && $this->quickbooks_emailed_at === null && $this->requested_email === null;
+    }
+
+    public function awaitsEmail(): bool
+    {
+        return $this->requested_email !== null && $this->quickbooks_emailed_at === null && ! $this->isVoided();
+    }
+
+    private function namedSender(Project $job): ?User
+    {
+        $person = $this->recorder;
+
+        return $person?->hasPermissionAt(Permission::FinanceAccess, $job->location) && $person->can('recordPayments', $job) ? $person : null;
+    }
+
+    public function senderLabel(Project $job): string
+    {
+        return $this->namedSender($job)?->name ?? __('Finance at :location', ['location' => $job->location->name]);
+    }
+
+    public function isSender(User $user, Project $job): bool
+    {
+        $sender = $this->namedSender($job);
+
+        return $user->hasPermissionAt(Permission::FinanceAccess, $job->location)
+            && $user->can('recordPayments', $job) && ($sender === null || $sender->is($user));
+    }
+
     public function amount(): string
     {
         return Money::format($this->amount_cents);
@@ -134,6 +174,10 @@ class ProjectInvoice extends Model
     {
         if ($this->quickbooks_invoice_id === null) {
             return null;
+        }
+
+        if ($this->awaitsEmail()) {
+            return __('Email requested · awaiting delivery');
         }
 
         return $this->quickbooks_emailed_at === null ? __('Created, not emailed') : __('Emailed by QuickBooks');

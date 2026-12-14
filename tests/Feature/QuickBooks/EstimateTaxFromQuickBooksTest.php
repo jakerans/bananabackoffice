@@ -819,6 +819,49 @@ test('a final invoice stands when QuickBooks cannot email it, and is emailed lat
         ->assertDontSee('Created, not emailed');
 });
 
+test('logging an email preference hands the specific final invoice to its Finance sender until it is sent once', function () {
+    [$job] = soldWithDepositInvoice();
+    $this->lead->contact?->forceFill(['email' => null])->save();
+    $this->lead->forceFill(['inquiry_email' => null])->save();
+    $service = app(MakeFinalInvoiceInQuickBooks::class);
+    $invoice = $service->handle($job, $this->fran);
+    $recipient = 'practice@example.test';
+    $other = User::factory()->withRoleAt(Role::Finance, $this->farmington)->create();
+    $page = fn (User $user) => Livewire::actingAs($user)->test('pages::projects.payments', ['project' => $job]);
+    $home = fn (User $user) => $this->actingAs($user)->get(route('dashboard'));
+
+    $page($this->manager)->call('openContact', $invoice->id)->set('requestInvoiceEmail', true)
+        ->set('requestedEmail', 'invalid')->call('saveContact')->assertHasErrors('requestedEmail')
+        ->set('requestedEmail', $recipient)->call('saveContact')->assertHasNoErrors()
+        ->assertSee('Email requested · awaiting delivery')->assertSee('Sender: Fran Finance')
+        ->assertDontSee('How would you like to receive your invoice?');
+    $home($this->fran)->assertSee('Send invoice')->assertSee('#invoice-'.$invoice->id);
+    $home($other)->assertDontSee('Email requested · awaiting delivery');
+    expect(fn () => $service->email($job, $invoice, $other))->toThrow(AuthorizationException::class);
+    $sentBefore = count($this->quickBooks['emailed']);
+
+    $page($this->fran)->assertSee('Send invoice')->call('emailInvoice', $invoice->id)
+        ->assertHasNoErrors()->assertDontSee('Email requested · awaiting delivery');
+    $service->email($job, $invoice, $this->fran);
+    expect($this->quickBooks['emailed'])->toHaveCount($sentBefore + 1)
+        ->toContain(['invoice', $invoice->quickbooks_invoice_id, $recipient]);
+    $home($this->fran)->assertDontSee('Email requested · awaiting delivery');
+});
+
+test('a pending email goes to location Finance when the original sender loses access', function () {
+    [$job] = soldWithDepositInvoice();
+    $this->lead->contact?->forceFill(['email' => null])->save();
+    $this->lead->forceFill(['inquiry_email' => null])->save();
+    $invoice = app(MakeFinalInvoiceInQuickBooks::class)->handle($job, $this->fran);
+    app(RecordPayments::class)->recordContact($job, null, $this->manager, $invoice->id, 'practice@example.test');
+    $this->fran->forceFill(['is_active' => false])->save();
+    $replacement = User::factory()->withRoleAt(Role::Finance, $this->farmington)->create();
+
+    $this->actingAs($replacement)->get(route('dashboard'))->assertSee('Sender: Finance at '.$this->farmington->name)->assertSee('Send invoice');
+    $elsewhere = User::factory()->withRoleAt(Role::Finance, Location::factory()->create())->create();
+    $this->actingAs($elsewhere)->get(route('dashboard'))->assertDontSee('Email requested · awaiting delivery');
+});
+
 test('a job whose deposit invoice was recorded by hand keeps its final invoice by hand', function () {
     $estimate = pricedEstimate();
     app(SyncEstimateToQuickBooks::class)->handle($estimate, $this->sam);

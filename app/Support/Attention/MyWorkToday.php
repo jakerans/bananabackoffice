@@ -59,6 +59,7 @@ final readonly class MyWorkToday
             $tasks = [...$tasks, ...$this->jobs(), ...$this->unclaimedHandoffs(), ...$this->invoiceFollowUps()];
         }
         if ($this->viewer->hasPermissionIn(Permission::FinanceAccess, $this->context)) {
+            $tasks = [...$tasks, ...$this->requestedInvoiceEmails()];
             $tasks = [...$tasks, ...$this->billing()];
             $tasks = [...$tasks, ...$this->financeCosting($tasks)];
         }
@@ -485,17 +486,42 @@ final readonly class MyWorkToday
             $standing = Payments::for($job);
             $date = $standing->nextFollowUpOn();
             $invoice = $standing->final();
-            if ($date === null || $invoice === null || ! $this->viewer->can('recordPayments', $job)) {
+            if ($date === null || $invoice === null || ! $this->viewer->can('recordPayments', $job) || ($invoice->awaitsEmail() && $invoice->isSender($this->viewer, $job))) {
                 continue;
             }
 
             $task = $this->jobTask($job, __('Follow up on invoice #:number', ['number' => $invoice->number]), route('projects.show', $job).'#invoice-'.$invoice->id);
             $task['status'] = implode(' · ', array_filter([__('Follow up :date', ['date' => $date->format('M j')]), $standing->balance(), $invoice->quickBooksDeliveryStatus()]));
+            if ($invoice->awaitsEmail()) {
+                $task['action'] = __('View invoice #:number', ['number' => $invoice->number]);
+                $task['status'] .= ' · '.__('Sender: :owner', ['owner' => $invoice->senderLabel($job)]);
+            }
             $byDay[$date->toDateString()][] = $task;
         }
         ksort($byDay);
 
         return array_merge([], ...array_values($byDay));
+    }
+
+    /** @return list<Task> */
+    private function requestedInvoiceEmails(): array
+    {
+        $invoices = ProjectInvoice::query()->where('kind', ProjectInvoice::KIND_FINAL)
+            ->whereNotNull('requested_email')->whereNull('quickbooks_emailed_at')->whereNull('voided_at')
+            ->whereHas('project', fn (Builder $jobs) => $jobs->standing()->whereIn('location_id', $this->locations(Permission::FinanceAccess)))
+            ->with(['project.location', 'project.account', 'recorder.accessGrants'])->orderBy('id')->get();
+
+        $tasks = [];
+        foreach ($invoices as $invoice) {
+            $job = $invoice->project;
+            if ($invoice->isSender($this->viewer, $job)) {
+                $task = $this->jobTask($job, __('Send invoice'), route('projects.show', $job).'#invoice-'.$invoice->id);
+                $task['status'] = __('Invoice #:number', ['number' => $invoice->number]).' · '.$invoice->quickBooksDeliveryStatus().' · '.__('Sender: :owner', ['owner' => $invoice->senderLabel($job)]);
+                $tasks[] = $task;
+            }
+        }
+
+        return $tasks;
     }
 
     /**
