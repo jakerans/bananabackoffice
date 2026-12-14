@@ -139,7 +139,7 @@ class ProjectInvoice extends Model
 
     public function senderLabel(Project $job): string
     {
-        return $this->namedSender($job)?->name ?? __('Finance at :location', ['location' => $job->location->name]);
+        return $this->namedSender($job)->name ?? __('Finance at :location', ['location' => $job->location->name]);
     }
 
     public function isSender(User $user, Project $job): bool
