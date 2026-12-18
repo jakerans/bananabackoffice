@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Agreements\SignAgreement;
+use App\Actions\Audit\RecordAuditEvent;
 use App\Actions\Estimates\ChangeEstimateDeposit;
 use App\Actions\Estimates\ChangeEstimateDiscounts;
 use App\Actions\Estimates\RepriceEstimate;
@@ -15,6 +16,7 @@ use App\Actions\Proposals\UndoLeadLost;
 use App\Actions\QuickBooks\FinalizeSaleInQuickBooks;
 use App\Actions\QuickBooks\MakeFinalInvoiceInQuickBooks;
 use App\Actions\QuickBooks\ReadPaymentsFromQuickBooks;
+use App\Actions\QuickBooks\SendPaymentToQuickBooks;
 use App\Actions\QuickBooks\SyncEstimateToQuickBooks;
 use App\Enums\AuditAction;
 use App\Enums\EstimateType;
@@ -104,6 +106,8 @@ beforeEach(function () {
 function fakeQuickBooksCompany(): ArrayObject
 {
     $company = new ArrayObject(['estimates' => [], 'customers' => [], 'deleted' => [], 'down' => false, 'next' => 100, 'requests' => 0, 'existingEmail' => null, 'invoices' => [], 'emailed' => [], 'added' => [], 'hasDepositItem' => true, 'payments' => [], 'voided' => [], 'removedPayments' => []]);
+    $company['createIds'] = [];
+    $company['replies'] = [];
 
     Http::preventStrayRequests();
     Http::fake(['sandbox-quickbooks.api.intuit.com/*' => function (Request $request) use ($company) {
@@ -115,6 +119,31 @@ function fakeQuickBooksCompany(): ArrayObject
 
         $path = (string) parse_url($request->url(), PHP_URL_PATH);
         parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+
+        // A create can succeed at the provider before its reply is lost.
+        $entity = basename($path);
+        $requestId = $query['requestid'] ?? null;
+        $creating = $request->method() === 'POST' && in_array($entity, ['customer', 'invoice', 'estimate', 'payment'], true)
+            && ! isset($request['Id']) && ! isset($query['operation']);
+        if ($creating) {
+            $company['createIds'][$entity][] = $requestId;
+            if (isset($company['replies'][$requestId])) {
+                return Http::response($company['replies'][$requestId]);
+            }
+        }
+
+        $accepted = function (array $reply) use ($company, $entity, $creating, $requestId) {
+            if ($creating && filled($requestId)) {
+                $company['replies'][$requestId] = $reply;
+            }
+            if (($company['loseReply'] ?? null) === $entity) {
+                unset($company['loseReply']);
+
+                return Http::response([], 503);
+            }
+
+            return Http::response($reply);
+        };
 
         if (str_ends_with($path, '/query')) {
             return match (true) {
@@ -136,7 +165,7 @@ function fakeQuickBooksCompany(): ArrayObject
             $id = (string) $company['next']++;
             $company['customers'][$id] = $request->data();
 
-            return Http::response(['Customer' => ['Id' => $id, ...$request->data()]]);
+            return $accepted(['Customer' => ['Id' => $id, ...$request->data()]]);
         }
 
         if (preg_match('#/(invoice|estimate)/(\d+)/send$#', $path, $found) === 1) {
@@ -162,16 +191,25 @@ function fakeQuickBooksCompany(): ArrayObject
         if (str_ends_with($path, '/invoice') && ($query['operation'] ?? null) === 'void') {
             $company['voided'][] = $request['Id'];
 
+            if ($company['missingVoidReply'] ?? false) {
+                return Http::response([]);
+            }
+
             return Http::response(['Invoice' => ['Id' => $request['Id'], 'TotalAmt' => 0]]);
         }
 
         if (str_ends_with($path, '/invoice')) {
+            if (isset($company['duringInvoice'])) {
+                $callback = $company['duringInvoice'];
+                unset($company['duringInvoice']);
+                $callback();
+            }
             $id = (string) $company['next']++;
             $taxable = collect($request['Line'])->where('SalesItemLineDetail.TaxCodeRef.value', 'TAX')->sum('Amount');
             $tax = array_sum(array_map(fn (float $percent): float => round($taxable * $percent / 100, 2), [4.875, 1.25, 2.0625]));
             $company['invoices'][$id] = [...$request->data(), 'Id' => $id, 'SyncToken' => '0', 'DocNumber' => '10'.$id, 'TotalAmt' => round(collect($request['Line'])->sum('Amount') + $tax, 2), 'TxnTaxDetail' => ['TotalTax' => $tax]];
 
-            return Http::response(['Invoice' => $company['invoices'][$id]]);
+            return $accepted(['Invoice' => $company['invoices'][$id]]);
         }
 
         if (preg_match('#/payment/(\d+)$#', $path, $found) === 1) {
@@ -191,7 +229,7 @@ function fakeQuickBooksCompany(): ArrayObject
             $id = (string) $company['next']++;
             $company['payments'][$id] = [...$request->data(), 'Id' => $id, 'SyncToken' => '0'];
 
-            return Http::response(['Payment' => $company['payments'][$id]]);
+            return $accepted(['Payment' => $company['payments'][$id]]);
         }
 
         if (str_ends_with($path, '/account') || str_ends_with($path, '/item')) {
@@ -203,6 +241,13 @@ function fakeQuickBooksCompany(): ArrayObject
         }
 
         if (preg_match('#/estimate/(\d+)$#', $path, $found) === 1) {
+            if (($company['invalidEstimateRead'] ?? null) === 'malformed') {
+                return Http::response(['Estimate' => ['Id' => 'different']]);
+            }
+            if ($company['invalidEstimateRead'] ?? false) {
+                return Http::response(['Fault' => ['Error' => [['code' => '2010', 'Message' => 'Invalid request']]]], 400);
+            }
+
             return isset($company['estimates'][$found[1]])
                 ? Http::response(['Estimate' => $company['estimates'][$found[1]]])
                 : Http::response(['Fault' => ['Error' => [['Message' => 'Object Not Found']]]], 400);
@@ -236,7 +281,7 @@ function fakeQuickBooksCompany(): ArrayObject
                 'TxnTaxDetail' => ['TotalTax' => $tax, 'TaxLine' => $parts],
             ];
 
-            return Http::response(['Estimate' => $company['estimates'][$id]]);
+            return $accepted(['Estimate' => $company['estimates'][$id]]);
         }
 
         return Http::response([], 404);
@@ -305,6 +350,49 @@ test('sent again, an option keeps its one QuickBooks estimate, and a new option 
         ->and($this->quickBooks['customers'])->toHaveCount(1)
         // The rate did not change, so it is not recorded a second time.
         ->and(AuditEvent::query()->where('action', AuditAction::LeadEstimateTaxFromQuickbooks)->count())->toBe(1);
+});
+
+test('an unconfirmed QuickBooks lookup does not mean the estimate was deleted', function (string $problem) {
+    $estimate = pricedEstimate();
+    $sync = app(SyncEstimateToQuickBooks::class);
+    $sync->handle($estimate, $this->sam);
+    $original = $estimate->options()->sole()->quickbooks_estimate_id;
+    $this->quickBooks['invalidEstimateRead'] = $problem;
+
+    expect(fn () => $sync->handle($estimate->refresh(), $this->sam))->toThrow(QuickBooksUnavailable::class);
+
+    expect($this->quickBooks['createIds']['estimate'])->toHaveCount(1);
+    expect($estimate->options()->sole()->quickbooks_estimate_id)->toBe($original);
+    expect($this->quickBooks['estimates'][$original]['SyncToken'])->toBe('0');
+})->with(['refused', 'malformed']);
+
+test('two options with the same name and price still create distinct QuickBooks estimates', function () {
+    $estimate = pricedEstimate();
+    $first = $estimate->options()->sole();
+    $copy = app(SaveEstimateOption::class)->copy($estimate, $first, $this->sam);
+    $copy->forceFill(['name' => $first->name])->save();
+
+    app(SyncEstimateToQuickBooks::class)->handle($estimate->refresh(), $this->sam);
+
+    [$originalId, $copyId] = $this->quickBooks['createIds']['estimate'];
+    expect($originalId)->not->toBeEmpty()->not->toBe($copyId);
+    expect($copyId)->not->toBeEmpty();
+    expect($this->quickBooks['estimates'])->toHaveCount(2);
+    expect($first->refresh()->quickbooks_estimate_id)->not->toBe($copy->refresh()->quickbooks_estimate_id);
+});
+
+test('a customer POST returning 503 never triggers a second create under an alternate name', function () {
+    $estimate = pricedEstimate();
+    $this->quickBooks['loseReply'] = 'customer';
+
+    expect(fn () => app(SyncEstimateToQuickBooks::class)->handle($estimate, $this->sam))->toThrow(QuickBooksUnavailable::class);
+    expect($this->quickBooks['createIds']['customer'])->toHaveCount(1);
+    expect($this->lead->refresh()->quickbooks_customer_id)->toBeNull();
+
+    app(SyncEstimateToQuickBooks::class)->handle($estimate->refresh(), $this->sam);
+
+    expect($this->quickBooks['customers'])->toHaveCount(1);
+    expect($this->lead->refresh()->quickbooks_customer_id)->toBe('100');
 });
 
 test('a customer already in QuickBooks with the same email is used, not added again', function () {
@@ -719,6 +807,21 @@ test('a payment taken another way goes to QuickBooks once it counts, and a rever
         ->and($card->refresh()->quickbooks_payment_id)->toBeNull();
 });
 
+test('a lost payment acknowledgement can be retried without creating another payment', function () {
+    [$project, $deposit] = soldWithDepositInvoice();
+    $this->quickBooks['loseReply'] = 'payment';
+    $payment = app(RecordPayments::class)->recordPayment($project, $deposit->id, '100', 'card', now()->toDateString(), 'SQ-7781', null, $this->manager);
+    expect($payment->refresh()->quickbooks_payment_id)->toBeNull();
+
+    app(SendPaymentToQuickBooks::class)->send($payment);
+
+    [$initial, $retry] = $this->quickBooks['createIds']['payment'];
+    expect($retry)->not->toBeEmpty()->toBe($initial);
+    expect($this->quickBooks['payments'])->toHaveCount(1);
+    expect($payment->refresh()->quickbooks_payment_id)->toBe((string) array_key_first($this->quickBooks['payments']));
+    expect($project->payments()->count())->toBe(1);
+});
+
 test('a payment recorded while QuickBooks does not answer stands, and is sent when QuickBooks is checked', function () {
     [$project, $deposit] = soldWithDepositInvoice();
     $this->quickBooks['down'] = true;
@@ -783,6 +886,107 @@ test('the final invoice is made in QuickBooks: the work and each signed change o
     expect(fn () => app(MakeFinalInvoiceInQuickBooks::class)->handle($project, $this->manager))->toThrow(QuickBooksUnavailable::class)
         ->and(fn () => app(MakeFinalInvoiceInQuickBooks::class)->handle($project, $this->riley))->toThrow(AuthorizationException::class)
         ->and($this->quickBooks['invoices'])->toHaveCount(2);
+});
+
+test('a lost final invoice reply reconciles on retry even the next day with one audit entry', function () {
+    [$project, $deposit] = soldWithDepositInvoice();
+    $this->quickBooks['loseReply'] = 'invoice';
+    $lastAudit = AuditEvent::query()->max('id');
+
+    expect(fn () => app(MakeFinalInvoiceInQuickBooks::class)->handle($project, $this->manager))->toThrow(QuickBooksUnavailable::class);
+    expect($project->invoices()->count())->toBe(1);
+    $remote = collect($this->quickBooks['invoices'])->except($deposit->quickbooks_invoice_id)->sole();
+
+    $this->travel(1)->day();
+    $this->connection->forceFill(['access_token_expires_at' => now()->addHour()])->save();
+    $final = app(MakeFinalInvoiceInQuickBooks::class)->handle($project, $this->manager);
+
+    [, $initial, $retry] = $this->quickBooks['createIds']['invoice'];
+    expect($retry)->not->toBeEmpty()->toBe($initial);
+    expect(strlen($retry))->toBeLessThanOrEqual(50);
+    expect($this->quickBooks['invoices'])->toHaveCount(2);
+    expect($final->quickbooks_invoice_id)->toBe($remote['Id']);
+    expect($project->invoices()->where('kind', ProjectInvoice::KIND_FINAL)->sole()->id)->toBe($final->id);
+    expect(AuditEvent::query()->where('id', '>', $lastAudit)->where('action', AuditAction::ProjectInvoiceRecorded)->sole()->values_after)
+        ->toMatchArray(['number' => $remote['DocNumber'], 'amount_cents' => 20482]);
+});
+
+test('an inconsistent replay cannot record or email a final invoice', function (array $changed) {
+    [$project, $deposit] = soldWithDepositInvoice();
+    $emails = $this->quickBooks['emailed'];
+    $this->quickBooks['loseReply'] = 'invoice';
+    expect(fn () => app(MakeFinalInvoiceInQuickBooks::class)->handle($project, $this->manager))->toThrow(QuickBooksUnavailable::class);
+    [, $initial] = $this->quickBooks['createIds']['invoice'];
+    $this->quickBooks['replies'][$initial]['Invoice'] = array_replace($this->quickBooks['replies'][$initial]['Invoice'], $changed);
+
+    expect(fn () => app(MakeFinalInvoiceInQuickBooks::class)->handle($project, $this->manager))
+        ->toThrow(QuickBooksUnavailable::class, 'The QuickBooks customer or amount could not be confirmed.');
+
+    expect($project->invoices()->sole()->id)->toBe($deposit->id);
+    expect($this->quickBooks['invoices'])->toHaveCount(2);
+    expect($this->quickBooks['emailed'])->toBe($emails);
+})->with([
+    'one cent too much' => [['TotalAmt' => 204.83]],
+    'wrong tax at the same total' => [['TxnTaxDetail' => ['TotalTax' => 28.81]]],
+    'another customer' => [['CustomerRef' => ['value' => '9876']]],
+]);
+
+test('an audit failure rolls back the local invoice and a fresh retry recovers the accepted remote invoice', function () {
+    [$project, $deposit] = soldWithDepositInvoice();
+    $lastAudit = AuditEvent::query()->max('id');
+    $this->mock(RecordAuditEvent::class)->shouldReceive('handle')->once()->andThrow(new RuntimeException('Audit write failed.'));
+
+    try {
+        expect(fn () => app(MakeFinalInvoiceInQuickBooks::class)->handle($project, $this->manager))
+            ->toThrow(RuntimeException::class, 'Audit write failed.');
+    } finally {
+        $this->forgetMock(RecordAuditEvent::class);
+    }
+
+    $remote = collect($this->quickBooks['invoices'])->except($deposit->quickbooks_invoice_id)->sole();
+    expect($project->invoices()->sole()->id)->toBe($deposit->id);
+    expect(AuditEvent::query()->where('id', '>', $lastAudit)->where('action', AuditAction::ProjectInvoiceRecorded)->count())->toBe(0);
+
+    app(MakeFinalInvoiceInQuickBooks::class)->handle($project, $this->manager);
+
+    expect($this->quickBooks['invoices'])->toHaveCount(2);
+    expect($project->invoices()->where('kind', ProjectInvoice::KIND_FINAL)->sole()->quickbooks_invoice_id)->toBe($remote['Id']);
+    expect(AuditEvent::query()->where('id', '>', $lastAudit)->where('action', AuditAction::ProjectInvoiceRecorded)->sole()->values_after)
+        ->toMatchArray(['number' => $remote['DocNumber'], 'amount_cents' => 20482]);
+});
+
+test('an overlapping second tab cannot issue another final invoice while the first is waiting', function () {
+    [$project] = soldWithDepositInvoice();
+    $this->quickBooks['duringInvoice'] = function () use ($project) {
+        expect(fn () => app(MakeFinalInvoiceInQuickBooks::class)->handle($project, $this->fran))
+            ->toThrow(QuickBooksUnavailable::class, 'An invoice is being created for this job.');
+        expect(fn () => app(RecordPayments::class)->recordInvoice($project, 'final', '1077', '204.82', now()->subDay()->toDateString(), $this->fran))
+            ->toThrow(function (ValidationException $failure) {
+                expect($failure->errors())->toHaveKey('invoiceKind')
+                    ->and($failure->errors()['invoiceKind'][0])->toContain('An invoice is being created for this job.');
+            });
+    };
+
+    app(MakeFinalInvoiceInQuickBooks::class)->handle($project, $this->manager);
+
+    expect(isset($this->quickBooks['duringInvoice']))->toBeFalse();
+    expect($this->quickBooks['createIds']['invoice'])->toHaveCount(2);
+    expect($project->invoices()->where('kind', ProjectInvoice::KIND_FINAL)->count())->toBe(1);
+});
+
+test('replacing a voided final invoice creates a new invoice even at the same amount', function () {
+    [$project] = soldWithDepositInvoice();
+    $service = app(MakeFinalInvoiceInQuickBooks::class);
+    $original = $service->handle($project, $this->manager);
+    app(RecordPayments::class)->voidInvoice($project, $original->id, 'Issue a replacement.', $this->manager);
+
+    $replacement = $service->handle($project, $this->manager);
+
+    [, $first, $next] = $this->quickBooks['createIds']['invoice'];
+    expect($next)->not->toBeEmpty()->not->toBe($first);
+    expect($replacement->quickbooks_invoice_id)->not->toBe($original->quickbooks_invoice_id);
+    expect($this->quickBooks['voided'])->toBe([$original->quickbooks_invoice_id]);
+    expect(Payments::for($project)->final()->id)->toBe($replacement->id);
 });
 
 test('a final invoice stands when QuickBooks cannot email it, and is emailed later from the job', function () {
@@ -878,6 +1082,14 @@ test('a job whose deposit invoice was recorded by hand keeps its final invoice b
 
     expect(fn () => app(MakeFinalInvoiceInQuickBooks::class)->handle($project, $this->manager))->toThrow(QuickBooksUnavailable::class)
         ->and($this->quickBooks['invoices'])->toBeEmpty();
+});
+
+test('a void without a matching QuickBooks confirmation cannot void the local invoice', function () {
+    [$project, $deposit] = soldWithDepositInvoice();
+    $this->quickBooks['missingVoidReply'] = true;
+
+    expect(fn () => app(RecordPayments::class)->voidInvoice($project, $deposit->id, 'Wrong amount', $this->manager))->toThrow(ValidationException::class)
+        ->and($deposit->refresh()->isVoided())->toBeFalse();
 });
 
 test('voiding an invoice made in QuickBooks voids it there, and it is not voided here when QuickBooks cannot', function () {

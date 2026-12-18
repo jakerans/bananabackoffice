@@ -168,13 +168,7 @@ class RecordWarrantyCosts extends ManageWarrantyCases
      */
     private function cents(string $kind, ?string $amount): int
     {
-        $typed = str_replace([',', ' ', '$'], '', trim((string) $amount));
-
-        if ($kind === WarrantyCost::MAY_BE_NOTHING && preg_match('/^0+(\.0{1,2})?$/', $typed) === 1) {
-            return 0;
-        }
-
-        return Money::toCents($amount) ?? throw ValidationException::withMessages(['warrantyCostAmount' => $kind === WarrantyCost::MAY_BE_NOTHING
+        return Money::toCents($amount, allowZero: $kind === WarrantyCost::MAY_BE_NOTHING) ?? throw ValidationException::withMessages(['warrantyCostAmount' => $kind === WarrantyCost::MAY_BE_NOTHING
             ? __('Give the amount in dollars, like 412.50, or 0 for a return at no charge.')
             : __('Give the amount in dollars, like 412.50.')]);
     }

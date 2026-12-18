@@ -26,9 +26,9 @@ class PricingImport extends Command
      */
     public function handle(ImportPaintScoutSettings $importPaintScoutSettings): int
     {
-        $path = (string) $this->argument('file');
+        $path = $this->argument('file');
 
-        if (! is_file($path) || ! is_readable($path)) {
+        if (! is_string($path) || ! is_file($path) || ! is_readable($path)) {
             $this->components->error('There is no file to read at that path.');
 
             return self::FAILURE;

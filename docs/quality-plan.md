@@ -1,0 +1,600 @@
+# Banana Backoffice quality plan
+
+**Prepared 2026-12-18 against `e417f3c`. Product direction for the four-phase
+sequence is LOCKED. Phase 1 implementation is approved. Phases 2–4 are
+proposed.** Unsettled targets remain PENDING. Q01–Q14 are review labels,
+separate from feature checkpoint and slice numbers.
+
+## What counts as a 10
+
+An employee can finish the right job at the right location without coaching,
+the next person knows what they own, and the numbers still agree after a
+failure. A maintainer can change one workflow and prove the others still work.
+If the system goes down, Banana can recover within agreed limits.
+
+Grade the workflows already built against [the product goals](product-architecture.md)
+sections 26 and 27. Deferred products, new integrations and unresolved business
+rules stay on their existing tracks. Keep Laravel, Livewire, Flux, Tailwind,
+one shared set of records and the current location boundaries. Keep the
+[design system](design-system.md) and [permission model](permission-model.md).
+
+For each category record its baseline, target, result, tested version,
+environment, date, evidence and remaining risks. Use **unverified** when
+evidence is missing. A 10 requires the listed evidence, successful checks
+after the last relevant change, and Jacob's acceptance. No average can
+compensate for an incorrect balance, unauthorized access or an unproven restore.
+Reopen a rating after a regression or a change that invalidates its evidence.
+
+| Category | Starting score | Evidence required for 10/10 | Checkpoints |
+| --- | ---: | --- | --- |
+| Business logic and product design | 8.5 | Every critical transition has an owner, recovery path and tested result. Independent financial examples reconcile to the cent. | Q02, Q05, Q07, Q12 |
+| User experience | 7 | Staff complete the task trials below unaided, understand the next action and recover from mistakes. | Q01, Q10–Q14 |
+| Visual design and branding | 8 | All built page types pass a consistent hierarchy, typography, state and brand review, including printed and customer-facing output. | Q10–Q13 |
+| Mobile experience and accessibility | 6.5 | All in-scope journeys pass the device, keyboard, assistive technology and WCAG 2.2 AA checks below. | Q10–Q13 |
+| Technical foundation | 8.5 | Important rules have one authoritative implementation. Both database engines support existing data and fresh installs. Failure and recovery paths are explicit. | Q01, Q05–Q09 |
+| Code quality and maintainability | 7 | Critical logic is independently testable and statically checked. Each remaining exception has a reason and review date. | Q07–Q09 |
+| Permissions and accountability | 8.5 | The role and location matrix passes on reads, changes and exports. Every sensitive change is attributable. | Q05–Q07, Q13 |
+| Performance and scalability | 6 | Query growth, latency, responsiveness and background processing stay within budget under representative load. | Q01, Q08, Q14 |
+| Integration reliability | 6.5 | Replays and interruptions preserve one intended financial result. Ambiguous outcomes are reconciled before another send. | Q05, Q07, Q14 |
+| Automated testing | 9 | Critical paths and failure cases run reliably on supported platforms, with explicit coverage for browser-only behavior. | Q01–Q09, Q13 |
+| Security and dependency management | 5.5 | No unresolved reachable critical or high findings, no unreviewed advisories, recurring checks and a documented independent review. | Q01, Q03, Q06, Q14 |
+| Production resilience and recovery | 5.5 | An isolated restore meets agreed loss and downtime limits. Missing backups, stalled work and failed integrations trigger actionable alerts. | Q04, Q14 |
+| Documentation | 7 | Current instructions match verified behavior. A second operator can follow setup, incident and recovery instructions without undocumented knowledge. | Q01, every change, Q14 |
+
+## How to run the work
+
+Follow [the collaboration agreement](collaboration.md). Jacob reviews each
+phase as a unit. Lettered steps organize the work inside it. Record new
+decisions with the change that uses them.
+
+- Before each step, state the behavior being protected, the evidence to
+  collect and how to reverse or contain a failed change. Use fictitious
+  fixtures, fake external services and isolated test databases. Keep personal
+  information, secrets, real documents and raw operational logs out of Git.
+- For implementation, run focused tests, format changed PHP, build changed
+  assets, run `composer test`, push the approved branch and confirm SQLite
+  and MySQL 8.4 for that commit. Check both fresh migrations and upgrades
+  from a representative prior schema for schema changes. Keep an explicit
+  recovery path for any data conversion.
+- Review on staging where appropriate. Record results, architectural choices,
+  deviations, remaining risks, exact browser steps and decisions needed.
+  Compare merged work to the product architecture and stop. Keep production
+  releases, real external sends and restores under Jacob's explicit control.
+- Assess urgent active risks immediately. A waiting vendor, environment or
+  owner decision should be reported with its impact and the next independent
+  step within the approved phase. Never mark the blocked step complete.
+
+**How to use the order.** Start with Q01a. If the inventory confirms the
+money defect or an exposed dependency on a deployed version, bring the
+corresponding Q02 or Q03 fix forward immediately. Use the isolated tests
+and normal release checks even for an urgent fix. Finish Q01b before
+relying on local browser results. Collect Q01c measurements before changing
+the relevant screens. Record any fixes already applied to that baseline.
+While the restore drill awaits an isolated destination, Q05 can proceed.
+Q04 stays open until proved.
+
+## Phase 1 — Protect the business
+
+### Q01 — Establish a reliable baseline and triage immediate risks
+
+**Why first.** The local database was nine migrations behind. Home failed on
+a missing crew updates table. The normal test command hit a 128 MB PHPStan
+limit. The audit also found a money parsing error and dependency advisories.
+
+1. **Q01a — Inventory and triage.** Record the actual local, staging and
+   production revisions where access permits. Compare migration status and
+   dependency locks. Refresh the PHP and npm audits, separate runtime from
+   build exposure and flag any urgent containment action to Jacob immediately.
+   Until Q02, advise staff to use a period for cents and check the displayed
+   dollar amount before saving. Flag the contradictory restore claim in the
+   [documentation index](README.md) against [decision 217](decisions.md)
+   and the [untested procedure](recovery-procedure.md). Report only.
+   No changes to files, services, databases or deployments in Q01a.
+2. **Q01b — Reproducible development.** Bring a separate disposable database
+   through the outstanding migrations. Preserve the existing local records.
+   Verify a fresh install and an upgrade. Fix the project-level analysis
+   memory setting and the Windows Node lookup in the queue formatter test.
+   Keep analysis at least at level 7 and document intentional fixture skips.
+   Correct the index's restore status when updating the setup instructions.
+3. **Q01c — Capture the starting measurements.** On the same synthetic data,
+   measure the task trials below, query counts and response times. Record
+   role, location, device, data volume and commit. Get a baseline for Home
+   with daily updates, blockers, outstanding billing and an unassigned task.
+   Arrange staff observations early. Do not delay urgent fixes for scheduling.
+
+**Pass when** the environment differences and risks are explicit, Home opens
+for each role on the current test schema, the standard suite runs without a
+manual memory override, and every baseline has a measurement or named gap.
+
+#### Q01 evidence — 2026-12-18
+
+**Release inventory.** At inspection, Forge reported production at
+`ec307073` (November 30) and staging at `e417f3c2` (December 14), the
+same revision as GitHub main. The difference was 46 commits and ten
+migration files. These are release comparisons. No direct production
+database migration check or dependency inspection was performed. Review
+all intervening changes before a separately authorized production release.
+
+**Local environment.** The Phase 1 working tree started at `e417f3c`.
+The existing Herd SQLite database had 123 of 132 migrations. Nine changes
+from December 2–14 were pending, including the daily update and blocker
+tables needed by Home. Its migration, lead and project counts were unchanged
+after the checks. The existing Herd browser session still needs a current
+schema for a full walkthrough. Verify deployed revisions and migration
+status separately before attributing a local failure to another environment.
+
+**Repeat the isolated checks.** Use a temporary testing environment, with
+SQLite, a separate configuration cache, no database URL override, array
+mail, session and cache drivers, and no external services. Check
+`php artisan config:show database.connections.sqlite.database --no-interaction`
+against the intended temporary file before each migration run. Stop on a
+mismatch. Keep the working database out of both exercises.
+
+1. Start with an empty temporary database. Run
+   `php artisan migrate --no-interaction`, check
+   `php artisan migrate:status --no-interaction` and run
+   `php artisan db:seed --class=LocalDemoSeeder --no-interaction`.
+2. In another empty file, pass one `--path` per migration through
+   `2026_11_30_185004_add_closets_to_estimates` to the migration command.
+   Run the same demo seeder before applying the remaining migrations.
+   Check the pending count before the upgrade and compare final counts with
+   `php artisan db:show --counts --no-interaction`.
+3. Both paths finished with 132 migrations, three locations, seven staff
+   and eight grants. The upgrade applied all nine pending migrations.
+   The disposable files were removed. This sample covered existing staff
+   and access data. A production-sized historical upgrade remains unmeasured.
+
+**Runner.** Use `composer test`. PHPStan now gets 1 GB at level 7 independently
+of PHP's 128 MB CLI default. Install Node on the test runner's PATH. The
+device-time formatter ran on Windows with Node 24.19.0 and passed five
+assertions. The two private PaintScout comparisons can skip when their local
+fixtures are absent. Never put those fixtures in Git.
+
+**Home baseline.** Windows, PHP 8.4.26, Laravel 13.46.0, Pest, in-memory
+SQLite, single requests. After one warm-up run, four separate PHP runs
+produced identical query counts. Times below are the median elapsed from
+route matching to the handled response, rounded to whole milliseconds.
+Temporary test instrumentation counted database queries within that interval.
+Setup, network transfer and browser rendering are excluded.
+
+| Screen and synthetic fixture | Queries | Median ms |
+| --- | ---: | ---: |
+| Home, Owner, one location without jobs | 49 | 61 |
+| Home, Leadership, same setup | 44 | 54 |
+| Home, Finance, same setup | 27 | 41 |
+| Home, Location Manager, same setup | 48 | 54 |
+| Home, Call Center Agent, same setup | 23 | 39 |
+| Home, Sales Consultant, same setup | 34 | 51 |
+| Home, Production Manager, same setup | 36 | 50 |
+| Production Home, daily updates for one job and two packages | 58 | 106 |
+| Production Home, one package with three unresolved blockers | 56 | 59 |
+| Production Home, unclaimed handoffs among six jobs across two locations | 60 | 67 |
+| Finance Home, one signed-off job awaiting billing among three jobs | 32 | 26 |
+| Finance Receivables, one job with an outstanding final balance | 18 | 33 |
+
+All seven roles opened Home successfully on the current test schema.
+Repeat the scenarios in [DashboardTest](../tests/Feature/DashboardTest.php),
+[HomeCrewBlockersTest](../tests/Feature/Attention/HomeCrewBlockersTest.php)
+and [ReceivablesTest](../tests/Feature/Projects/ReceivablesTest.php).
+For each populated case compare the first authorized request by the named
+role. Outstanding evidence includes employee task trials, field phones
+and tablets, browser timings, representative MySQL load and peak concurrency.
+Capture those baselines before changing the screens under comparison.
+
+### Q02 — Prevent financial entry errors
+
+**Depends on Q01a.** Keep this fix narrow. If an active security exposure
+requires immediate action, move the affected Q03 fix ahead of Q02.
+
+1. **Q02a — Define and test accepted amounts.** Inventory callers of
+   [Money::toCents](../app/Support/Money.php) and other amount parsers.
+   Recommend US dollars with optional correctly grouped thousands and a
+   period for cents. Reject ambiguous punctuation and embedded spaces with
+   a specific correction. Preserve each workflow's rules for zero, refunds,
+   maximums and rounding. Confirm the input convention before changing it.
+2. **Q02b — Apply it end to end.** Cover costs, payments, deposits, payouts,
+   credits, change orders and warranty expenses. Keep failed input editable.
+   Prove invalid entries cannot change a balance, make a ledger entry or send
+   an external request. Review any suspected historical discrepancies through
+   an owner-approved reconciliation, with no automatic historical rewrite.
+
+**Pass when** `12.50` yields 1,250 cents, `1,250.00` yields 125,000 cents,
+and `12,50`, `1 2.50` and invalid groupings cannot silently become different
+amounts. An independent reviewer can trace the saved amount to the ledger.
+
+**Phase 1 implementation.** The shared parser validates the complete amount
+before stripping thousands separators. It supports a leading dollar sign and
+one or two fractional digits. Existing limits, signed change orders and
+permitted zero amounts remain workflow-specific. Focused coverage includes
+pricing, estimates and project finance. No historical values were rewritten.
+Until deployed, use a period for cents and confirm displayed amounts.
+For suspected past errors, flag them for Finance and obtain approval before
+reconciliation. If a regression appears, pause affected entry until corrected.
+
+### Q03 — Close dependency risks and prevent recurrence
+
+**Depends on Q01a.** The review found 114 PHP advisories excluding development
+packages, 26 rated high, and two npm packages flagged. Recount on the target
+revision. A package match alone does not establish production exposure.
+
+1. **Q03a — Resolve findings.** Document affected versions, environment,
+   reachability, fixed versions and temporary mitigations. Prioritize exposed
+   runtime paths and exposed build tools. Bring Jacob the smallest compatible
+   update groups, tradeoffs and rollback plan for dependency approval.
+2. **Q03b — Upgrade in tested groups.** Check login, two-factor authentication,
+   Livewire actions, signed links, attachments, PDF output and asset builds.
+   Retain lockfiles, compare behavior before and after and rerun both audits.
+3. **Q03c — Automate review.** Extend the existing GitHub Actions dependency
+   coverage to Composer and npm. Run audits on changes and on a schedule.
+   Flag new high or critical findings before merge. Track any verified
+   non-applicable finding with evidence, owner and expiry. Never suppress
+   an entire class of warnings.
+
+**Pass when** both audits have an accountable disposition for every finding,
+no applicable high or critical risk remains, and a test finding reaches
+the designated reviewer. Recheck the deployed build separately.
+
+See [security notes](security-notes.md) for the dependency groups, audited
+versions, rollback approach and remaining notification checks.
+
+### Q04 — Prove recovery before relying on it
+
+**Depends on Q01a and Jacob's authorization for the drill.** Preserve the
+existing production recovery roles in [the procedure](recovery-procedure.md).
+
+1. **Q04a — Agree on the failure limits.** Propose at most one hour of data
+   loss on total server loss and restoration of critical work within four
+   hours. Confirm the acceptable window separately for a bad write, a lost
+   file and a lost bucket. Verify backup age, retention, log availability and
+   access. Estimate isolated infrastructure costs before committing to them.
+2. **Q04b — Rehearse in isolation.** Jacob controls access and restore actions.
+   Use an isolated destination with outbound traffic, email, scheduled work
+   and accounting writes disabled. Confirm destination identity before any
+   restore. Restore to a chosen point, recover a deleted file and prove the
+   application can read the secondary file copy. Never overwrite production.
+3. **Q04c — Verify and monitor.** Reconcile counts, balances, audit sequence,
+   signed agreements and private files with the known recovery point. Record
+   elapsed time, data gap, failures and cleanup. Test an alert for a missing
+   backup as well as a failed backup. Include stale scheduler and sync alerts.
+
+**Pass when** the measured drill meets the agreed limits, a second operator
+can follow the corrected procedure under Jacob's supervision, and missed
+backups trigger the agreed response. Retest after material infrastructure
+changes and at the agreed interval.
+
+### Q05 — Make QuickBooks retries safe
+
+**Depends on Q02 and a reliable test environment.** Start with
+[final invoices](../app/Actions/QuickBooks/MakeFinalInvoiceInQuickBooks.php).
+The remote invoice can exist before its local ID is saved. A lost response
+is a risk identified in code, not an observed duplicate.
+
+1. **Q05a — Define operation identity.** For each invoice, payment, reversal,
+   estimate and delivery operation, document what counts as the same intent,
+   how to detect success and who resolves uncertainty. Verify current provider
+   support per endpoint. Propose durable operation records and stable
+   [Intuit request IDs](https://static.developer.intuit.com/output_html/qbo/docs/learn/learn-basic-field-definitions.html)
+   for supported writes. Review schema and retention tradeoffs with Jacob.
+2. **Q05b — Prove the final invoice path.** Reserve one operation under a
+   short transaction, recheck authorization and state, then call the provider
+   outside long-held database locks. Reconcile the remote ID and local audit
+   atomically. Preserve one operation across retries of the same intent.
+   Test two tabs, a timeout after provider acceptance, a crash before local
+   save and a lost database commit. Distinguish a genuinely new invoice.
+3. **Q05c — Extend by operation.** Apply the proven approach separately to
+   deposits, estimates, payments, reversals and delivery. An uncertain email
+   must show a named owner and a verification path before another send.
+   Preserve Finance fallback when a sender loses access. Verify delayed sync,
+   token renewal, reconnection and corrections without double counting.
+
+**Pass when** every simulated interruption yields one reconciled result or
+an explicit unresolved item that prevents blind replay. Verify using fakes
+and an approved sandbox. Keep any live verification separately authorized.
+
+**Phase 1 implementation.** Accounting writes carry a 48-character request
+ID derived from the QuickBooks company, endpoint, operation and intent.
+The invoice intent includes the job, deposit or final kind and previous
+invoice ID. A replacement after a void starts a new intent. Payments use
+the local payment ID, customers the lead ID and estimate creates the option
+and replaced remote ID. Updates, deletions and voids include the submitted
+values and remote version. A renewed connection to the same company retains
+the same request ID for an unchanged write.
+
+Manual and remote issuance share a per-job cache lock. Brief database locks
+protect state checks and the final save with its audit entry. The network
+call runs between them. Returned customers and pre-tax amounts must agree
+with the request. If they disagree, stop and compare both records in Finance.
+Do not create a replacement to bypass an uncertain result. A provider fake
+exercises duplicate requests and lost replies. Provider retention and actual
+endpoint behavior still need an authorized sandbox check. If a regression
+appears, suspend affected writes and reconcile outstanding attempts before
+rolling back code that sends request IDs.
+
+## Phase 2 — Prove the rules and make growth safe
+
+### Q06 — Verify access and accountability
+
+**Depends on Q01b.** Include the new recovery and integration actions as
+they become available. Preserve the existing separation of permission,
+location and assignment.
+
+1. **Q06a — Map the boundaries.** Build a test matrix for a single location,
+   several locations with different roles, explicit company access, no grants,
+   disabled accounts and impersonation. Include a customer with jobs in two
+   locations. Cover staff screens, customer presentations, printed crew
+   copies, file downloads, search, notifications, reports and exports.
+2. **Q06b — Exercise changes in access.** Test switching locations, removal
+   of the original sender's access, stale tabs, concurrent role changes and
+   the last active Owner rule. Verify the required two-factor policy, server
+   checks for every sensitive change and the effects of deactivation.
+   Review existing grant constraints before proposing schema changes.
+3. **Q06c — Trace the change.** Verify actor, impersonator, location, subject,
+   reason and permissible before/after values. Prove rollback removes both
+   the change and its audit entry. Check that logs and customer-facing
+   content exclude private data and internal financial figures.
+
+**Pass when** all allowed and denied cases behave as intended, access loss
+takes effect on the next protected request, and an independent defensive
+review against the applicable [OWASP ASVS controls](https://owasp.org/www-project-application-security-verification-standard/)
+has no unresolved high-impact findings.
+
+### Q07 — Prove the complete business lifecycle
+
+**Depends on Q02, Q05 and Q06.** Use one fictitious household, two jobs,
+two locations, multiple estimate options and independently calculated
+expected results. Retain each numbered record throughout the trial.
+
+1. **Q07a — Intake through sale.** Race two setters for one lead, cancel and
+   rebook, capture a no-show and a return visit, exercise Pending and Rehash,
+   then select and sign one option. Verify assignment, time zones, pricing,
+   discounts, tax, deposit and the immutable signed snapshot after a price
+   book change. Include a branch where the sale is lost.
+2. **Q07b — Sale through signoff.** Verify deposit hold and approved waiver,
+   interrupted Sales handoff, claim by Production, scope and color review,
+   crew acceptance, revised work order, schedule change, daily blocker,
+   inspection, punch verification and signoff. Preserve the requirement that
+   an open punch item prevents signoff. Defer unresolved crew replacement rules.
+3. **Q07c — Signoff through reconciliation.** Test outstanding receipts,
+   final billing and margin approval in either order, split payments, credit,
+   reversal, write-off, financial close, warranty impact and compensation.
+   Compare the job, Receivables, Finance reports, payroll figures, scorecards
+   and provider records against independent examples. Include month-end and
+   two locations. Document intended differences in timing and definitions.
+
+**Pass when** every handoff identifies who acts next, every amount reconciles
+to the applicable approved formula, and interruptions cannot lose work or
+silently advance the wrong job. Preserve separate states for payment,
+production and scheduling. Bring unsettled policy to Jacob before changing it.
+
+### Q08 — Remove bottlenecks and prove capacity
+
+**Depends on Q01c and Q07's reference results.** Measure before optimizing.
+
+1. **Q08a — Establish repeatable load profiles.** Use synthetic data at
+   100, 1,000 and 10,000 invoiced projects, including paid history, mixed
+   locations, multiple contacts and open balances. Record machine, database,
+   concurrent staff, dataset, warm/cold cache, query count, time and memory.
+   Select the acceptance load from peak staffing and an agreed growth margin.
+2. **Q08b — Fix Receivables first.** [Receivables](../resources/views/pages/finance/⚡receivables.blade.php)
+   currently calls [Payments::for](../app/Support/Projects/Payments.php)
+   for each matching job before removing settled balances. Batch the reads,
+   aggregate where appropriate and bound displayed rows. Keep totals across
+   all eligible records. Prove credits, voids, partial payments, age buckets
+   and location boundaries still match the reference results.
+3. **Q08c — Repeat for Home and other hot paths.** Start with invoice follow-ups
+   in [MyWorkToday](../app/Support/Attention/MyWorkToday.php), then measure
+   Leads, Calendar, the queue, customer timeline and reports. Review query
+   plans before adding indexes. Include peak queue claims and scheduled sync
+   while employees work.
+
+**Proposed pass criteria.** For a fixed result page, multiplying paid history
+by ten adds no per-project queries. Add query-count regression tests. At
+agreed peak load, routine server requests finish within 500 ms at the 95th
+percentile. Measure provider calls and large exports separately. The queue
+continues ticking every minute and the fifteen-minute sync keeps up without a
+growing backlog. For staff pages, target the [Core Web Vitals](https://web.dev/articles/vitals)
+75th percentile by device class of LCP ≤ 2.5 s, INP ≤ 200 ms and CLS ≤ 0.1.
+Label lab measurements separately until representative field data exists.
+
+### Q09 — Make changes safer and easier to review
+
+**Depends on Q06–Q08 for behavior and performance comparisons.** Preserve
+the framework and existing application structure. Avoid a wholesale rewrite.
+
+1. **Q09a — Map the responsibilities.** Start with Lead details, Project work,
+   Customer details, Appointments and Estimate builder. Identify duplicated
+   decisions, data access, critical calculations and state shared between
+   components. Protect current behavior with tests before moving it.
+2. **Q09b — Pilot one extraction.** Move a coherent responsibility from the
+   2,431-line Lead page into the existing action or support structure, leaving
+   presentation and transient UI state in Livewire. Compare queries and
+   rendered behavior, including validation, back navigation and focus.
+   Roll back the extraction if it introduces new coupling or slower requests.
+3. **Q09c — Extend only proven changes.** Repeat one responsibility at a time.
+   Address the PHPStan gap in [page components](../phpstan.neon) by moving
+   business rules into analyzed PHP and evaluating supported analysis of the
+   remaining page code. Add architecture checks where they prevent recurrence.
+   Keep a list of remaining unanalyzed critical paths and resolve each.
+
+**Pass when** a developer can locate each critical rule in one authoritative
+place, change it under focused tests, and get useful static analysis on it.
+No new broad ignores, duplicated rules, access changes or performance regressions.
+Line count is a review signal, never the acceptance test.
+
+## Phase 3 — Make everyday work easier
+
+### Q10 — Fix shared accessibility and interaction problems
+
+**Depends on Q01b and Q01c.** Small isolated fixes can be brought forward
+for separate approval. Verify unchanged behavior before wider page redesign.
+
+1. **Q10a — Repair forms.** On New lead, present a focused, linked
+   [error summary](https://design-system.service.gov.uk/components/error-summary/)
+   with matching field errors. Explain the actual minimum contact details,
+   including the existing email-only option. Preserve entered values, keep
+   focused controls clear of sticky footers and prevent repeated submissions.
+   Extend the tested pattern to the highest-risk forms first.
+2. **Q10b — Repair the shared shell.** Fit the account and location controls,
+   notices and Menu at 320 CSS pixels. Preserve accessible names, skip link,
+   correct current page and visible keyboard focus. Test long location names
+   and a user with multiple roles. Keep genuine two-dimensional grids inside
+   their own clearly usable scroll region.
+3. **Q10c — Verify confirmations.** Apply the shared styled Flux pattern to
+   every application-owned confirmation. Focus Cancel, contain focus, support
+   Escape and Cancel, return focus to the trigger and reauthorize the locked
+   target on confirmation. Test a record changed by another employee while
+   the dialog is open. Preserve browser and operating-system permission flows.
+
+**Browser acceptance.** At 390 × 844, open Leads → New lead. Press Save lead
+with missing fields. See the summary without scrolling, follow each error,
+correct it and confirm earlier entries remain. At 320 pixels, open the account
+menu without horizontal page scrolling. On a linked sample lead, open Remove
+link, press Tab and Shift+Tab, then Escape. Verify the link remains and focus
+returns to Remove link. Repeat with Cancel.
+
+### Q11 — Standardize visual hierarchy across page types
+
+**Depends on Q10.** Keep the existing yellow, cream, ink and teal palette,
+typography and restrained branding. Start with representative pages.
+
+1. **Q11a — Define the states.** Inventory Home, record details, queues,
+   lists, forms, calendars, reports, presentations, agreements and print/PDF
+   output. Review normal, loading, empty, blocked, error, success and long
+   content states. Check headings, spacing, number alignment, meaningful
+   labels, contrast and color-independent status cues.
+2. **Q11b — Pilot the patterns.** In Call Queue give one recommended action
+   emphasis while keeping all permitted queues available. Confirm priorities
+   with Jacob before implying a business order. In Receivables, show one
+   clear all-clear state when nothing is owed. Preserve pending approvals
+   and meaningful zero totals. Keep issue date distinct from email status.
+3. **Q11c — Apply the approved patterns.** Reuse shared components in small
+   groups by Center. Review each page type at desktop, tablet and phone sizes.
+   Check homeowner and crew output separately for legibility and privacy.
+
+**Browser acceptance.** Open Call Queue with all three queues due, then
+with none due and a stale timer. Identify what to do and why without relying
+on color. Open Finance → Receivables for an empty location, one with a pending
+approval and one with overdue balances. Verify every actionable item, amount
+and owner remains visible. Compare totals to Q07.
+
+### Q12 — Shorten the workflows employees repeat most
+
+**Depends on Q07, Q10 and Q11.** Prioritize by frequency, time lost and
+cost of an error from Q01c. Each role gets a separate before/after review.
+
+1. **Q12a — Contact Center.** Make the required lead details easy to complete
+   first. Keep optional attribution available. Make returning-customer search,
+   duplicate handling and the next call clear. Keep history and status visible
+   while reducing the distance to Record attempt and Book appointment.
+2. **Q12b — Sales.** Put Calendar view controls near the heading. Show closeout
+   counts and a direct route to pending work without burying the schedule.
+   Preserve urgent prompts. On Lead and Customer pages, keep the selected
+   job, current stage and next eligible action visible. Let staff reach
+   discovery, estimates, signed documents and history directly.
+3. **Q12c — Production.** Start at My work today. Lead the manager to the
+   exact customer, job and package for scope review, crew start, blocker,
+   punch verification or cost submission. Preserve the return path to Home.
+   Make interrupted handoffs recoverable and show who owns the next step.
+4. **Q12d — Finance and leadership.** Keep the paired billing and margin
+   actions together until each finishes. Make unemailed invoices, delegated
+   requests and overdue balances distinguishable. From a board exception,
+   make the responsible location, period, definition and permitted follow-up
+   clear without broadening financial visibility.
+
+**Browser acceptance.** With at least ten pending closeouts, open Calendar
+at 390 × 844. Reach List and Month in the first viewport and open a pending
+item directly. On a customer with two jobs, follow each role's Home action,
+verify the job number at every step, return, refresh and resume. Confirm the
+other job is unchanged. Repeat with only the permissions for that role.
+
+## Phase 4 — Verify the results and keep them
+
+### Q13 — Run employee trials and browser regression checks
+
+**Depends on Q10–Q12 for the final comparison.** Use the same tasks at Q01c
+and after each relevant change. Use realistic fictitious records and equivalent
+variants to reduce memorization. Give participants a goal without telling
+them which buttons to press. Run the following with employees in their roles.
+
+| Role | Task starting from Home | What the observer verifies |
+| --- | --- | --- |
+| Setter | Find a returning caller, capture a new inquiry and book the visit. | Correct household, location and time, no duplicate, clear next owner. |
+| Sales | Find tomorrow's visit, handle a return, compare options, simulate acceptance and resume a handoff. | Correct option, deposit, preserved answers and named Production owner. |
+| Production Manager | Open the right job, locate a crew blocker, verify a repair and submit costs. | Correct package, blocked premature signoff, complete transfer to Finance. |
+| Finance | Find a requested invoice, verify recipient, simulate delivery, reconcile and close. | One intended delivery, correct amounts, audit trail and no work lost if billing finishes first. |
+| Location manager | Find an overdue item and explain who acts next. | Correct location scope and a usable path to the permitted record. |
+| Owner | Compare two locations, explain a variance and trace an approved adjustment. | Correct period, definition, totals and attribution. |
+
+1. **Q13a — Observe and measure.** Recruit at least three representatives
+   per frequently used role where staffing allows. Use every available person
+   for small roles. Record successful attempts over total attempts, elapsed
+   time, errors, backtracking, requests for help and a 1–5 ease rating. Avoid
+   personal data in reports. Show sample sizes and repeat the trial after fixes.
+2. **Q13b — Check accessibility.** Test 320, 390, 768 and 1280 CSS pixel
+   widths plus real field phones and signing tablets, portrait and landscape.
+   Verify keyboard-only use, visible and unobscured focus, zoom and reflow,
+   labels, errors, status announcements, target sizes, contrast, touch and
+   screen-reader operation. Review each applicable
+   [WCAG 2.2 AA criterion](https://www.w3.org/TR/WCAG22/) on the scoped pages
+   and complete processes. Record failures, fix them and retest.
+3. **Q13c — Preserve the results.** Keep Pest for business rules and endpoint
+   coverage. Automate browser-only regressions for navigation, focus, forms,
+   responsive layouts and critical handoffs with approved tooling. Obtain
+   approval before adding dependencies. Use the repeatable manual walkthroughs
+   until automation is available. Track unexpected skips and flaky tests.
+
+**Proposed pass criteria.** Every participant completes the critical financial,
+identity and handoff tasks unaided, with zero wrong-record, duplicate-send,
+privacy or balance errors. For each role, at least 95% of routine attempts
+succeed unaided across two rounds and median ease is at least 4/5. For tasks
+identified as slow at baseline, reduce median time by at least 20% or meet a
+role-specific target agreed before the trial. Keep approval and audit steps.
+Report raw counts for small teams. Do not generalize a small pilot into a
+site-wide accessibility or usability claim.
+
+### Q14 — Verify operational readiness and re-score all 13 areas
+
+**Depends on the evidence from Q01–Q13.** Close each gap against its original
+acceptance criteria. Reopen the affected checkpoint when evidence falls short.
+
+1. **Q14a — Rehearse the release.** On staging, verify the upgrade, rollback
+   or forward recovery, role access, queue heartbeat, job monitoring, private
+   documents, reports and simulated provider outages. Confirm rollback cannot
+   replay completed sends or transactions. Include expected and actual results.
+2. **Q14b — Reconcile the operating record.** Verify the roadmap, decisions,
+   navigation, permissions, security notes, recovery procedure and environment
+   status agree. Preserve historical decisions and label superseded instructions.
+   Have a second operator use only the current instructions to set up an
+   isolated environment, diagnose a missed sync and explain escalation.
+3. **Q14c — Make the acceptance decision.** Present a scorecard with a link
+   to each result, confidence limits and every open exception. Jacob decides
+   on release separately. After any authorized release, verify the actual
+   deployed revision and observe a proposed 30-day period including a financial
+   close. Check field latency, failed jobs, reconciliation, incident response
+   and staff feedback. Leave production-dependent ratings unverified until
+   that evidence exists. A staging pass alone cannot earn those ratings.
+
+**Proposed ongoing schedule**
+
+| When | Check and accountable role |
+| --- | --- |
+| Every change | Implementation engineer checks affected rules, tests, static analysis, both database jobs, docs and relevant browser paths. |
+| Daily | Designated operator checks backup freshness, scheduler, failed syncs and unresolved deliveries. Finance checks discrepancies. |
+| Weekly | Implementation engineer reviews dependency alerts, slow queries, test skips and recurring staff friction. |
+| Monthly | Finance reconciles the close. Jacob and role leads review the scorecard, usability and outstanding risks. |
+| Quarterly and after material changes | Jacob coordinates an isolated restore rehearsal, access review and a repeat of critical device and workflow checks. |
+
+## Decisions and stopping points
+
+| When needed | Recommendation for Jacob | Tradeoff |
+| --- | --- | --- |
+| Phase 1 | Approved through Q05, including strict US amounts and compatible security updates. | Use phase-level review and preserve independent verification. |
+| Q04 | Set recovery limits, approve the isolated destination and name the operator. | Faster recovery may require additional infrastructure and rehearsal time. |
+| Q05 | Review the proposed operation record, retention and uncertain-delivery policy. | Additional state and reconciliation work reduce duplicate financial effects. |
+| Q08 and Q13 | Confirm the load profile, employee trial goals, devices and any new tooling. | More representative trials need staff time and may require a tool decision. |
+| Q11 and Q12 | Confirm any changed emphasis that implies a new business priority. | Faster routine work must preserve visibility of overdue and exceptional work. |
+| Q14 | Accept the evidence category by category and make a separate release decision. | Unverified areas stay open even if every automated check passes. |
+
+Existing open decisions, including Calendar integration and mid-job crew
+replacement, stay in their own plans. This sequence does not add product
+scope or change the standing staging agreement.

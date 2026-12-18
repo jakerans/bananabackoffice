@@ -107,7 +107,13 @@ final class QuickBooksClient
      */
     public function get(QuickBooksConnection $connection, string $path, array $query = []): array
     {
-        return $this->send($connection, 'get', $path, $query);
+        $reply = $this->send($connection, 'get', $path, $query);
+        if (preg_match('#^(invoice|estimate|payment)/([^/]+)$#', $path, $parts) === 1
+            && (string) ($reply[ucfirst($parts[1])]['Id'] ?? '') !== $parts[2]) {
+            throw new QuickBooksUnavailable(__('QuickBooks did not return the requested transaction. Check it in QuickBooks before continuing.'));
+        }
+
+        return $reply;
     }
 
     /**
@@ -135,9 +141,42 @@ final class QuickBooksClient
      *
      * @throws QuickBooksUnavailable
      */
-    public function post(QuickBooksConnection $connection, string $path, array $body, array $query = []): array
+    public function post(QuickBooksConnection $connection, string $path, array $body, array $query = [], ?string $intent = null): array
     {
-        return $this->send($connection, 'post', $path, $query, $body);
+        // A write retry, including the repeat after token renewal, keeps the
+        // original request ID. Identical estimates on different options are distinct.
+        $identity = [$connection->realm_id, $path, $query, $intent ?? $body];
+        $query['requestid'] = substr(hash('sha256', json_encode($identity, JSON_THROW_ON_ERROR)), 0, 48);
+
+        $reply = $this->send($connection, 'post', $path, $query, $body);
+        if (isset($body['Id']) && (string) ($reply[ucfirst($path)]['Id'] ?? '') !== (string) $body['Id']) {
+            throw new QuickBooksUnavailable(__('QuickBooks did not confirm the change to this transaction.'));
+        }
+
+        if (isset($body['Line'], $body['CustomerRef']) && in_array($path, ['invoice', 'estimate', 'payment'], true)) {
+            $this->verifyTransaction($body, $reply[ucfirst($path)] ?? []);
+        }
+
+        return $reply;
+    }
+
+    /**
+     * A replay can return the earlier result after someone edited the job.
+     * Compare pre-tax cents because QuickBooks calculates the tax itself.
+     *
+     * @param  array<string, mixed>  $sent
+     */
+    private function verifyTransaction(array $sent, mixed $kept): void
+    {
+        $net = (int) round(array_sum(array_column($sent['Line'], 'Amount')) * 100);
+        $total = $kept['TotalAmt'] ?? null;
+        $tax = $kept['TxnTaxDetail']['TotalTax'] ?? 0;
+
+        if (! is_numeric($total) || ! is_numeric($tax)
+            || (string) ($kept['CustomerRef']['value'] ?? '') !== (string) $sent['CustomerRef']['value']
+            || (int) round((float) $total * 100) - (int) round((float) $tax * 100) !== $net) {
+            throw new QuickBooksUnavailable(__('The QuickBooks customer or amount could not be confirmed. Check the transaction in QuickBooks before continuing.'));
+        }
     }
 
     /**
@@ -177,7 +216,9 @@ final class QuickBooksClient
             $response = $this->read($connection, $method, $path, $query, $body);
         }
 
-        if ($method === 'get' && in_array($response->status(), [400, 404], true)) {
+        $code = (string) $response->json('Fault.Error.0.code');
+        if ($method === 'get' && ($response->status() === 404 || ($response->status() === 400
+            && ($code === '610' || $response->json('Fault.Error.0.Message') === 'Object Not Found')))) {
             throw new QuickBooksNotFound(__('QuickBooks no longer has that for :location.', ['location' => $connection->location->name]));
         }
 
@@ -186,7 +227,8 @@ final class QuickBooksClient
 
             throw new QuickBooksUnavailable(is_string($detail) && $method !== 'get'
                 ? __('QuickBooks refused that for :location: :detail', ['location' => $connection->location->name, 'detail' => $detail])
-                : __('QuickBooks did not answer for :location (:status).', ['location' => $connection->location->name, 'status' => $response->status()]));
+                : __('QuickBooks did not answer for :location (:status).', ['location' => $connection->location->name, 'status' => $response->status()]),
+                $response->status() === 400 && $code === '6240' ? 6240 : 0);
         }
 
         return $response->json();

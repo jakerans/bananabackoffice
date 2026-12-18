@@ -299,8 +299,12 @@ class SyncEstimateToQuickBooks
             ]);
 
             try {
-                $id = $this->client->post($connection, 'customer', ['DisplayName' => $name, ...$details])['Customer']['Id'] ?? null;
-            } catch (QuickBooksUnavailable) {
+                $id = $this->client->post($connection, 'customer', ['DisplayName' => $name, ...$details], intent: 'lead:'.$lead->id)['Customer']['Id'] ?? null;
+            } catch (QuickBooksUnavailable $failure) {
+                if ($failure->getCode() !== 6240) {
+                    throw $failure;
+                }
+
                 // QuickBooks keeps one customer per name: a second person of the same name is told apart.
                 $id = $this->client->post($connection, 'customer', ['DisplayName' => $name.' ('.__('lead :id', ['id' => $lead->id]).')', ...$details])['Customer']['Id'] ?? null;
             }
@@ -381,7 +385,8 @@ class SyncEstimateToQuickBooks
             }
         }
 
-        $estimate = $this->client->post($connection, 'estimate', $body)['Estimate'] ?? null;
+        $intent = isset($body['Id']) ? null : 'option:'.$option->id.':replaces:'.($option->quickbooks_estimate_id ?? 'none');
+        $estimate = $this->client->post($connection, 'estimate', $body, intent: $intent)['Estimate'] ?? null;
 
         if (! is_array($estimate) || ! isset($estimate['Id'])) {
             throw new QuickBooksUnavailable(__('QuickBooks did not keep the estimate for :location.', ['location' => $connection->location->name]));

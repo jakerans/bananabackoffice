@@ -19,6 +19,8 @@ use App\Support\Queue\DueQueue;
 use Illuminate\Support\Str;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
+use Symfony\Component\Process\ExecutableFinder;
+use Symfony\Component\Process\Process;
 
 /*
  * The Call Queue page (docs/slice-4-plan.md, "Step 4c"). The clock is
@@ -292,9 +294,9 @@ test('nothing on the server reads a device timezone', function () {
 });
 
 test('the device time formatter runs for Eastern and Pacific timestamps', function () {
-    $node = trim((string) shell_exec('command -v node'));
+    $node = (new ExecutableFinder)->find('node');
 
-    if ($node === '') {
+    if ($node === null) {
         $this->markTestSkipped('Node is not available to run the formatter.');
     }
 
@@ -305,7 +307,7 @@ test('the device time formatter runs for Eastern and Pacific timestamps', functi
 
     foreach (['America/New_York' => 'EDT', 'America/Los_Angeles' => 'PDT'] as $zone => $abbreviation) {
         $script = "const o = {$match[1]}; o.timeZone = process.argv[1]; console.log(new Intl.DateTimeFormat('en-US', o).format(new Date('2026-10-07T18:00:00+00:00')));";
-        $output = trim((string) shell_exec(escapeshellarg($node).' -e '.escapeshellarg($script).' '.escapeshellarg($zone).' 2>&1'));
+        $output = (new Process([$node, '-e', $script, $zone]))->mustRun()->getOutput();
 
         expect($output)->toContain($abbreviation)->and($output)->toContain('Oct 7, 2026');
     }

@@ -29,7 +29,8 @@ class TwoFactorReset extends Command
      */
     public function handle(DisableTwoFactorAuthentication $disableTwoFactorAuthentication, RecordAuditEvent $recordAuditEvent): int
     {
-        $staff = User::query()->where('email', User::normalizeEmail((string) $this->argument('email')))->first();
+        $email = User::normalizeEmail($this->input()->string('email', strict: true)->toString());
+        $staff = User::query()->where('email', $email)->first();
 
         if (! $staff instanceof User) {
             $this->components->error('No staff member has that email address.');
@@ -43,9 +44,9 @@ class TwoFactorReset extends Command
             return self::SUCCESS;
         }
 
-        $reason = trim((string) ($this->option('reason') ?? text(label: 'Why is it being reset?', required: true)));
+        $reason = $this->option('reason') ?? text(label: 'Why is it being reset?', required: true);
 
-        if ($reason === '') {
+        if (! is_string($reason) || trim($reason) === '') {
             $this->components->error('Give a reason. It is kept in the Audit Log.');
 
             return self::FAILURE;
@@ -54,7 +55,7 @@ class TwoFactorReset extends Command
         DB::transaction(function () use ($staff, $reason, $disableTwoFactorAuthentication, $recordAuditEvent): void {
             $disableTwoFactorAuthentication($staff);
 
-            $recordAuditEvent->handle(AuditAction::StaffTwoFactorReset, $staff, reason: $reason);
+            $recordAuditEvent->handle(AuditAction::StaffTwoFactorReset, $staff, reason: trim($reason));
         });
 
         $this->components->info("Two-factor sign-in is off for {$staff->name}.".($staff->mustUseTwoFactor() ? ' They will be asked to set it up again when they next sign in.' : ''));

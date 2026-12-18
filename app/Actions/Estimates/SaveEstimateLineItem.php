@@ -104,11 +104,7 @@ class SaveEstimateLineItem
      */
     private function cents(?string $typed, string $field): int
     {
-        if (preg_match('/^\s*\$?\s*0*(\.0*)?\s*$/', (string) $typed) === 1 && trim((string) $typed) !== '') {
-            return 0;
-        }
-
-        return Money::toCents($typed) ?? throw ValidationException::withMessages([$field => __('Give the price in dollars, such as 42.50.')]);
+        return Money::toCents($typed, allowZero: true) ?? throw ValidationException::withMessages([$field => __('Give the price in dollars, such as 42.50.')]);
     }
 
     /**

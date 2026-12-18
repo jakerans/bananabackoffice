@@ -138,9 +138,8 @@ class ManageWarrantyCases
      */
     public function approveBudget(WarrantyCase $case, ?string $amount, ?string $reason, User $actor): WarrantyCase
     {
-        $typed = str_replace([',', ' ', '$'], '', trim((string) $amount));
-        $cents = preg_match('/^0+(\.0{1,2})?$/', $typed) === 1 ? 0 : (Money::toCents($amount)
-            ?? throw ValidationException::withMessages(['warrantyBudget' => __('Give the budget in dollars, like 350 or 0.')]));
+        $cents = Money::toCents($amount, allowZero: true)
+            ?? throw ValidationException::withMessages(['warrantyBudget' => __('Give the budget in dollars, like 350 or 0.')]);
         $reason = $this->text($reason, 'warrantyBudgetReason', __('Say why this budget.'), WarrantyCase::OUTCOME_LENGTH);
 
         return $this->held($case, $actor, 'approveBudget', function (WarrantyCase $case, Project $project) use ($cents, $reason, $actor): WarrantyCase {

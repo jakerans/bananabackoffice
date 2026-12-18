@@ -48,6 +48,15 @@ merge/staging confirmation requirements; all testing and review requirements sta
 
 ## The workflow
 
+**Quality work, 2026-12-18.** Jacob approved phase-level review for the
+[quality plan](quality-plan.md) and authorized Phase 1 (Q01–Q05). Within
+an approved phase, work may proceed in parallel without a review stop after
+each lettered step. Verify each change, integrate the phase, run the full
+checks below and report at its boundary. Stop for unresolved decisions that
+affect the work, paid infrastructure, production changes and actual recovery
+operations. Independent approved work may continue. A subsequent phase still
+requires approval. The usual workflow below applies outside the quality plan.
+
 For each meaningful checkpoint or step:
 
 1. **Read first.** Read the relevant product-architecture sections, roadmap,

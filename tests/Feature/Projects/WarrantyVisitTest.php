@@ -49,6 +49,7 @@ test('a manager approves the budget with why; $0 is allowed; nobody else approve
     expect(fn () => app(ManageWarrantyCases::class)->approveBudget($this->case, '350', 'Materials.', $this->pat))->toThrow(AuthorizationException::class);
     expect(fn () => app(ManageWarrantyCases::class)->approveBudget($this->case, '350', ' ', $this->manager))->toThrow(ValidationException::class, 'Say why this budget.');
     expect(fn () => app(ManageWarrantyCases::class)->approveBudget($this->case, 'some', 'Materials.', $this->manager))->toThrow(ValidationException::class, 'Give the budget in dollars, like 350 or 0.');
+    expect(fn () => app(ManageWarrantyCases::class)->approveBudget($this->case, '0,00', 'Materials.', $this->manager))->toThrow(ValidationException::class, 'Give the budget in dollars, like 350 or 0.');
 
     app(ManageWarrantyCases::class)->approveBudget($this->case, '0', 'Sandia corrects its own work.', $this->manager);
     expect($this->case->fresh()->budget_cents)->toBe(0)->and($this->case->fresh()->budget_approved_by_name)->toBe('Morgan Manager');

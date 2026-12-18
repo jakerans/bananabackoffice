@@ -5145,6 +5145,17 @@ When QuickBooks has created the open final invoice and has yet to email it, the 
 
 The manager can record an explicit email request and confirm the recipient for that invoice while logging the call. Existing notes stay as written. **Email requested · awaiting delivery** names the invoice recorder as sender while they retain Finance and payment access there. Otherwise Finance at the job's location owns the request. The sender's Home opens the invoice and confirmed address. QuickBooks' successful send clears the delivery task.
 
+## Quality reviews and Phase 1 (2026-12-18)
+
+Jacob approved the [four-phase plan](quality-plan.md) for review cadence and
+authorized implementation of Phase 1 only. Work may run in parallel within
+that scope. Keep the local data intact. Use the strict US amount convention
+in decision 127, compatible dependency security updates, isolated verification
+and safer integration retries. Preserve all authorization, audit and release
+checks. Consolidate review at phase boundaries. Production deployment,
+production restores, paid resources and expanded scope require separate
+approval. Decision 217 still applies.
+
 ## Future decisions already constrained by the brief
 
 - Estimates hold any number of named, ordered options. No fixed tiers.

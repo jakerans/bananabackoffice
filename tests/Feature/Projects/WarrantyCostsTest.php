@@ -66,6 +66,7 @@ test('only a subcontractor\'s payout may be $0, and a cost needs its kind, who a
         ->and(ProductionBonusCredit::query()->count())->toBe(0);
 
     expect(fn () => warrantyCost($this, 'materials', '0'))->toThrow(ValidationException::class, 'Give the amount in dollars, like 412.50.');
+    expect(fn () => warrantyCost($this, 'payout', '0,00'))->toThrow(ValidationException::class, 'Give the amount in dollars');
     expect(fn () => warrantyCost($this, 'paint'))->toThrow(ValidationException::class, 'Choose what kind of cost it is.');
     expect(fn () => app(RecordWarrantyCosts::class)->add($this->case, 'materials', '10', ' ', '2026-10-14', null, null, $this->pat))->toThrow(ValidationException::class, 'Say who it was paid to.');
     expect(fn () => app(RecordWarrantyCosts::class)->add($this->case, 'materials', '10', 'Home Depot', '2026-10-15', null, null, $this->pat))->toThrow(ValidationException::class, 'The day of the cost cannot be in the future.');

@@ -3,12 +3,42 @@
 How this file is used: [../collaboration.md](../collaboration.md), "Review handoff".
 No secrets or customer information belong here.
 
-**Updated:** 2026-12-11
+**Updated:** 2026-12-18
 
 **State:** production is deployed (2026-11-03) and first use goes ahead now;
 the restore drill waits until later (decision 217). The plan:
 [../slice-30-production-readiness-plan.md](../slice-30-production-readiness-plan.md),
 "Step 30c: the plan", 30c-5.
+
+## Quality review — Phase 1
+
+Jacob approved the four phases and implementation through Q05. See the
+[quality plan](../quality-plan.md) for measurements and acceptance criteria.
+The branch fixes ambiguous money entry, updates affected packages, adds
+recurring audits and a health command, and protects accounting retries.
+Home opened for seven roles on the test schema. The existing local database
+was left alone. Production still needs separate release review.
+
+**QuickBooks decision.** After an interrupted send, a customer may have
+received the invoice. Keep a permanent receipt with identifiers, hashes,
+times and outcomes only. Require the authorized Finance sender to check
+QuickBooks before allowing a second attempt. This adds a manual check on
+uncertain delivery. Owner-only review adds a bottleneck. Without the change,
+Finance should check QuickBooks manually before attempting any resend.
+
+**Recovery decision.** Proposed maximum loss is one hour for total server
+loss, with critical work restored within four hours. Confirm limits for
+incorrect writes and lost files, name the operator and approve an isolated
+destination and cost before a drill. See the [procedure](../recovery-procedure.md).
+External alert delivery, an isolated restore and a QuickBooks sandbox run
+remain unverified. No real sends, production changes or restores were made.
+
+**Browser check after staging deployment.** Use a fictitious job with no
+live QuickBooks connection. As Finance, open the job's Payments, choose
+manual invoice entry and complete the other fields. Enter `12,50` and save.
+Check that the form retains the input, explains the correction and leaves
+the invoice list and balance unchanged. Replace the amount with `12.50`,
+save once and refresh. Confirm one invoice for $12.50 and one audit entry.
 
 ## Reviewing scope and closeout on staging
 

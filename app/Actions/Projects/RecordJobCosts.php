@@ -168,7 +168,7 @@ class RecordJobCosts
         }
 
         $cents = Money::toCents($amount)
-            ?? throw ValidationException::withMessages(['costAmount' => __('Give the amount in dollars, like 412 or 412.50.')]);
+            ?? throw ValidationException::withMessages(['costAmount' => __('Give the amount in dollars. Use a period for cents and commas only for thousands, like 12.50 or 1,250.00.')]);
         $vendor = trim((string) $vendor);
 
         if ($vendor === '' || mb_strlen($vendor) > ProjectCost::VENDOR_LENGTH) {

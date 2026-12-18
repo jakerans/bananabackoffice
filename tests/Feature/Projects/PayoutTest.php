@@ -93,7 +93,7 @@ test('an amount that is not one is refused, and nothing is saved', function (str
 
     expect($this->package->fresh()->payout_cents)->toBeNull();
     expect(WorkPackagePayout::query()->count())->toBe(0);
-})->with(['', 'four thousand', '0', '-500', '4250.505', '20000000']);
+})->with(['', 'four thousand', '0', '-500', '4250.505', '20000000', '4,25.50']);
 
 test('a reason that is too long is refused', function () {
     expect(fn () => payoutSet($this, '4250', str_repeat('a', WorkPackagePayout::REASON_LENGTH + 1)))

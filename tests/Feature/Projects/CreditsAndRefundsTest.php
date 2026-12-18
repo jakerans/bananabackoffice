@@ -58,6 +58,13 @@ function adjust(): RecordBalanceAdjustments
     return app(RecordBalanceAdjustments::class);
 }
 
+test('a malformed credit cannot create an adjustment for approval', function () {
+    expect(fn () => adjust()->requestCredit($this->project, '12,50', 'Goodwill.', $this->pat))
+        ->toThrow(ValidationException::class, 'Give the amount in dollars');
+
+    expect($this->project->balanceAdjustments()->count())->toBe(0);
+});
+
 test('a credit is asked for on the final invoice and approved by someone else; it lowers what is owed and the revenue', function () {
     $credit = adjust()->requestCredit($this->project, '500', 'Touch-up missed at the walkthrough.', $this->pat);
 

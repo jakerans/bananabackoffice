@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Actions\QuickBooks\ReadPaymentsFromQuickBooks;
+use App\Models\SchedulerHeartbeat;
 use App\Support\QuickBooks\QuickBooksClient;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -27,9 +28,17 @@ class QuickBooksPayments extends Command
 
         $this->components->info(sprintf('QuickBooks payments: %d jobs checked, %d read, %d removed, %d sent.', $done['projects'], $done['read'], $done['removed'], $done['sent']));
 
-        foreach ($done['failed'] as $job) {
-            $this->components->warn("QuickBooks could not be checked for {$job}.");
+        if ($done['failed'] !== []) {
+            $this->components->warn(sprintf('QuickBooks could not be checked for %d jobs. Check the application logs.', count($done['failed'])));
+
+            return self::FAILURE;
         }
+
+        SchedulerHeartbeat::query()->upsert(
+            [['name' => SchedulerHeartbeat::QUICKBOOKS_PAYMENTS, 'last_ran_at' => now()]],
+            ['name'],
+            ['last_ran_at'],
+        );
 
         return self::SUCCESS;
     }

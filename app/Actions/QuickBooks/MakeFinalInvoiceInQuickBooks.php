@@ -2,8 +2,6 @@
 
 namespace App\Actions\QuickBooks;
 
-use App\Actions\Audit\RecordAuditEvent;
-use App\Enums\AuditAction;
 use App\Models\EstimateOption;
 use App\Models\Project;
 use App\Models\ProjectChangeOrder;
@@ -43,7 +41,7 @@ class MakeFinalInvoiceInQuickBooks
         private SyncEstimateToQuickBooks $syncEstimateToQuickBooks,
         private FinalizeSaleInQuickBooks $finalizeSaleInQuickBooks,
         private EstimatePricing $pricing,
-        private RecordAuditEvent $recordAuditEvent,
+        private IssueQuickBooksInvoice $issueInvoice,
     ) {}
 
     /**
@@ -101,7 +99,7 @@ class MakeFinalInvoiceInQuickBooks
         $email = $project->billingEmail();
         $today = now()->setTimezone(CallingHours::timezoneFor($project->location));
 
-        $kept = $this->client->post($connection, 'invoice', array_filter([
+        $invoice = $this->issueInvoice->handle($connection, $project, ProjectInvoice::KIND_FINAL, $actor, array_filter([
             'CustomerRef' => ['value' => $customerId],
             'BillAddr' => $address,
             'ShipAddr' => $address,
@@ -111,41 +109,7 @@ class MakeFinalInvoiceInQuickBooks
             'AllowOnlineACHPayment' => true,
             'LinkedTxn' => $this->estimateLink($connection, $option),
             'Line' => $lines,
-        ]))['Invoice'] ?? null;
-
-        if (! is_array($kept) || ! isset($kept['Id'])) {
-            throw new QuickBooksUnavailable(__('QuickBooks did not keep the final invoice for :location.', ['location' => $connection->location->name]));
-        }
-
-        $invoice = DB::transaction(function () use ($project, $kept, $actor, $today): ProjectInvoice {
-            $invoice = new ProjectInvoice;
-            $invoice->forceFill([
-                'project_id' => $project->id,
-                'kind' => ProjectInvoice::KIND_FINAL,
-                'number' => mb_substr((string) ($kept['DocNumber'] ?? $kept['Id']), 0, ProjectInvoice::NUMBER_LENGTH),
-                'amount_cents' => (int) round(((float) ($kept['TotalAmt'] ?? 0)) * 100),
-                'sent_on' => $today->toDateString(),
-                'quickbooks_invoice_id' => (string) $kept['Id'],
-                'recorded_by' => $actor->id,
-                'recorded_by_name' => $actor->name,
-            ])->save();
-
-            $this->recordAuditEvent->handle(
-                AuditAction::ProjectInvoiceRecorded,
-                $project,
-                actor: $actor,
-                after: [
-                    'invoice' => ProjectInvoice::KINDS[ProjectInvoice::KIND_FINAL],
-                    'number' => $invoice->number,
-                    'amount_cents' => $invoice->amount_cents,
-                    'tax_cents' => (int) round(((float) ($kept['TxnTaxDetail']['TotalTax'] ?? 0)) * 100),
-                    'made_in' => 'QuickBooks',
-                ],
-                location: $project->location,
-            );
-
-            return $invoice;
-        });
+        ]));
 
         if (filled($email)) {
             try {

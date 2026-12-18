@@ -147,11 +147,11 @@ class SaveLineItemTemplate
      */
     private function price(?string $typed): int
     {
-        if (preg_match('/^\s*\$?\s*0*(\.0*)?\s*$/', (string) $typed) === 1) {
+        if (blank($typed)) {
             return 0;
         }
 
-        return Money::toCents($typed) ?? throw ValidationException::withMessages(['price' => __('Give the price in dollars, such as 42.50, or 0 for one that only explains.')]);
+        return Money::toCents($typed, allowZero: true) ?? throw ValidationException::withMessages(['price' => __('Give the price in dollars, such as 42.50, or 0 for one that only explains.')]);
     }
 
     /**

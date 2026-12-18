@@ -102,6 +102,25 @@ test('a line item is priced by a price or by hours, and its description is kept 
     }
 });
 
+test('an explanatory template can omit its price but punctuation alone cannot make it free', function () {
+    $input = lineItemInput(['pricing' => SaveLineItemTemplate::PRICED, 'price' => '']);
+    $template = app(SaveLineItemTemplate::class)->handle($this->book, null, $input, $this->owner);
+    expect($template->price_cents)->toBe(0);
+
+    expect(fn () => app(SaveLineItemTemplate::class)->handle($this->book, $template, [...$input, 'price' => '$'], $this->owner))
+        ->toThrow(ValidationException::class, 'Give the price in dollars');
+});
+
+test('an estimate requires an actual number even when the price may be zero', function () {
+    $lead = bookableLead($this->lakeview);
+    bookAppointment($lead, $this->sam, $this->manager);
+    $estimate = app(StartEstimate::class)->handle($lead->fresh(), EstimateType::ResidentialInterior->value, $this->sam);
+    $option = $estimate->options()->sole();
+
+    expect(fn () => app(SaveEstimateLineItem::class)->handle($estimate, $option, null, ['name' => 'Prep', 'pricing' => 'price', 'price' => '.'], $this->sam))
+        ->toThrow(ValidationException::class, 'Give the price in dollars');
+});
+
 test('only Owner and Leadership change areas and line items, and only in their own book', function () {
     foreach ([$this->manager, $this->sam] as $refused) {
         expect(fn () => app(SaveAreaTemplate::class)->handle($this->book, null, areaInput(), $refused))->toThrow(AuthorizationException::class)

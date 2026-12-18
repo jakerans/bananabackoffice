@@ -10,6 +10,7 @@ before starting work, and update them in the same change that alters what they d
 | [project-brief.md](project-brief.md) | What Backoffice is, the business rules that never bend, and how we work. |
 | [product-architecture.md](product-architecture.md) | The canonical target product structure, domain boundaries and direction. Its status labels describe product certainty, not permission to implement. |
 | [roadmap.md](roadmap.md) | Checkpoints, the current checkpoint, and what has been built. |
+| [quality-plan.md](quality-plan.md) | Quality checkpoints Q01–Q14 and acceptance criteria for 13 categories. Jacob approved Phase 1 and phase-level reviews on 2026-12-18. |
 | [checkpoint-b.md](checkpoint-b.md) | The B1–B7 as-built record and the older unbuilt B8–B12 plan retained as historical context. |
 | [slice-4-plan.md](slice-4-plan.md) | The approved plan for slice 4: the call cadence, the due queue and its three build steps. All three steps (4a, 4b and 4c) are merged; the owner's browser review of 4c (the Call Queue screen) is still owed. |
 | [slice-5-appointment-rulebook.md](slice-5-appointment-rulebook.md) | The slice 5 rulebook for appointment issuance and ownership handoff (decisions 75 to 84). Design only: nothing in it is built or approved to build. Later appointment work must follow it. |
@@ -34,7 +35,7 @@ before starting work, and update them in the same change that alters what they d
 | [slice-39-production-from-estimate-plan.md](slice-39-production-from-estimate-plan.md) | Production from the accepted estimate, as built (decision 237): a sold job held out of Production until its deposit, the first work package started from the signed estimate, a window's last day from its working days, the Brand Ambassador package carried over, and one line of steps on the job's page. |
 | [slice-38-quickbooks-tax-plan.md](slice-38-quickbooks-tax-plan.md) | Estimates, tax and payment through QuickBooks: each option a QuickBooks estimate with its gross receipts tax brought back, the deposit and final invoices made and emailed by QuickBooks, payments both ways. Approved (decision 230); all four steps are built (38d under decision 236). Slice 38 is complete; not yet on production. |
 | [slice-37-location-setup-plan.md](slice-37-location-setup-plan.md) | The plan for setting up a Location: a checklist of its steps, and the first Owner and the imports without a terminal. Approved on 2026-11-10 (decision 220); both steps are built (37b under decision 222). Slice 37 is complete. |
-| [recovery-procedure.md](recovery-procedure.md) | What to do when something goes wrong on production: who does what, restoring the database to a chosen minute, a lost file, server or bucket. Written on 2026-11-01; proved by the drill in step 30c-4. |
+| [recovery-procedure.md](recovery-procedure.md) | Production recovery roles and instructions for the database, files, server and bucket. The production restore drill is still outstanding (decision 217). |
 | [slice-30-production-readiness-plan.md](slice-30-production-readiness-plan.md) | The proposed plan for production readiness: what Backoffice needs before real data, the production server, and a restore drill before first use. Proposed on 2026-10-26 as slice 29, renumbered 30 (decision 191), and approved on 2026-10-27 (decision 193); step 30a is built and merged (decision 194); 30b is done; 30c goes ahead, except first use (decision 215). It says from the product architecture and the roadmap why it is next. |
 | [slice-28-quickbooks-plan.md](slice-28-quickbooks-plan.md) | The plan for connecting QuickBooks: the connection, profit and loss read from it each night, and Net Profit % on the scorecard and the Executive Board. Approved on 2026-10-26 (decision 189), built straight through, and merged on 2026-10-26 (decision 190). It says from the product architecture why it is next. |
 | [slice-27-leadership-scorecards-plan.md](slice-27-leadership-scorecards-plan.md) | The plan for Leadership Scorecards and TV Mode: each Location's weekly scorecard with its named owner, Company > Leadership Scorecards, and a TV layout of the Executive Board and the leaderboard. Approved on 2026-10-26 (decision 187), built straight through, and merged on 2026-10-26 (decision 188). It says from the product architecture why it is next. |
@@ -84,7 +85,7 @@ detail is **PENDING** and must not be guessed.
 | --- | --- | --- | --- |
 | Local | Herd, `https://backoffice.test` (Herd's "Secure" option, on since 2026-10-10) | SQLite | Log file or local mail catcher; nothing real is sent |
 | Staging | Forge, `https://bananabackoffice-xg8eqczb.on-forge.com`, deploys from `main` | MySQL 8.4 | Resend, real email |
-| Production | Not set up yet | MySQL 8.4 | Resend |
+| Production | Forge, deployed separately with Jacob's approval | MySQL 8.4 | Resend |
 
 Staging is deployed and operational; see [roadmap.md](roadmap.md), "Staging".
 

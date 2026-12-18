@@ -203,17 +203,18 @@ class RecordChangeOrders
      */
     public static function typedPrice(?string $typed): ?int
     {
-        $typed = str_replace(' ', '', trim((string) $typed));
-        $negative = str_starts_with($typed, '-');
-        $amount = ltrim($typed, '+-');
+        if (preg_match('/^([+-]?)(\S+)$/D', trim((string) $typed), $parts) !== 1) {
+            return null;
+        }
 
+        $amount = $parts[2];
         if ($amount === '0' || $amount === '0.00') {
             return 0;
         }
 
         $cents = Money::toCents($amount);
 
-        return $cents === null ? null : ($negative ? -$cents : $cents);
+        return $cents === null ? null : ($parts[1] === '-' ? -$cents : $cents);
     }
 
     /**

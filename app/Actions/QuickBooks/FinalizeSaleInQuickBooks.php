@@ -2,20 +2,16 @@
 
 namespace App\Actions\QuickBooks;
 
-use App\Actions\Audit\RecordAuditEvent;
-use App\Enums\AuditAction;
 use App\Models\EstimateOption;
 use App\Models\Project;
 use App\Models\ProjectInvoice;
 use App\Models\QuickBooksConnection;
 use App\Models\User;
 use App\Support\Projects\Payments;
-use App\Support\Queue\CallingHours;
 use App\Support\QuickBooks\QuickBooksClient;
 use App\Support\QuickBooks\QuickBooksNotFound;
 use App\Support\QuickBooks\QuickBooksUnavailable;
 use Illuminate\Auth\Access\AuthorizationException;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -35,7 +31,7 @@ class FinalizeSaleInQuickBooks
     public function __construct(
         private QuickBooksClient $client,
         private SyncEstimateToQuickBooks $syncEstimateToQuickBooks,
-        private RecordAuditEvent $recordAuditEvent,
+        private IssueQuickBooksInvoice $issueInvoice,
     ) {}
 
     /**
@@ -59,7 +55,7 @@ class FinalizeSaleInQuickBooks
         }
 
         try {
-            $this->settle($project, $actor);
+            $this->settle($project, $actor, afterSale: true);
         } catch (QuickBooksUnavailable $unavailable) {
             report($unavailable);
         }
@@ -81,7 +77,7 @@ class FinalizeSaleInQuickBooks
     /**
      * @throws QuickBooksUnavailable
      */
-    private function settle(Project $project, User $actor): ?ProjectInvoice
+    private function settle(Project $project, User $actor, bool $afterSale = false): ?ProjectInvoice
     {
         $connection = $this->connectionFor($project);
         $proposal = $project->proposal;
@@ -94,7 +90,7 @@ class FinalizeSaleInQuickBooks
             }
         }
 
-        return $this->depositInvoice($connection, $project, $actor);
+        return $this->depositInvoice($connection, $project, $actor, $afterSale);
     }
 
     /**
@@ -137,7 +133,7 @@ class FinalizeSaleInQuickBooks
      *
      * @throws QuickBooksUnavailable
      */
-    private function depositInvoice(QuickBooksConnection $connection, Project $project, User $actor): ?ProjectInvoice
+    private function depositInvoice(QuickBooksConnection $connection, Project $project, User $actor, bool $afterSale): ?ProjectInvoice
     {
         $payments = Payments::for($project);
         $invoice = $payments->deposit();
@@ -155,7 +151,7 @@ class FinalizeSaleInQuickBooks
             $customerId = $this->syncEstimateToQuickBooks->customer($connection, $lead, $address);
             $email = $project->billingEmail();
 
-            $kept = $this->client->post($connection, 'invoice', array_filter([
+            $invoice = $this->issueInvoice->handle($connection, $project, ProjectInvoice::KIND_DEPOSIT, $actor, array_filter([
                 'CustomerRef' => ['value' => $customerId],
                 'BillAddr' => $address,
                 'ShipAddr' => $address,
@@ -168,35 +164,7 @@ class FinalizeSaleInQuickBooks
                     'Description' => __('Deposit for :job', ['job' => $project->title]),
                     'SalesItemLineDetail' => ['ItemRef' => ['value' => $this->depositItem($connection)], 'Qty' => 1, 'UnitPrice' => $cents / 100, 'TaxCodeRef' => ['value' => 'NON']],
                 ]],
-            ]))['Invoice'] ?? null;
-
-            if (! is_array($kept) || ! isset($kept['Id'])) {
-                throw new QuickBooksUnavailable(__('QuickBooks did not keep the deposit invoice for :location.', ['location' => $connection->location->name]));
-            }
-
-            $invoice = DB::transaction(function () use ($project, $kept, $actor): ProjectInvoice {
-                $invoice = new ProjectInvoice;
-                $invoice->forceFill([
-                    'project_id' => $project->id,
-                    'kind' => ProjectInvoice::KIND_DEPOSIT,
-                    'number' => mb_substr((string) ($kept['DocNumber'] ?? $kept['Id']), 0, ProjectInvoice::NUMBER_LENGTH),
-                    'amount_cents' => (int) round(((float) ($kept['TotalAmt'] ?? 0)) * 100),
-                    'sent_on' => now()->setTimezone(CallingHours::timezoneFor($project->location))->toDateString(),
-                    'quickbooks_invoice_id' => (string) $kept['Id'],
-                    'recorded_by' => $actor->id,
-                    'recorded_by_name' => $actor->name,
-                ])->save();
-
-                $this->recordAuditEvent->handle(
-                    AuditAction::ProjectInvoiceRecorded,
-                    $project,
-                    actor: $actor,
-                    after: ['invoice' => ProjectInvoice::KINDS[ProjectInvoice::KIND_DEPOSIT], 'number' => $invoice->number, 'amount_cents' => $invoice->amount_cents, 'made_in' => 'QuickBooks'],
-                    location: $project->location,
-                );
-
-                return $invoice;
-            });
+            ]), $afterSale);
         }
 
         if ($invoice->quickbooks_invoice_id !== null && $invoice->quickbooks_emailed_at === null) {

@@ -26,9 +26,9 @@ class AgreementImport extends Command
      */
     public function handle(ImportPaintScoutAgreement $importPaintScoutAgreement): int
     {
-        $path = (string) $this->argument('file');
+        $path = $this->argument('file');
 
-        if (! is_file($path) || ! is_readable($path)) {
+        if (! is_string($path) || ! is_file($path) || ! is_readable($path)) {
             $this->components->error('There is no file to read at that path.');
 
             return self::FAILURE;
@@ -36,7 +36,7 @@ class AgreementImport extends Command
 
         try {
             $settings = json_decode((string) file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);
-            $wording = $importPaintScoutAgreement->handle(is_array($settings) ? $settings : [], (string) $this->option('label'));
+            $wording = $importPaintScoutAgreement->handle(is_array($settings) ? $settings : [], $this->input()->string('label', strict: true)->toString());
         } catch (JsonException) {
             $this->components->error('That file is not a saved PaintScout settings file: it is not JSON.');
 

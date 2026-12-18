@@ -157,6 +157,14 @@ test('authenticated users can visit the dashboard', function () {
     $response->assertOk();
 });
 
+test('every role can open Home in an active location', function (Role $role) {
+    $location = Location::factory()->create();
+    $user = User::factory()->withRoleEverywhere($role)->create();
+
+    $this->actingAs($user)->get(route('dashboard'))->assertOk()
+        ->assertSee('My work today')->assertSee($location->name)->assertDontSee('No access assigned yet');
+})->with(Role::cases());
+
 test('a staff member with no grants is told no access has been assigned', function () {
     Location::factory()->create();
 

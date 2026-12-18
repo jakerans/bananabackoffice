@@ -93,6 +93,7 @@ test('a cost that cannot be recorded is refused', function (?string $kind, strin
 })->with([
     'no kind' => [null, '100', 'Home Depot', '2026-10-14', 'Choose what kind of cost it is.'],
     'not an amount' => ['materials', 'lots', 'Home Depot', '2026-10-14', 'Give the amount in dollars'],
+    'decimal comma' => ['materials', '12,50', 'Home Depot', '2026-10-14', 'Use a period for cents'],
     'paid to nobody' => ['materials', '100', ' ', '2026-10-14', 'Say who it was paid to.'],
     'tomorrow' => ['materials', '100', 'Home Depot', '2026-10-15', 'The day of the cost cannot be in the future.'],
 ]);

@@ -18,6 +18,9 @@ class SchedulerHeartbeat extends Model
     /** The every-minute queue tick. */
     public const string QUEUE_TICK = 'queue_tick';
 
+    /** The most recent fully successful scheduled payment check. */
+    public const string QUICKBOOKS_PAYMENTS = 'quickbooks_payments';
+
     public $timestamps = false;
 
     /**

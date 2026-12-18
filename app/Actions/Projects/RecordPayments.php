@@ -18,6 +18,7 @@ use App\Notifications\ProjectNotice;
 use App\Support\Money;
 use App\Support\Projects\Payments;
 use App\Support\Projects\RoughTimeframe;
+use App\Support\QuickBooks\InvoiceLock;
 use App\Support\QuickBooks\QuickBooksUnavailable;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -59,44 +60,50 @@ class RecordPayments
      */
     public function recordInvoice(Project $project, ?string $kind, ?string $number, ?string $amount, ?string $sentOn, User $actor): ProjectInvoice
     {
-        return $this->held($project, $actor, 'recordPayments', function (Project $project) use ($kind, $number, $amount, $sentOn, $actor): ProjectInvoice {
-            $kindLabel = ProjectInvoice::KINDS[(string) $kind] ?? throw ValidationException::withMessages(['invoiceKind' => __('Choose the deposit or the final invoice.')]);
+        Gate::forUser($actor)->authorize('recordPayments', $project);
 
-            if (Payments::for($project)->invoices->contains('kind', $kind)) {
-                throw ValidationException::withMessages(['invoiceKind' => __('This job has its :invoice already. Void it first to record it again.', ['invoice' => mb_strtolower($kindLabel)])]);
-            }
+        try {
+            return InvoiceLock::forProject($project, fn (): ProjectInvoice => $this->held($project, $actor, 'recordPayments', function (Project $project) use ($kind, $number, $amount, $sentOn, $actor): ProjectInvoice {
+                $kindLabel = ProjectInvoice::KINDS[(string) $kind] ?? throw ValidationException::withMessages(['invoiceKind' => __('Choose the deposit or the final invoice.')]);
 
-            $number = trim((string) $number);
+                if (Payments::for($project)->invoices->contains('kind', $kind)) {
+                    throw ValidationException::withMessages(['invoiceKind' => __('This job has its :invoice already. Void it first to record it again.', ['invoice' => mb_strtolower($kindLabel)])]);
+                }
 
-            if ($number === '' || mb_strlen($number) > ProjectInvoice::NUMBER_LENGTH) {
-                throw ValidationException::withMessages(['invoiceNumber' => $number === '' ? __('Give the invoice number from QuickBooks.') : __('Keep this to :max characters or fewer.', ['max' => ProjectInvoice::NUMBER_LENGTH])]);
-            }
+                $number = trim((string) $number);
 
-            $cents = Money::toCents($amount)
-                ?? throw ValidationException::withMessages(['invoiceAmount' => __('Give the total in dollars, as QuickBooks shows it, like 4,250 or 4,250.50.')]);
-            $sent = $this->pastDay($project, $sentOn, 'invoiceSentOn', __('Choose the day it was sent.'), __('The day it was sent cannot be in the future.'));
+                if ($number === '' || mb_strlen($number) > ProjectInvoice::NUMBER_LENGTH) {
+                    throw ValidationException::withMessages(['invoiceNumber' => $number === '' ? __('Give the invoice number from QuickBooks.') : __('Keep this to :max characters or fewer.', ['max' => ProjectInvoice::NUMBER_LENGTH])]);
+                }
 
-            $invoice = new ProjectInvoice;
-            $invoice->forceFill([
-                'project_id' => $project->id,
-                'kind' => $kind,
-                'number' => $number,
-                'amount_cents' => $cents,
-                'sent_on' => $sent,
-                'recorded_by' => $actor->id,
-                'recorded_by_name' => $actor->name,
-            ])->save();
+                $cents = Money::toCents($amount)
+                    ?? throw ValidationException::withMessages(['invoiceAmount' => __('Give the total in dollars, as QuickBooks shows it, like 4,250 or 4,250.50.')]);
+                $sent = $this->pastDay($project, $sentOn, 'invoiceSentOn', __('Choose the day it was sent.'), __('The day it was sent cannot be in the future.'));
 
-            $this->recordAuditEvent->handle(
-                AuditAction::ProjectInvoiceRecorded,
-                $project,
-                actor: $actor,
-                after: ['invoice' => $kindLabel, 'number' => $number, 'amount_cents' => $cents, 'sent_on' => $sent->toDateString()],
-                location: $project->location,
-            );
+                $invoice = new ProjectInvoice;
+                $invoice->forceFill([
+                    'project_id' => $project->id,
+                    'kind' => $kind,
+                    'number' => $number,
+                    'amount_cents' => $cents,
+                    'sent_on' => $sent,
+                    'recorded_by' => $actor->id,
+                    'recorded_by_name' => $actor->name,
+                ])->save();
 
-            return $invoice;
-        });
+                $this->recordAuditEvent->handle(
+                    AuditAction::ProjectInvoiceRecorded,
+                    $project,
+                    actor: $actor,
+                    after: ['invoice' => $kindLabel, 'number' => $number, 'amount_cents' => $cents, 'sent_on' => $sent->toDateString()],
+                    location: $project->location,
+                );
+
+                return $invoice;
+            }));
+        } catch (QuickBooksUnavailable $failure) {
+            throw ValidationException::withMessages(['invoiceKind' => $failure->getMessage()]);
+        }
     }
 
     /**
@@ -298,7 +305,7 @@ class RecordPayments
             $methodLabel = ProjectPayment::METHODS[(string) $method] ?? throw ValidationException::withMessages(['paymentMethod' => __('Choose how they paid.')]);
 
             $cents = Money::toCents($amount)
-                ?? throw ValidationException::withMessages(['paymentAmount' => __('Give the amount in dollars, like 4,250 or 4,250.50.')]);
+                ?? throw ValidationException::withMessages(['paymentAmount' => __('Give the amount in dollars. Use a period for cents and commas only for thousands, like 12.50 or 1,250.00.')]);
             $owed = $invoice->amount_cents - $payments->paidOnCents($invoice, withAwaiting: true);
 
             if ($cents > $owed) {

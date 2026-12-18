@@ -39,9 +39,10 @@ class CreateOwner extends Command
     public function handle(CreateOwnerAction $createOwner, SendStaffInvitation $sendInvitation): int
     {
         $byEmail = $this->option('name') !== null || $this->option('email') !== null;
+        $email = User::normalizeEmail($this->input()->string('email', strict: true)->toString());
 
         if ($byEmail) {
-            $waiting = $this->waitingOwner(User::normalizeEmail((string) $this->option('email')));
+            $waiting = $this->waitingOwner($email);
 
             if ($waiting !== null) {
                 return $this->sendAgain($sendInvitation, $waiting);
@@ -54,7 +55,7 @@ class CreateOwner extends Command
             return self::FAILURE;
         }
 
-        return $byEmail ? $this->createByEmail($createOwner) : $this->createByAsking($createOwner);
+        return $byEmail ? $this->createByEmail($createOwner, $email) : $this->createByAsking($createOwner);
     }
 
     /**
@@ -83,11 +84,11 @@ class CreateOwner extends Command
     /**
      * Create the Owner from the options and email them their link.
      */
-    private function createByEmail(CreateOwnerAction $createOwner): int
+    private function createByEmail(CreateOwnerAction $createOwner, string $email): int
     {
         $input = [
-            'name' => trim((string) $this->option('name')),
-            'email' => User::normalizeEmail((string) $this->option('email')),
+            'name' => $this->input()->string('name', strict: true)->trim()->toString(),
+            'email' => $email,
         ];
 
         if (! $this->valid($input, ['name' => $this->nameRules(), 'email' => $this->emailRules()])) {

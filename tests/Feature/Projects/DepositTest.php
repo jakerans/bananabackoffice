@@ -130,6 +130,7 @@ test('what cannot be set as a deposit is refused', function (string $amount, str
     'what it is already' => ['4,225', 'Same.', 'That is the deposit asked for already.'],
     'no reason' => ['2,000', ' ', 'Say why the deposit is changed.'],
     'not an amount' => ['some', 'Why not.', 'Give the deposit in dollars before tax'],
+    'decimal comma' => ['12,50', 'Repeat customer.', 'Give the deposit in dollars before tax'],
 ]);
 
 test('only a manager changes a job\'s deposit', function (string $who) {

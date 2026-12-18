@@ -112,6 +112,8 @@ test('a change order that cannot be drafted is refused', function (string $descr
 })->with([
     'nothing said' => ['  ', '1200', '0', 'Say what changes.'],
     'not a price' => ['Add a room.', 'about a grand', '0', 'Give the price change in dollars before tax'],
+    'embedded space' => ['Add a room.', '+1 2.50', '0', 'Give the price change in dollars before tax'],
+    'conflicting signs' => ['Add a room.', '+-300', '0', 'Give the price change in dollars before tax'],
     'too many days' => ['Add a room.', '1200', '61', 'Give the working days it adds, from 0 to 60.'],
 ]);
 

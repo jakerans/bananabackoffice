@@ -2,6 +2,13 @@
 
 ## Where we are
 
+**Quality Phase 1 (2026-12-18).** Jacob approved the four-phase
+[quality plan](quality-plan.md) and implementation through Q05. The working
+branch covers isolated setup, Home measurements, money entry, dependency
+updates, operational checks and QuickBooks retries. Recovery remains
+unproven. See [current review](review/current.md) for outstanding evidence
+and decisions. Later phases and production rollout require separate approval.
+
 **Phone signoff and costing from Home (2026-12-11).** Home shows job
 numbers and links to all signed-off jobs the manager still needs to cost. “Enter job costs” opens the form and “Submit job costs” confirms submission to Finance.
 Phone signoff saves the homeowner’s response in one submission. After cost submission, simultaneous final invoice review and margin approval appear together under **With Finance** on the job and Finance’s Home.

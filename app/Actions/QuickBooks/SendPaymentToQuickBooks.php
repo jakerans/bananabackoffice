@@ -91,7 +91,7 @@ class SendPaymentToQuickBooks
                 'Amount' => $payment->amount_cents / 100,
                 'LinkedTxn' => [['TxnId' => $invoice->quickbooks_invoice_id, 'TxnType' => 'Invoice']],
             ]],
-        ]))['Payment'] ?? null;
+        ]), intent: 'payment:'.$payment->id)['Payment'] ?? null;
 
         if (! is_array($kept) || ! isset($kept['Id'])) {
             throw new QuickBooksUnavailable(__('QuickBooks did not keep the payment for :location.', ['location' => $connection->location->name]));

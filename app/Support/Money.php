@@ -12,20 +12,21 @@ class Money
      * back in cents: "8450", "8,450", "$8,450.50". Cents are optional and at
      * most two digits.
      *
-     * Nothing is rounded and nothing is guessed: anything that is not plainly
-     * an amount above zero and up to the limit is refused with null.
+     * Validate grouping before removing commas so a decimal comma can
+     * never turn cents into dollars. Only specific workflows allow zero.
      */
-    public static function toCents(?string $typed): ?int
+    public static function toCents(?string $typed, bool $allowZero = false): ?int
     {
-        $amount = str_replace([',', ' '], '', ltrim(trim((string) $typed), '$'));
+        $amount = trim((string) $typed);
 
-        if (preg_match('/^(\d{1,9})(?:\.(\d{1,2}))?$/', $amount, $parts) !== 1) {
+        if (preg_match('/^\$?(\d{1,9}|[1-9]\d{0,2}(?:,\d{3}){1,2})(?:\.(\d{1,2}))?$/D', $amount, $parts) !== 1) {
             return null;
         }
 
-        $cents = ((int) $parts[1]) * 100 + (int) str_pad($parts[2] ?? '', 2, '0');
+        $dollars = (int) str_replace(',', '', $parts[1]);
+        $cents = $dollars * 100 + (int) str_pad($parts[2] ?? '', 2, '0');
 
-        return $cents > 0 && $cents <= self::MAX_CENTS ? $cents : null;
+        return ($allowZero || $cents > 0) && $cents <= self::MAX_CENTS ? $cents : null;
     }
 
     /**

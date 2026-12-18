@@ -1,8 +1,8 @@
 # Recovery Procedure
 
-Status: **written on 2026-11-01 (step 30c-3); not yet run.** The drill that
-would prove it waits until after first use (decision 217), and is corrected
-from what happens there. Until then, treat each step as untested.
+**Production recovery remains unproved.** Written on 2026-11-01 (step 30c-3).
+[Decision 217](decisions.md) deferred the drill. No production restore was
+performed during the 2026-12-18 Phase 1 review. Treat these steps as untested.
 
 This covers production only. Staging is not backed up (decision 216).
 
@@ -15,6 +15,43 @@ This covers production only. Staging is not backed up (decision 216).
   and checks the result. It does not change production.
 - **All times are UTC,** which is what the server and its commands print.
   Eastern is four or five hours behind it.
+
+## Q04 — Evidence and pending drill
+
+At 22:19 UTC on 2026-12-18, a read-only Forge check confirmed hourly production
+database backups, retention configured for 720 backups and failure notification
+enabled. The three most recent backups showed success. The latest completion
+was at 22:00:12 UTC. This snapshot leaves restoration, point-in-time replay,
+file recovery and notification delivery unverified.
+
+**Proposed limits for total server loss, pending Jacob's decision.** Recover
+to within one hour of the failure (recovery point objective) and resume
+critical work within four hours (recovery time objective). Agree separate
+loss and downtime limits for a bad write, a lost file and a lost bucket.
+The whole-server estimate below exceeds four hours. Time the full exercise
+and address that gap before claiming the target.
+
+**Isolated rehearsal, pending authorization.** Jacob approves the destination,
+access, any costs and the exercise before it begins. He controls the restore.
+
+1. Verify the destination is isolated from all live databases and buckets.
+   Disable outbound connections, scheduled work, workers, mail, webhooks and
+   accounting writes. Stop if the destination or isolation is uncertain.
+   Never use the live Forge Restore button for this rehearsal.
+2. Restore an authorized backup on the isolated destination and rehearse
+   replay to a chosen point using copies of the logs. Recover a sample file
+   and prove that the application can read an isolated copy of a secondary
+   file backup. Do not change the live file stores.
+3. Compare the expected cutoff, record counts, balances, audit sequence,
+   signed agreements and private file access. Confirm that no pending send
+   or accounting operation was replayed. Have a second operator follow the
+   procedure under Jacob's supervision.
+4. Record elapsed time from simulated failure to usable service, actual data
+   gap, discrepancies, fixes and verified cleanup. Keep restored data and
+   raw logs out of Git. Update this procedure and retest failed steps.
+
+The remaining incident instructions are for an actual recovery under
+Jacob's direction. Do not follow them against production to test a backup.
 
 ## First, which problem is it?
 
@@ -129,8 +166,8 @@ file can be brought back for 30 days.
 
 ## The whole server
 
-**Not rehearsed.** The drill proves the backups and the steps above, not a new
-server. It takes about half a day.
+**Not rehearsed.** Rebuilding a server is estimated to take about half a day.
+Measure it separately from a database-only restore.
 
 1. Build a new server from the setup guide (step 30b), with one change: paste
    the saved Environment from the password manager. **It must keep the same
@@ -153,10 +190,42 @@ Forge's Environment to the copy's bucket, region and endpoint, with a key that
 can read and write it, then run `php artisan optimize`. The delete-only key
 cannot do this: make a new one.
 
-## Checking that this stays true
+## Monitoring backups and scheduled work
 
-- `php artisan backoffice:production-check` confirms the change log is on and
-  lists what to check by hand.
-- Forge emails the address on the backup configuration when a backup fails.
-  **Nothing is sent when backups simply stop,** so look at them now and then.
-- Run the drill again after any change to the server, MySQL or Forge's backups.
+The read-only `backoffice:health-check` command needs a monitor independent
+of the scheduler it checks. The command reads local heartbeats and evaluates
+the supplied backup observation. An operator still needs to connect an
+independent monitor, designate an alert recipient and verify delivery. Forge
+failure email alone does not cover a backup schedule that stops running.
+
+On each check, read the latest completed backup result directly from the
+provider. Supply `success` or `failed` and the latest successful completion
+time in UTC, to the second. The example uses the historical observation
+above. Replace the timestamp with the actual value each time. Never
+substitute the current time or pass credentials on the command line.
+
+```bash
+php artisan backoffice:health-check --backup-status=success --backup-completed-at=2026-12-18T22:00:12Z --no-interaction
+```
+
+If the latest backup failed, pass `--backup-status=failed` even if the
+prior success was recent. If status is unavailable, omit the observation
+and alert on failure. Run the monitor often enough to catch a stopped
+queue tick, for example every minute. Alert on a nonzero exit, a timeout
+or a missed monitor run. The command sends no notifications itself.
+
+| Check | What requires attention |
+| --- | --- |
+| Queue tick | Missing, unreadable, future or more than five minutes old. Check the scheduler and logs. |
+| QuickBooks payments, when configured | Missing, unreadable, future or more than 30 minutes since a fully successful check. Inspect sync failures before retrying. A partial failure returns nonzero and leaves the last success unchanged. |
+| Hourly backup | Missing, invalid or failed result, invalid or future completion time, or more than 90 minutes since the last success. Inspect Forge immediately. |
+
+The 90-minute threshold is an alert threshold. Actual recoverable data
+loss depends on the available backup and logs. The command tests cover
+stale timers, failed, missing and stale backups and partial payment checks.
+Before relying on the monitor, exercise these cases in isolation and verify
+that the designated person receives the alert and can diagnose it.
+
+Use `php artisan backoffice:production-check --no-interaction` to check
+the database change log setting and review the manual checklist. Rehearse
+recovery again after changes to the server, MySQL or Forge backups.

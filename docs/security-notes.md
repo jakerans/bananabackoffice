@@ -474,6 +474,10 @@ automated test, because the timing cannot be reproduced reliably in a test.
 
 ## npm dependency audit (2026-10-08)
 
+**Historical.** The [Q03 review](#q03-dependency-review-2026-12-18)
+supersedes this audit. The October `tinypool` decision is closed. The
+current lock includes `tinypool` 2.2.0, `oxfmt` 0.76.0 and `shell-quote` 1.12.0.
+
 Jacob approved fixing the critical `npm audit` warnings with non-breaking updates
 only. See decisions.md, 64. The audit was run before anything changed and again
 afterwards, with npm 10.9.9 on Node 22.
@@ -504,7 +508,7 @@ Both are patch or minor updates inside the range `package.json` already allowed
 used only by the local `composer dev` command. Nothing else in the lockfile
 changed, and the built assets are byte-for-byte the same as before the update.
 
-### Open: needs Jacob's decision
+### Remaining at the time of the October audit
 
 **Three critical warnings remain, all from one cause: `tinypool` 2.1.0.**
 
@@ -525,8 +529,8 @@ assets are built. It is not part of the application code served to staff, and
 Backoffice's own scripts (`vp build`, `vp dev`) do not call the formatter. How
 exposed that leaves a build machine was not investigated further.
 
-Must be decided before production: whether to raise the `vite-plus` pin to 0.3.3
-as its own approved dependency change, with a full build and test check.
+The October proposal was to raise the `vite-plus` pin to 0.3.3 as its own
+approved dependency change, with a full build and test check.
 
 ## Staging password length (2026-12-02)
 
@@ -535,3 +539,49 @@ changes. The application identifies the staging deployment by its configured
 application URL because both Forge sites run in production mode. Production
 and other production-mode deployments use twelve characters. Each form shows
 the appropriate password requirements.
+
+## Q03 dependency review (2026-12-18)
+
+**Local evidence.** The baseline at `e417f3c` matched the installed PHP
+versions. Composer flagged 118 advisories across 20 packages, including 114
+across 17 runtime packages (26 high, 71 medium, 17 low). npm flagged two
+packages (one critical, one high) across four advisories. After the updates,
+`composer audit --locked` with and without `--no-dev` and
+`npm audit --package-lock-only` each reported zero advisories. Composer
+validation, platform checks, a clean npm install and the asset build passed.
+
+| Exposure and package | Baseline | Updated |
+| --- | --- | --- |
+| Web requests and actions — Laravel framework, Livewire | 13.34.0, 4.4.7 | 13.46.0, 4.4.13 |
+| Symfony error-handler, http-foundation, http-kernel, routing, serializer | 8.1.8 | 8.1.15 |
+| Symfony filesystem, mailer and mime | 8.1.9, 8.1.7, 8.1.7 | 8.1.15 each |
+| Passkeys — webauthn-lib, cbor-php, pki-framework | 5.3.9, 3.4.2, 1.6.3 | 5.3.19, 3.4.3, 1.6.4 |
+| Guzzle, CommonMark, Carbon, phpdotenv | 8.2.0, 2.10.3, 3.14.2, 5.7.0 | 8.8.1, 2.10.15, 3.16.0, 5.8.1 |
+| Development — Laravel MCP, Pint, Symfony YAML | 1.0.1, 1.32.1, 8.1.8 | 1.2.1, 1.32.4, 8.1.15 |
+| Build and test — Vite Plus and its core alias, ws via Vitest browser | 1.4.0, 8.22.0 | 1.5.1, 8.23.4 |
+
+**Exposure.** Laravel and Livewire handle staff requests. The production
+revision last documented as `ec30707` locked the same 17 affected PHP
+versions. Confirm the actual deployed revision, packages and applicable
+features separately. A version match alone cannot prove exploitability or
+compromise. The [critical Vite finding](https://github.com/advisories/GHSA-p4f5-76q4-ffq7)
+concerns a network-exposed development server. Keep development servers
+private. The build and test tools run on developer and CI machines.
+
+**Change and recovery.** Same-major updates kept the application stack and
+Symfony 8.1 line. New command input types required stricter handling in four
+Artisan commands. Their focused tests and level 7 analysis passed. For a
+regression, halt rollout and prefer a compatible forward fix. If rollback
+is necessary, restore the last verified release with its matching manifests,
+locks and assets, isolate any renewed exposure and rerun both audits and
+database test jobs. Production changes require Jacob's approval.
+
+**Recurring checks.** The [audit workflow](../.github/workflows/dependency-audits.yml)
+checks pull requests, pushes to `main` and `checkpoint-*`, and the default
+branch daily at 11:23 UTC. Composer checks all advisories. npm reports all
+and fails at high or critical. [Dependabot](../.github/dependabot.yml)
+checks Composer, npm and GitHub Actions weekly. The implementation engineer
+reviews results weekly and flags urgent exposure to Jacob immediately.
+Record any exception with evidence, an owner and an expiry. Verify required
+check settings, scheduled execution, delivery of a test finding to the
+designated reviewer and the deployed audit before closing Q03.

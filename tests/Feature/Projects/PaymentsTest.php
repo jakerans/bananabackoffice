@@ -2,6 +2,7 @@
 
 use App\Actions\Projects\RecordPayments;
 use App\Actions\Projects\TakeProject;
+use App\Actions\QuickBooks\SendPaymentToQuickBooks;
 use App\Enums\AuditAction;
 use App\Enums\Role;
 use App\Models\Attachment;
@@ -115,6 +116,7 @@ test('an invoice that cannot be recorded is refused', function (?string $kind, ?
     'no kind' => [null, '1042', '4225', '2026-10-20', 'invoiceKind', 'Choose the deposit or the final invoice.'],
     'no number' => ['deposit', '  ', '4225', '2026-10-20', 'invoiceNumber', 'Give the invoice number from QuickBooks.'],
     'not an amount' => ['deposit', '1042', 'about four grand', '2026-10-20', 'invoiceAmount', 'Give the total in dollars'],
+    'incorrect grouping' => ['deposit', '1042', '42,25', '2026-10-20', 'invoiceAmount', 'Give the total in dollars'],
     'sent tomorrow' => ['deposit', '1042', '4225', '2026-10-23', 'invoiceSentOn', 'The day it was sent cannot be in the future.'],
 ]);
 
@@ -164,6 +166,27 @@ test('a payment that cannot be recorded is refused', function (string $amount, ?
     'a card payment without its reference' => ['4225', 'card', '', 'Give the payment\'s reference from the processor or QuickBooks.'],
     'cash without a receipt' => ['4225', 'cash', null, 'Add a photo or scan of the receipt. Cash and check need it.'],
 ]);
+
+test('a decimal comma leaves the payment editable and cannot change the balance or reach QuickBooks', function () {
+    $deposit = invoiceFor($this);
+    $this->mock(SendPaymentToQuickBooks::class)->shouldNotReceive('afterCounting');
+
+    Livewire::actingAs($this->pat)->test('pages::projects.payments', ['project' => $this->project])
+        ->call('openPayment', $deposit->id)
+        ->set('paymentMethod', 'card')
+        ->set('paymentReference', 'sample-reference')
+        ->set('paymentAmount', '12,50')
+        ->call('savePayment')
+        ->assertHasErrors('paymentAmount')
+        ->assertSee('Use a period for cents and commas only for thousands')
+        ->assertSet('paymentAmount', '12,50')
+        ->assertSet('paymentReference', 'sample-reference')
+        ->assertNotDispatched('project-payments-changed');
+
+    expect(standingOf($this)->balanceCents())->toBe(422500);
+    expect(ProjectPayment::query()->count())->toBe(0);
+    expect(AuditEvent::query()->where('action', AuditAction::ProjectPaymentRecorded)->count())->toBe(0);
+});
 
 test('a paid invoice takes no more payments', function () {
     $deposit = invoiceFor($this);
