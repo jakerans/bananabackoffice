@@ -15,7 +15,6 @@ use App\Support\QuickBooks\QuickBooksClient;
 use App\Support\QuickBooks\QuickBooksNotFound;
 use App\Support\QuickBooks\QuickBooksUnavailable;
 use Illuminate\Auth\Access\AuthorizationException;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -42,6 +41,7 @@ class MakeFinalInvoiceInQuickBooks
         private FinalizeSaleInQuickBooks $finalizeSaleInQuickBooks,
         private EstimatePricing $pricing,
         private IssueQuickBooksInvoice $issueInvoice,
+        private DeliverQuickBooksInvoice $delivery,
     ) {}
 
     /**
@@ -115,7 +115,7 @@ class MakeFinalInvoiceInQuickBooks
             try {
                 $this->email($project, $invoice, $actor);
             } catch (QuickBooksUnavailable $unavailable) {
-                // The invoice stands; it is emailed with "Send it again" from the Project's Payments.
+                // The issued invoice stands. Payments shows any delivery requiring review.
                 report($unavailable);
             }
         }
@@ -134,29 +134,11 @@ class MakeFinalInvoiceInQuickBooks
     {
         Gate::forUser($actor)->authorize('recordPayments', $project);
 
-        return DB::transaction(function () use ($project, $invoice, $actor): bool {
-            $job = Project::query()->with('location')->lockForUpdate()->findOrFail($project->id);
-            Gate::forUser($actor)->authorize('recordPayments', $job);
-            $current = $job->invoices()->whereKey($invoice->id)->lockForUpdate()->first();
-            if ($current === null || $current->kind !== ProjectInvoice::KIND_FINAL || $current->quickbooks_invoice_id === null || $current->isVoided()) {
-                throw new QuickBooksUnavailable(__('This final invoice is no longer available to send.'));
-            }
-            if ($current->quickbooks_emailed_at !== null) {
-                return true;
-            }
-            if ($current->awaitsEmail() && ! $current->isSender($actor, $job)) {
-                throw new AuthorizationException;
-            }
+        if ($invoice->kind !== ProjectInvoice::KIND_FINAL) {
+            throw new QuickBooksUnavailable(__('This final invoice is no longer available to send.'));
+        }
 
-            $email = $current->requested_email ?? $job->billingEmail();
-            if (blank($email)) {
-                return false;
-            }
-            $this->client->email($this->finalizeSaleInQuickBooks->connectionFor($job), 'invoice/'.$current->quickbooks_invoice_id, (string) $email);
-            $current->forceFill(['quickbooks_emailed_at' => now()])->save();
-
-            return true;
-        });
+        return $this->delivery->send($project, $invoice, $actor);
     }
 
     /**

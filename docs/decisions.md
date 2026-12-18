@@ -5156,6 +5156,17 @@ checks. Consolidate review at phase boundaries. Production deployment,
 production restores, paid resources and expanded scope require separate
 approval. Decision 217 still applies.
 
+## Uncertain QuickBooks invoice emails (2026-12-18)
+
+Jacob approved permanent minimal operation receipts with identifiers, hashes,
+timestamps and outcomes. Exclude customer payloads and email contents. After
+an uncertain email attempt, verify the original invoice in QuickBooks before
+any resend. Authorized Finance at the job's location may resolve either
+invoice. The active Sales Consultant recorded as the job's salesperson may
+also resolve its deposit email only. Retry only to the original recipient.
+This grants no payment, refund, general send or final invoice access to Sales.
+Existing routing of first-time email requests stays in place.
+
 ## Future decisions already constrained by the brief
 
 - Estimates hold any number of named, ordered options. No fixed tiers.

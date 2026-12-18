@@ -13,6 +13,7 @@ use App\Actions\Projects\RecordPayments;
 use App\Actions\Proposals\MarkLeadLost;
 use App\Actions\Proposals\RecordProposalResult;
 use App\Actions\Proposals\UndoLeadLost;
+use App\Actions\QuickBooks\DeliverQuickBooksInvoice;
 use App\Actions\QuickBooks\FinalizeSaleInQuickBooks;
 use App\Actions\QuickBooks\MakeFinalInvoiceInQuickBooks;
 use App\Actions\QuickBooks\ReadPaymentsFromQuickBooks;
@@ -48,6 +49,7 @@ use App\Support\QuickBooks\QuickBooksUnavailable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -169,9 +171,15 @@ function fakeQuickBooksCompany(): ArrayObject
         }
 
         if (preg_match('#/(invoice|estimate)/(\d+)/send$#', $path, $found) === 1) {
+            if ($company['failBeforeSend'] ?? false) {
+                unset($company['failBeforeSend']);
+
+                return Http::response([], 503);
+            }
+
             $company['emailed'][] = [$found[1], $found[2], $query['sendTo'] ?? null];
 
-            return Http::response([ucfirst($found[1]) => ['Id' => $found[2], 'EmailStatus' => 'EmailSent']]);
+            return $accepted([ucfirst($found[1]) => ['Id' => $found[2], 'EmailStatus' => 'EmailSent']]);
         }
 
         if (preg_match('#/invoice/(\d+)$#', $path, $found) === 1) {
@@ -946,9 +954,15 @@ test('an audit failure rolls back the local invoice and a fresh retry recovers t
     $remote = collect($this->quickBooks['invoices'])->except($deposit->quickbooks_invoice_id)->sole();
     expect($project->invoices()->sole()->id)->toBe($deposit->id);
     expect(AuditEvent::query()->where('id', '>', $lastAudit)->where('action', AuditAction::ProjectInvoiceRecorded)->count())->toBe(0);
+    $this->assertDatabaseHas('quickbooks_operations', [
+        'kind' => 'invoice', 'subject_id' => $project->id, 'remote_id' => $remote['Id'], 'outcome' => 'confirmed',
+    ]);
 
     app(MakeFinalInvoiceInQuickBooks::class)->handle($project, $this->manager);
 
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'GET'
+        && str_ends_with(parse_url($request->url(), PHP_URL_PATH), '/invoice/'.$remote['Id']));
+    expect($this->quickBooks['createIds']['invoice'])->toHaveCount(2);
     expect($this->quickBooks['invoices'])->toHaveCount(2);
     expect($project->invoices()->where('kind', ProjectInvoice::KIND_FINAL)->sole()->quickbooks_invoice_id)->toBe($remote['Id']);
     expect(AuditEvent::query()->where('id', '>', $lastAudit)->where('action', AuditAction::ProjectInvoiceRecorded)->sole()->values_after)
@@ -1021,6 +1035,141 @@ test('a final invoice stands when QuickBooks cannot email it, and is emailed lat
     expect($final->refresh()->quickbooks_emailed_at)->not->toBeNull();
     $receivables()->assertSee('Final invoice #'.$final->number.' · Emailed by QuickBooks')
         ->assertDontSee('Created, not emailed');
+});
+
+test('the salesperson can confirm a deposit email after a lost reply without sending it twice', function () {
+    $this->quickBooks['loseReply'] = 'send';
+    [$job, $deposit] = soldWithDepositInvoice();
+    $attempt = $deposit->quickbooks_delivery_attempt_id;
+
+    expect($attempt)->not->toBeNull()
+        ->and($deposit->quickbooks_emailed_at)->toBeNull();
+    $this->assertDatabaseHas('quickbooks_operations', [
+        'id' => $attempt, 'kind' => 'email', 'outcome' => 'uncertain', 'subject_id' => $deposit->id,
+        'actor_id' => $this->sam->id, 'resolved_by' => null,
+    ]);
+    expect(fn () => app(FinalizeSaleInQuickBooks::class)->handle($job, $this->fran))->toThrow(QuickBooksUnavailable::class);
+
+    Livewire::actingAs($this->sam)->test('pages::projects.payments', ['project' => $job])
+        ->assertSee('Email delivery uncertain')
+        ->assertSeeHtml('data-test="confirm-invoice-sent"')
+        ->assertSeeHtml('data-test="retry-invoice-email"')
+        ->call('openDeliveryReview', $deposit->id, true)
+        ->assertSet('reviewAttemptId', $attempt)
+        ->call('confirmDeliveryReview')
+        ->assertHasNoErrors()
+        ->assertDontSee('Email delivery uncertain');
+
+    expect($deposit->refresh()->quickbooks_emailed_at)->not->toBeNull()
+        ->and($deposit->quickbooks_delivery_attempt_id)->toBeNull()
+        ->and($this->quickBooks['emailed'])->toBe([['invoice', $deposit->quickbooks_invoice_id, 'pat@example.test']]);
+    $this->assertDatabaseHas('quickbooks_operations', [
+        'id' => $attempt, 'outcome' => 'verified_sent', 'resolved_by' => $this->sam->id,
+    ]);
+    $review = AuditEvent::query()->where('action', AuditAction::ProjectInvoiceEmailReviewed)->sole();
+    expect($review->actor_id)->toBe($this->sam->id)
+        ->and($review->values_after)->toMatchArray(['invoice_id' => $deposit->id, 'attempt_id' => $attempt, 'outcome' => 'verified_sent']);
+});
+
+test('an uncertain deposit appears on Home for the assigned salesperson and location Finance until checked', function () {
+    $this->quickBooks['loseReply'] = 'send';
+    [$job, $deposit] = soldWithDepositInvoice();
+    $home = fn (User $user) => $this->actingAs($user)->get(route('dashboard'));
+
+    $home($this->sam)->assertSee('Check invoice email')->assertSee('#invoice-'.$deposit->id);
+    $home($this->fran)->assertSee('Check invoice email')->assertSee('#invoice-'.$deposit->id);
+    $home($this->riley)->assertDontSee('Check invoice email');
+    $home($this->manager)->assertDontSee('Check invoice email');
+
+    app(DeliverQuickBooksInvoice::class)->resolve($job, $deposit, $this->fran, $deposit->quickbooks_delivery_attempt_id, true);
+    $home($this->sam)->assertDontSee('Check invoice email');
+    $home($this->fran)->assertDontSee('Check invoice email');
+});
+
+test('a deposit check reauthorizes the salesperson at confirmation and location Finance can retry a verified miss', function () {
+    $this->quickBooks['failBeforeSend'] = true;
+    [$job, $deposit] = soldWithDepositInvoice();
+    $attempt = $deposit->quickbooks_delivery_attempt_id;
+    $elsewhere = User::factory()->withRoleAt(Role::Finance, Location::factory()->create())->create();
+    $delivery = app(DeliverQuickBooksInvoice::class);
+
+    foreach ([$this->riley, $this->manager, $elsewhere] as $unauthorized) {
+        expect(fn () => $delivery->resolve($job, $deposit, $unauthorized, $attempt, false))->toThrow(AuthorizationException::class);
+    }
+
+    $page = Livewire::actingAs($this->sam)->test('pages::projects.payments', ['project' => $job])
+        ->call('openDeliveryReview', $deposit->id, false)->assertHasNoErrors();
+    $job->forceFill(['salesperson_id' => $this->riley->id])->save();
+    $page->call('confirmDeliveryReview')->assertForbidden();
+    expect($this->quickBooks['emailed'])->toBeEmpty();
+
+    $delivery->resolve($job, $deposit, $this->fran, $attempt, false);
+    expect($deposit->refresh()->quickbooks_emailed_at)->not->toBeNull()
+        ->and($deposit->quickbooks_delivery_attempt_id)->toBeNull()
+        ->and($this->quickBooks['emailed'])->toBe([['invoice', $deposit->quickbooks_invoice_id, 'pat@example.test']]);
+    $this->assertDatabaseHas('quickbooks_operations', [
+        'id' => $attempt, 'outcome' => 'verified_unsent', 'resolved_by' => $this->fran->id,
+    ]);
+    $this->assertDatabaseHas('quickbooks_operations', [
+        'kind' => 'email', 'subject_id' => $deposit->id, 'outcome' => 'sent', 'actor_id' => $this->fran->id,
+    ]);
+});
+
+test('only location Finance can retry an uncertain final email and an older review cannot resolve a new attempt', function () {
+    [$job] = soldWithDepositInvoice();
+    $this->quickBooks['failBeforeSend'] = true;
+    $service = app(MakeFinalInvoiceInQuickBooks::class);
+    $final = $service->handle($job, $this->manager);
+    $attempt = $final->quickbooks_delivery_attempt_id;
+    $delivery = app(DeliverQuickBooksInvoice::class);
+    $elsewhere = User::factory()->withRoleAt(Role::Finance, Location::factory()->create())->create();
+
+    expect(fn () => $service->email($job, $final, $this->fran))->toThrow(QuickBooksUnavailable::class);
+    foreach ([$this->sam, $this->manager, $elsewhere] as $unauthorized) {
+        expect(fn () => $delivery->resolve($job, $final, $unauthorized, $attempt, true))->toThrow(AuthorizationException::class);
+    }
+
+    $page = fn () => Livewire::actingAs($this->fran)->test('pages::projects.payments', ['project' => $job]);
+    $stale = $page()->call('openDeliveryReview', $final->id, true)->assertSet('reviewAttemptId', $attempt);
+    $this->quickBooks['loseReply'] = 'send';
+    $page()->assertDontSeeHtml('data-test="email-invoice"')
+        ->call('openDeliveryReview', $final->id, false)
+        ->call('confirmDeliveryReview')->assertHasErrors('deliveryReview');
+
+    $next = $final->refresh()->quickbooks_delivery_attempt_id;
+    expect($next)->not->toBeNull()->not->toBe($attempt);
+    $stale->call('confirmDeliveryReview')->assertStatus(409);
+    expect(fn () => $delivery->resolve($job, $final, $this->fran, $attempt, false))->toThrow(QuickBooksUnavailable::class);
+    expect($final->refresh()->quickbooks_delivery_attempt_id)->toBe($next)
+        ->and($final->quickbooks_emailed_at)->toBeNull();
+
+    $delivery->resolve($job, $final, $this->fran, $next, true);
+    $receipts = DB::table('quickbooks_operations')->where('kind', 'email')->where('subject_id', $final->id)->orderBy('id')->get();
+    expect($receipts->pluck('outcome')->all())->toBe(['verified_unsent', 'verified_sent'])
+        ->and($receipts->first()->recipient_hash)->toHaveLength(64)->toBe($receipts->last()->recipient_hash)
+        ->and($receipts->toJson())->not->toContain('pat@example.test')
+        ->and($this->quickBooks['emailed'])->toHaveCount(2)->toContain(['invoice', $final->quickbooks_invoice_id, 'pat@example.test'])
+        ->and($final->refresh()->quickbooks_emailed_at)->not->toBeNull()
+        ->and($final->quickbooks_delivery_attempt_id)->toBeNull();
+});
+
+test('a changed billing address blocks a retry but still permits confirmation of the original delivery', function () {
+    [$job] = soldWithDepositInvoice();
+    $this->quickBooks['loseReply'] = 'send';
+    $final = app(MakeFinalInvoiceInQuickBooks::class)->handle($job, $this->fran);
+    $attempt = $final->quickbooks_delivery_attempt_id;
+    $emails = $this->quickBooks['emailed'];
+    $page = Livewire::actingAs($this->fran)->test('pages::projects.payments', ['project' => $job])
+        ->call('openDeliveryReview', $final->id, false)->assertHasNoErrors();
+
+    $job->contact->forceFill(['email' => 'different@example.test'])->save();
+    $page->call('confirmDeliveryReview')->assertHasErrors('deliveryReview');
+    expect($final->refresh()->quickbooks_delivery_attempt_id)->toBe($attempt);
+    $this->assertDatabaseHas('quickbooks_operations', ['id' => $attempt, 'outcome' => 'uncertain', 'resolved_by' => null]);
+
+    app(DeliverQuickBooksInvoice::class)->resolve($job, $final, $this->fran, $attempt, true);
+    expect($final->refresh()->quickbooks_emailed_at)->not->toBeNull()
+        ->and($this->quickBooks['emailed'])->toBe($emails);
 });
 
 test('logging an email preference hands the specific final invoice to its Finance sender until it is sent once', function () {

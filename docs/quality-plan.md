@@ -310,6 +310,30 @@ endpoint behavior still need an authorized sandbox check. If a regression
 appears, suspend affected writes and reconcile outstanding attempts before
 rolling back code that sends request IDs.
 
+**Operation receipts and email review.** Migration 133 stores permanent
+receipts and a nullable reference on the invoice. The app records IDs,
+hashes, timestamps and outcomes. Accounting retries reject changed payloads
+under the same intent, excluding a recalculated invoice due date. A known
+invoice ID is read back after an interrupted local save. A previously
+unknown response still depends on provider duplicate protection.
+
+Email uses a separate receipt per attempt. Only a successful response for
+the same invoice with `EmailSent` clears the attempt automatically. This
+confirms a send by QuickBooks. It cannot prove inbox arrival or customer
+readership. **Check invoice email** on Home leads to a human check of
+QuickBooks history. Location Finance handles both types. The job's current
+authorized salesperson can also handle its deposit. A retry verifies the
+company and address against the receipt. If the address or application
+signing key changed, leave the retry blocked for investigation. A confirmed
+send clears the task without an additional email. Earlier attempts without
+receipts have no reconstructed history.
+
+Isolated SQLite exercises covered fresh setup and 132 → 133 → 132 → 133
+with foreign keys checked and the seeded staff, grants and locations intact.
+Rollback was exercised only on empty receipt data. On a populated system,
+preserve the table and invoice references, suspend sends and use a forward
+fix. Never drop the history to roll back application code.
+
 ## Phase 2 — Prove the rules and make growth safe
 
 ### Q06 — Verify access and accountability
@@ -590,7 +614,7 @@ acceptance criteria. Reopen the affected checkpoint when evidence falls short.
 | --- | --- | --- |
 | Phase 1 | Approved through Q05, including strict US amounts and compatible security updates. | Use phase-level review and preserve independent verification. |
 | Q04 | Set recovery limits, approve the isolated destination and name the operator. | Faster recovery may require additional infrastructure and rehearsal time. |
-| Q05 | Review the proposed operation record, retention and uncertain-delivery policy. | Additional state and reconciliation work reduce duplicate financial effects. |
+| Q05 | Approved permanent receipts and human checks by location Finance, also by the job's salesperson for deposits. | An uncertain send requires a manual check in QuickBooks. |
 | Q08 and Q13 | Confirm the load profile, employee trial goals, devices and any new tooling. | More representative trials need staff time and may require a tool decision. |
 | Q11 and Q12 | Confirm any changed emphasis that implies a new business priority. | Faster routine work must preserve visibility of overdue and exceptional work. |
 | Q14 | Accept the evidence category by category and make a separate release decision. | Unverified areas stay open even if every automated check passes. |

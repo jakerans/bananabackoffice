@@ -7,6 +7,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 
 /**
@@ -148,8 +149,13 @@ final class QuickBooksClient
         $identity = [$connection->realm_id, $path, $query, $intent ?? $body];
         $query['requestid'] = substr(hash('sha256', json_encode($identity, JSON_THROW_ON_ERROR)), 0, 48);
 
-        $reply = $this->send($connection, 'post', $path, $query, $body);
-        if (isset($body['Id']) && (string) ($reply[ucfirst($path)]['Id'] ?? '') !== (string) $body['Id']) {
+        $confirmedId = $this->reserve($connection, $path, $query['requestid'], $body, $intent);
+        $reply = $confirmedId !== null && $path === 'invoice' && $intent !== null
+            ? $this->get($connection, 'invoice/'.$confirmedId)
+            : $this->send($connection, 'post', $path, $query, $body);
+        $remoteId = $reply[ucfirst($path)]['Id'] ?? null;
+        if ((! is_string($remoteId) && ! is_int($remoteId)) || blank($remoteId)
+            || (isset($body['Id']) && (string) $remoteId !== (string) $body['Id'])) {
             throw new QuickBooksUnavailable(__('QuickBooks did not confirm the change to this transaction.'));
         }
 
@@ -157,7 +163,51 @@ final class QuickBooksClient
             $this->verifyTransaction($body, $reply[ucfirst($path)] ?? []);
         }
 
+        $operation = DB::table('quickbooks_operations')->where('request_id', $query['requestid']);
+        $confirmed = (clone $operation)->whereNull('remote_id')->update([
+            'remote_id' => (string) $remoteId,
+            'outcome' => 'confirmed',
+            'updated_at' => now(),
+        ]);
+        if (! $confirmed && $operation->value('remote_id') !== (string) $remoteId) {
+            throw new QuickBooksUnavailable(__('QuickBooks returned a different record for the same request. Check it in QuickBooks before continuing.'));
+        }
+
         return $reply;
+    }
+
+    /**
+     * Keep the original intent even when the answer is lost. A new attempt
+     * on another day recalculates the invoice due date from that day.
+     *
+     * @param  array<string, mixed>  $body
+     */
+    private function reserve(QuickBooksConnection $connection, string $kind, string $requestId, array $body, ?string $intent): ?string
+    {
+        if ($kind === 'invoice' && $intent !== null) {
+            unset($body['DueDate']);
+        }
+        $payloadHash = hash('sha256', json_encode($body, JSON_THROW_ON_ERROR));
+        $realmHash = hash('sha256', $connection->realm_id);
+        $subjectId = preg_match('/^(?:job|payment|option|lead):(\d+)(?:$|:)/', $intent ?? '', $match) === 1
+            ? (int) $match[1] : null;
+        DB::table('quickbooks_operations')->insertOrIgnore([
+            'kind' => $kind,
+            'request_id' => $requestId,
+            'realm_hash' => $realmHash,
+            'payload_hash' => $payloadHash,
+            'subject_id' => $subjectId,
+            'outcome' => 'pending',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $receipt = DB::table('quickbooks_operations')->where('request_id', $requestId)->first();
+        if ($receipt === null || $receipt->kind !== $kind || $receipt->realm_hash !== $realmHash || $receipt->payload_hash !== $payloadHash) {
+            throw new QuickBooksUnavailable(__('The original QuickBooks request has changed. Check it in QuickBooks before continuing.'));
+        }
+
+        return $receipt->remote_id;
     }
 
     /**
@@ -189,7 +239,14 @@ final class QuickBooksClient
      */
     public function email(QuickBooksConnection $connection, string $path, string $to): array
     {
-        return $this->send($connection, 'email', $path.'/send', ['sendTo' => $to]);
+        $reply = $this->send($connection, 'email', $path.'/send', ['sendTo' => $to]);
+        [$kind, $id] = explode('/', $path, 2);
+        $transaction = $reply[ucfirst($kind)] ?? null;
+        if ((string) ($transaction['Id'] ?? '') !== $id || ($transaction['EmailStatus'] ?? null) !== 'EmailSent') {
+            throw new QuickBooksUnavailable(__('QuickBooks did not confirm delivery of this transaction. Check it in QuickBooks before sending again.'));
+        }
+
+        return $reply;
     }
 
     /**

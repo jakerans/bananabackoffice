@@ -58,8 +58,11 @@ final readonly class MyWorkToday
         if ($this->viewer->hasPermissionIn(Permission::ProductionAccess, $this->context)) {
             $tasks = [...$tasks, ...$this->jobs(), ...$this->unclaimedHandoffs(), ...$this->invoiceFollowUps()];
         }
-        if ($this->viewer->hasPermissionIn(Permission::FinanceAccess, $this->context)) {
+        if ($this->viewer->hasPermissionIn(Permission::FinanceAccess, $this->context)
+            || $this->viewer->hasPermissionIn(Permission::SalesAccess, $this->context)) {
             $tasks = [...$tasks, ...$this->requestedInvoiceEmails()];
+        }
+        if ($this->viewer->hasPermissionIn(Permission::FinanceAccess, $this->context)) {
             $tasks = [...$tasks, ...$this->billing()];
             $tasks = [...$tasks, ...$this->financeCosting($tasks)];
         }
@@ -486,7 +489,8 @@ final readonly class MyWorkToday
             $standing = Payments::for($job);
             $date = $standing->nextFollowUpOn();
             $invoice = $standing->final();
-            if ($date === null || $invoice === null || ! $this->viewer->can('recordPayments', $job) || ($invoice->awaitsEmail() && $invoice->isSender($this->viewer, $job))) {
+            if ($date === null || $invoice === null || ! $this->viewer->can('recordPayments', $job)
+                || $invoice->canReviewDelivery($this->viewer, $job) || ($invoice->awaitsEmail() && $invoice->isSender($this->viewer, $job))) {
                 continue;
             }
 
@@ -506,15 +510,24 @@ final readonly class MyWorkToday
     /** @return list<Task> */
     private function requestedInvoiceEmails(): array
     {
-        $invoices = ProjectInvoice::query()->where('kind', ProjectInvoice::KIND_FINAL)
-            ->whereNotNull('requested_email')->whereNull('quickbooks_emailed_at')->whereNull('voided_at')
-            ->whereHas('project', fn (Builder $jobs) => $jobs->standing()->whereIn('location_id', $this->locations(Permission::FinanceAccess)))
+        $finance = $this->viewer->hasPermissionIn(Permission::FinanceAccess, $this->context) ? $this->locations(Permission::FinanceAccess) : [];
+        $sales = $this->viewer->hasPermissionIn(Permission::SalesAccess, $this->context) ? $this->locations(Permission::SalesAccess) : [];
+        $invoices = ProjectInvoice::query()->whereNull('quickbooks_emailed_at')->whereNull('voided_at')
+            ->where(fn (Builder $query) => $query->whereNotNull('quickbooks_delivery_attempt_id')
+                ->orWhere(fn (Builder $requested) => $requested->where('kind', ProjectInvoice::KIND_FINAL)->whereNotNull('requested_email')))
+            ->whereHas('project', fn (Builder $jobs) => $jobs->standing()->where(fn (Builder $visible) => $visible
+                ->whereIn('location_id', $finance)->orWhere(fn (Builder $mine) => $mine
+                ->whereIn('location_id', $sales)->where('salesperson_id', $this->viewer->id))))
             ->with(['project.location', 'project.account', 'recorder.accessGrants'])->orderBy('id')->get();
 
         $tasks = [];
         foreach ($invoices as $invoice) {
             $job = $invoice->project;
-            if ($invoice->isSender($this->viewer, $job)) {
+            if ($invoice->canReviewDelivery($this->viewer, $job)) {
+                $task = $this->jobTask($job, __('Check invoice email'), route('projects.show', $job).'#invoice-'.$invoice->id);
+                $task['status'] = $invoice->quickBooksDeliverySummary();
+                $tasks[] = $task;
+            } elseif ($invoice->awaitsEmail() && $invoice->isSender($this->viewer, $job)) {
                 $task = $this->jobTask($job, __('Send invoice'), route('projects.show', $job).'#invoice-'.$invoice->id);
                 $task['status'] = __('Invoice #:number', ['number' => $invoice->number]).' · '.$invoice->quickBooksDeliveryStatus().' · '.__('Sender: :owner', ['owner' => $invoice->senderLabel($job)]);
                 $tasks[] = $task;

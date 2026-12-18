@@ -32,6 +32,7 @@ class FinalizeSaleInQuickBooks
         private QuickBooksClient $client,
         private SyncEstimateToQuickBooks $syncEstimateToQuickBooks,
         private IssueQuickBooksInvoice $issueInvoice,
+        private DeliverQuickBooksInvoice $delivery,
     ) {}
 
     /**
@@ -168,12 +169,8 @@ class FinalizeSaleInQuickBooks
         }
 
         if ($invoice->quickbooks_invoice_id !== null && $invoice->quickbooks_emailed_at === null) {
-            $email = $project->billingEmail();
-
-            if (filled($email)) {
-                $this->client->email($connection, 'invoice/'.$invoice->quickbooks_invoice_id, (string) $email);
-                $invoice->forceFill(['quickbooks_emailed_at' => now()])->save();
-            }
+            $this->delivery->send($project, $invoice, $actor, $afterSale);
+            $invoice->refresh();
         }
 
         return $invoice;

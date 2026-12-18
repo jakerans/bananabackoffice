@@ -3,7 +3,6 @@
 namespace App\Support\QuickBooks;
 
 use App\Models\Project;
-use App\Models\ProjectInvoice;
 use Closure;
 use Illuminate\Support\Facades\Cache;
 
@@ -13,8 +12,13 @@ use Illuminate\Support\Facades\Cache;
  */
 final class InvoiceLock
 {
-    /** @param  Closure(): ProjectInvoice  $issue */
-    public static function forProject(Project $project, Closure $issue): ProjectInvoice
+    /**
+     * @template T
+     *
+     * @param  Closure(): T  $issue
+     * @return T
+     */
+    public static function forProject(Project $project, Closure $issue): mixed
     {
         $lock = Cache::lock('quickbooks:issue:'.$project->id, 180);
         if (! $lock->get()) {

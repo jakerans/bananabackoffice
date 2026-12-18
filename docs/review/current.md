@@ -19,12 +19,12 @@ recurring audits and a health command, and protects accounting retries.
 Home opened for seven roles on the test schema. The existing local database
 was left alone. Production still needs separate release review.
 
-**QuickBooks decision.** After an interrupted send, a customer may have
-received the invoice. Keep a permanent receipt with identifiers, hashes,
-times and outcomes only. Require the authorized Finance sender to check
-QuickBooks before allowing a second attempt. This adds a manual check on
-uncertain delivery. Owner-only review adds a bottleneck. Without the change,
-Finance should check QuickBooks manually before attempting any resend.
+**QuickBooks decision recorded.** After an interrupted email, Finance at
+the job's location can check either invoice. The job's salesperson can
+check its deposit only. They must verify QuickBooks history before retrying
+to the original address. The receipt is permanent and contains identifiers,
+hashes, timestamps and outcomes. The decision grants no new billing rights.
+See the [permission model](../permission-model.md).
 
 **Recovery decision.** Proposed maximum loss is one hour for total server
 loss, with critical work restored within four hours. Confirm limits for
@@ -39,6 +39,19 @@ manual invoice entry and complete the other fields. Enter `12,50` and save.
 Check that the form retains the input, explains the correction and leaves
 the invoice list and balance unchanged. Replace the amount with `12.50`,
 save once and refresh. Confirm one invoice for $12.50 and one audit entry.
+
+**Email review with fictitious data and a provider fake.** Start with a
+deposit whose email timed out after provider acceptance. On the assigned
+salesperson's Home, choose **Check invoice email**. Open **Confirm it was
+sent**. Check that focus starts on Cancel, Tab stays inside and Escape
+returns focus to the button. Reopen and confirm after checking the fake's
+sent history. Refresh and verify the task cleared with no second email.
+For a separate verified-unsent deposit, choose **Verified unsent · retry
+email** and **Retry to original address**. Verify a single retry, and that
+a changed recipient or stale tab cannot retry. Repeat with a final invoice
+as location Finance. Verify that Sales has no final review buttons and that
+unassigned Sales and out-of-location Finance cannot review either invoice.
+Do not simulate this with a real customer or live company.
 
 ## Reviewing scope and closeout on staging
 

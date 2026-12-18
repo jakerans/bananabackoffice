@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Projects\RecordPayments;
+use App\Actions\QuickBooks\DeliverQuickBooksInvoice;
 use App\Actions\QuickBooks\FinalizeSaleInQuickBooks;
 use App\Actions\QuickBooks\MakeFinalInvoiceInQuickBooks;
 use App\Actions\QuickBooks\ReadPaymentsFromQuickBooks;
@@ -84,6 +85,15 @@ new class extends Component {
     #[Locked]
     public ?int $contactInvoiceId = null;
 
+    #[Locked]
+    public ?int $reviewInvoiceId = null;
+
+    #[Locked]
+    public ?int $reviewAttemptId = null;
+
+    #[Locked]
+    public ?bool $reviewSent = null;
+
     /**
      * A change order was signed (slice 18): the final invoice's suggestion
      * follows the contract total.
@@ -92,7 +102,7 @@ new class extends Component {
     #[On('project-payments-changed')]
     public function refresh(): void
     {
-        unset($this->project, $this->standing, $this->invoices);
+        unset($this->project, $this->standing, $this->invoices, $this->quickBooksDeposit, $this->quickBooksFinal, $this->checksQuickBooks);
     }
 
     public function mount(Project $project): void
@@ -254,6 +264,7 @@ new class extends Component {
         $deposit = $this->standing->deposit();
 
         return Gate::allows('recordPayments', $this->project)
+            && ! $deposit?->deliveryNeedsReview()
             && FinalizeSaleInQuickBooks::isAvailableFor($this->project)
             && ($deposit === null ? $this->standing->requiredDepositCents() > 0 : ($deposit->quickbooks_invoice_id !== null && $deposit->quickbooks_emailed_at === null));
     }
@@ -268,12 +279,13 @@ new class extends Component {
         try {
             $invoice = $finalizeSaleInQuickBooks->handle($this->project, Auth::user());
         } catch (QuickBooksUnavailable $unavailable) {
+            $this->refresh();
             $this->addError('quickBooksDeposit', $unavailable->getMessage());
 
             return;
         }
 
-        unset($this->project, $this->standing, $this->invoices, $this->quickBooksDeposit);
+        $this->refresh();
         $this->dispatch('project-payments-changed');
 
         Flux::toast(variant: 'success', text: $invoice?->quickbooks_emailed_at !== null
@@ -319,12 +331,17 @@ new class extends Component {
         try {
             $invoice = $makeFinalInvoiceInQuickBooks->handle($this->project, Auth::user());
         } catch (QuickBooksUnavailable $unavailable) {
+            $this->refresh();
             $this->addError('quickBooksFinal', $unavailable->getMessage());
 
             return;
         }
 
-        unset($this->quickBooksFinal, $this->checksQuickBooks);
+        if ($invoice->deliveryNeedsReview()) {
+            $this->done('make-final-invoice', __('Final invoice #:number created. Check its email history in QuickBooks.', ['number' => $invoice->number]), 'warning');
+
+            return;
+        }
 
         $this->done('make-final-invoice', $invoice->quickbooks_emailed_at !== null
             ? __('QuickBooks emailed final invoice :number, :amount with tax, to the customer.', ['number' => $invoice->number, 'amount' => $invoice->amount()])
@@ -343,16 +360,64 @@ new class extends Component {
         try {
             $sent = $makeFinalInvoiceInQuickBooks->email($this->project, $invoice, Auth::user());
         } catch (QuickBooksUnavailable $unavailable) {
+            $this->refresh();
             $this->addError('quickBooksCheck', $unavailable->getMessage());
 
             return;
         }
 
-        unset($this->project, $this->standing, $this->invoices);
+        $this->refresh();
 
         Flux::toast(variant: $sent ? 'success' : 'warning', text: $sent
             ? __('QuickBooks emailed invoice :number to the customer.', ['number' => $invoice->number])
             : __('The customer has no email address to send it to.'));
+    }
+
+    public function openDeliveryReview(int $invoiceId, bool $sent): void
+    {
+        $invoice = $this->invoiceForReview($invoiceId);
+        $this->resetValidation();
+        $this->reviewInvoiceId = $invoice->id;
+        $this->reviewAttemptId = $invoice->quickbooks_delivery_attempt_id;
+        $this->reviewSent = $sent;
+
+        Flux::modal('review-invoice-delivery')->show();
+    }
+
+    public function confirmDeliveryReview(DeliverQuickBooksInvoice $delivery): void
+    {
+        abort_if($this->reviewInvoiceId === null || $this->reviewAttemptId === null || $this->reviewSent === null, 409);
+        $invoice = $this->invoiceForReview($this->reviewInvoiceId);
+        abort_unless($invoice->quickbooks_delivery_attempt_id === $this->reviewAttemptId, 409, __('The email attempt changed. Check QuickBooks again.'));
+
+        $this->resetValidation();
+        $sent = $this->reviewSent;
+        $attemptId = $this->reviewAttemptId;
+        $this->reset('reviewInvoiceId', 'reviewAttemptId', 'reviewSent');
+
+        try {
+            $delivery->resolve($this->project, $invoice, Auth::user(), $attemptId, $sent);
+        } catch (QuickBooksUnavailable $unavailable) {
+            $this->refresh();
+            Flux::modal('review-invoice-delivery')->close();
+            $this->addError('deliveryReview', $unavailable->getMessage());
+
+            return;
+        }
+
+        $this->done('review-invoice-delivery', $sent
+            ? __('Invoice #:number marked as sent. No new email was sent.', ['number' => $invoice->number])
+            : __('QuickBooks emailed invoice #:number to the original address.', ['number' => $invoice->number]));
+    }
+
+    private function invoiceForReview(int $invoiceId): ProjectInvoice
+    {
+        $this->authorize('view', $this->project);
+        $invoice = $this->standing->invoices->firstWhere('id', $invoiceId);
+        abort_unless($invoice?->deliveryNeedsReview(), 409, __('This invoice changed. Reload the page.'));
+        abort_unless($invoice->canReviewDelivery(Auth::user(), $this->project), 403);
+
+        return $invoice;
     }
 
     /**
@@ -365,12 +430,13 @@ new class extends Component {
         try {
             $found = $readPaymentsFromQuickBooks->handle($this->project, Auth::user());
         } catch (QuickBooksUnavailable $unavailable) {
+            $this->refresh();
             $this->addError('quickBooksCheck', $unavailable->getMessage());
 
             return;
         }
 
-        unset($this->project, $this->standing, $this->invoices);
+        $this->refresh();
         $this->dispatch('project-payments-changed');
 
         Flux::toast(variant: 'success', text: $found['read'] + $found['removed'] + $found['sent'] === 0
@@ -472,13 +538,13 @@ new class extends Component {
      * Read everything again, tell the Project page, close the dialog and say
      * what was done.
      */
-    private function done(string $modal, string $message): void
+    private function done(string $modal, string $message, string $variant = 'success'): void
     {
-        unset($this->project, $this->standing, $this->invoices);
+        $this->refresh();
 
         $this->dispatch('project-payments-changed');
         Flux::modal($modal)->close();
-        Flux::toast(variant: 'success', text: $message);
+        Flux::toast(variant: $variant, text: $message);
     }
 }; ?>
 
@@ -491,6 +557,8 @@ new class extends Component {
         $mayApprove = $this->mayApprove;
         $awaiting = $standing->awaitingApprovalCents();
         $paying = $paymentInvoiceId === null ? null : $standing->invoices->firstWhere('id', $paymentInvoiceId);
+        $reviewable = $standing->invoices->filter(fn (ProjectInvoice $invoice): bool => $invoice->canReviewDelivery(Auth::user(), $this->project));
+        $reviewing = $reviewable->firstWhere('id', $reviewInvoiceId);
         $chosenPayment = $paymentId === null ? null : $standing->payments->firstWhere('id', $paymentId);
     @endphp
 
@@ -538,11 +606,12 @@ new class extends Component {
         <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3" data-test="quickbooks-deposit">
             <div class="min-w-56 flex-1 text-sm text-ink">
                 {{ $standing->deposit() === null ? __('The deposit invoice has not been made yet. QuickBooks makes it, with no tax on it, and emails it to the customer to pay online.') : __('The deposit invoice is in QuickBooks but has not been emailed to the customer.') }}
-                <flux:error name="quickBooksDeposit" />
             </div>
             <flux:button size="sm" variant="primary" icon="paper-airplane" wire:click="sendDepositInvoice" data-test="send-deposit-invoice">{{ __('Send the deposit invoice') }}</flux:button>
         </div>
     @endif
+
+    <flux:error name="quickBooksDeposit" />
 
     <dl class="grid grid-cols-3 gap-3" data-test="payment-totals">
         <div>
@@ -579,11 +648,13 @@ new class extends Component {
         <div class="flex flex-wrap items-center justify-between gap-3 text-sm" data-test="quickbooks-check">
             <span class="min-w-56 flex-1 text-zinc-500">
                 {{ __('Payments made in QuickBooks are read every fifteen minutes; a payment recorded here goes to QuickBooks once it counts.') }}
-                <flux:error name="quickBooksCheck" />
             </span>
             <flux:button size="sm" variant="ghost" icon="arrow-path" wire:click="checkQuickBooks" data-test="check-quickbooks">{{ __('Check QuickBooks') }}</flux:button>
         </div>
     @endif
+
+    <flux:error name="quickBooksCheck" />
+    <flux:error name="deliveryReview" />
 
     @if ($awaiting > 0)
         <flux:text class="text-sm text-amber-700" data-test="payment-awaiting">{{ __(':amount in cash or check waits for Finance\'s approval.', ['amount' => Money::format($awaiting)]) }}</flux:text>
@@ -605,7 +676,7 @@ new class extends Component {
                                 {{ __(':invoice #:number', ['invoice' => __($invoice->label()), 'number' => $invoice->number]) }} &middot; {{ $invoice->amount() }}
                             </span>
                             <span class="text-sm text-zinc-500">
-                                {{ $invoice->quickbooks_invoice_id === null ? __('Sent :day', ['day' => $invoice->sent_on->format('M j, Y')]) : __('Issued :day', ['day' => $invoice->sent_on->format('M j, Y')]) }} &middot; {{ __('recorded by :name', ['name' => $invoice->recorded_by_name ?? __('Unknown')]) }}@if ($invoice->quickbooks_invoice_id !== null) &middot; {{ $invoice->quickbooks_emailed_at === null ? __('made in QuickBooks, not emailed') : __('made and emailed by QuickBooks') }}@endif
+                                {{ $invoice->quickbooks_invoice_id === null ? __('Sent :day', ['day' => $invoice->sent_on->format('M j, Y')]) : __('Issued :day', ['day' => $invoice->sent_on->format('M j, Y')]) }} &middot; {{ __('recorded by :name', ['name' => $invoice->recorded_by_name ?? __('Unknown')]) }}@if ($invoice->quickbooks_invoice_id !== null && ! $invoice->deliveryNeedsReview()) &middot; {{ $invoice->quickbooks_emailed_at === null ? __('made in QuickBooks, not emailed') : __('made and emailed by QuickBooks') }}@endif
                             </span>
                             @if ($invoice->isVoided())
                                 <span class="text-sm text-zinc-600" data-test="invoice-voided">{{ __('Voided by :name: ":reason"', ['name' => $invoice->voided_by_name ?? __('Unknown'), 'reason' => $invoice->voided_reason]) }}</span>
@@ -627,7 +698,19 @@ new class extends Component {
                         @endif
                     </div>
 
-                    @if ($invoice->awaitsEmail())
+                    @if ($invoice->deliveryNeedsReview() && ! $invoice->isVoided())
+                        <div class="flex flex-col gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-950" data-test="invoice-delivery-review">
+                            <p class="font-semibold">{{ $invoice->quickBooksDeliveryStatus() }}</p>
+                            <p>{{ __('Sender: :owner', ['owner' => $invoice->senderLabel($this->project)]) }}</p>
+                            @if ($reviewable->contains($invoice))
+                                <p>{{ __('Check the email history for invoice #:number in QuickBooks. If you cannot verify what happened, leave it for review.', ['number' => $invoice->number]) }}</p>
+                                <div class="flex flex-wrap gap-2">
+                                    <flux:button size="sm" wire:click="openDeliveryReview({{ $invoice->id }}, true)" data-test="confirm-invoice-sent">{{ __('Confirm it was sent') }}</flux:button>
+                                    <flux:button size="sm" wire:click="openDeliveryReview({{ $invoice->id }}, false)" data-test="retry-invoice-email">{{ __('Verified unsent · retry email') }}</flux:button>
+                                </div>
+                            @endif
+                        </div>
+                    @elseif ($invoice->awaitsEmail())
                         <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-zinc-50 p-3">
                             <div>
                                 <p class="font-semibold text-ink">{{ $invoice->quickBooksDeliveryStatus() }}</p>
@@ -753,6 +836,17 @@ new class extends Component {
                 <flux:button size="sm" icon="plus" wire:click="openInvoice('final')" data-test="record-final-invoice">{{ __('Record the final invoice') }}</flux:button>
             @endif
         </div>
+    @endif
+
+    @if ($reviewable->isNotEmpty())
+        <x-confirmation-modal
+            name="review-invoice-delivery"
+            :title="$reviewSent ? __('Mark invoice #:number as sent?', ['number' => $reviewing?->number]) : __('Retry email for invoice #:number?', ['number' => $reviewing?->number])"
+            :description="$reviewSent ? __('Confirm only if QuickBooks shows that this invoice was emailed. This records your review without sending another email.') : __('Continue only if you verified in QuickBooks that this invoice was never emailed. QuickBooks will send it to the original address. Cancel if you are unsure.')"
+            action="confirmDeliveryReview"
+            :confirm-label="$reviewSent ? __('Mark as sent') : __('Retry to original address')"
+            confirm-variant="primary"
+        />
     @endif
 
     @if ($mayRecord)

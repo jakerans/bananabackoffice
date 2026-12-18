@@ -20,6 +20,19 @@ Every access decision asks two separate questions:
 
 Both must be yes. Neither answers the other.
 
+### Checking an uncertain invoice email (2026-12-18)
+
+Jacob authorized location Finance with payment access to verify and resolve
+either invoice email. The active Sales Consultant named on that job at sale
+may also resolve its deposit email if they still hold that role and project
+access at the location. These rights apply only to an open, uncertain
+attempt on a live invoice and job. No permission to change the recipient,
+originate invoices, record money or review another salesperson's deposit
+comes with the Sales exception. Normal first-send routing is unchanged.
+Reviewers check QuickBooks and either confirm the original send or verify
+it never went out before retrying the same recipient. Record the actor,
+invoice, attempt and decision. Recheck authorization on confirmation.
+
 ## The building blocks
 
 | Term | Meaning | Where it lives |

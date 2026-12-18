@@ -115,6 +115,17 @@ class RecordPayments
      */
     public function voidInvoice(Project $project, int $invoiceId, ?string $reason, User $actor): ProjectInvoice
     {
+        Gate::forUser($actor)->authorize('recordPayments', $project);
+
+        try {
+            return InvoiceLock::forProject($project, fn (): ProjectInvoice => $this->voidLocked($project, $invoiceId, $reason, $actor));
+        } catch (QuickBooksUnavailable $failure) {
+            throw ValidationException::withMessages(['invoiceReason' => $failure->getMessage()]);
+        }
+    }
+
+    private function voidLocked(Project $project, int $invoiceId, ?string $reason, User $actor): ProjectInvoice
+    {
         $this->voidInQuickBooks($project, $invoiceId, $reason, $actor);
 
         return $this->held($project, $actor, 'recordPayments', function (Project $project) use ($invoiceId, $reason, $actor): ProjectInvoice {
