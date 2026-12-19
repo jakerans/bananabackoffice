@@ -288,9 +288,16 @@ test('a change that takes a lead away while it is being claimed never leaves a h
 
         $changeJob[1]['delay_ms'] = $changeDelay;
 
+        // Keep both setters level in every regular race. In a spare round
+        // meant to exercise the affected setter claiming first, delaying
+        // only the staff change still lets the other setter win every time.
+        $otherDelay = $round >= count(STAGGER) && $claimGotInFirst === 0
+            ? intdiv($changeDelay, 2)
+            : $claimDelay;
+
         $results[$round] = $this->processes->together([
             ['claim', ['user' => $affected, 'delay_ms' => $claimDelay]],
-            ['claim', ['user' => $made['setters']["b{$round}"], 'delay_ms' => $claimDelay]],
+            ['claim', ['user' => $made['setters']["b{$round}"], 'delay_ms' => $otherDelay]],
             $changeJob,
         ]);
 

@@ -36,6 +36,21 @@ There is no schema or historical data conversion. If a regression blocks
 use, contain the affected workflow and revert the relevant code together
 with its callers. Keep the access checks and saved audit history intact.
 
+**Staging check.** The application change `8676e96` passed both
+[branch checks](https://github.com/jakerans/bananabackoffice/actions/runs/50544884741)
+and the [main checks](https://github.com/jakerans/bananabackoffice/actions/runs/50545945768)
+after a SQLite retry. Each database passed 4,118 tests. Two local-only
+PaintScout comparisons skipped on GitHub and passed locally. Composer
+and npm audits were clean. Forge reported a finished staging deployment.
+Health and login responded with HTTP 200. Production stayed at `ec3070731c`.
+
+**Test follow-up.** The first main SQLite run never observed the setter
+winning before deactivation. All hold and history assertions passed.
+Delaying deactivation alone allowed the other setter to win every spare
+round. The follow-up staggers that competitor only in spare rounds when
+the affected setter has yet to win. All ten simultaneous races and the
+requirement to observe both orders remain. No runtime behavior changed.
+
 **Walkthrough with fictitious records only.** Use an isolated test company
 with external calls disabled. Do not change the access of real staff.
 
