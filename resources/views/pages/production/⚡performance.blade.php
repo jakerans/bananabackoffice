@@ -14,7 +14,7 @@ use Livewire\Attributes\Title;
  * owe, job-costing timeliness and accuracy, warranty, the jobs at risk, and
  * each Production Manager's month. Read only.
  */
-new #[Title('Production performance')] class extends PerformanceBoard {
+return new #[Title('Production performance')] class extends PerformanceBoard {
     public function mount(): void
     {
         $this->authorize(Permission::ProductionAccess);

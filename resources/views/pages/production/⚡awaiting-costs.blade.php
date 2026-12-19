@@ -12,7 +12,7 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
 
-new #[Title('Jobs awaiting costs')] class extends Component
+return new #[Title('Jobs awaiting costs')] class extends Component
 {
     use WithPagination;
 

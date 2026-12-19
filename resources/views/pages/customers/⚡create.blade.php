@@ -12,7 +12,7 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
-new #[Title('New customer')] class extends Component {
+return new #[Title('New customer')] class extends Component {
     public string $type = AccountType::Residential->value;
 
     public string $businessName = '';
@@ -27,7 +27,7 @@ new #[Title('New customer')] class extends Component {
 
     public string $contactEmail = '';
 
-    /** @var list<string> */
+    /** @var array<array-key, mixed> */
     public array $contactRoles = [ContactRole::Owner->value];
 
     /** Identifies this filling-in of the form, so pressing Save twice makes one customer. */

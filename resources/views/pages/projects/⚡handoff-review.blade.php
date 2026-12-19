@@ -12,7 +12,7 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
-new #[Title('Handoff review')] class extends Component {
+return new #[Title('Handoff review')] class extends Component {
     #[Locked]
     public int $projectId;
 

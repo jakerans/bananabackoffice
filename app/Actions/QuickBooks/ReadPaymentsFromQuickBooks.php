@@ -10,7 +10,6 @@ use App\Models\ProjectInvoice;
 use App\Models\ProjectPayment;
 use App\Models\QuickBooksConnection;
 use App\Models\User;
-use App\Support\Projects\Payments;
 use App\Support\QuickBooks\PaymentMethods;
 use App\Support\QuickBooks\QuickBooksClient;
 use App\Support\QuickBooks\QuickBooksNotFound;
@@ -317,12 +316,17 @@ class ReadPaymentsFromQuickBooks
      */
     private function openProjects(): Collection
     {
+        // Match paidOnCents per invoice. A credit or money on another
+        // invoice can settle the job without settling this invoice.
+        $paid = ProjectPayment::query()->counted()
+            ->whereColumn('project_payments.project_invoice_id', 'project_invoices.id')
+            ->whereColumn('project_payments.project_id', 'project_invoices.project_id')
+            ->selectRaw('coalesce(sum(amount_cents), 0)');
+
         $owed = ProjectInvoice::query()
             ->whereNull('voided_at')
             ->whereNotNull('quickbooks_invoice_id')
-            ->with('project')
-            ->get()
-            ->filter(fn (ProjectInvoice $invoice): bool => Payments::for($invoice->project)->paidOnCents($invoice) < $invoice->amount_cents)
+            ->where('amount_cents', '>', $paid)
             ->pluck('project_id');
 
         $ids = $owed->merge($this->unsent()->pluck('project_id'))->merge($this->unremoved()->pluck('project_id'))->unique();

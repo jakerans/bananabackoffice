@@ -28,7 +28,7 @@ use Livewire\Component;
  * manager where it is, writes the colors and records the approval (decision
  * 141). Changing colors the customer has approved starts a new version.
  */
-new class extends Component {
+return new class extends Component {
     /** A line with nothing filled in. */
     private const array BLANK = ['area' => '', 'surface' => '', 'manufacturer' => '', 'colorName' => '', 'colorCode' => '', 'sheen' => '', 'product' => '', 'note' => ''];
 

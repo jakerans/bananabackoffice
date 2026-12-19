@@ -26,6 +26,7 @@ use App\Support\QuickBooks\QuickBooksClient;
 use App\Support\Queue\LocationTimezones;
 use App\Support\Scorecards\ScorecardOwnership;
 use Flux\Flux;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
@@ -43,7 +44,7 @@ use Livewire\Component;
  * whoever may do each; prices and subcontractors keep their own pages. A new
  * Location is switched on from here once its required steps are done.
  */
-new #[Title('Set up a Location')] class extends Component {
+return new #[Title('Set up a Location')] class extends Component {
     use ProfileValidationRules;
 
     /** The roles a Location's own people are given on its checklist. */
@@ -171,22 +172,31 @@ new #[Title('Set up a Location')] class extends Component {
             ->get()
             ->filter(fn (AccessGrant $grant): bool => $grant->user->is_active)
             ->groupBy('user_id')
-            ->map(fn (Collection $grants): array => [
-                'user' => $grants->first()->user,
-                'roles' => $grants->map(fn (AccessGrant $grant): string => $grant->role->label())->sort()->values()->all(),
-            ])
+            ->map($this->person(...))
             ->sortBy(fn (array $person): string => $person['user']->name)
             ->values();
+    }
+
+    /**
+     * @param Collection<int, AccessGrant> $grants
+     * @return array{user: User, roles: list<string>}
+     */
+    private function person(Collection $grants): array
+    {
+        return [
+            'user' => $grants->first()->user,
+            'roles' => array_values($grants->map(fn (AccessGrant $grant): string => $grant->role->label())->sort()->all()),
+        ];
     }
 
     /**
      * People already in Backoffice who may be given a role here: everyone
      * active who does not already work at every Location.
      *
-     * @return Collection<int, User>
+     * @return EloquentCollection<int, User>
      */
     #[Computed]
-    public function grantCandidates(): Collection
+    public function grantCandidates(): EloquentCollection
     {
         return User::query()
             ->where('is_active', true)

@@ -5,11 +5,12 @@
     has no room; Home opens on the list there.
 --}}
 @php
-    $attentionCount = \App\Models\AttentionItem::query()
+    $openItems = \App\Models\AttentionItem::query()
         ->where('user_id', auth()->id())
         ->whereNull('closed_at')
         ->where(fn ($open) => $open->whereNull('feedback')->orWhere('feedback', '!=', \App\Models\AttentionItem::DISMISSED))
-        ->count();
+        ->get(['rule', 'subject_key', 'location_id']);
+    $attentionCount = \App\Support\Attention\Visibility::visibleTo(auth()->user(), $openItems)->count();
 @endphp
 
 @if ($attentionCount > 0)

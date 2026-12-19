@@ -61,7 +61,7 @@ use Livewire\Component;
  * the Lead is with, or a manager, builds it; only a manager changes its
  * hourly rate.
  */
-new #[Title('Estimate')] class extends Component {
+return new #[Title('Estimate')] class extends Component {
     private const array NO_AREA = ['id' => null, 'area_template_id' => '', 'name' => '', 'shape' => 'room', 'width' => '', 'length' => '', 'height' => '', 'is_closet' => false];
 
     private const array NO_SURFACE = ['id' => null, 'area_id' => null, 'category_id' => '', 'production_rate_id' => '', 'coats' => '1', 'quantity' => '', 'paint_product_id' => '', 'prep_hours' => '', 'also_area_ids' => []];
@@ -275,7 +275,7 @@ new #[Title('Estimate')] class extends Component {
 
     public function showOption(int $optionId): void
     {
-        $this->optionId = $this->options->firstWhere('id', $optionId)?->id ?? $this->optionId;
+        $this->optionId = $this->options->firstWhere('id', $optionId)->id ?? $this->optionId;
         unset($this->option, $this->priced);
     }
 
@@ -697,7 +697,7 @@ new #[Title('Estimate')] class extends Component {
     private function fillTerms(): void
     {
         $estimate = $this->estimate;
-        $this->discountIds = $estimate->discounts->pluck('discount_id')->filter()->map(fn (int $id): string => (string) $id)->values()->all();
+        $this->discountIds = array_values($estimate->discounts->pluck('discount_id')->filter()->map(fn (int $id): string => (string) $id)->all());
         $this->taxRateId = (string) (TaxRate::query()->where('price_book_id', $estimate->price_book_id)->where('name', $estimate->tax_name)->value('id') ?? '');
         $this->hourlyRate = number_format($estimate->hourly_rate_cents / 100, 2, '.', '');
         [$this->depositKind, $this->depositValue] = match (true) {

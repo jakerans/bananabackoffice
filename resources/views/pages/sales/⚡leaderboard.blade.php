@@ -17,7 +17,7 @@ use Livewire\Component;
  * date; the last finished period's champions, the defending champion marked
  * in the standings, and the winners before. For everyone with Sales access.
  */
-new #[Title('Leaderboard')] class extends Component {
+return new #[Title('Leaderboard')] class extends Component {
     #[Url(as: 'period')]
     public string $period = SalesLeaderboard::MONTH;
 

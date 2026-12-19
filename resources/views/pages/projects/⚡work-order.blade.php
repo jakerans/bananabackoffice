@@ -29,7 +29,7 @@ use Livewire\Component;
  * address is on it because the work has been given out (7.5). The Production
  * Manager or a manager records that it was sent; Backoffice sends nothing.
  */
-new #[Title('Work order')] class extends Component {
+return new #[Title('Work order')] class extends Component {
     #[Locked]
     public int $projectId;
 

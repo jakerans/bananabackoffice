@@ -7,6 +7,7 @@ use App\Models\Appointment;
 use App\Models\Service;
 use App\Support\Money;
 use App\Support\Reports\AppointmentsReport;
+use Illuminate\Support\Facades\Lang;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
@@ -24,7 +25,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * What the browser asks for is never trusted: the Location, the range and
  * the count shown are each checked again here.
  */
-new #[Title('Appointment reports')] class extends ReportPage {
+return new #[Title('Appointment reports')] class extends ReportPage {
     protected function centerPermission(): Permission
     {
         return Permission::SalesAccess;
@@ -140,17 +141,17 @@ new #[Title('Appointment reports')] class extends ReportPage {
 
         $rows = match ($table) {
             'setters' => [
-                [__('Set by'), __('Set'), __('Re-bookings')],
+                [Lang::string('Set by'), Lang::string('Set'), Lang::string('Re-bookings')],
                 ...$report->bySetter()->map(fn (array $row, int|string $name): array => [(string) $name, $row['set'], $row['rebookings']])->values(),
             ],
             'sources' => [
-                [__('Lead Source'), __('Set')],
+                [Lang::string('Lead Source'), Lang::string('Set')],
                 ...$report->bySource()->map(fn (int $set, int|string $name): array => [(string) $name, $set])->values(),
             ],
             default => [
-                [__('Salesperson'), ...array_map(fn (string $column): string => $labels[$column], $columns), __('Sold revenue')],
+                [Lang::string('Salesperson'), ...array_map(fn (string $column): string => $labels[$column], $columns), Lang::string('Sold revenue')],
                 ...$report->bySalesperson()->map(fn (array $row): array => [$row['name'], ...array_map(fn (string $column): int => $row['counts'][$column], $columns), number_format($row['counts']['sold_cents'] / 100, 2, '.', '')])->values(),
-                [__('Total'), ...array_map(fn (string $column): int => $report->totals()[$column], $columns), number_format($report->totals()['sold_cents'] / 100, 2, '.', '')],
+                [Lang::string('Total'), ...array_map(fn (string $column): int => $report->totals()[$column], $columns), number_format($report->totals()['sold_cents'] / 100, 2, '.', '')],
             ],
         };
 

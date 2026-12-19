@@ -52,7 +52,7 @@ class AppointmentBooked extends Notification
     /**
      * What the bell in the header shows.
      *
-     * @return array{kind: string, message: string, url: string, appointment_id: int}
+     * @return array{kind: string, message: string, url: string, appointment_id: int, lead_id: int}
      */
     public function toArray(object $notifiable): array
     {
@@ -61,6 +61,7 @@ class AppointmentBooked extends Notification
             'message' => __('A new appointment was booked for you on :when.', ['when' => $this->when()]),
             'url' => $this->url(),
             'appointment_id' => $this->appointment->id,
+            'lead_id' => $this->appointment->lead_id,
         ];
     }
 

@@ -2,6 +2,13 @@
 
 ## Where we are
 
+**Quality Phase 2 (2026-12-19).** Jacob approved Q06–Q09 and a 15-person
+test for a peak of ten. The [quality plan](quality-plan.md) records the
+access checks, two-location household reconciliation, payment and reporting
+benchmarks and static analysis of the Livewire pages. Independent review,
+real-world capacity and the device walkthroughs remain open. See the
+[review](review/current.md) before scheduling Phase 3.
+
 **Quality Phase 1 (2026-12-18).** Jacob approved the four-phase
 [quality plan](quality-plan.md) and implementation through Q05. The working
 branch covers isolated setup, Home measurements, money entry, dependency

@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 use LogicException;
 
 /**
+ * @property AuditAction $action
  * @property string|null $actor_name
  * @property string|null $impersonator_name
  * @property array<string, mixed>|null $values_before

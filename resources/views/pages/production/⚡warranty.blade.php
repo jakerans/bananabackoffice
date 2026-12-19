@@ -19,7 +19,7 @@ use Livewire\Component;
  * ones, the signed-in person's own first; then those finished in the last
  * 30 days. Everything is done on each case.
  */
-new #[Title('Warranty')] class extends Component {
+return new #[Title('Warranty')] class extends Component {
     /** How long a finished case stays listed. */
     public const int RECENT_DAYS = 30;
 
@@ -60,7 +60,7 @@ new #[Title('Warranty')] class extends Component {
     private function atLocation(): Builder
     {
         return WarrantyCase::query()
-            ->whereHas('project', fn (Builder $project) => $project->where('location_id', $this->location?->id ?? 0))
+            ->whereHas('project', fn (Builder $project) => $project->where('location_id', $this->location->id ?? 0))
             ->with('project');
     }
 

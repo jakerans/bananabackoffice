@@ -129,7 +129,7 @@ class AppointmentChanged extends Notification
     /**
      * What the bell in the header shows.
      *
-     * @return array{kind: string, message: string, url: string, appointment_id: int|null}
+     * @return array{kind: string, message: string, url: string, appointment_id: int|null, lead_id: int}
      */
     public function toArray(object $notifiable): array
     {
@@ -138,6 +138,7 @@ class AppointmentChanged extends Notification
             'message' => $this->kind === self::RESCHEDULED ? $this->rescheduledInApp() : $this->message(),
             'url' => $this->url(),
             'appointment_id' => $this->appointment?->id,
+            'lead_id' => $this->leadId,
         ];
     }
 

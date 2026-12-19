@@ -46,6 +46,8 @@ use App\Support\Addresses\StructuredAddress;
 use App\Support\Contact\PhoneNumber;
 use App\Support\Queue\CallingHours;
 use App\Support\Queue\QueueTransaction;
+use App\Support\Leads\LeadAssignmentChoices;
+use App\Support\Leads\LeadRoutingChoices;
 use App\Support\Leads\ServiceSelection;
 use App\Support\ServiceAreas\ServiceAreaResolver;
 use Carbon\CarbonImmutable;
@@ -61,7 +63,7 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 
-new #[Title('Lead')] class extends AddressCapturePage {
+return new #[Title('Lead')] class extends AddressCapturePage {
     use RecordsContactAttempts;
 
     public Lead $lead;
@@ -560,13 +562,7 @@ new #[Title('Lead')] class extends AddressCapturePage {
 
         $this->rememberWhereTheLeadIs();
 
-        $suggested = $this->suggestedLocation;
-
-        $this->destinationId = match (true) {
-            $suggested !== null && $this->destinations->contains($suggested) => $suggested->id,
-            $this->destinations->count() === 1 => $this->destinations->first()?->id,
-            default => null,
-        };
+        $this->destinationId = $this->routingChoices->defaultId;
         $this->routingReason = '';
         $this->issuedCount = '';
 
@@ -1084,33 +1080,23 @@ new #[Title('Lead')] class extends AddressCapturePage {
             ->get();
     }
 
-    /**
-     * The locations this person may send the Lead to: every active location for
-     * someone who routes company-wide, otherwise only the locations they manage.
-     *
-     * @return Collection<int, Location>
-     */
+    #[Computed]
+    public function mayRoute(): bool
+    {
+        return Gate::allows('routeAnywhere', $this->lead);
+    }
+
+    /** @return Collection<int, Location> */
     #[Computed]
     public function destinations(): Collection
     {
-        $user = Auth::user();
-
-        $locations = $user->hasPermissionAcrossAllLocations(Permission::RouteLeads)
-            ? Location::query()->active()->orderBy('name')->get()
-            : $user->locationsWhere(Permission::TransferLeads);
-
-        return $locations->reject(fn (Location $location): bool => $location->id === $this->lead->location_id)->values();
+        return LeadRoutingChoices::destinations($this->lead, Auth::user());
     }
 
-    /**
-     * The location whose service area includes the Lead's address, if exactly one does.
-     */
     #[Computed]
-    public function suggestedLocation(): ?Location
+    public function routingChoices(): LeadRoutingChoices
     {
-        $address = StructuredAddress::ofLead($this->lead);
-
-        return $address === null ? null : app(ServiceAreaResolver::class)->locationFor($address);
+        return LeadRoutingChoices::for($this->lead, $this->destinations, app(ServiceAreaResolver::class));
     }
 
     /**
@@ -1122,13 +1108,7 @@ new #[Title('Lead')] class extends AddressCapturePage {
     #[Computed]
     public function eligibleAssignees(): Collection
     {
-        return User::query()
-            ->where('is_active', true)
-            ->with('accessGrants')
-            ->orderBy('name')
-            ->get()
-            ->filter(fn (User $user): bool => $user->canBeAssigned($this->lead))
-            ->values();
+        return LeadAssignmentChoices::eligibleAssignees($this->lead);
     }
 
     /**
@@ -1140,17 +1120,7 @@ new #[Title('Lead')] class extends AddressCapturePage {
     #[Computed]
     public function openLeadCounts(): array
     {
-        return Lead::query()
-            ->visibleTo(Auth::user())
-            // New, Working and Qualified, and Nurture once its follow-up is due. Not Nurture still ahead.
-            ->actionable()
-            ->whereIn('assigned_user_id', $this->eligibleAssignees->modelKeys())
-            ->toBase()
-            ->selectRaw('assigned_user_id, count(*) as open_leads')
-            ->groupBy('assigned_user_id')
-            ->pluck('open_leads', 'assigned_user_id')
-            ->map(fn (mixed $count): int => (int) $count)
-            ->all();
+        return LeadAssignmentChoices::openLeadCounts(Auth::user(), $this->eligibleAssignees);
     }
 
     private function rememberWhereTheLeadIs(): void
@@ -1182,7 +1152,7 @@ new #[Title('Lead')] class extends AddressCapturePage {
      */
     private function afterTheLeadMoved(string $message): void
     {
-        unset($this->destinations, $this->eligibleAssignees, $this->openLeadCounts);
+        unset($this->destinations, $this->routingChoices, $this->eligibleAssignees, $this->openLeadCounts);
 
         Flux::toast(variant: 'success', text: $message);
 
@@ -1209,7 +1179,7 @@ new #[Title('Lead')] class extends AddressCapturePage {
         $this->channelId = $this->lead->lead_channel_id;
         $this->leadSourceId = $this->lead->lead_source_id;
         $this->marketingSourceId = $this->lead->marketing_source_id;
-        $this->serviceIds = $this->lead->services->map(fn (Service $service): string => (string) $service->id)->values()->all();
+        $this->serviceIds = array_values($this->lead->services->map(fn (Service $service): string => (string) $service->id)->all());
         $this->primaryServiceId = $this->lead->primaryService() === null ? null : (string) $this->lead->primaryService()->id;
         $this->projectSizeId = $this->lead->project_size_id;
 
@@ -1225,7 +1195,7 @@ new #[Title('Lead')] class extends AddressCapturePage {
     {
         $this->authorize('update', $this->lead);
 
-        $validated = $this->validate([
+        $this->validate([
             'name' => ['nullable', 'string', 'max:255'],
             'phone' => ['nullable', 'string', 'max:50'],
             'email' => ['nullable', 'string', 'email', 'max:255'],
@@ -1266,10 +1236,10 @@ new #[Title('Lead')] class extends AddressCapturePage {
                 'business_name' => $this->businessName,
                 'message' => $this->message,
             ],
-            LeadChannel::query()->findOrFail($validated['channelId']),
-            LeadSource::query()->findOrFail($validated['leadSourceId']),
-            MarketingSource::query()->findOrFail($validated['marketingSourceId']),
-            ProjectSize::query()->findOrFail($validated['projectSizeId']),
+            LeadChannel::query()->findOrFail($this->channelId),
+            LeadSource::query()->findOrFail($this->leadSourceId),
+            MarketingSource::query()->findOrFail($this->marketingSourceId),
+            ProjectSize::query()->findOrFail($this->projectSizeId),
             ServiceSelection::fromIds($this->serviceIds, $this->primaryServiceId),
             $this->structuredAddress(),
         );
@@ -1868,11 +1838,11 @@ new #[Title('Lead')] class extends AddressCapturePage {
                     <dd class="text-ink" data-test="lead-location">{{ $lead->location?->name ?? __('Central (not yet routed)') }}</dd>
 
                     <div class="mt-2 flex flex-wrap gap-2">
-                        @can('routeAnywhere', $lead)
+                        @if ($this->mayRoute)
                             <flux:button size="sm" wire:click="openRouting" data-test="route-lead">
                                 {{ $lead->isUnrouted() ? __('Route to a location') : __('Change location') }}
                             </flux:button>
-                        @endcan
+                        @endif
 
                         @can('returnToCentral', $lead)
                             <flux:button size="sm" variant="ghost" wire:click="openReturn" data-test="return-lead">{{ __('Return to central') }}</flux:button>
@@ -2023,7 +1993,7 @@ new #[Title('Lead')] class extends AddressCapturePage {
             </div>
         </form>
     </flux:modal>
-    @can('routeAnywhere', $lead)
+    @if ($this->mayRoute)
     <flux:modal name="route-lead" class="w-full max-w-lg">
         <form wire:submit="route" class="flex flex-col gap-5">
             <div>
@@ -2047,9 +2017,9 @@ new #[Title('Lead')] class extends AddressCapturePage {
                     @endforeach
                 </flux:select>
 
-                @if ($this->suggestedLocation !== null && $this->destinations->contains($this->suggestedLocation))
+                @if ($this->routingChoices->suggestion !== null)
                     <flux:text class="text-sm" data-test="route-suggestion">
-                        {{ __('Suggested: :location, because ZIP code :zip is in its service area. You can choose another.', ['location' => $this->suggestedLocation->name, 'zip' => $lead->address_postal_code]) }}
+                        {{ __('Suggested: :location, because ZIP code :zip is in its service area. You can choose another.', ['location' => $this->routingChoices->suggestion->name, 'zip' => $lead->address_postal_code]) }}
                     </flux:text>
                 @elseif ($lead->address_postal_code === null)
                     <flux:text class="text-sm">{{ __('No location is suggested because this lead has no ZIP code.') }}</flux:text>
@@ -2076,7 +2046,7 @@ new #[Title('Lead')] class extends AddressCapturePage {
             </div>
         </form>
     </flux:modal>
-    @endcan
+    @endif
 
     @can('returnToCentral', $lead)
     <flux:modal name="return-lead" class="w-full max-w-lg">

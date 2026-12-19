@@ -115,6 +115,30 @@ function holderOf(array $state, int $leadId): ?int
     return $holder === null ? null : (int) $holder;
 }
 
+test('a local and a company setter racing for the last lead keep the same result on retry', function () {
+    $made = $this->processes->run('setup', [
+        'locations' => ['open' => OPEN_ZONE],
+        'setters' => ['local' => 'open', 'company' => null],
+        'leads' => ['customer' => 'open'],
+    ]);
+    $setters = array_values($made['setters']);
+    $attempts = array_map(fn (int $user): array => ['claim', ['user' => $user]], $setters);
+
+    $first = $this->processes->together($attempts);
+    $retry = $this->processes->together($attempts);
+
+    expectCleanRun([...$first, ...$retry]);
+    expect(collect($first)->pluck('status')->sort()->values()->all())->toBe(['given', 'nothing_due']);
+    $winner = array_search('given', array_column($first, 'status'), true);
+    $lead = $made['leads']['customer'];
+    expect($first[$winner])->toMatchArray(['lead' => $lead, 'already_held' => false]);
+    expect($retry[$winner])->toMatchArray(['status' => 'given', 'lead' => $lead, 'already_held' => true]);
+    expect($retry[1 - $winner])->toMatchArray(['status' => 'nothing_due', 'lead' => null]);
+    $state = $this->processes->run('inspect', ['above' => $this->processes->baseline()]);
+    expect(holderOf($state, $lead))->toBe($setters[$winner]);
+    expect(collect($state['events'])->where('type', 'claimed'))->toHaveCount(1);
+});
+
 test('eight processes claim from five due leads: five succeed, each lead has one holder, three are told nothing is due', function () {
     $made = $this->processes->run('setup', [
         'locations' => ['open' => OPEN_ZONE],

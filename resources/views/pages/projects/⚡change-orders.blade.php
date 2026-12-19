@@ -26,7 +26,7 @@ use Livewire\WithFileUploads;
  * manager there drafts, signs off and withdraws; a price that comes down is
  * a manager's.
  */
-new class extends Component {
+return new class extends Component {
     use WithFileUploads;
 
     #[Locked]

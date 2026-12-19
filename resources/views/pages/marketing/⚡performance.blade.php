@@ -15,7 +15,7 @@ use Livewire\Attributes\Title;
  * appointments issued, cost per appointment, sales, cost per sale, sold
  * revenue, return on spend and close rate. Read only.
  */
-new #[Title('Marketing performance')] class extends PerformanceBoard {
+return new #[Title('Marketing performance')] class extends PerformanceBoard {
     public function mount(): void
     {
         $this->authorize(Permission::MarketingAccess);

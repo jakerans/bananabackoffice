@@ -1,7 +1,7 @@
 # Banana Backoffice quality plan
 
 **Prepared 2026-12-18 against `e417f3c`. Product direction for the four-phase
-sequence is LOCKED. Phase 1 implementation is approved. Phases 2–4 are
+sequence is LOCKED. Phases 1 and 2 are approved. Phases 3–4 are
 proposed.** Unsettled targets remain PENDING. Q01–Q14 are review labels,
 separate from feature checkpoint and slice numbers.
 
@@ -336,6 +336,11 @@ fix. Never drop the history to roll back application code.
 
 ## Phase 2 — Prove the rules and make growth safe
 
+Jacob authorized Q06–Q09 on 2026-12-19. The starting revision is
+`07e99e5`. Plan for ten staff using Backoffice at the same time and test
+with fifteen to allow 50% growth. Separate synthetic lab results from
+field acceptance. Phase 1 recovery, sandbox and device checks stay open.
+
 ### Q06 — Verify access and accountability
 
 **Depends on Q01b.** Include the new recovery and integration actions as
@@ -444,6 +449,148 @@ the framework and existing application structure. Avoid a wholesale rewrite.
 place, change it under focused tests, and get useful static analysis on it.
 No new broad ignores, duplicated rules, access changes or performance regressions.
 Line count is a review signal, never the acceptance test.
+
+### Phase 2 evidence — 2026-12-19
+
+**Q06.** The matrix below maps controls to executable examples under
+[tests/Feature](../tests/Feature). Revoking access and disabling staff now
+share one locked continuity check. Two processes cannot both remove the
+last two usable Owners. See [security notes](security-notes.md), item 16.
+Existing unique grant constraints suffice. Two-factor enforcement remains
+configurable under decision 221. No deployment setting changed.
+
+| Scenario | Checks and expected boundary |
+| --- | --- |
+| Single, mixed, company-wide and zero grants | AccessGrantTest, CurrentLocationTest, ReceivablesPerformanceTest and FinanceReportsTest. Selection narrows current rights. An unauthorized location contributes zero and losing the final Finance grant blocks the next request. |
+| Deactivated, unverified, impersonated or stale | DeactivatedStaffTest, RequiredTwoFactorTest, ImpersonationTest, OwnerContinuityTest and StaffAuditEventsTest. Check the actor, actual Owner eligibility, old tabs and simultaneous changes. |
+| Shared customer, search and files | CustomerVisibilityTest, CustomerListTest, CustomerJourneyTest, HouseholdLifecycleTest and AttachmentsTest. Customer access alone grants no access to private jobs, notes or files at the other location. |
+| Presentation, print, notices and reports | EstimatePresentationTest, WorkOrderTest, AttentionSweepTest, Sales/ReportsTest and FinanceReportsTest. Limit presentation and crew information, notices and exports to the intended audience. |
+| History, role removal and accounting retries | RecordAuditEventTest, AuditAtomicityTest, StaffAuditEventsTest and EstimateTaxFromQuickBooksTest. Preserve actor, impersonator, subject, scope, reason and approved fields. Roll back both writes on failure. Recheck current Finance scope or deposit assignment before retry. |
+
+NeedsAttentionTest also checks access changes after a notice was saved.
+The current owner, permissions and location govern access to the record,
+including in counts and feedback actions. An unresolvable legacy notice
+keeps its date and read status but falls back to a generic dashboard link.
+
+This is a code and regression review. Independent assessment against
+[ASVS](https://asvs.owasp.org/) and confirmation of deployed two-factor
+settings remain open. No certification is claimed.
+
+**Q07.** [HouseholdLifecycleTest](../tests/Feature/Projects/HouseholdLifecycleTest.php)
+keeps the same household and two locations from qualified leads through
+financial close. Each location uses final invoice F-1. The test includes
+missed and rebooked appointments, Pending, Rehash, a separate lost lead,
+multiple options, a price change after signing, an interrupted handoff,
+deposit hold and waiver, revised work, blockers, punch, receipts and both
+orders of billing and margin approval. Production signoff never settles a
+balance. A credit changes revenue. A write-off clears debt separately.
+
+| Independent reference | Expected outcome |
+| --- | --- |
+| First job | $10,000 less 10% plus $495 tax gives $9,495. A $100 credit, $4,500 deposit, $2,000 ACH and $2,895 card settle it. The reversed $200 contributes zero. |
+| Cost and pay | $8,900 revenue less $3,900 crew and $400 materials leaves $4,600. Commission is $690 split into $337.50 and $352.50. A later $90 warranty cost affects lifetime profit. |
+| Second job | $2,000 with a waived deposit. $1,850 collected and $150 written off. Gross profit is $1,200. |
+| Both locations | Cash received totals $4,500 in October, $6,745 in November and zero in December. No open balance remains. |
+
+QueueConcurrencyTest separately races two setters for the last lead.
+EstimateTaxFromQuickBooksTest uses a provider fake for delayed collection
+and reversal. $352 plus $28.82 tax less $176 at month end and $100 on the
+next day leaves $104.82. Removing that payment restores $204.82. This
+exposed a last-day omission when SQLite stored midnight with a date.
+Finance reports and performance now use the same counted payments from
+the first date up to, but excluding, the day after the end. No historical
+rows were changed. A controlled clock also reproduced a redundant estimate
+sync when saving a response crossed a second. The locked edit now precedes
+the response and all sent options record the same estimate timestamp.
+Real provider reconciliation remains a sandbox check.
+
+**Q08.** Reproduce the single-user lab by setting `BACKOFFICE_PROFILE=1`
+for `php vendor/bin/pest tests/Feature/Projects/ReceivablesPerformanceTest.php`.
+Windows, PHP 8.4.26, SQLite 3.53.4 in memory, two locations, separate
+customers and contacts, two partial balances, the remainder paid. The
+second request at each size is shown. Home measures MyWorkToday tasks
+alone. Each cell gives SQL statements and elapsed milliseconds, before
+and after batching. Single samples are directional.
+
+| Paid and partial jobs | Receivables before → after | Home tasks before → after |
+| ---: | --- | --- |
+| 100 | 513 / 125.3 → 19 / 24.5 | 519 / 118.7 → 21 / 11.1 |
+| 1,000 | 5,013 / 1,042.6 → 19 / 27.5 | 5,073 / 1,142.3 → 21 / 16.2 |
+| 10,000 | 50,013 / 10,406.5 → 19 / 65.4 | 50,613 / 10,997.6 → 21 / 67.4 |
+
+Peak PHP memory fell from 210 to 66 MiB. Separate indexed sums avoid
+multiplying invoices by payments. The database still examines history.
+Detailed ledgers load together for the 25 visible rows per section.
+Totals include every matching row. The same net calculation serves the
+ledger and summary. The standard suite compares 10 with 100 jobs and
+checks paging, return links, switching locations, approvals, reversals,
+refunds, credits, write-offs and voids. No new indexes were required.
+
+The payment poller also used to open every historical ledger. It now
+compares each active provider invoice with counted payments against that
+same invoice and job. Unsent payments and reversals remain eligible.
+Add `tests/Feature/Performance/StaffReadTest.php` to the profile command.
+At 100 / 1,000 / 10,000 linked invoices it used 621 / 6,021 / 60,021 queries
+before and 20 at every size after. The 10,000 example went from 13,158.8
+to 13.7 ms with two open invoices and local HTTP fakes.
+
+**Concurrent lab.** Set only `BACKOFFICE_STAFF_READS=15` and run
+`php vendor/bin/pest tests/Feature/Performance/StaffReadTest.php`.
+Windows, PHP 8.4.26, 20 logical CPUs, 64 GB RAM. Fifteen PHP processes
+share a disposable SQLite file with 10,000 invoices and a six-page mix.
+Each has a separate initially empty view cache. A sixteenth process runs
+the queue heartbeat and simulated QuickBooks payment sync. The clock
+advances one minute each round. Each row reports warm server request times
+in milliseconds and the largest per-process memory allocation in MiB.
+
+| Page | Staff | Samples | Median | 95th | Max SQL | Peak MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Leads | 3 | 93 | 88.1 | 103.6 | 24 | 66 |
+| Finance reports | 2 | 62 | 161.9 | 187.7 | 33 | 66 |
+| Receivables | 3 | 93 | 131.9 | 168.4 | 20 | 66 |
+| Calendar | 2 | 62 | 88.7 | 103.1 | 35 | 66 |
+| Queue | 3 | 93 | 85.8 | 102.2 | 45 | 68 |
+| Customer journey | 2 | 62 | 106.9 | 131.5 | 50 | 70 |
+| All | 15 | 465 | 98.2 | 176.8 | 50 | 70 |
+
+Warm requests met the proposed 500 ms target. Median first request was
+5,200.2 ms with every worker compiling its own views. In an earlier
+single-worker diagnostic, six GETs on a small fixture took 9,970 ms
+combined with empty caches and about 320 ms with precompiled views.
+Verify cache warming and first requests on deployment infrastructure.
+The first read-only trial had Finance reports at 820.7 ms p95 before
+grouping cash in SQL and 153.3 ms after. The table is the later mixed run.
+
+In the final round three setters requested the same last lead and only
+one received it. All 31 queue checks succeeded in at most 998.6 ms.
+Three scheduled polls completed in at most 74.1 ms with six faked invoice
+reads. This accelerated check cannot prove sustained throughput, real
+provider latency, MySQL load, exports or device Web Vitals. Thousands of
+simultaneously unpaid jobs are unmeasured. Home and boards can load all
+open ledgers. A concurrent payment between total and detail reads can
+require refreshing the display. Writes recheck the live ledger.
+
+**Q09.** Lead details owns dialog state, notes and contact attempts.
+LeadAssignmentChoices supplies eligible staff and visible workloads.
+LeadRoutingChoices limits suggestions to permitted destinations.
+LeadRoutingTest covers three locations, out-of-scope ZIP suggestions and
+missing reasons. On the same local routing interaction, one warmup and
+four samples gave 101 → 98 queries and median 255.7 → 249.7 ms. This
+small timing difference is within normal variation.
+
+| Remaining responsibility | Boundary to preserve |
+| --- | --- |
+| Project work | Readiness, schedule, crew, daily records and payout remain distinct. Queue return state travels with the job. |
+| Customer details | Account links, notes and the journey honor independent lead and project visibility. |
+| Appointments | Visit history, gaps, cancellation and closeout follow the current visit. Calendar and Sales Workspace share local-day grouping through AppointmentDays. |
+| Estimate builder | UI owns option and form state. EstimatePricing owns prices and discounts. The signed version survives edits to the book. |
+
+PHPStan level 7 now covers the PHP in all 83 Livewire page files. The
+test-only extension recognizes public, nonstatic, zero-argument computed
+getters as read-only properties with their declared return types. The old
+unused-trait exception is gone. Blade expressions, Alpine, keyboard focus
+and browser history still require interaction checks. Further extraction
+requires a concrete rule or repeated query and a measured comparison.
 
 ## Phase 3 — Make everyday work easier
 
@@ -615,7 +762,8 @@ acceptance criteria. Reopen the affected checkpoint when evidence falls short.
 | Phase 1 | Approved through Q05, including strict US amounts and compatible security updates. | Use phase-level review and preserve independent verification. |
 | Q04 | Set recovery limits, approve the isolated destination and name the operator. | Faster recovery may require additional infrastructure and rehearsal time. |
 | Q05 | Approved permanent receipts and human checks by location Finance, also by the job's salesperson for deposits. | An uncertain send requires a manual check in QuickBooks. |
-| Q08 and Q13 | Confirm the load profile, employee trial goals, devices and any new tooling. | More representative trials need staff time and may require a tool decision. |
+| Q08 | Approved ten simultaneous staff plus 50% headroom. Test with fifteen. | Synthetic results need comparison with real workloads. |
+| Q13 | Confirm employee trial goals, devices and any new tooling. | More representative trials need staff time and may require a tool decision. |
 | Q11 and Q12 | Confirm any changed emphasis that implies a new business priority. | Faster routine work must preserve visibility of overdue and exceptional work. |
 | Q14 | Accept the evidence category by category and make a separate release decision. | Unverified areas stay open even if every automated check passes. |
 

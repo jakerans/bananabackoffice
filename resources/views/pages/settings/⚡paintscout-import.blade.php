@@ -23,7 +23,7 @@ use Livewire\WithFileUploads;
  * may change prices see it. Prices are imported once here; replacing them
  * stays a command.
  */
-new class extends Component {
+return new class extends Component {
     use WithFileUploads;
 
     /** @var TemporaryUploadedFile|null */

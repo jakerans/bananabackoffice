@@ -10,7 +10,7 @@ before starting work, and update them in the same change that alters what they d
 | [project-brief.md](project-brief.md) | What Backoffice is, the business rules that never bend, and how we work. |
 | [product-architecture.md](product-architecture.md) | The canonical target product structure, domain boundaries and direction. Its status labels describe product certainty, not permission to implement. |
 | [roadmap.md](roadmap.md) | Checkpoints, the current checkpoint, and what has been built. |
-| [quality-plan.md](quality-plan.md) | Quality checkpoints Q01–Q14 and acceptance criteria for 13 categories. Jacob approved Phase 1 and phase-level reviews on 2026-12-18. |
+| [quality-plan.md](quality-plan.md) | Quality checkpoints Q01–Q14 and acceptance criteria for 13 categories. Phases 1 and 2 approved with phase-level review. Test for 15 concurrent staff. |
 | [checkpoint-b.md](checkpoint-b.md) | The B1–B7 as-built record and the older unbuilt B8–B12 plan retained as historical context. |
 | [slice-4-plan.md](slice-4-plan.md) | The approved plan for slice 4: the call cadence, the due queue and its three build steps. All three steps (4a, 4b and 4c) are merged; the owner's browser review of 4c (the Call Queue screen) is still owed. |
 | [slice-5-appointment-rulebook.md](slice-5-appointment-rulebook.md) | The slice 5 rulebook for appointment issuance and ownership handoff (decisions 75 to 84). Design only: nothing in it is built or approved to build. Later appointment work must follow it. |

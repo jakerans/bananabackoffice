@@ -27,7 +27,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * everyone with variable pay and the plan each is on; each person's plans
  * and ledger are on their own page. For Finance and the Owner only.
  */
-new #[Title('Payroll')] class extends Component {
+return new #[Title('Payroll')] class extends Component {
     #[Url(as: 'period')]
     public string $period = '';
 
@@ -74,10 +74,9 @@ new #[Title('Payroll')] class extends Component {
             ->filter(fn (mixed $period): bool => is_string($period) && PayPeriods::isPeriod($period))
             ->unique()
             ->sortDesc()
-            ->values()
             ->all();
 
-        return $periods;
+        return array_values($periods);
     }
 
     #[Computed]
@@ -89,17 +88,18 @@ new #[Title('Payroll')] class extends Component {
     /**
      * What each person has due in the period, by name.
      *
-     * @return \Illuminate\Support\Collection<int, array{id: int, name: string, payrollId: string|null, entries: int, total: int}>
+     * @return \Illuminate\Support\Collection<int, array{id: int, name: string, payrollId: string|null, entries: non-negative-int, total: int}>
      */
     #[Computed]
     public function dues(): \Illuminate\Support\Collection
     {
         $entries = CompensationEntry::query()->where('period', $this->period)->get(['user_id', 'user_name', 'amount_cents']);
-        $payrollIds = User::query()->whereIn('id', $entries->pluck('user_id')->unique())->pluck('payroll_id', 'id');
+        $payrollIds = User::query()->whereIn('id', $entries->pluck('user_id')->unique())->pluck('payroll_id', 'id')
+            ->filter(fn (mixed $payrollId): bool => is_string($payrollId));
 
         return $entries
             ->groupBy('user_id')
-            ->map(fn ($entries, int $userId): array => [
+            ->map(fn (Collection $entries, int $userId): array => [
                 'id' => $userId,
                 'name' => (string) $entries->last()?->user_name,
                 'payrollId' => $payrollIds->get($userId),
@@ -202,10 +202,15 @@ new #[Title('Payroll')] class extends Component {
 
         return response()->streamDownload(function () use ($entries): void {
             $out = fopen('php://output', 'w');
+
+            if ($out === false) {
+                throw new RuntimeException('Could not open the payroll CSV output stream.');
+            }
+
             fputcsv($out, ['Payroll ID', 'Person', 'Kind', 'Job', 'Amount', 'How it was worked out', 'Why'], escape: '');
 
             foreach ($entries as $entry) {
-                fputcsv($out, [$entry->user->payroll_id ?? '', $entry->user_name, $entry->kindLabel(), $entry->project?->title ?? '', number_format($entry->amount_cents / 100, 2, '.', ''), $entry->explanation, $entry->reason ?? ''], escape: '');
+                fputcsv($out, [$entry->user->payroll_id ?? '', $entry->user_name, $entry->kindLabel(), $entry->project->title ?? '', number_format($entry->amount_cents / 100, 2, '.', ''), $entry->explanation, $entry->reason ?? ''], escape: '');
             }
 
             fclose($out);

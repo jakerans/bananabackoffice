@@ -20,7 +20,7 @@ use Livewire\Component;
  * Anyone who may see the Lead reads it; the people who manage its estimates
  * write it, until a handoff to Production is complete.
  */
-new class extends Component {
+return new class extends Component {
     #[Locked]
     public int $leadId;
 

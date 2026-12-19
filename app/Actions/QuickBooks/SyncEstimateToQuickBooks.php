@@ -95,16 +95,6 @@ class SyncEstimateToQuickBooks
         }
 
         $this->changeEstimate->handle($estimate, $actor, function (Estimate $estimate) use ($sent, $percent, $lead, $actor): void {
-            foreach ($sent as [$option, $kept]) {
-                $option->forceFill([
-                    'quickbooks_estimate_id' => (string) $kept['Id'],
-                    'quickbooks_sync_token' => (string) ($kept['SyncToken'] ?? '0'),
-                    'quickbooks_tax_cents' => (int) round(((float) ($kept['TxnTaxDetail']['TotalTax'] ?? 0)) * 100),
-                    'quickbooks_total_cents' => (int) round(((float) ($kept['TotalAmt'] ?? 0)) * 100),
-                    'quickbooks_synced_at' => now(),
-                ])->save();
-            }
-
             $before = ['tax' => $estimate->tax_name, 'percent' => $estimate->tax_percent === null ? null : Decimal::plain($estimate->tax_percent)];
 
             $estimate->forceFill([
@@ -112,6 +102,16 @@ class SyncEstimateToQuickBooks
                 'tax_percent' => $percent,
                 'quickbooks_tax_at' => now(),
             ])->save();
+
+            foreach ($sent as [$option, $kept]) {
+                $option->forceFill([
+                    'quickbooks_estimate_id' => (string) $kept['Id'],
+                    'quickbooks_sync_token' => (string) ($kept['SyncToken'] ?? '0'),
+                    'quickbooks_tax_cents' => (int) round(((float) ($kept['TxnTaxDetail']['TotalTax'] ?? 0)) * 100),
+                    'quickbooks_total_cents' => (int) round(((float) ($kept['TotalAmt'] ?? 0)) * 100),
+                    'quickbooks_synced_at' => $estimate->updated_at,
+                ])->save();
+            }
 
             $after = ['tax' => $estimate->tax_name, 'percent' => $percent === null ? null : Decimal::plain($percent)];
 

@@ -45,7 +45,7 @@ use Livewire\WithFileUploads;
  * (decision 144). Offered dates are not booked until the customer confirms
  * one window (step 11b); after that, changing them needs a reason.
  */
-new class extends Component {
+return new class extends Component {
     use WithFileUploads;
 
     #[Locked]
@@ -144,6 +144,7 @@ new class extends Component {
 
     public string $windowLastDay = '';
 
+    /** @param  array<string, mixed>  $queueContext */
     public function mount(Project $project, ?int $journeyAccountId = null, array $queueContext = []): void
     {
         $this->authorize('view', $project);

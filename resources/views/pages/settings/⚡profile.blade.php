@@ -11,7 +11,7 @@ use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
-new #[Title('Profile settings')] class extends Component {
+return new #[Title('Profile settings')] class extends Component {
     use ProfileValidationRules;
 
     public string $name = '';

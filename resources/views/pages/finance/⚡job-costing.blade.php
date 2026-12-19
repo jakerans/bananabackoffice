@@ -25,7 +25,7 @@ use Livewire\Component;
  *
  * Read only: everything is done on each job.
  */
-new #[Title('Job Costing')] class extends Component {
+return new #[Title('Job Costing')] class extends Component {
     #[Url(as: 'location')]
     public ?int $locationId = null;
 
@@ -48,7 +48,7 @@ new #[Title('Job Costing')] class extends Component {
      */
     private function shownLocationIds(): array
     {
-        $ids = $this->locations->modelKeys();
+        $ids = array_values($this->locations->map(fn (Location $location): int => $location->id)->all());
 
         return $this->locationId !== null && in_array($this->locationId, $ids, true) ? [$this->locationId] : $ids;
     }
@@ -91,7 +91,7 @@ new #[Title('Job Costing')] class extends Component {
     /**
      * Accuracy strikes of the last 90 days, by Production Manager, the most first.
      *
-     * @return \Illuminate\Support\Collection<int, array{name: string, count: int}>
+     * @return \Illuminate\Support\Collection<int, array{name: string, count: non-negative-int}>
      */
     #[Computed]
     public function strikes(): \Illuminate\Support\Collection
@@ -101,7 +101,7 @@ new #[Title('Job Costing')] class extends Component {
             ->where('created_at', '>=', now()->subDays(ProjectAccuracyStrike::WINDOW_DAYS))
             ->get()
             ->groupBy(fn (ProjectAccuracyStrike $strike): string => (string) $strike->production_manager_name)
-            ->map(fn ($group, string $name): array => ['name' => $name === '' ? __('Nobody') : $name, 'count' => $group->count()])
+            ->map(fn (Collection $group, string $name): array => ['name' => $name === '' ? (string) __('Nobody') : $name, 'count' => $group->count()])
             ->sortByDesc('count')
             ->values();
     }

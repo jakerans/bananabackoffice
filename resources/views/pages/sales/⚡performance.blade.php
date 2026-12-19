@@ -29,7 +29,7 @@ use Livewire\Component;
  * browser asks for is never trusted: the Location, the salesperson and the
  * month are each checked against what this person may see.
  */
-new #[Title('Sales performance')] class extends Component {
+return new #[Title('Sales performance')] class extends Component {
     /** How many months can be chosen, counting this one. */
     public const int MONTHS = 12;
 

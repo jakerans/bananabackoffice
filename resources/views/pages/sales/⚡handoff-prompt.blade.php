@@ -12,7 +12,7 @@ use Livewire\Component;
 /**
  * Home shows the oldest outstanding handoff. The Customer page passes its selected job.
  */
-new class extends Component {
+return new class extends Component {
     #[Locked]
     public ?int $projectId = null;
 

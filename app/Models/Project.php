@@ -32,6 +32,9 @@ use LogicException;
  * nothing (decision 31). It is made and cancelled only by the actions in
  * App\Actions\Projects, and is never deleted.
  *
+ * @property-read bool $has_open_warranty
+ * @property-read bool $handoff_exists
+ * @property-read string|null $latest_costing_status
  * @property int $id
  * @property int $proposal_id
  * @property int $lead_id

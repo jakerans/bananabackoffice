@@ -28,7 +28,7 @@ use Livewire\Component;
  * A person sees the Locations where they may see subcontractors. What the
  * browser asks for is checked against that, and adding one checks again.
  */
-new #[Title('Subcontractors')] class extends Component {
+return new #[Title('Subcontractors')] class extends Component {
     /** @var array<string, int|string> */
     #[Locked]
     public array $crewAssignmentContext = [];
@@ -127,7 +127,7 @@ new #[Title('Subcontractors')] class extends Component {
         $search = trim($this->search);
 
         return Subcontractor::query()
-            ->whereHas('locations', fn ($locations) => $locations->whereKey($this->location?->id ?? 0))
+            ->whereHas('locations', fn ($locations) => $locations->whereKey($this->location->id ?? 0))
             ->when($search !== '', fn ($query) => $query->where(fn ($match) => $match
                 ->where('business_name', 'like', '%'.$search.'%')
                 ->orWhere('contact_name', 'like', '%'.$search.'%')))

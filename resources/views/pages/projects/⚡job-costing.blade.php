@@ -29,7 +29,7 @@ use Livewire\WithFileUploads;
  * Finance-sensitive: only those who may see payouts. Its Production Manager
  * or a manager there records costs.
  */
-new class extends Component {
+return new class extends Component {
     use WithFileUploads;
 
     #[Locked]

@@ -26,7 +26,7 @@ use Livewire\WithFileUploads;
  * Added and removed by its Production Manager or a manager there; removing
  * needs a reason, and the photo is kept 30 days.
  */
-new class extends Component {
+return new class extends Component {
     use WithFileUploads;
 
     #[Locked]
@@ -44,7 +44,7 @@ new class extends Component {
 
     public string $photoKind = '';
 
-    /** @var array<int, TemporaryUploadedFile> The photos chosen. */
+    /** @var array<array-key, mixed> Untrusted Livewire input until savePhotos filters the uploads. */
     public array $photos = [];
 
     #[Locked]

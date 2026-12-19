@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Laravel\Fortify\Contracts\PasskeyUser;
 use Laravel\Fortify\PasskeyAuthenticatable;
@@ -137,6 +138,26 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             && $this->hasVerifiedEmail()
             && ! $this->invitationIsPending()
             && $this->holdsRole(Role::Owner);
+    }
+
+    /**
+     * Start an access-removal transaction with a write, before reading grants.
+     * This takes SQLite's writer lock and serializes competing removals on the
+     * same Owner rows in MySQL. Lock the staff row first as queue claims require.
+     */
+    public function lockForAccessRemoval(): void
+    {
+        DB::table('users')
+            ->where('id', $this->id)
+            ->orWhereIn('id', AccessGrant::query()->select('user_id')->where('role', Role::Owner))
+            ->update(['id' => DB::raw('id')]);
+
+        $this->refresh();
+    }
+
+    public function isLastUsableOwner(): bool
+    {
+        return $this->isUsableOwner() && ! self::query()->usableOwners()->whereKeyNot($this->id)->exists();
     }
 
     public function isActive(): bool

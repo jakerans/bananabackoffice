@@ -6,9 +6,11 @@ use App\Enums\Permission;
 use App\Enums\ProposalResult;
 use App\Models\Appointment;
 use App\Models\Estimate;
+use App\Models\Location;
 use App\Models\User;
 use App\Support\Customers\LeadJourneyStep;
 use App\Support\Money;
+use App\Support\Sales\AppointmentDays;
 use App\Support\Sales\VisitContext;
 use Illuminate\Database\Eloquent\Builder;
 use Carbon\CarbonInterface;
@@ -34,7 +36,7 @@ use Livewire\Component;
  * appointments, and chooses whose day it is, or everyone's. As Sales >
  * Calendar.
  */
-new #[Title('Sales visits')] class extends Component {
+return new #[Title('Sales visits')] class extends Component {
     /** How many days after today are shown (decision 212, question 1). */
     public const int DAYS_AHEAD = 7;
 
@@ -62,7 +64,8 @@ new #[Title('Sales visits')] class extends Component {
     #[Computed]
     public function managed(): array
     {
-        return $this->user->locationsWhere(Permission::ManageAppointments)->modelKeys();
+        return array_values($this->user->locationsWhere(Permission::ManageAppointments)
+            ->map(fn (Location $location): int => $location->id)->all());
     }
 
     /**
@@ -143,14 +146,13 @@ new #[Title('Sales visits')] class extends Component {
             ->orderBy('id')
             ->get();
 
-        return $appointments
-            ->filter(function (Appointment $appointment): bool {
-                $offset = (int) $this->today($appointment)->diffInDays($appointment->starts_at->copy()->timezone($appointment->timezone)->startOfDay());
+        $visible = $appointments->filter(function (Appointment $appointment): bool {
+            $offset = (int) $this->today($appointment)->diffInDays($appointment->starts_at->copy()->timezone($appointment->timezone)->startOfDay());
 
-                return $offset >= 0 && $offset <= self::DAYS_AHEAD && ($offset === 0 || $appointment->stands());
-            })
-            ->groupBy(fn (Appointment $appointment): string => $appointment->starts_at->copy()->timezone($appointment->timezone)->toDateString())
-            ->sortKeys();
+            return $offset >= 0 && $offset <= self::DAYS_AHEAD && ($offset === 0 || $appointment->stands());
+        });
+
+        return AppointmentDays::group($visible)->sortKeys();
     }
 
     /**
@@ -257,8 +259,8 @@ new #[Title('Sales visits')] class extends Component {
         $proposal = $estimate->proposal;
 
         return match (true) {
-            $proposal?->result === ProposalResult::Sold && $proposal->agreement !== null => [__('Signed: :option, :amount', ['option' => $proposal->option?->name ?? __('an option'), 'amount' => $proposal->soldFor()]), 'emerald'],
-            $proposal?->result === ProposalResult::Sold => [__('Sold: :option, :amount', ['option' => $proposal->option?->name ?? __('an option'), 'amount' => $proposal->soldFor()]), 'emerald'],
+            $proposal?->result === ProposalResult::Sold && $proposal->agreement !== null => [__('Signed: :option, :amount', ['option' => $proposal->option->name ?? __('an option'), 'amount' => $proposal->soldFor()]), 'emerald'],
+            $proposal?->result === ProposalResult::Sold => [__('Sold: :option, :amount', ['option' => $proposal->option->name ?? __('an option'), 'amount' => $proposal->soldFor()]), 'emerald'],
             $proposal?->result === ProposalResult::Lost => [__('Lost'), 'rose'],
             $proposal !== null => [__('Presented, pending'), 'amber'],
             (int) $estimate->options->max('total_cents') <= 0 => [__('Not priced yet'), 'zinc'],

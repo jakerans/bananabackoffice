@@ -24,7 +24,7 @@ use Livewire\Component;
  * Yellow or Red for each, with a note for any that is not Green, and
  * submits it. Seen by its owner, the Owner and Leadership.
  */
-new #[Title('Scorecard')] class extends Component {
+return new #[Title('Scorecard')] class extends Component {
     #[Locked]
     public Location $location;
 

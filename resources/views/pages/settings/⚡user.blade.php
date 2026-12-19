@@ -18,13 +18,14 @@ use App\Support\Access\Impersonation;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Lang;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
-new #[Title('Manage access')] class extends Component {
+return new #[Title('Manage access')] class extends Component {
     public User $staff;
 
     public string $role = '';
@@ -147,7 +148,7 @@ new #[Title('Manage access')] class extends Component {
         $grant = $this->staff->accessGrants()->with('location')->findOrFail($grantId);
 
         $this->pendingGrantId = $grant->id;
-        $this->pendingGrantDescription = $grant->role->label().' · '.($grant->isCompanyWide() ? __('All locations') : $grant->location?->name);
+        $this->pendingGrantDescription = $grant->role->label().' · '.($grant->isCompanyWide() ? Lang::string('All locations') : $grant->location?->name);
         $this->resetValidation('grant');
 
         Flux::modal('revoke-access-confirmation')->show();

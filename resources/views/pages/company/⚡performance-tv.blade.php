@@ -16,7 +16,7 @@ use Livewire\Attributes\Title;
  * leaderboard's top three, readable across a room. It refreshes itself
  * every five minutes.
  */
-new #[Title('Executive Board')] #[Layout('layouts::tv')] class extends PerformanceBoard {
+return new #[Title('Executive Board')] #[Layout('layouts::tv')] class extends PerformanceBoard {
     public function mount(): void
     {
         $this->authorize(Permission::CompanyOverviewAccess);

@@ -28,7 +28,7 @@ use Livewire\WithFileUploads;
  * its photos, and what was done. Its owner or a manager at the Location
  * works it; a manager gives it to someone.
  */
-new #[Title('Warranty case')] class extends Component {
+return new #[Title('Warranty case')] class extends Component {
     use WithFileUploads;
 
     #[Locked]

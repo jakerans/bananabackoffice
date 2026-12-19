@@ -21,7 +21,7 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
 
-new #[Title('Customer activity & notes')] class extends Component {
+return new #[Title('Customer activity & notes')] class extends Component {
     use WithPagination;
 
     #[Locked]
@@ -81,7 +81,7 @@ new #[Title('Customer activity & notes')] class extends Component {
         $sourceLead = $this->returnLeadId ?? $this->journeyProject?->lead_id;
         $this->noteLeadId = (string) ($sourceLead === null
             ? ($this->writableLeads->count() === 1 ? $this->writableLeads->first()->id : '')
-            : ($this->writableLeads->find($sourceLead)?->id ?? ''));
+            : ($this->writableLeads->find($sourceLead)->id ?? ''));
     }
 
     private function contextId(string $key): ?int
@@ -325,7 +325,8 @@ new #[Title('Customer activity & notes')] class extends Component {
     /** @return list<int> */
     private function visibleLeadIds(): array
     {
-        return $this->account->leads()->visibleTo(Auth::user())->pluck('id')->all();
+        return array_values($this->account->leads()->visibleTo(Auth::user())
+            ->pluck('id')->map(fn (mixed $id): int => (int) $id)->all());
     }
 
     /**
@@ -338,14 +339,13 @@ new #[Title('Customer activity & notes')] class extends Component {
     {
         $user = Auth::user();
 
-        return $this->account->projects()
+        return array_values($this->account->projects()
             ->where(function (Builder $visible) use ($user): void {
                 $visible
                     ->whereIn('location_id', $user->locationsWhere(Permission::ViewProjects)->modelKeys())
                     ->orWhereIn('lead_id', $this->account->leads()->visibleTo($user)->select('leads.id'));
             })
-            ->pluck('id')
-            ->all();
+            ->pluck('id')->map(fn (mixed $id): int => (int) $id)->all());
     }
 
     private function visibleLead(int $leadId): Lead

@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Support\Agreements\AgreementDetails;
 use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Lang;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
@@ -28,7 +29,7 @@ use Livewire\Component;
  * manager. Signing sells the estimate for that option; SignAgreement checks
  * all of it again as it saves.
  */
-new #[Title('Customer agreement')] #[Layout('layouts::presentation')] class extends Component {
+return new #[Title('Customer agreement')] #[Layout('layouts::presentation')] class extends Component {
     #[Locked]
     public int $leadId;
 
@@ -127,11 +128,11 @@ new #[Title('Customer agreement')] #[Layout('layouts::presentation')] class exte
     public function unavailable(): ?string
     {
         return match (true) {
-            $this->estimate->isSettled() => __('This estimate is already :result.', ['result' => mb_strtolower($this->estimate->proposal->result->label())]),
-            $this->wording === null => __('There is no agreement wording yet. The Owner adds it in Pricing Settings.'),
-            $this->appointment === null => __('The customer signs during the appointment, on its day. Otherwise mark the sale on the Lead\'s Estimates card.'),
-            $this->option->total_cents <= 0 => __('This option has no price yet.'),
-            $this->taxWaiting !== null => __('The tax has to come back from QuickBooks before signing. :why', ['why' => $this->taxWaiting]),
+            $this->estimate->isSettled() => Lang::string('This estimate is already :result.', ['result' => mb_strtolower($this->estimate->proposal->result->label())]),
+            $this->wording === null => Lang::string('There is no agreement wording yet. The Owner adds it in Pricing Settings.'),
+            $this->appointment === null => Lang::string('The customer signs during the appointment, on its day. Otherwise mark the sale on the Lead\'s Estimates card.'),
+            $this->option->total_cents <= 0 => Lang::string('This option has no price yet.'),
+            $this->taxWaiting !== null => Lang::string('The tax has to come back from QuickBooks before signing. :why', ['why' => $this->taxWaiting]),
             default => null,
         };
     }
@@ -142,7 +143,7 @@ new #[Title('Customer agreement')] #[Layout('layouts::presentation')] class exte
     #[Computed]
     public function details(): array
     {
-        $property = $this->estimate->proposal?->property?->address ?? $this->lead->property?->address;
+        $property = $this->estimate->proposal->property->address ?? $this->lead->property?->address;
 
         return app(AgreementDetails::class)->for($this->lead, $this->estimate, $this->option, $property);
     }

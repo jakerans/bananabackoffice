@@ -47,7 +47,7 @@ use Livewire\Component;
  * marks the Lead lost. A manager alone corrects a result, marks one "added in
  * error" and undoes a lost Lead.
  */
-new class extends Component {
+return new class extends Component {
     /** What a result dialog starts with. */
     private const array NO_RESULT = ['optionId' => '', 'soldAmount' => '', 'ambassadorTier' => 'none', 'ambassadorDiscount' => '', 'ambassadorItems' => [], 'ambassadorReason' => '', 'lossReasonId' => '', 'lostTo' => '', 'objectionId' => '', 'note' => ''];
 

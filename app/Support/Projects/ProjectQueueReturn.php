@@ -40,6 +40,15 @@ final class ProjectQueueReturn
         }
 
         $context = ['queue' => (string) $queue, 'queue_location' => (string) $location];
+        if ($queue === 'receivables') {
+            foreach (OutstandingBalances::sections() as $section) {
+                $key = 'queue_'.$section.'Page';
+                $page = filter_var($query[$key] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 2, 'max_range' => intdiv(PHP_INT_MAX, OutstandingBalances::PER_PAGE)]]);
+                if ($page !== false) {
+                    $context[$key] = (string) $page;
+                }
+            }
+        }
         $week = $query['queue_week'] ?? null;
         if ($queue === 'schedule' && is_string($week) && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $week, $parts) && checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1])) {
             $context['queue_week'] = $week;
@@ -71,7 +80,17 @@ final class ProjectQueueReturn
             return null;
         }
 
-        return ['label' => $target[1], 'url' => route($target[0], array_filter(['location' => $parameters['queue_location'], 'from' => $parameters['queue_week'] ?? null])), 'route' => $target[0]];
+        $filters = array_filter(['location' => $parameters['queue_location'], 'from' => $parameters['queue_week'] ?? null]);
+        if ($parameters['queue'] === 'receivables') {
+            foreach (OutstandingBalances::sections() as $section) {
+                $name = $section.'Page';
+                if (isset($parameters['queue_'.$name])) {
+                    $filters[$name] = $parameters['queue_'.$name];
+                }
+            }
+        }
+
+        return ['label' => $target[1], 'url' => route($target[0], $filters), 'route' => $target[0]];
     }
 
     /** @param array<string, string> $parameters */

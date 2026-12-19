@@ -32,7 +32,7 @@ use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 
-new #[Title('New lead')] class extends AddressCapturePage {
+return new #[Title('New lead')] class extends AddressCapturePage {
     public string $name = '';
 
     public string $phone = '';
@@ -468,7 +468,7 @@ new #[Title('New lead')] class extends AddressCapturePage {
 
             return $captureLead->handle(
                 capturedBy: Auth::user(),
-                channel: LeadChannel::query()->findOrFail($validated['channelId']),
+                channel: LeadChannel::query()->findOrFail($this->channelId),
                 inquiry: [
                     'name' => $this->name,
                     'phone' => $this->phone,
@@ -476,11 +476,11 @@ new #[Title('New lead')] class extends AddressCapturePage {
                     'business_name' => $this->businessName,
                     'message' => $this->message,
                 ],
-                projectSize: ProjectSize::query()->findOrFail($validated['projectSizeId']),
+                projectSize: ProjectSize::query()->findOrFail($this->projectSizeId),
                 services: ServiceSelection::fromIds($this->serviceIds, $this->primaryServiceId),
                 location: $location,
-                leadSource: LeadSource::query()->findOrFail($validated['leadSourceId']),
-                marketingSource: MarketingSource::query()->findOrFail($validated['marketingSourceId']),
+                leadSource: LeadSource::query()->findOrFail($this->leadSourceId),
+                marketingSource: MarketingSource::query()->findOrFail($this->marketingSourceId),
                 receivedAt: $receivedAt->utc(),
                 address: $address,
                 // Worked out again here, on the server, from the address being saved.

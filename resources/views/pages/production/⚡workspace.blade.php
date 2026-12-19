@@ -48,7 +48,7 @@ use Livewire\WithPagination;
  * A person sees the Locations where they may see Projects. What the browser
  * asks for is checked against that, and each action checks again.
  */
-new #[Title('Production jobs')] class extends Component {
+return new #[Title('Production jobs')] class extends Component {
     use WithPagination;
 
     /** The most Projects shown in one list. More than this is said, not hidden. */
@@ -106,7 +106,7 @@ new #[Title('Production jobs')] class extends Component {
             ->standing()
             // A job still waiting for its deposit is not Production's yet (slice 39).
             ->releasedToProduction()
-            ->where('location_id', $this->location?->id ?? 0)
+            ->where('location_id', $this->location->id ?? 0)
             ->with(['account', 'property', 'proposal']);
     }
 
@@ -126,7 +126,7 @@ new #[Title('Production jobs')] class extends Component {
         return Project::query()
             ->standing()
             ->where('awaiting_deposit', true)
-            ->where('location_id', $this->location?->id ?? 0)
+            ->where('location_id', $this->location->id ?? 0)
             ->with('location')
             ->orderBy('sold_at')
             ->orderBy('id')
@@ -172,7 +172,7 @@ new #[Title('Production jobs')] class extends Component {
         $today = RoughTimeframe::today($this->location)->toDateString();
 
         return ProjectAmbassadorObligation::query()
-            ->whereHas('project', fn (Builder $project) => $project->standing()->where('location_id', $this->location?->id ?? 0))
+            ->whereHas('project', fn (Builder $project) => $project->standing()->where('location_id', $this->location->id ?? 0))
             ->where(fn (Builder $query) => $query
                 ->where(fn (Builder $deferred) => $deferred->where('state', ProjectAmbassadorObligation::DEFERRED)->whereDate('deferred_until', '<=', $today))
                 ->orWhere(fn (Builder $open) => $open->where('state', ProjectAmbassadorObligation::OPEN)->whereHas('project', fn (Builder $project) => $project->where('production_state', ProjectProductionState::SignedOff->value))))
@@ -208,7 +208,7 @@ new #[Title('Production jobs')] class extends Component {
         $location = $this->location;
         $canReviewHeld = $location !== null && Auth::user()->holdsRoleAt(Role::ProductionManager, $location);
 
-        return Project::query()->unclaimedHandoffs()->where('location_id', $location?->id ?? 0)
+        return Project::query()->unclaimedHandoffs()->where('location_id', $location->id ?? 0)
             ->unless($canReviewHeld, fn (Builder $jobs) => $jobs->releasedToProduction())
             ->with(['account', 'proposal' => fn ($proposal) => $proposal->withExists('agreement')])->orderBy('sold_at')->orderBy('id')
             ->paginate(self::LIMIT, pageName: 'handoffs');
@@ -394,7 +394,7 @@ new #[Title('Production jobs')] class extends Component {
      */
     private function find(int $projectId): Project
     {
-        return Project::query()->where('location_id', $this->location?->id ?? 0)->findOrFail($projectId);
+        return Project::query()->where('location_id', $this->location->id ?? 0)->findOrFail($projectId);
     }
 
     private function changed(): void

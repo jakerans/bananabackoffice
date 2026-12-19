@@ -6,6 +6,7 @@ use App\Support\Money;
 use App\Support\Reports\FinanceReport;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Lang;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -18,7 +19,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * the jobs financially closed, and the pay owed and not yet paid. Days are
  * the company's, as on Finance > Performance. Every table downloads.
  */
-new #[Title('Finance reports')] class extends ReportPage {
+return new #[Title('Finance reports')] class extends ReportPage {
     protected function centerPermission(): Permission
     {
         return Permission::FinanceAccess;
@@ -96,23 +97,23 @@ new #[Title('Finance reports')] class extends ReportPage {
 
         return match ($table) {
             'aging' => $this->csv('ar-aging', [
-                [__('Location'), __('Not due yet'), __('8 to 30 days'), __('With Collections'), __('Total owed'), __('Jobs')],
+                [Lang::string('Location'), Lang::string('Not due yet'), Lang::string('8 to 30 days'), Lang::string('With Collections'), Lang::string('Total owed'), Lang::string('Jobs')],
                 ...$report->aging()->map(fn (array $row): array => [$row['location'], self::dollarsCell($row['notDue']), self::dollarsCell($row['late']), self::dollarsCell($row['collections']), self::dollarsCell($row['total']), $row['jobs']])->values(),
             ]),
             'cash' => $this->csv('cash-collected', [
-                [__('Month'), __('Cash collected'), __('Payments')],
+                [Lang::string('Month'), Lang::string('Cash collected'), Lang::string('Payments')],
                 ...collect($report->cashByMonth())->map(fn (array $month, string $key): array => [$key, self::dollarsCell($month['cents']), $month['payments']])->values(),
             ]),
             'jobs' => $this->csv('job-costing', [
-                [__('Location'), __('Jobs closed'), __('Revenue'), __('Budget'), __('Cost'), __('Gross profit'), __('Under (over) budget'), __('Jobs over budget')],
+                [Lang::string('Location'), Lang::string('Jobs closed'), Lang::string('Revenue'), Lang::string('Budget'), Lang::string('Cost'), Lang::string('Gross profit'), Lang::string('Under (over) budget'), Lang::string('Jobs over budget')],
                 ...$report->jobCosts()->map(fn (array $row): array => [$row['location'], $row['jobs'], self::dollarsCell($row['revenue']), self::dollarsCell($row['budget']), self::dollarsCell($row['cost']), self::dollarsCell($row['profit']), self::dollarsCell($row['variance']), $row['overBudget']])->values(),
             ]),
             'pay' => $this->seesPay ? $this->csv('pay-owed', [
-                [__('Person'), __('Due in open periods'), __('Scheduled, not paid')],
+                [Lang::string('Person'), Lang::string('Due in open periods'), Lang::string('Scheduled, not paid')],
                 ...FinanceReport::payOwed()->map(fn (array $person): array => [$person['name'], self::dollarsCell($person['open']), self::dollarsCell($person['scheduled'])])->values(),
             ]) : abort(403),
             default => $this->csv('profit-and-loss', [
-                [__('Line'), ...$this->shown->sortBy('name')->pluck('name')->all(), __('Total')],
+                [Lang::string('Line'), ...$this->shown->sortBy('name')->pluck('name')->all(), Lang::string('Total')],
                 ...collect($this->lines())->map(fn (array $line): array => [$line['label'], ...$report->profitAndLoss()->map(fn (array $pl): string => self::dollarsCell(($line['value'])($pl)))->values()->all(), self::dollarsCell(($line['value'])($this->profitAndLossTotal))])->values(),
             ]),
         };

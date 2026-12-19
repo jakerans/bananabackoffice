@@ -16,22 +16,34 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
-new #[Title('Contact Center settings')] class extends Component {
+return new #[Title('Contact Center settings')] class extends Component {
     /** The saved version this page was loaded from. A save writes the one after it. */
     #[Locked]
     public int $loadedVersion = 0;
 
-    /** Waits in minutes for attempts 2 onwards on day 1. Attempt 1 is always right away. */
+    /**
+     * Waits in minutes for attempts 2 onwards on day 1. Attempt 1 is always right away.
+     *
+     * @var array<int, string>
+     */
     public array $day1Waits = [];
 
-    /** The number of attempts on each cadence day after day 1. */
+    /**
+     * The number of attempts on each cadence day after day 1.
+     *
+     * @var array<int, string>
+     */
     public array $laterDays = [];
 
     public string $opensAt = '';
 
     public string $closesAt = '';
 
-    /** ISO weekday numbers, 1 (Monday) to 7 (Sunday). */
+    /**
+     * ISO weekday numbers, 1 (Monday) to 7 (Sunday).
+     *
+     * @var list<string>
+     */
     public array $callingDays = [];
 
     public string $holdMinutes = '';

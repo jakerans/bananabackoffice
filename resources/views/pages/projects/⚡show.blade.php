@@ -39,7 +39,7 @@ use Livewire\Component;
  * them is shown here. A manager there can change the title and description;
  * nothing else about a Project is typed.
  */
-new #[Title('Project')] class extends Component {
+return new #[Title('Project')] class extends Component {
     /** The audit events shown as the Project's Activity. */
     private const array ACTIVITY = [
         AuditAction::ProjectCreated, AuditAction::ProjectBroughtBack, AuditAction::ProjectCancelled, AuditAction::ProjectEdited,

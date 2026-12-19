@@ -8,7 +8,6 @@ use App\Enums\ProposalResult;
 use App\Enums\Role;
 use App\Models\Appointment;
 use App\Models\AttentionItem;
-use App\Models\Location;
 use App\Models\Proposal;
 use App\Models\User;
 use App\Support\Queue\CallingHours;
@@ -41,7 +40,9 @@ final class MorningBriefing
     {
         $timezone = CallingHours::timezoneFor($user->authorizedLocations()->first());
         $morning = CarbonImmutable::now($timezone)->startOfDay();
-        $mine = AttentionItem::query()->where('user_id', $user->id);
+        $mine = Visibility::visibleTo($user, AttentionItem::query()->where('user_id', $user->id)
+            ->where(fn (Builder $recent) => $recent->whereNull('closed_at')->orWhere('closed_at', '>=', $morning->utc()))
+            ->get());
         $sections = [];
 
         if ($user->holdsRole(Role::SalesConsultant)) {
@@ -49,7 +50,7 @@ final class MorningBriefing
         }
 
         if ($user->holdsRole(Role::ProductionManager)) {
-            $sections[] = self::production($user);
+            $sections[] = self::production($mine);
         }
 
         if ($user->locationsWhere(Permission::ManageProjects)->isNotEmpty()) {
@@ -59,8 +60,8 @@ final class MorningBriefing
         return [
             'day' => $morning->isoFormat('dddd D MMMM'),
             'since' => [
-                'new' => (clone $mine)->where('opened_at', '>=', $morning->utc())->count(),
-                'cleared' => (clone $mine)->where('closed_at', '>=', $morning->utc())->count(),
+                'new' => self::since($mine, 'opened_at', $morning),
+                'cleared' => $mine->whereNotNull('closed_at')->count(),
             ],
             'sections' => $sections,
         ];
@@ -76,13 +77,14 @@ final class MorningBriefing
         $pending = Proposal::query()
             ->counted()
             ->where('result', ProposalResult::Pending)
-            ->whereHas('lead', fn (Builder $leads) => $leads->where('assigned_user_id', $user->id)->whereIn('status', $withSales))
+            ->whereHas('lead', fn (Builder $leads) => $leads->visibleTo($user)->where('assigned_user_id', $user->id)->whereIn('status', $withSales))
             ->distinct()
             ->count('lead_id');
 
         $toConfirm = Appointment::query()
             ->upcomingAt(now())
             ->where('salesperson_id', $user->id)
+            ->whereHas('lead', fn (Builder $leads) => $leads->visibleTo($user))
             ->where('starts_at', '<', $morning->addDays(self::CONFIRM_DAYS + 1)->utc())
             ->count();
 
@@ -96,15 +98,12 @@ final class MorningBriefing
     }
 
     /**
+     * @param  Collection<int, AttentionItem>  $mine
      * @return array{title: string, lines: list<array{label: string, count: int, url: string}>}
      */
-    private static function production(User $user): array
+    private static function production(Collection $mine): array
     {
-        $open = AttentionItem::query()
-            ->where('user_id', $user->id)
-            ->whereNull('closed_at')
-            ->get()
-            ->countBy('rule');
+        $open = $mine->whereNull('closed_at')->countBy('rule');
         $list = route('dashboard').'#needs-attention';
 
         return ['title' => 'Production', 'lines' => [
@@ -123,12 +122,10 @@ final class MorningBriefing
      */
     private static function locations(User $user, CarbonImmutable $morning): array
     {
-        $locations = Location::query()->get();
-        $items = AttentionItem::query()
+        $items = Visibility::visibleTo($user, AttentionItem::query()
             ->whereIn('location_id', $user->locationsWhere(Permission::ManageProjects)->modelKeys())
             ->where(fn (Builder $recent) => $recent->whereNull('closed_at')->orWhere('closed_at', '>=', $morning->utc()))
-            ->get()
-            ->filter(fn (AttentionItem $item): bool => Visibility::allows($user, $item, $locations))
+            ->get())
             ->unique(fn (AttentionItem $item): string => $item->rule.'|'.$item->subject_key.'|'.($item->closed_at === null ? 'open' : 'closed'));
         $open = $items->whereNull('closed_at');
         $url = $user->hasPermissionAcrossAllLocations(Permission::CompanyOverviewAccess) ? route('company.needs_attention') : route('dashboard').'#needs-attention-locations';

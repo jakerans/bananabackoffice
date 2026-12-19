@@ -1,6 +1,8 @@
 <?php
 
+use App\Actions\Leads\ReleaseUnworkableAssignments;
 use App\Actions\Staff\DeactivateStaffMember;
+use App\Actions\Staff\RevokeAccess;
 use App\Enums\AuditAction;
 use App\Enums\GrantScope;
 use App\Enums\Role;
@@ -175,6 +177,66 @@ test('deactivating someone who is already deactivated records nothing more', fun
     app(DeactivateStaffMember::class)->handle($staff);
 
     expect(AuditEvent::query()->count())->toBe(0);
+});
+
+test('a stale access change cannot remove the last owner after they verify their address', function (string $change) {
+    $owner = User::factory()->unverified()->withRoleEverywhere(Role::Owner)->create();
+    $grant = $owner->accessGrants()->sole()->setRelation('user', $owner);
+    $other = User::factory()->withRoleEverywhere(Role::Owner)->create();
+
+    $owner->fresh()->markEmailAsVerified();
+    app(RevokeAccess::class)->handle($other->accessGrants()->sole());
+
+    $remove = fn () => $change === 'deactivate'
+        ? app(DeactivateStaffMember::class)->handle($owner)
+        : app(RevokeAccess::class)->handle($grant);
+    expect($remove)->toThrow(ValidationException::class, 'This is the only Owner who can sign in.');
+    expect(User::query()->usableOwners()->sole()->is($owner))->toBeTrue();
+    expect(AuditEvent::query()->sole()->subject->is($other))->toBeTrue();
+})->with(['deactivate', 'revoke']);
+
+test('failed assignment cleanup rolls back both the staff change and its audit event', function (string $change) {
+    $staff = User::factory()->withRoleEverywhere(Role::SalesConsultant)->create();
+    $grant = $staff->accessGrants()->sole();
+    $this->mock(ReleaseUnworkableAssignments::class)->shouldReceive('handle')->once()
+        ->andReturnUsing(function () use ($staff, $change): never {
+            expect(AuditEvent::query()->sole()->subject->is($staff))->toBeTrue();
+            expect($staff->fresh()->is_active)->toBe($change !== 'deactivate');
+            expect($staff->accessGrants()->exists())->toBe($change !== 'revoke');
+
+            throw new RuntimeException('Assignment cleanup failed.');
+        });
+
+    $remove = fn () => $change === 'deactivate'
+        ? app(DeactivateStaffMember::class)->handle($staff)
+        : app(RevokeAccess::class)->handle($grant);
+    expect($remove)->toThrow(RuntimeException::class, 'Assignment cleanup failed.');
+    expect(AuditEvent::query()->count())->toBe(0);
+    expect($staff->fresh()->is_active)->toBeTrue();
+    expect($staff->accessGrants()->sole()->is($grant))->toBeTrue();
+})->with(['deactivate', 'revoke']);
+
+test('two open staff records produce one audit event for the same deactivation', function () {
+    $staff = User::factory()->create();
+    $otherTab = $staff->fresh();
+
+    app(DeactivateStaffMember::class)->handle($staff);
+    app(DeactivateStaffMember::class)->handle($otherTab);
+
+    expect($staff->fresh()->is_active)->toBeFalse();
+    expect(AuditEvent::query()->sole()->action)->toBe(AuditAction::StaffDeactivated);
+});
+
+test('revoking the same grant twice cannot record the removal twice', function () {
+    $staff = User::factory()->withRoleEverywhere(Role::SalesConsultant)->create();
+    $grant = $staff->accessGrants()->sole();
+    $otherTab = $grant->fresh();
+
+    app(RevokeAccess::class)->handle($grant);
+    expect(fn () => app(RevokeAccess::class)->handle($otherTab))->toThrow(ValidationException::class, 'This access has already been removed.');
+
+    expect($staff->accessGrants()->count())->toBe(0);
+    expect(AuditEvent::query()->sole()->action)->toBe(AuditAction::StaffAccessRevoked);
 });
 
 test('inviting a staff member records who invited whom', function () {

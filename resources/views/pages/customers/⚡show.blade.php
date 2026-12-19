@@ -36,7 +36,7 @@ use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 
-new #[Title('Customer details')] class extends AddressCapturePage {
+return new #[Title('Customer details')] class extends AddressCapturePage {
     /** Labels offered with one tap. Any other label can be typed. */
     public const array PROPERTY_LABELS = ['Home', 'Rental', 'Office', 'Shop', 'Other'];
 
@@ -240,7 +240,7 @@ new #[Title('Customer details')] class extends AddressCapturePage {
         $this->contactPhone = (string) $link->contact->phone;
         $this->contactAlternatePhone = (string) $link->contact->alternate_phone;
         $this->contactEmail = (string) $link->contact->email;
-        $this->contactRoles = $link->roles->map(fn ($held): string => $held->role->value)->values()->all();
+        $this->contactRoles = array_values($link->roles->map(fn ($held): string => $held->role->value)->all());
 
         Flux::modal('contact-form')->show();
     }
@@ -252,7 +252,7 @@ new #[Title('Customer details')] class extends AddressCapturePage {
     {
         $this->authorize('update', $this->account);
 
-        $this->validate([
+        $validated = $this->validate([
             'contactFirstName' => ['nullable', 'string', 'max:255'],
             'contactLastName' => ['nullable', 'string', 'max:255'],
             'contactPhone' => ['nullable', 'string', 'max:50'],
@@ -276,10 +276,11 @@ new #[Title('Customer details')] class extends AddressCapturePage {
             'email' => $this->contactEmail,
         ]);
 
+        $roles = $this->chosenRoles($validated['contactRoles']);
         if ($this->editingLinkId === null) {
-            $addContactToAccount->handle($this->account, $details, $this->chosenRoles(), $this->contactPrimary);
+            $addContactToAccount->handle($this->account, $details, $roles, $this->contactPrimary);
         } else {
-            $updateAccountContact->handle($this->currentLink($this->editingLinkId), $details, $this->chosenRoles());
+            $updateAccountContact->handle($this->currentLink($this->editingLinkId), $details, $roles);
         }
 
         $this->afterContactsChanged();
@@ -325,12 +326,12 @@ new #[Title('Customer details')] class extends AddressCapturePage {
     {
         $this->authorize('update', $this->account);
 
-        $this->validate(['contactRoles' => ['array'], 'contactRoles.*' => [Rule::enum(ContactRole::class)]]);
+        $validated = $this->validate(['contactRoles' => ['array'], 'contactRoles.*' => [Rule::enum(ContactRole::class)]]);
 
         // Checked again here: the browser only ever names someone this viewer may know of.
         $contact = $this->linkableContacts()->findOrFail((int) $this->linkingContactId);
 
-        $linkContactToAccount->handle($this->account, $contact, $this->chosenRoles(), $this->contactPrimary);
+        $linkContactToAccount->handle($this->account, $contact, $this->chosenRoles($validated['contactRoles']), $this->contactPrimary);
 
         $this->afterContactsChanged();
 
@@ -362,7 +363,7 @@ new #[Title('Customer details')] class extends AddressCapturePage {
         $link = $this->currentLink($linkId)->loadMissing('contact');
 
         $this->pendingContactLinkId = $link->id;
-        $this->pendingContactName = $link->contact?->fullName() ?? __('this person');
+        $this->pendingContactName = $link->contact->fullName() ?? __('this person');
         $this->resetValidation(['contact', 'account']);
 
         Flux::modal('remove-contact-confirmation')->show();
@@ -849,13 +850,14 @@ new #[Title('Customer details')] class extends AddressCapturePage {
     }
 
     /**
+     * @param  array<array-key, mixed>  $selected
      * @return list<ContactRole>
      */
-    private function chosenRoles(): array
+    private function chosenRoles(array $selected): array
     {
         $roles = [];
 
-        foreach ($this->contactRoles as $value) {
+        foreach ($selected as $value) {
             $role = is_string($value) ? ContactRole::tryFrom($value) : null;
 
             if ($role !== null) {

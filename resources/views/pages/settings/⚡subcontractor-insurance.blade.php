@@ -15,7 +15,7 @@ use Livewire\Component;
  * coverage (slice 13, step 13c; decision 151, question 7). One rate for the
  * whole company, effective-dated; moved here from Company > Locations.
  */
-new #[Title('Subcontractor Insurance')] class extends Component {
+return new #[Title('Subcontractor Insurance')] class extends Component {
     /** A new insurance deduction rate, as a percent, and the day it takes effect. */
     public string $deductionPercent = '';
 

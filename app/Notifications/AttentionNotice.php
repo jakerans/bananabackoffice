@@ -13,7 +13,7 @@ class AttentionNotice extends Notification
 {
     public const string KIND = 'attention_urgent';
 
-    public function __construct(public string $title, public string $url) {}
+    public function __construct(public string $title, public string $url, public int $itemId) {}
 
     /**
      * Get the notification's delivery channels.
@@ -28,12 +28,13 @@ class AttentionNotice extends Notification
     /**
      * Get the array representation of the notification.
      *
-     * @return array{kind: string, message: string, url: string}
+     * @return array{kind: string, message: string, url: string, attention_item_id: int}
      */
     public function toArray(object $notifiable): array
     {
         return [
             'kind' => self::KIND,
+            'attention_item_id' => $this->itemId,
             'message' => __('Urgent: :title', ['title' => $this->title]),
             'url' => $this->url,
         ];

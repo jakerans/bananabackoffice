@@ -5,6 +5,7 @@ use App\Livewire\ReportPage;
 use App\Support\Money;
 use App\Support\Reports\SalesReport;
 use App\Support\Sales\SalesFigures;
+use Illuminate\Support\Facades\Lang;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -17,7 +18,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * salesperson each month; why Leads were lost; and the objections heard.
  * Every table downloads as a spreadsheet of figures and staff names.
  */
-new #[Title('Sales figures')] class extends ReportPage {
+return new #[Title('Sales figures')] class extends ReportPage {
     protected function centerPermission(): Permission
     {
         return Permission::SalesAccess;
@@ -67,7 +68,7 @@ new #[Title('Sales figures')] class extends ReportPage {
      * The figures shown in each table, in order: the column's name, and the
      * figure as shown and as downloaded.
      *
-     * @return array<string, array{label: string, show: Closure(SalesFigures): string, cell: Closure(SalesFigures): string|int}>
+     * @return array<string, array{label: string, show: Closure(SalesFigures): string, cell: Closure(SalesFigures): (string|int)}>
      */
     public function columns(): array
     {
@@ -75,19 +76,19 @@ new #[Title('Sales figures')] class extends ReportPage {
         $money = fn (?int $cents): string => $cents === null ? '—' : Money::format($cents);
 
         return [
-            'issued' => ['label' => __('Leads issued'), 'show' => fn (SalesFigures $f): string => (string) $f->netLeadsIssued(), 'cell' => fn (SalesFigures $f): int => $f->netLeadsIssued()],
-            'run' => ['label' => __('Ran'), 'show' => fn (SalesFigures $f): string => (string) $f->appointmentsRun, 'cell' => fn (SalesFigures $f): int => $f->appointmentsRun],
-            'demo_rate' => ['label' => __('Demo Rate'), 'show' => fn (SalesFigures $f): string => $percent($f->demoRate()), 'cell' => fn (SalesFigures $f): string => self::percentCell($f->demoRate())],
-            'cancellation_rate' => ['label' => __('Cancellation Rate'), 'show' => fn (SalesFigures $f): string => $percent($f->cancellationRate()), 'cell' => fn (SalesFigures $f): string => self::percentCell($f->cancellationRate())],
-            'wins' => ['label' => __('Sales'), 'show' => fn (SalesFigures $f): string => (string) $f->netWins(), 'cell' => fn (SalesFigures $f): int => $f->netWins()],
-            'close_rate' => ['label' => __('Close Rate'), 'show' => fn (SalesFigures $f): string => $percent($f->closeRate()), 'cell' => fn (SalesFigures $f): string => self::percentCell($f->closeRate())],
-            'on_the_spot' => ['label' => __('Close-on-the-Spot'), 'show' => fn (SalesFigures $f): string => $percent($f->closeOnTheSpotRate()), 'cell' => fn (SalesFigures $f): string => self::percentCell($f->closeOnTheSpotRate())],
-            'pending_rate' => ['label' => __('Pending Rate'), 'show' => fn (SalesFigures $f): string => $percent($f->pendingRate()), 'cell' => fn (SalesFigures $f): string => self::percentCell($f->pendingRate())],
-            'return_visit' => ['label' => __('Pending with a return visit'), 'show' => fn (SalesFigures $f): string => $percent($f->returnVisitRate()), 'cell' => fn (SalesFigures $f): string => self::percentCell($f->returnVisitRate())],
-            'rehash' => ['label' => __('Rehash conversion'), 'show' => fn (SalesFigures $f): string => $percent($f->rehashConversion()), 'cell' => fn (SalesFigures $f): string => self::percentCell($f->rehashConversion())],
-            'average_job' => ['label' => __('Average job size'), 'show' => fn (SalesFigures $f): string => $money($f->averageJobSizeCents()), 'cell' => fn (SalesFigures $f): string => self::dollarsCell($f->averageJobSizeCents())],
-            'sold' => ['label' => __('Sold revenue'), 'show' => fn (SalesFigures $f): string => Money::format($f->netSoldCents()), 'cell' => fn (SalesFigures $f): string => self::dollarsCell($f->netSoldCents())],
-            'nsli' => ['label' => __('NSLI'), 'show' => fn (SalesFigures $f): string => $money($f->nsliCents()), 'cell' => fn (SalesFigures $f): string => self::dollarsCell($f->nsliCents())],
+            'issued' => ['label' => Lang::string('Leads issued'), 'show' => fn (SalesFigures $f): string => (string) $f->netLeadsIssued(), 'cell' => fn (SalesFigures $f): int => $f->netLeadsIssued()],
+            'run' => ['label' => Lang::string('Ran'), 'show' => fn (SalesFigures $f): string => (string) $f->appointmentsRun, 'cell' => fn (SalesFigures $f): int => $f->appointmentsRun],
+            'demo_rate' => ['label' => Lang::string('Demo Rate'), 'show' => fn (SalesFigures $f): string => $percent($f->demoRate()), 'cell' => fn (SalesFigures $f): string => self::percentCell($f->demoRate())],
+            'cancellation_rate' => ['label' => Lang::string('Cancellation Rate'), 'show' => fn (SalesFigures $f): string => $percent($f->cancellationRate()), 'cell' => fn (SalesFigures $f): string => self::percentCell($f->cancellationRate())],
+            'wins' => ['label' => Lang::string('Sales'), 'show' => fn (SalesFigures $f): string => (string) $f->netWins(), 'cell' => fn (SalesFigures $f): int => $f->netWins()],
+            'close_rate' => ['label' => Lang::string('Close Rate'), 'show' => fn (SalesFigures $f): string => $percent($f->closeRate()), 'cell' => fn (SalesFigures $f): string => self::percentCell($f->closeRate())],
+            'on_the_spot' => ['label' => Lang::string('Close-on-the-Spot'), 'show' => fn (SalesFigures $f): string => $percent($f->closeOnTheSpotRate()), 'cell' => fn (SalesFigures $f): string => self::percentCell($f->closeOnTheSpotRate())],
+            'pending_rate' => ['label' => Lang::string('Pending Rate'), 'show' => fn (SalesFigures $f): string => $percent($f->pendingRate()), 'cell' => fn (SalesFigures $f): string => self::percentCell($f->pendingRate())],
+            'return_visit' => ['label' => Lang::string('Pending with a return visit'), 'show' => fn (SalesFigures $f): string => $percent($f->returnVisitRate()), 'cell' => fn (SalesFigures $f): string => self::percentCell($f->returnVisitRate())],
+            'rehash' => ['label' => Lang::string('Rehash conversion'), 'show' => fn (SalesFigures $f): string => $percent($f->rehashConversion()), 'cell' => fn (SalesFigures $f): string => self::percentCell($f->rehashConversion())],
+            'average_job' => ['label' => Lang::string('Average job size'), 'show' => fn (SalesFigures $f): string => $money($f->averageJobSizeCents()), 'cell' => fn (SalesFigures $f): string => self::dollarsCell($f->averageJobSizeCents())],
+            'sold' => ['label' => Lang::string('Sold revenue'), 'show' => fn (SalesFigures $f): string => Money::format($f->netSoldCents()), 'cell' => fn (SalesFigures $f): string => self::dollarsCell($f->netSoldCents())],
+            'nsli' => ['label' => Lang::string('NSLI'), 'show' => fn (SalesFigures $f): string => $money($f->nsliCents()), 'cell' => fn (SalesFigures $f): string => self::dollarsCell($f->nsliCents())],
         ];
     }
 
@@ -99,26 +100,26 @@ new #[Title('Sales figures')] class extends ReportPage {
 
         return match ($table) {
             'months' => $this->csv('sales-figures-by-month', [
-                [__('Month'), ...$header],
+                [Lang::string('Month'), ...$header],
                 ...collect($this->byMonth)->map(fn (SalesFigures $figures, string $month): array => $row($month, $figures))->values(),
-                $row(__('Total'), $this->totals),
+                $row(Lang::string('Total'), $this->totals),
             ]),
             'leaderboard' => $this->csv('sold-revenue-by-month', [
-                [__('Salesperson'), ...array_keys($this->monthBounds), __('Total')],
+                [Lang::string('Salesperson'), ...array_keys($this->monthBounds), Lang::string('Total')],
                 ...$this->report->soldByMonth($this->monthBounds)->map(fn (array $person): array => [$person['name'], ...array_map(fn (int $cents): string => self::dollarsCell($cents), array_values($person['months'])), self::dollarsCell($person['total'])])->values(),
             ]),
             'lost' => $this->csv('lost-reasons', [
-                [__('Lost reason'), __('Leads')],
+                [Lang::string('Lost reason'), Lang::string('Leads')],
                 ...$this->report->lostReasons()->map(fn (int $count, string $reason): array => [$reason, $count])->values(),
             ]),
             'objections' => $this->csv('objections', [
-                [__('Objection'), __('Estimates')],
+                [Lang::string('Objection'), Lang::string('Estimates')],
                 ...$this->report->objections()->map(fn (int $count, string $objection): array => [$objection, $count])->values(),
             ]),
             default => $this->csv('sales-figures-by-salesperson', [
-                [__('Salesperson'), ...$header],
+                [Lang::string('Salesperson'), ...$header],
                 ...$this->report->bySalesperson()->map(fn (array $person): array => $row($person['name'], $person['figures']))->values(),
-                $row(__('Total'), $this->totals),
+                $row(Lang::string('Total'), $this->totals),
             ]),
         };
     }

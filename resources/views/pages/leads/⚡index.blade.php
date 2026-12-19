@@ -15,7 +15,7 @@ use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
 
-new #[Title('Leads')] class extends Component {
+return new #[Title('Leads')] class extends Component {
     use WithPagination;
 
     /** The Leads this person has to act on now, at every location they can see. */

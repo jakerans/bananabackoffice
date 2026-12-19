@@ -29,7 +29,7 @@ use Livewire\Component;
  *
  * Backoffice works out the amounts; payroll pays them.
  */
-new #[Title('Pay')] class extends Component {
+return new #[Title('Pay')] class extends Component {
     #[Locked]
     public int $personId;
 
@@ -165,7 +165,7 @@ new #[Title('Pay')] class extends Component {
 
         foreach (array_unique($months) as $month) {
             $figures = ProductionBonus::figures($this->personId, $month);
-            $plan = $settled->get($month)?->payPlan ?? ProductionBonus::planAtEndOf($this->personId, $month);
+            $plan = $settled->get($month)->payPlan ?? ProductionBonus::planAtEndOf($this->personId, $month);
 
             $rows[] = [
                 'month' => $month,

@@ -4,6 +4,9 @@ namespace App\Models;
 
 use App\Support\Attachments\Attachable;
 use App\Support\Money;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -130,6 +133,30 @@ class ProjectPayment extends Model implements Attachable
     public function receipts(): MorphMany
     {
         return $this->morphMany(Attachment::class, 'attachable')->where('kind', self::RECEIPT)->whereNull('removed_at')->orderBy('id');
+    }
+
+    /**
+     * Cash reporting uses the day received, even if approval or sync came later.
+     * SQLite may keep the date with midnight attached. Stop at the next day
+     * so both date-only and timestamp values include the entire last day.
+     *
+     * @param  Builder<self>  $query
+     * @param  list<int>  $locationIds
+     */
+    #[Scope]
+    protected function collectedAt(Builder $query, array $locationIds, CarbonImmutable $first, CarbonImmutable $last): void
+    {
+        $query->counted()->whereHas('project', fn (Builder $project) => $project->whereIn('location_id', $locationIds))
+            ->where('received_on', '>=', $first->toDateString())
+            ->where('received_on', '<', $last->addDay()->toDateString());
+    }
+
+    /** @param  Builder<self>  $query */
+    #[Scope]
+    protected function counted(Builder $query): void
+    {
+        $query->whereNull('reversed_at')
+            ->where(fn (Builder $payment) => $payment->where('needs_approval', false)->orWhereNotNull('approved_at'));
     }
 
     /**

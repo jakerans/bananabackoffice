@@ -5,7 +5,8 @@ use Laravel\Fortify\Actions\GenerateNewRecoveryCodes;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 
-new class extends Component {
+return new class extends Component {
+    /** @var list<string> */
     #[Locked]
     public array $recoveryCodes = [];
 

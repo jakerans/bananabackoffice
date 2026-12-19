@@ -22,7 +22,7 @@ use Livewire\Component;
  * For the salesperson who sold it, or a manager where the Project is. Made to
  * be filled in on a phone. The questions are fixed for this first version.
  */
-new #[Title('Handoff to Production')] class extends Component {
+return new #[Title('Handoff to Production')] class extends Component {
     #[Locked]
     public int $projectId;
 

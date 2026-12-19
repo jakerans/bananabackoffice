@@ -16,7 +16,7 @@ use Livewire\Component;
  * decision 177; product-architecture.md, 16): each with where it stands and
  * its owner, and opening a new one. Each case has its own page.
  */
-new class extends Component {
+return new class extends Component {
     #[Locked]
     public int $projectId;
 

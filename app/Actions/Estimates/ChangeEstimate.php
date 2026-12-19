@@ -62,9 +62,11 @@ class ChangeEstimate
                 throw new AuthorizationException(__('This estimate is :result and can no longer be changed.', ['result' => mb_strtolower($locked->proposal->result->label())]));
             }
 
+            // Stamp the edit before the callback records any responses for
+            // this version. Its own completion must not look like a new edit.
+            $locked->touch();
             $result = $change($locked);
 
-            $locked->touch();
             $this->pricing->refreshTotals($locked);
             $this->followPresentedPrice($locked, $actor);
 

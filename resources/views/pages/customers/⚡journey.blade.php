@@ -23,7 +23,7 @@ use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
-new #[Title('Customer')] class extends Component {
+return new #[Title('Customer')] class extends Component {
     public const array STAGES = [
         'lead' => 'Lead',
         'appointment' => 'Appointment',
@@ -284,7 +284,7 @@ new #[Title('Customer')] class extends Component {
     public function contact(): ?Contact
     {
         ['lead' => $lead, 'job' => $job] = $this->selection;
-        $contact = $job?->contact ?? $lead?->contact;
+        $contact = $job->contact ?? $lead?->contact;
         if ($contact !== null && ! $contact->isArchived()) {
             return $contact;
         }

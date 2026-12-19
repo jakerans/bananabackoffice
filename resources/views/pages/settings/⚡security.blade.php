@@ -14,7 +14,7 @@ use Laravel\Passkeys\Actions\DeletePasskey;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 
-new #[Title('Security settings')] class extends Component {
+return new #[Title('Security settings')] class extends Component {
     use PasswordValidationRules;
 
     public string $current_password = '';
@@ -34,6 +34,7 @@ new #[Title('Security settings')] class extends Component {
     #[Locked]
     public bool $canManagePasskeys;
 
+    /** @var array<int, array{id: int, name: string, authenticator: string|null, created_at_diff: string, last_used_at_diff: string|null}> */
     #[Locked]
     public array $passkeys = [];
 

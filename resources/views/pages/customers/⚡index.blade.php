@@ -3,6 +3,7 @@
 use App\Enums\AccountType;
 use App\Enums\Permission;
 use App\Models\Account;
+use App\Models\Lead;
 use App\Models\Location;
 use App\Support\Access\CurrentLocation;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -15,7 +16,7 @@ use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
 
-new #[Title('Customers')] class extends Component {
+return new #[Title('Customers')] class extends Component {
     use WithPagination;
 
     /** The location filter value that means "do not narrow by location". */
@@ -92,6 +93,12 @@ new #[Title('Customers')] class extends Component {
         return $this->locations->isNotEmpty();
     }
 
+    /** @param Builder<Lead> $leads */
+    private function countVisibleLeads(Builder $leads): void
+    {
+        $leads->visibleTo(Auth::user())->active();
+    }
+
     /**
      * @return LengthAwarePaginator<int, Account>
      */
@@ -108,7 +115,7 @@ new #[Title('Customers')] class extends Component {
                 'properties' => fn ($properties) => $properties->notArchived()->orderBy('id'),
             ])
             // Only the Leads this person may see are ever counted.
-            ->withCount(['leads as open_leads_count' => fn (Builder $leads) => $leads->visibleTo($user)->active()]);
+            ->withCount(['leads as open_leads_count' => $this->countVisibleLeads(...)]);
 
         if (! $this->archived) {
             $query->notArchived();

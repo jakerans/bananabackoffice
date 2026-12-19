@@ -18,7 +18,7 @@ use Livewire\Component;
  * connects one by signing in to it on QuickBooks' own page, and may
  * disconnect it. Backoffice only reads from QuickBooks.
  */
-new #[Title('Integrations')] class extends Component {
+return new #[Title('Integrations')] class extends Component {
     #[Locked]
     public ?int $disconnectingId = null;
 

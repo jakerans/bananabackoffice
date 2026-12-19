@@ -98,21 +98,17 @@ class FinanceReport
      */
     public function cashByMonth(): array
     {
-        $payments = ProjectPayment::query()
-            ->whereHas('project', fn (Builder $project) => $project->whereIn('location_id', $this->locations->pluck('id')->all()))
-            ->whereBetween('received_on', [$this->first->toDateString(), $this->last->toDateString()])
-            ->whereNull('reversed_at')
-            ->where(fn (Builder $query) => $query->where('needs_approval', false)->orWhereNotNull('approved_at'))
-            ->get(['amount_cents', 'received_on']);
+        $locationIds = array_values($this->locations->map(fn (Location $location): int => $location->id)->all());
+        $totals = ProjectPayment::query()
+            ->collectedAt($locationIds, $this->first, $this->last)
+            ->toBase()
+            ->selectRaw('substr(received_on, 1, 7) as received_month, sum(amount_cents) as cents, count(*) as payments')
+            ->groupBy('received_month')->get();
 
         $months = array_fill_keys($this->months(), ['cents' => 0, 'payments' => 0]);
 
-        foreach ($payments as $payment) {
-            $month = $payment->received_on->format('Y-m');
-            $months[$month] = [
-                'cents' => ($months[$month]['cents'] ?? 0) + $payment->amount_cents,
-                'payments' => ($months[$month]['payments'] ?? 0) + 1,
-            ];
+        foreach ($totals as $total) {
+            $months[$total->received_month] = ['cents' => (int) $total->cents, 'payments' => (int) $total->payments];
         }
 
         return $months;

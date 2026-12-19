@@ -219,6 +219,11 @@ $operations = [
         return $made;
     },
 
+    'usable-owners' => fn (): array => [
+        'grants' => AccessGrant::query()->where('role', Role::Owner)
+            ->whereIn('user_id', User::query()->usableOwners()->select('id'))->pluck('id', 'user_id')->all(),
+    ],
+
     'claim' => function () use ($arguments): array {
         try {
             $claim = app(ClaimNextLead::class)->handle(User::query()->findOrFail($arguments['user']), CallQueue::from($arguments['queue'] ?? CallQueue::Main->value));

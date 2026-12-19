@@ -19,7 +19,7 @@ use Livewire\Component;
  * wording customers sign, in versions. Whoever may see prices reads it; the
  * Owner and Leadership save a new version. Earlier versions stay as they were.
  */
-new #[Title('Agreement wording')] class extends Component {
+return new #[Title('Agreement wording')] class extends Component {
     /** An earlier version to read; empty for the one customers sign now. */
     #[Url(except: null)]
     public ?int $version = null;

@@ -55,12 +55,15 @@ class RunAttentionSweep
                         ...($new ? ['opened_at' => now()] : []),
                     ]);
 
-                    if ($item->severity === AttentionItem::URGENT && $item->notified_at === null) {
+                    $notify = $item->severity === AttentionItem::URGENT && $item->notified_at === null;
+                    if ($notify) {
                         $item->forceFill(['notified_at' => now()]);
-                        User::query()->find($userId)?->notify(new AttentionNotice($item->title, $item->url));
                     }
 
                     $item->save();
+                    if ($notify) {
+                        User::query()->find($userId)?->notify(new AttentionNotice($item->title, $item->url, $item->id));
+                    }
                     $opened += $new ? 1 : 0;
                 }
             }

@@ -17,7 +17,7 @@ use Livewire\Component;
  * Needs Attention items the person may see, readable across a room. It
  * refreshes itself every five minutes.
  */
-new #[Title('Leaderboard')] #[Layout('layouts::tv')] class extends Component {
+return new #[Title('Leaderboard')] #[Layout('layouts::tv')] class extends Component {
     public function mount(): void
     {
         $this->authorize(Permission::SalesAccess);

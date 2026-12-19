@@ -181,6 +181,28 @@ test('a location manager of two locations can move a lead between them, and nowh
     expect($lead->fresh()->location->is($northside))->toBeTrue();
 });
 
+test('an out-of-scope service area cannot suggest a transfer or override the only managed destination', function () {
+    $origin = Location::factory()->create(['name' => 'Lakeview']);
+    $allowed = Location::factory()->create(['name' => 'Northside']);
+    $outside = Location::factory()->create(['name' => 'Eastside']);
+    ServiceAreaPostalCode::factory()->for($outside)->create(['postal_code' => '30301']);
+    $manager = User::factory()
+        ->withRoleAt(Role::LocationManager, $origin)
+        ->withRoleAt(Role::LocationManager, $allowed)
+        ->withRoleAt(Role::SalesConsultant, $outside)
+        ->create();
+    $lead = Lead::factory()->at($origin)->create(['inquiry_address' => '14 Oak St 30301', 'address_postal_code' => '30301']);
+
+    Livewire::actingAs($manager)
+        ->test('pages::leads.show', ['lead' => $lead])
+        ->call('openRouting')
+        ->assertDontSee('Suggested:')
+        ->assertSet('destinationId', $allowed->id)
+        ->call('route')
+        ->assertHasErrors('routingReason')
+        ->assertSet('destinationId', $allowed->id);
+});
+
 test('a location manager cannot move a lead out of, or into, a location they do not manage', function () {
     $lakeview = Location::factory()->create(['name' => 'Lakeview']);
     $northside = Location::factory()->create(['name' => 'Northside']);

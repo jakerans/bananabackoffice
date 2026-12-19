@@ -24,7 +24,7 @@ use Livewire\Component;
  * refund; Finance proposes a write-off; another person decides each; Finance
  * records a refund paid.
  */
-new class extends Component {
+return new class extends Component {
     #[Locked]
     public int $projectId;
 

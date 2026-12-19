@@ -21,7 +21,7 @@ use Livewire\Attributes\Title;
  * by age, the jobs waiting on Finance and, for Finance and the Owner,
  * variable pay owed. Read only.
  */
-new #[Title('Finance performance')] class extends PerformanceBoard {
+return new #[Title('Finance performance')] class extends PerformanceBoard {
     public function mount(): void
     {
         $this->authorize(Permission::FinanceAccess);

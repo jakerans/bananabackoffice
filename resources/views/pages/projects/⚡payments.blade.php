@@ -32,7 +32,7 @@ use Livewire\WithFileUploads;
  * manager there or Finance records invoices and payments; Finance approves
  * cash and check, and reverses a payment.
  */
-new class extends Component {
+return new class extends Component {
     use WithFileUploads;
 
     #[Locked]
@@ -167,7 +167,7 @@ new class extends Component {
     public function followUpCall(): array
     {
         $job = $this->project;
-        $person = $job->contact ?? $job->lead?->contact;
+        $person = $job->contact ?? $job->lead->contact;
         if ($person?->isArchived()) {
             $person = null;
         }
@@ -176,14 +176,14 @@ new class extends Component {
                 ->whereHas('contact', fn ($query) => $query->whereNull('archived_at'))->with('contact')->first()?->contact;
         }
 
-        $phone = $person?->phone_normalized ?? $person?->phone ?? $person?->alternate_phone_normalized ?? $person?->alternate_phone;
+        $phone = $person->phone_normalized ?? $person->phone ?? $person->alternate_phone_normalized ?? $person?->alternate_phone;
         if (filled($phone)) {
             return ['name' => $person->first_name ?: ($person->fullName() ?? $job->account->display_name), 'phone' => $phone];
         }
 
         return [
-            'name' => filled($job->lead?->inquiry_name) ? \Illuminate\Support\Str::before($job->lead->inquiry_name, ' ') : $job->account->display_name,
-            'phone' => $job->lead?->inquiry_phone_normalized ?? $job->lead?->inquiry_phone,
+            'name' => filled($job->lead->inquiry_name) ? \Illuminate\Support\Str::before($job->lead->inquiry_name, ' ') : $job->account->display_name,
+            'phone' => $job->lead->inquiry_phone_normalized ?? $job->lead->inquiry_phone,
         ];
     }
 
@@ -191,7 +191,7 @@ new class extends Component {
     {
         $this->authorize('recordPayments', $this->project);
 
-        $this->contactInvoiceId = $this->standing->final()?->id ?? abort(409, __('This invoice was changed since. Reload the page.'));
+        $this->contactInvoiceId = $this->standing->final()->id ?? abort(409, __('This invoice was changed since. Reload the page.'));
         abort_if($invoiceId !== null && $this->contactInvoiceId !== $invoiceId, 409, __('This invoice was changed since. Reload the page.'));
         $this->contactNote = '';
         $this->requestInvoiceEmail = false;
@@ -237,7 +237,7 @@ new class extends Component {
         // A suggestion only, before tax (decision 162): the person records the total QuickBooks shows.
         $suggested = $kind === ProjectInvoice::KIND_DEPOSIT
             ? $standing->requiredDepositCents()
-            : max(0, $sold - ($standing->deposit()?->amount_cents ?? 0));
+            : max(0, $sold - ($standing->deposit()->amount_cents ?? 0));
 
         $this->invoiceKind = $kind;
         $this->invoiceNumber = '';
@@ -448,7 +448,7 @@ new class extends Component {
     {
         $this->authorize('recordPayments', $this->project);
 
-        $this->voidingInvoiceId = $this->standing->invoices->firstWhere('id', $invoiceId)?->id ?? abort(409, __('This invoice was changed since. Reload the page.'));
+        $this->voidingInvoiceId = $this->standing->invoices->firstWhere('id', $invoiceId)->id ?? abort(409, __('This invoice was changed since. Reload the page.'));
         $this->invoiceReason = '';
         $this->resetValidation();
 

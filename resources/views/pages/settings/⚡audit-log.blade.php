@@ -23,7 +23,7 @@ use Livewire\WithPagination;
  * first, for the Owner, narrowed by area, Location, person, dates or one
  * record. It only reads; a recorded change can never be altered or removed.
  */
-new #[Title('Audit Log')] class extends Component {
+return new #[Title('Audit Log')] class extends Component {
     use WithPagination;
 
     /** How many changes are shown to a page. */

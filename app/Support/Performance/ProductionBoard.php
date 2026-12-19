@@ -7,12 +7,12 @@ use App\Models\ProductionBonusCredit;
 use App\Models\Project;
 use App\Models\ProjectAccuracyStrike;
 use App\Models\ProjectCompletionStep;
-use App\Models\ProjectInvoice;
 use App\Models\ProjectJobCostingStep;
 use App\Models\WarrantyCase;
 use App\Models\WorkPackage;
 use App\Support\Compensation\ProductionBonus;
 use App\Support\Projects\JobCosting;
+use App\Support\Projects\OutstandingBalances;
 use App\Support\Projects\Payments;
 use App\Support\Projects\RoughTimeframe;
 use Carbon\CarbonImmutable;
@@ -304,15 +304,7 @@ final readonly class ProductionBoard
      */
     private function balances(): Collection
     {
-        return Project::query()
-            ->standing()
-            ->whereIn('location_id', $this->locationIds)
-            ->whereHas('invoices', fn ($invoices) => $invoices->where('kind', ProjectInvoice::KIND_FINAL)->whereNull('voided_at'))
-            ->with('location')
-            ->get()
-            ->map(fn (Project $project): Payments => Payments::for($project))
-            ->filter(fn (Payments $payments): bool => $payments->hasOpenBalance())
-            ->values();
+        return OutstandingBalances::finals(Project::query()->standing()->whereIn('location_id', $this->locationIds));
     }
 
     private function signoffDay(int $projectId): ?CarbonImmutable

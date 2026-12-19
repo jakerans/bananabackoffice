@@ -4,6 +4,7 @@ use App\Enums\Permission;
 use App\Models\AttentionItem;
 use App\Support\Attention\AttentionList;
 use App\Support\Attention\Rules;
+use App\Support\Attention\Visibility;
 use Flux\Flux;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -24,7 +25,7 @@ use Livewire\Component;
  *
  * Never an item about a record the person may not open.
  */
-new class extends Component {
+return new class extends Component {
     #[Locked]
     public string $scope = 'mine';
 
@@ -94,7 +95,9 @@ new class extends Component {
 
     private function own(int $itemId): AttentionItem
     {
-        return AttentionItem::query()->where('user_id', Auth::id())->whereNull('closed_at')->findOrFail($itemId);
+        $items = AttentionItem::query()->where('user_id', Auth::id())->whereNull('closed_at')->whereKey($itemId)->get();
+
+        return Visibility::visibleTo(Auth::user(), $items)->first() ?? abort(404);
     }
 }; ?>
 

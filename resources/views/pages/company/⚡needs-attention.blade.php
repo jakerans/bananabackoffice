@@ -9,7 +9,7 @@ use Livewire\Component;
  * decision 185, question 4; product-architecture.md, 18): every item the
  * exception engine found, company-wide, for the Owner and Leadership.
  */
-new #[Title('Needs Attention')] class extends Component {
+return new #[Title('Needs Attention')] class extends Component {
     public function mount(): void
     {
         $this->authorize(Permission::CompanyOverviewAccess);

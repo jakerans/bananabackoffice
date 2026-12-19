@@ -5167,6 +5167,14 @@ also resolve its deposit email only. Retry only to the original recipient.
 This grants no payment, refund, general send or final invoice access to Sales.
 Existing routing of first-time email requests stays in place.
 
+## Quality Phase 2 and peak staffing (2026-12-19)
+
+Jacob authorized Q06–Q09 of the [quality plan](quality-plan.md), covering
+access, the operational lifecycle, capacity and maintainability. His busy-day
+estimate is ten people working at once. Test with fifteen. Keep existing
+business rules and location boundaries. Production and the recovery drill
+remain separate decisions.
+
 ## Future decisions already constrained by the brief
 
 - Estimates hold any number of named, ordered options. No fixed tiers.

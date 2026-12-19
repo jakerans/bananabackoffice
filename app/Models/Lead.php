@@ -562,7 +562,7 @@ class Lead extends Model
      * A Lead that is already with Sales was Qualified when it was issued, so
      * it may be booked again after a cancellation or a passed appointment.
      *
-     * @return list<string> Any of: qualified, location, customer, property.
+     * @return list<'qualified'|'location'|'customer'|'property'>
      */
     public function bookingGaps(): array
     {

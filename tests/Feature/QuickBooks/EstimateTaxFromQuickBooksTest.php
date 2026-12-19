@@ -43,9 +43,12 @@ use App\Models\SalesLossReason;
 use App\Models\TaxRate;
 use App\Models\User;
 use App\Support\Agreements\AgreementDetails;
+use App\Support\Performance\FinanceBoard;
 use App\Support\Projects\Payments;
 use App\Support\Queue\CallingHours;
 use App\Support\QuickBooks\QuickBooksUnavailable;
+use App\Support\Reports\FinanceReport;
+use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
@@ -500,6 +503,22 @@ test('an option removed takes its QuickBooks estimate with it', function () {
         ->and($estimate->options()->count())->toBe(1);
 });
 
+test('crossing a second while saving the tax response does not immediately require another sync', function () {
+    $estimate = pricedEstimate();
+    $sync = app(SyncEstimateToQuickBooks::class);
+    EstimateOption::saved(function (EstimateOption $option): void {
+        if ($option->wasChanged('quickbooks_synced_at')) {
+            $this->travel(1)->second();
+        }
+    });
+
+    $sync->handle($estimate, $this->sam);
+    $requests = $this->quickBooks['requests'];
+    expect(SyncEstimateToQuickBooks::isBehind($estimate->refresh()))->toBeFalse();
+    expect($sync->bringUpToDate($estimate, $this->sam))->toBeNull();
+    expect($this->quickBooks['requests'])->toBe($requests);
+});
+
 test('before signing, QuickBooks sees the estimate as it is now, and signing waits when it cannot', function () {
     $estimate = pricedEstimate();
     $sync = app(SyncEstimateToQuickBooks::class);
@@ -730,6 +749,44 @@ function paidInQuickBooks(ProjectInvoice $invoice, float $amount, string $method
         'Line' => [['Amount' => $amount, 'LinkedTxn' => [['TxnId' => $invoice->quickbooks_invoice_id, 'TxnType' => 'Invoice']]]],
     ];
 }
+
+test('a delayed QuickBooks sync keeps cash in the month paid and agrees with receivables after a reversal', function () {
+    [$project, $deposit] = soldWithDepositInvoice();
+    $lastDay = CarbonImmutable::now()->endOfMonth()->setTime(15, 30);
+    $nextDay = $lastDay->addDay();
+    $this->travelTo($lastDay);
+    paidInQuickBooks($deposit, 176);
+
+    $this->travelTo($nextDay);
+    $this->connection->forceFill(['access_token_expires_at' => now()->addHour()])->save();
+    $read = app(ReadPaymentsFromQuickBooks::class);
+    $read->handle($project, $this->fran);
+    $final = app(MakeFinalInvoiceInQuickBooks::class)->handle($project->refresh(), $this->fran);
+    paidInQuickBooks($final, 100, id: '901');
+    $read->handle($project, $this->fran);
+    $read->handle($project, $this->fran);
+
+    // $352 plus $28.82 tax, less the $176 deposit and $100 partial payment.
+    $report = FinanceReport::for(collect([$this->farmington]), $lastDay, $nextDay);
+    expect($this->quickBooks['invoices'][$final->quickbooks_invoice_id]['TotalAmt'])->toBe(204.82);
+    expect(Payments::for($project)->balanceCents())->toBe(10482);
+    expect($report->aging()->get($this->farmington->id))->toMatchArray(['notDue' => 10482, 'total' => 10482, 'jobs' => 1]);
+    expect(FinanceBoard::for([$this->farmington->id], $lastDay->format('Y-m'))->cashCollected())
+        ->toBe(['cents' => 17600, 'payments' => 1]);
+    expect($report->cashByMonth())->toBe([
+        $lastDay->format('Y-m') => ['cents' => 17600, 'payments' => 1],
+        $nextDay->format('Y-m') => ['cents' => 10000, 'payments' => 1],
+    ]);
+    $this->actingAs($this->fran)->get(route('finance.receivables'))->assertSee('$104.82');
+
+    unset($this->quickBooks['payments']['901']);
+    $read->handle($project, $this->fran);
+
+    expect(Payments::for($project)->balanceCents())->toBe(20482);
+    expect($report->aging()->get($this->farmington->id)['total'])->toBe(20482);
+    expect($report->cashByMonth()[$nextDay->format('Y-m')])->toBe(['cents' => 0, 'payments' => 0]);
+    $this->get(route('finance.receivables'))->assertSee('$204.82')->assertDontSee('$104.82');
+});
 
 test('a payment the customer made in QuickBooks is read onto the job, counts at once, and is reversed when QuickBooks removes it', function () {
     [$project, $deposit] = soldWithDepositInvoice();

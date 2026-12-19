@@ -15,7 +15,7 @@ use Livewire\Attributes\Title;
  * each KPI with its own status; the leaderboard's top three. Each links to
  * its own board. For Company Overview access. Read only.
  */
-new #[Title('Executive Board')] class extends PerformanceBoard {
+return new #[Title('Executive Board')] class extends PerformanceBoard {
     public function mount(): void
     {
         $this->authorize(Permission::CompanyOverviewAccess);

@@ -21,7 +21,7 @@ use Livewire\Attributes\Title;
  * Source at each Location in a month, typed in until ad platforms are
  * connected. A wrong entry is corrected with a new one, with why.
  */
-new #[Title('Marketing Spend')] class extends PerformanceBoard {
+return new #[Title('Marketing Spend')] class extends PerformanceBoard {
     public ?int $spendLocation = null;
 
     public ?int $spendSource = null;
@@ -108,7 +108,7 @@ new #[Title('Marketing Spend')] class extends PerformanceBoard {
     {
         $this->authorize(Permission::MarketingSpendManage);
 
-        $this->correctingId = $this->entries->firstWhere('id', $entryId)?->id ?? abort(404);
+        $this->correctingId = $this->entries->firstWhere('id', $entryId)->id ?? abort(404);
         $this->spendDirection = 'add';
         $this->spendAmount = '';
         $this->spendNote = '';

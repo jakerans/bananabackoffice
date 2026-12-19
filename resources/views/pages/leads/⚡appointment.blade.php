@@ -37,7 +37,7 @@ use Livewire\Component;
  * again; send the Lead back to Contact Center; and let a manager undo one that
  * was booked in error. The Lead page is told when anything changes.
  */
-new class extends Component {
+return new class extends Component {
     #[Locked]
     public int $leadId;
 
@@ -116,9 +116,13 @@ new class extends Component {
     /** @return HasMany<Appointment, Lead> */
     private function visibleAppointments(): HasMany
     {
-        return $this->lead->appointments()->when($this->journeyAccountId !== null, fn ($query) => $query
-            ->where('account_id', $this->journeyAccountId)
-            ->whereIn('location_id', Auth::user()->locationsWhere(Permission::ViewLeads)->modelKeys()));
+        $appointments = $this->lead->appointments();
+        if ($this->journeyAccountId !== null) {
+            $appointments->where('account_id', $this->journeyAccountId)
+                ->whereIn('location_id', Auth::user()->locationsWhere(Permission::ViewLeads)->modelKeys());
+        }
+
+        return $appointments;
     }
 
     #[Computed]
@@ -208,14 +212,17 @@ new class extends Component {
     #[Computed]
     public function gaps(): array
     {
-        $missing = $this->lead->bookingGaps();
+        $missing = [];
+        foreach ($this->lead->bookingGaps() as $gap) {
+            $missing[$gap] = match ($gap) {
+                'qualified' => __('Qualify this lead first.'),
+                'location' => __('Send this lead to a location first.'),
+                'customer' => __('Link this lead to a customer first.'),
+                'property' => __('Link this lead to a property at its customer first.'),
+            };
+        }
 
-        return array_combine($missing, array_map(fn (string $gap): string => match ($gap) {
-            'qualified' => __('Qualify this lead first.'),
-            'location' => __('Send this lead to a location first.'),
-            'customer' => __('Link this lead to a customer first.'),
-            'property' => __('Link this lead to a property at its customer first.'),
-        }, $missing));
+        return $missing;
     }
 
     /**
@@ -532,7 +539,7 @@ new class extends Component {
 
         $appointment = $this->upcoming();
         $reason = $this->chosenCancellationReason;
-        $asks = $reason?->asks_if_disqualified ?? false;
+        $asks = $reason->asks_if_disqualified ?? false;
         $disqualifies = $asks && $this->cancellationDisqualifies === 'yes';
 
         $cancelAppointment->handle(

@@ -1,9 +1,15 @@
 <?php
 
+use App\Actions\Staff\RevokeAccess;
 use App\Enums\Role;
 use App\Models\AttentionItem;
 use App\Models\Location;
+use App\Models\Subcontractor;
 use App\Models\User;
+use App\Notifications\AppointmentChanged;
+use App\Notifications\AttentionNotice;
+use App\Notifications\ProjectNotice;
+use App\Support\Attention\MorningBriefing;
 use Livewire\Livewire;
 
 /*
@@ -110,4 +116,63 @@ test('Company > Needs Attention shows the Owner every open item, and is closed t
     $this->actingAs($this->morgan)->get(route('company.needs_attention'))->assertForbidden();
     $this->actingAs($this->pat);
     Livewire::test('pages::attention.list', ['scope' => 'company'])->assertForbidden();
+});
+
+test('access loss hides assigned items and their notices and blocks feedback before the next sweep', function (bool $legacy) {
+    $item = $this->over;
+    $this->pat->notify(new AttentionNotice($item->title, $item->url, $item->id));
+    if ($legacy) {
+        $notice = $this->pat->notifications()->sole();
+        $notice->update(['data' => array_diff_key($notice->data, ['attention_item_id' => true])]);
+    }
+
+    $bell = Livewire::actingAs($this->pat)->test('pages::notifications.bell')->assertSee($item->title);
+    $list = Livewire::test('pages::attention.list')->assertSee($item->title)->call('openDismiss', $item->id);
+
+    app(RevokeAccess::class)->handle($this->pat->accessGrants()->sole());
+    $viewer = $this->pat->fresh();
+    $this->actingAs($viewer);
+    $bell->call('open')->assertDontSee($item->title)->assertDontSeeHtml('href="'.$item->url.'"');
+    $list->call('dismiss')->assertNotFound();
+    expect($item->fresh()->feedback)->toBeNull()
+        ->and(MorningBriefing::for($viewer)['since'])->toBe(['new' => 0, 'cleared' => 0]);
+    $this->get(route('dashboard'))->assertOk()->assertDontSee($item->title)->assertDontSeeHtml('data-test="attention-count"');
+})->with(['current receipt' => false, 'previous receipt' => true]);
+
+test('reschedule notices keep authorized sales details and drop the customer and link after a location grant ends', function (bool $legacy) {
+    $this->travelTo('2026-10-07 14:00:00');
+    $seller = User::factory()->withRoleAt(Role::SalesConsultant, $this->lakeview)->withRoleAt(Role::SalesConsultant, $this->northside)->create();
+    $lead = bookableLead($this->lakeview, attributes: ['address_line1' => '82 Orchard Road']);
+    $visit = bookAppointment($lead, $seller, $this->morgan)->appointment;
+    $seller->notify(new AppointmentChanged($lead->id, AppointmentChanged::RESCHEDULED, AppointmentChanged::IN_APP, $visit));
+    if ($legacy) {
+        $notice = $seller->notifications()->where('type', AppointmentChanged::class)->sole();
+        $notice->update(['data' => array_diff_key($notice->data, ['lead_id' => true])]);
+    }
+    $project = soldProject($this->lakeview, $seller);
+    $project->lead->forceFill(['address_line1' => '44 Willow Way'])->save();
+    $seller->notify(new ProjectNotice($project->id, ProjectNotice::RESCHEDULED, name: 'Friday'));
+    $other = soldProject($this->northside, $seller);
+    $seller->notify(new ProjectNotice($other->id, ProjectNotice::SCHEDULED, name: 'Monday'));
+
+    $bell = Livewire::actingAs($seller)->test('pages::notifications.bell')
+        ->assertSee('82 Orchard Road')->assertSee('44 Willow Way')->assertSee('Monday');
+    app(RevokeAccess::class)->handle($seller->accessGrants()->where('location_id', $this->lakeview->id)->sole());
+    $this->actingAs($seller->fresh());
+    $bell->call('open')->assertDontSee('82 Orchard Road')->assertDontSee('44 Willow Way')
+        ->assertDontSeeHtml('href="'.route('leads.show', $lead).'"')->assertDontSeeHtml('href="'.route('projects.show', $project).'"')
+        ->assertSee('Monday')->assertSeeHtml('href="'.route('projects.show', $other).'"');
+})->with(['current appointment' => false, 'previous appointment' => true]);
+
+test('a pending lead and a shared subcontractor follow their current locations', function () {
+    $lead = bookableLead($this->lakeview, $this->morgan);
+    $crew = Subcontractor::factory()->create();
+    $crew->locations()->attach([$this->lakeview->id, $this->northside->id]);
+    attentionItem($this->morgan, $this->lakeview, ['rule' => 'pending_past_validity', 'subject_key' => 'lead:'.$lead->id, 'title' => 'Pending lead']);
+    attentionItem($this->morgan, $this->northside, ['rule' => 'compliance_expiring', 'subject_key' => 'subcontractor:'.$crew->id, 'title' => 'Shared crew']);
+    $page = Livewire::actingAs($this->morgan)->test('pages::attention.list')->assertSee('Pending lead')->assertSee('Shared crew');
+
+    $lead->forceFill(['location_id' => $this->northside->id])->save();
+    $crew->locations()->detach($this->lakeview);
+    $page->call('$refresh')->assertDontSee('Pending lead')->assertDontSee('Shared crew');
 });

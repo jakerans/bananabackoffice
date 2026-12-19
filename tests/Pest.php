@@ -48,6 +48,7 @@ use App\Support\Queue\CallingHours;
 use App\Support\Queue\QueueClaim;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -526,6 +527,35 @@ function soldProject(Location $location, User $salesperson, array $attributes = 
         'salesperson_name' => $salesperson->name,
         ...$attributes,
     ]);
+}
+
+/**
+ * Expand two factory-built sales in batches. Each project needs its own
+ * proposal and invoice, but the accounts can come back for more work.
+ *
+ * @param  list<Project>  $examples
+ */
+function addInvoicedProjects(array $examples, int $count, int $open = 0): void
+{
+    $proposalId = (int) DB::table('proposals')->max('id');
+    $jobId = (int) DB::table('projects')->max('id');
+    $invoiceId = (int) DB::table('project_invoices')->max('id');
+    $proposals = array_map(fn (Project $project): array => $project->proposal->getAttributes(), $examples);
+    $projects = array_map(fn (Project $project): array => $project->getAttributes(), $examples);
+    foreach (array_chunk(range(1, $count), 50) as $batch) {
+        $sales = $jobs = $invoices = $payments = [];
+        foreach ($batch as $index) {
+            $sample = ($index - 1) % count($examples);
+            $sales[] = [...$proposals[$sample], 'id' => ++$proposalId];
+            $jobs[] = [...$projects[$sample], 'id' => ++$jobId, 'proposal_id' => $proposalId, 'title' => 'Repaint '.$index];
+            $invoices[] = ['id' => ++$invoiceId, 'project_id' => $jobId, 'kind' => 'final', 'number' => 'INV-'.$invoiceId, 'amount_cents' => 10000, 'sent_on' => '2026-11-01'];
+            $payments[] = ['project_invoice_id' => $invoiceId, 'project_id' => $jobId, 'amount_cents' => $index <= $open ? 6000 : 10000, 'method' => 'card', 'received_on' => '2026-11-01'];
+        }
+        DB::table('proposals')->insert($sales);
+        DB::table('projects')->insert($jobs);
+        DB::table('project_invoices')->insert($invoices);
+        DB::table('project_payments')->insert($payments);
+    }
 }
 
 /**

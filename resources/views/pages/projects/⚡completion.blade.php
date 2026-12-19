@@ -31,7 +31,7 @@ use Livewire\WithFileUploads;
  * Anyone who may see the Project reads it. Its Production Manager, or a
  * manager where it is, records each step once the work is complete.
  */
-new class extends Component {
+return new class extends Component {
     use WithFileUploads;
 
     #[Locked]
@@ -175,7 +175,7 @@ new class extends Component {
     public function updatedWalkthroughSubcontractorId(): void
     {
         $chosen = $this->jobSubcontractors->firstWhere('id', (int) $this->walkthroughSubcontractorId);
-        $this->completionPerson = $chosen?->contact_name ?? Auth::user()->name;
+        $this->completionPerson = $chosen->contact_name ?? Auth::user()->name;
     }
 
     public function saveStep(CompleteProject $completeProject): void
@@ -232,7 +232,7 @@ new class extends Component {
     {
         $this->authorize('managePreProduction', $this->project);
 
-        $this->punchItemId = $this->punchItems->firstWhere('id', $itemId)?->id ?? abort(409, __('This punch item is no longer here. Reload the page.'));
+        $this->punchItemId = $this->punchItems->firstWhere('id', $itemId)->id ?? abort(409, __('This punch item is no longer here. Reload the page.'));
         $this->punchDoneOn = RoughTimeframe::today($this->project->location)->toDateString();
         $this->resetValidation();
 

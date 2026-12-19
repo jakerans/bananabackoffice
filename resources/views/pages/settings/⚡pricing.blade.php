@@ -41,7 +41,7 @@ use Livewire\Component;
  * discounts, tax rates, areas and line items since slice 35 (decision 213). Owner and
  * Leadership change them; Location Managers and salespeople see them.
  */
-new #[Title('Pricing Settings')] class extends Component {
+return new #[Title('Pricing Settings')] class extends Component {
     /** The book shown: "default", or a Location's id. */
     #[Url(except: 'default')]
     public string $book = 'default';
@@ -226,7 +226,7 @@ new #[Title('Pricing Settings')] class extends Component {
 
         $this->rateId = null;
         $this->rateForm = [
-            'name' => '', 'customer_label' => '', 'rate_category_id' => (string) ($categoryId ?? $this->categories->first()?->id ?? ''),
+            'name' => '', 'customer_label' => '', 'rate_category_id' => (string) ($categoryId ?? $this->categories->first()->id ?? ''),
             'measure' => RateMeasure::WallArea->value, 'calculation' => RateCalculation::UnitsPerHour->value,
             'value_1' => '', 'value_2' => '', 'value_3' => '', 'value_4' => '',
             'default_coats' => '2', 'uses_coats' => true, 'prep_hours' => '', 'hourly_rate' => '', 'paint_product_id' => '',

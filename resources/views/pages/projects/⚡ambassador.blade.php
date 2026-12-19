@@ -24,7 +24,7 @@ use Livewire\Component;
  * Below, each thing the customer promised (step 21b): the Production
  * Manager marks it completed, partial, deferred to a day or waived.
  */
-new class extends Component {
+return new class extends Component {
     #[Locked]
     public int $projectId;
 

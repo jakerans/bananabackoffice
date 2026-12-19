@@ -8,7 +8,6 @@ use App\Actions\Queue\EndQueueHold;
 use App\Enums\AuditAction;
 use App\Enums\Role;
 use App\Models\AccessGrant;
-use App\Models\User;
 use App\Support\Queue\QueueTransaction;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -57,21 +56,22 @@ class RevokeAccess
     {
         $staff = $grant->user;
 
-        if ($grant->role === Role::Owner && $staff->isUsableOwner() && User::query()->usableOwners()->count() <= 1) {
-            throw ValidationException::withMessages([
-                'grant' => __('This is the only Owner who can sign in. Make sure another Owner has signed in before removing this one.'),
-            ]);
-        }
-
         DB::transaction(function () use ($grant, $staff): void {
-            // The staff member's row is locked before the grant is touched,
-            // with a write that changes nothing: the order a queue claim relies on.
-            DB::table('users')->where('id', $staff->id)->update(['id' => DB::raw('id')]);
+            $staff->lockForAccessRemoval();
+            $current = $staff->accessGrants()->lockForUpdate()->find($grant->id);
+            if ($current === null) {
+                throw ValidationException::withMessages(['grant' => __('This access has already been removed.')]);
+            }
+            if ($current->role === Role::Owner && $staff->isLastUsableOwner()) {
+                throw ValidationException::withMessages([
+                    'grant' => __('This is the only Owner who can sign in. Make sure another Owner has signed in before removing this one.'),
+                ]);
+            }
 
-            $removed = $grant->auditSummary();
-            $location = $grant->location;
+            $removed = $current->auditSummary();
+            $location = $current->location;
 
-            $grant->delete();
+            $current->delete();
 
             $this->recordAuditEvent->handle(
                 AuditAction::StaffAccessRevoked,
@@ -85,6 +85,7 @@ class RevokeAccess
             $this->endQueueHold->forStaffMember($staff, onlyIfTheyMayNoLongerWorkIt: true);
         });
 
+        $grant->exists = false;
         $staff->unsetRelation('accessGrants');
     }
 }

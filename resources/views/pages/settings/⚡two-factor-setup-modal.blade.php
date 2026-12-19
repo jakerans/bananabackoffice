@@ -9,7 +9,7 @@ use Livewire\Attributes\On;
 use Livewire\Attributes\Validate;
 use Livewire\Component;
 
-new class extends Component {
+return new class extends Component {
     #[Locked]
     public bool $requiresConfirmation;
 
@@ -134,6 +134,8 @@ new class extends Component {
 
     /**
      * Get the current modal configuration state.
+     *
+     * @return array{title: string, description: string, buttonText: string}
      */
     #[Computed]
     public function modalConfig(): array

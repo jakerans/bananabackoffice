@@ -14,7 +14,6 @@ use App\Models\PayrollPeriod;
 use App\Models\Project;
 use App\Models\ProjectAmbassadorObligation;
 use App\Models\ProjectBalanceAdjustment;
-use App\Models\ProjectInvoice;
 use App\Models\ProjectPayment;
 use App\Models\Proposal;
 use App\Models\QuickBooksConnection;
@@ -27,6 +26,7 @@ use App\Support\Compensation\PayPeriods;
 use App\Support\Money;
 use App\Support\Performance\ProductionBoard;
 use App\Support\Projects\JobCosting;
+use App\Support\Projects\OutstandingBalances;
 use App\Support\Projects\Payments;
 use App\Support\Projects\RoughTimeframe;
 use App\Support\Scorecards\ScorecardOwnership;
@@ -216,12 +216,7 @@ final class Rules
      */
     private function balancePastDue(): array
     {
-        return Project::query()
-            ->standing()
-            ->whereHas('invoices', fn (Builder $invoices) => $invoices->where('kind', ProjectInvoice::KIND_FINAL)->whereNull('voided_at'))
-            ->with('location')
-            ->get()
-            ->map(fn (Project $project): Payments => Payments::for($project))
+        return OutstandingBalances::finals(Project::query()->standing())
             ->filter(fn (Payments $payments): bool => $payments->isLate())
             ->map(fn (Payments $payments): Finding => new Finding(
                 'balance_past_due',

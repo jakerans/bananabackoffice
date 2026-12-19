@@ -6,13 +6,12 @@ use App\Models\CompensationEntry;
 use App\Models\PayrollPeriod;
 use App\Models\Project;
 use App\Models\ProjectBalanceAdjustment;
-use App\Models\ProjectInvoice;
 use App\Models\ProjectPayment;
 use App\Models\WarrantyCost;
 use App\Support\Projects\JobCosting;
+use App\Support\Projects\OutstandingBalances;
 use App\Support\Projects\Payments;
 use Carbon\CarbonImmutable;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 /**
@@ -55,14 +54,10 @@ final readonly class FinanceBoard
     public function cashCollected(): array
     {
         [$from, $to] = $this->days();
-        $payments = ProjectPayment::query()
-            ->whereHas('project', fn (Builder $project) => $project->whereIn('location_id', $this->locationIds))
-            ->whereBetween('received_on', [$from->toDateString(), $to->toDateString()])
-            ->whereNull('reversed_at')
-            ->where(fn (Builder $query) => $query->where('needs_approval', false)->orWhereNotNull('approved_at'))
-            ->get(['amount_cents']);
+        $total = ProjectPayment::query()->collectedAt($this->locationIds, $from, $to)
+            ->toBase()->selectRaw('sum(amount_cents) as cents, count(*) as payments')->sole();
 
-        return ['cents' => (int) $payments->sum('amount_cents'), 'payments' => $payments->count()];
+        return ['cents' => (int) $total->cents, 'payments' => (int) $total->payments];
     }
 
     /**
@@ -74,14 +69,7 @@ final readonly class FinanceBoard
      */
     public function aging(): array
     {
-        $balances = Project::query()
-            ->standing()
-            ->whereIn('location_id', $this->locationIds)
-            ->whereHas('invoices', fn (Builder $invoices) => $invoices->where('kind', ProjectInvoice::KIND_FINAL)->whereNull('voided_at'))
-            ->with('location')
-            ->get()
-            ->map(fn (Project $project): Payments => Payments::for($project))
-            ->filter(fn (Payments $payments): bool => $payments->hasOpenBalance());
+        $balances = OutstandingBalances::finals(Project::query()->standing()->whereIn('location_id', $this->locationIds));
 
         $sum = fn (Collection $group): int => (int) $group->sum(fn (Payments $payments): int => $payments->balanceCents());
         $collections = $balances->filter(fn (Payments $payments): bool => $payments->inCollections());

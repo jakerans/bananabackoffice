@@ -30,7 +30,7 @@ use Livewire\Component;
  * A person sees the Locations where they may see Projects. What the browser
  * asks for is checked against that.
  */
-new #[Title('Schedule')] class extends Component {
+return new #[Title('Schedule')] class extends Component {
     /** How many weeks are shown at once: the six of the utilization measure (decision 133). */
     public const int WEEKS = 6;
 
@@ -114,7 +114,7 @@ new #[Title('Schedule')] class extends Component {
             ->whereNotNull('scheduled_first_day')
             ->where('scheduled_first_day', '<=', $last)
             ->where('scheduled_last_day', '>=', $first)
-            ->whereHas('project', fn ($project) => $project->standing()->where('location_id', $this->location?->id ?? 0))
+            ->whereHas('project', fn ($project) => $project->standing()->where('location_id', $this->location->id ?? 0))
             ->with(['project.account', 'project.workPackages', 'currentAward.subcontractor'])
             ->orderBy('scheduled_first_day')
             ->orderBy('project_id')
@@ -137,7 +137,7 @@ new #[Title('Schedule')] class extends Component {
         return WarrantyCase::query()
             ->whereIn('state', [WarrantyCase::SCHEDULED, WarrantyCase::COMPLETED])
             ->whereBetween('visit_on', [$first->toDateString(), $first->addWeeks(self::WEEKS)->subDay()->toDateString()])
-            ->whereHas('project', fn ($project) => $project->where('location_id', $this->location?->id ?? 0))
+            ->whereHas('project', fn ($project) => $project->where('location_id', $this->location->id ?? 0))
             ->with(['project', 'subcontractor'])
             ->orderBy('visit_on')
             ->orderBy('id')

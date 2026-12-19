@@ -26,6 +26,7 @@ use App\Support\Access\LocationContext;
 use App\Support\Customers\LeadJourneyStep;
 use App\Support\Projects\JobCosting;
 use App\Support\Projects\JobJourneyStep;
+use App\Support\Projects\OutstandingBalances;
 use App\Support\Projects\Payments;
 use App\Support\Projects\ProjectQueueReturn;
 use App\Support\Projects\RoughTimeframe;
@@ -482,11 +483,11 @@ final readonly class MyWorkToday
             ->where('production_manager_id', $this->viewer->id)
             ->whereHas('invoices', fn (Builder $invoices) => $invoices->where('kind', ProjectInvoice::KIND_FINAL)
                 ->whereNull('voided_at')->where('sent_on', '>=', now()->subDays(Payments::COLLECTIONS_DAYS)->toDateString()))
-            ->with(['account', 'location'])->lazyById(50);
+            ->with(['account', 'location']);
 
         $byDay = [];
-        foreach ($jobs as $job) {
-            $standing = Payments::for($job);
+        foreach (OutstandingBalances::finals($jobs) as $standing) {
+            $job = $standing->project;
             $date = $standing->nextFollowUpOn();
             $invoice = $standing->final();
             if ($date === null || $invoice === null || ! $this->viewer->can('recordPayments', $job)

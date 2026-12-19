@@ -22,6 +22,7 @@ use App\Support\Queue\DueQueue;
 use App\Support\Queue\QueueClaim;
 use App\Support\Queue\QueueEligibility;
 use App\Support\Queue\QueueTransaction;
+use Carbon\CarbonInterface;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -31,7 +32,7 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
-new #[Title('Call Queue')] class extends Component {
+return new #[Title('Call Queue')] class extends Component {
     use RecordsContactAttempts;
 
     /**
@@ -210,7 +211,7 @@ new #[Title('Call Queue')] class extends Component {
         $cadence = LeadCadence::query()->with('lead.location')->find($this->cadenceId);
 
         if ($cadence !== null && $cadence->hold_token === $this->holdToken && $cadence->held_by_user_id === Auth::id() && $cadence->isHeldAt(now())) {
-            return $cadence->lead !== null && app(QueueEligibility::class)->mayWork(Auth::user(), $cadence->lead) && $this->hoursClosedFor($cadence)
+            return app(QueueEligibility::class)->mayWork(Auth::user(), $cadence->lead) && $this->hoursClosedFor($cadence)
                 ? QueueHoldEndReason::OutsideCallingHours->notice()
                 : QueueHoldEndReason::AccessLost->notice();
         }
@@ -251,12 +252,21 @@ new #[Title('Call Queue')] class extends Component {
         return app(DueQueue::class)->nextOpening(Auth::user(), now());
     }
 
+    /** @return array{locations: list<int>, unrouted: bool, anywhere: bool} */
     #[Computed]
     public function managerScope(): array
     {
         return app(DueQueue::class)->managerScope(Auth::user());
     }
 
+    /**
+     * @return array{
+     *     dueNow: int, cancelledDueNow: int, rehashDueNow: int, longestWaitSince: CarbonInterface|null,
+     *     held: \Illuminate\Support\Collection<int, LeadCadence>, heldCount: int,
+     *     finishedCount: int, finished: \Illuminate\Support\Collection<int, LeadCadence>,
+     *     heartbeat: CarbonInterface|null, heartbeatStale: bool
+     * }|null
+     */
     #[Computed]
     public function summary(): ?array
     {
@@ -378,7 +388,7 @@ new #[Title('Call Queue')] class extends Component {
     {
         $this->authorize(Permission::WorkLeadQueue);
 
-        $lead = $this->card?->lead ?? abort(403);
+        $lead = $this->card->lead ?? abort(403);
         $this->authorize('update', $lead);
 
         $this->workLeadId = $lead->id;
@@ -473,7 +483,7 @@ new #[Title('Call Queue')] class extends Component {
     {
         $this->authorize(Permission::WorkLeadQueue);
 
-        $lead = $this->card?->lead ?? abort(403);
+        $lead = $this->card->lead ?? abort(403);
         $this->authorize('changeStatus', $lead);
 
         $this->workLeadId = $lead->id;

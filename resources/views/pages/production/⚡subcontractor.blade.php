@@ -41,7 +41,7 @@ use Livewire\WithFileUploads;
  * from what was recorded (step 12b), and each item can carry its document
  * (slice 16, step 16b), all but the W-9.
  */
-new #[Title('Subcontractor')] class extends Component {
+return new #[Title('Subcontractor')] class extends Component {
     use WithFileUploads;
 
     /** @var array<string, int|string> */

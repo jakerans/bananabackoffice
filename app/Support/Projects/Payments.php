@@ -81,6 +81,29 @@ final class Payments
     }
 
     /**
+     * Read several job ledgers together. Keep single-job writes on for(),
+     * which always reads fresh records inside the caller's transaction.
+     *
+     * @param  Collection<int, Project>  $jobs
+     * @return \Illuminate\Support\Collection<int, self>
+     */
+    public static function forJobs(Collection $jobs): \Illuminate\Support\Collection
+    {
+        $jobs->loadMissing('location');
+        $jobs->load([
+            'invoices' => fn ($invoices) => $invoices->whereNull('voided_at'),
+            'payments' => fn ($payments) => $payments->whereNull('reversed_at'),
+            'depositChanges' => fn ($changes) => $changes->reorder()->orderByDesc('id')->limit(1),
+            'collectionContacts' => fn ($contacts) => $contacts->reorder()->orderByDesc('contacted_on')->orderByDesc('id'),
+            'balanceAdjustments',
+        ]);
+
+        return $jobs->toBase()->map(fn (Project $job): self => new self(
+            $job, $job->invoices, $job->payments, $job->depositChanges->first(), $job->collectionContacts, $job->balanceAdjustments,
+        ));
+    }
+
+    /**
      * Whether the final balance is still owed: a final invoice, and less paid
      * than everything invoiced.
      */
@@ -338,7 +361,12 @@ final class Payments
      */
     public function balanceCents(): int
     {
-        return $this->invoicedCents() - $this->paidCents() - $this->creditedCents() - $this->writtenOffCents() + $this->refundedCents();
+        return self::netCents($this->invoicedCents(), $this->paidCents(), $this->creditedCents() + $this->writtenOffCents(), $this->refundedCents());
+    }
+
+    public static function netCents(int $invoiced, int $paid, int $reductions, int $refunded): int
+    {
+        return $invoiced - $paid - $reductions + $refunded;
     }
 
     /**

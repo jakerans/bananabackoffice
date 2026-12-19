@@ -28,7 +28,7 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
-new #[Title('Resolve customer')] class extends Component {
+return new #[Title('Resolve customer')] class extends Component {
     public const string NEW = 'new';
 
     public const string MASKED = 'masked';
@@ -237,7 +237,8 @@ new #[Title('Resolve customer')] class extends Component {
     #[Computed]
     public function matchedContactIds(): array
     {
-        return app(LeadCustomerMatcher::class)->visibleContacts($this->lead, Auth::user())->modelKeys();
+        return array_values(app(LeadCustomerMatcher::class)->visibleContacts($this->lead, Auth::user())
+            ->map(fn (Contact $contact): int => $contact->id)->all());
     }
 
     /**
@@ -366,7 +367,7 @@ new #[Title('Resolve customer')] class extends Component {
             return;
         }
 
-        $this->validate([
+        $validated = $this->validate([
             'customerChoice' => ['required', 'string'],
             'newType' => [Rule::requiredIf($this->customerChoice === self::NEW), 'nullable', Rule::enum(AccountType::class)],
             'newBusinessName' => ['nullable', 'string', 'max:255'],
@@ -389,7 +390,7 @@ new #[Title('Resolve customer')] class extends Component {
             'propertyLabel' => 'label',
         ]);
 
-        $resolveLeadCustomer->handle($this->lead, $this->resolution());
+        $resolveLeadCustomer->handle($this->lead, $this->resolution($validated['contactRoles']));
 
         Flux::toast(variant: 'success', text: __('Linked to :customer.', ['customer' => $this->lead->account?->display_name]));
 
@@ -401,8 +402,10 @@ new #[Title('Resolve customer')] class extends Component {
     /**
      * Turn what is chosen on the page into a decision, checking every choice
      * against what this person may actually use.
+     *
+     * @param  array<array-key, mixed>  $contactRoles
      */
-    private function resolution(): CustomerResolution
+    private function resolution(array $contactRoles): CustomerResolution
     {
         // A customer outside this person's sight is never named by the browser: it is worked out again here.
         if ($this->customerChoice === self::MASKED) {
@@ -411,7 +414,7 @@ new #[Title('Resolve customer')] class extends Component {
             return new CustomerResolution(account: $masked->account, contact: $masked->contact, outsideView: true);
         }
 
-        $roles = array_values(array_filter(array_map(fn (mixed $role) => is_string($role) ? ContactRole::tryFrom($role) : null, $this->contactRoles)));
+        $roles = array_values(array_filter(array_map(fn (mixed $role): ?ContactRole => is_string($role) ? ContactRole::tryFrom($role) : null, $contactRoles)));
         $newContact = ContactDetails::fromInput([
             'first_name' => $this->contactFirstName,
             'last_name' => $this->contactLastName,
@@ -461,7 +464,7 @@ new #[Title('Resolve customer')] class extends Component {
         $account = $this->account ?? abort(404);
 
         $existingContact = str_starts_with($this->contactChoice, 'contact:')
-            ? ($this->accountContacts->firstWhere('contact_id', (int) substr($this->contactChoice, 8))?->contact ?? abort(404))
+            ? ($this->accountContacts->firstWhere('contact_id', (int) substr($this->contactChoice, 8))->contact ?? abort(404))
             : null;
 
         $existingProperty = str_starts_with($this->propertyChoice, 'property:')

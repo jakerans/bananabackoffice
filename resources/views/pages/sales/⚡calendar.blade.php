@@ -9,6 +9,7 @@ use App\Models\Appointment;
 use App\Models\ContactCenterSettings;
 use App\Models\Lead;
 use App\Support\Proposals\ProposalValidity;
+use App\Support\Sales\AppointmentDays;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -30,7 +31,7 @@ use Livewire\Component;
  * appointments. Anyone else sees only their own, and only at a Location where
  * they may still see Leads. Location stays the boundary.
  */
-new #[Title('Calendar')] class extends Component {
+return new #[Title('Calendar')] class extends Component {
     /** The most appointments listed. More than this is said, not hidden. */
     public const int LIMIT = 200;
 
@@ -86,7 +87,7 @@ new #[Title('Calendar')] class extends Component {
         $viewable = $user->locationsWhere(Permission::ViewLeads)->modelKeys();
         $start = $this->monthStart;
 
-        return Appointment::query()
+        $appointments = Appointment::query()
             ->whereIn('state', [AppointmentState::Booked, AppointmentState::Run, AppointmentState::NoShow])
             // A day wider each side: a Location's own day can start before or after the company's.
             ->whereBetween('starts_at', [$start->subDay()->utc(), $start->addMonth()->addDay()->utc()])
@@ -98,8 +99,9 @@ new #[Title('Calendar')] class extends Component {
             ->with(['account', 'location', 'lead.account' => fn ($accounts) => $accounts->visibleTo($user)])
             ->orderBy('starts_at')
             ->orderBy('id')
-            ->get()
-            ->groupBy(fn (Appointment $appointment): string => $appointment->starts_at->copy()->timezone($appointment->timezone)->toDateString())
+            ->get();
+
+        return AppointmentDays::group($appointments)
             ->filter(fn (Collection $day, string $date): bool => str_starts_with($date, $start->format('Y-m')));
     }
 
@@ -136,13 +138,14 @@ new #[Title('Calendar')] class extends Component {
     #[Computed]
     public function days(): Collection
     {
-        return $this->upcoming()
+        $appointments = $this->upcoming()
             ->with(['account', 'property', 'location', 'lead.account' => fn ($accounts) => $accounts->visibleTo(Auth::user())])
             ->orderBy('starts_at')
             ->orderBy('id')
             ->limit(self::LIMIT)
-            ->get()
-            ->groupBy(fn (Appointment $appointment): string => $appointment->starts_at->copy()->timezone($appointment->timezone)->format('l, F j, Y'));
+            ->get();
+
+        return AppointmentDays::group($appointments, longDate: true);
     }
 
     /**

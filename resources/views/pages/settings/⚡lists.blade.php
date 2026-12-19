@@ -21,7 +21,7 @@ use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 
-new #[Title('Lead & Sales Lists')] class extends Component {
+return new #[Title('Lead & Sales Lists')] class extends Component {
     public const string PROJECT_SIZES = 'project_sizes';
 
     #[Url]

@@ -16,7 +16,7 @@ use Livewire\Component;
  * opens the after-action report of the oldest one, which is the one to answer
  * first.
  */
-new class extends Component {
+return new class extends Component {
     /**
      * @return Builder<Appointment>
      */

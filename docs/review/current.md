@@ -3,12 +3,66 @@
 How this file is used: [../collaboration.md](../collaboration.md), "Review handoff".
 No secrets or customer information belong here.
 
-**Updated:** 2026-12-18
+**Updated:** 2026-12-19
 
 **State:** production is deployed (2026-11-03) and first use goes ahead now;
 the restore drill waits until later (decision 217). The plan:
 [../slice-30-production-readiness-plan.md](../slice-30-production-readiness-plan.md),
 "Step 30c: the plan", 30c-5.
+
+## Quality review — Phase 2
+
+Jacob approved Q06–Q09 and 15 concurrent staff for an expected peak of
+ten. The [evidence and limits](../quality-plan.md#phase-2-evidence--2026-12-19)
+cover the access matrix, two-location household, synthetic load, scheduler
+and page analysis. This phase preserves the existing approval rules.
+Production needs a separate release decision.
+
+**What changed.** Competing staff changes preserve a usable Owner.
+Needs Attention and saved notices recheck current access. A stale
+notification can retain its date and unread state but hides unavailable
+details. Receivables shows 25 rows per section with full totals. Month-end
+cash includes the entire final date. The payment poller skips settled
+invoices without loading their ledgers. A tax response can cross a clock
+second without making the estimate look newly changed. Routing and
+assignment choices respect the viewer's locations. Level 7 analysis now
+covers PHP in all 83 page components.
+
+**Local checks.** The final `composer test` passed Pint, PHPStan and
+4,134 tests with 22,238 assertions on SQLite. The frontend built. The
+15-person lab recorded 176.8 ms at the 95th percentile across 465 warm
+requests. Median first request with separate empty caches was 5.2 seconds.
+There is no schema or historical data conversion. If a regression blocks
+use, contain the affected workflow and revert the relevant code together
+with its callers. Keep the access checks and saved audit history intact.
+
+**Walkthrough with fictitious records only.** Use an isolated test company
+with external calls disabled. Do not change the access of real staff.
+
+1. As Finance with two locations, open Finance → Receivables with 26
+   identical $40 balances in one bucket. Verify $1,040 on both pages.
+   Open the last job from page two and follow **Receivables** back.
+   Check page two and the same location. Change location and verify page
+   one, the new total and absence of the other location's jobs.
+2. In a separate Owner session remove that tester's Finance grant at
+   one location. Refresh the tester's open page and notice list. Confirm
+   out-of-scope balances and links disappear. Remove the remaining Finance
+   grant and verify the next protected request is denied. Restore the
+   test grants. Repeat a lost project permission with a reschedule notice.
+3. As a manager open a lead whose ZIP belongs to a location outside the
+   manager's rights. Choose **Change location**. Check that only authorized
+   destinations appear. Submit **Move** without the required reason,
+   verify the error and that the lead stayed put. Cancel with Escape and
+   check focus returns to the trigger. Check assignment and browser Back.
+4. Compare a month-end receipt and a next-day receipt on the job, Finance
+   reports and the cash CSV. Verify only the first appears in the closing
+   month and a reversed receipt contributes zero.
+
+**Still open.** Independent ASVS review, authenticated browser and device
+checks, representative MySQL load, real scheduler and provider timings,
+and Phase 1 recovery and sandbox evidence. The next proposed phase starts
+at Q10. No new navigation, crew replacement policy or production release
+is included.
 
 ## Quality review — Phase 1
 

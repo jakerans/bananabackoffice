@@ -55,13 +55,14 @@ class DeactivateStaffMember
      */
     private function deactivate(User $staff): void
     {
-        if ($staff->isUsableOwner() && User::query()->usableOwners()->count() <= 1) {
-            throw ValidationException::withMessages([
-                'staff' => __('This is the only Owner who can sign in. Make sure another Owner has signed in before deactivating this one.'),
-            ]);
-        }
-
         DB::transaction(function () use ($staff): void {
+            $staff->lockForAccessRemoval();
+            if ($staff->isLastUsableOwner()) {
+                throw ValidationException::withMessages([
+                    'staff' => __('This is the only Owner who can sign in. Make sure another Owner has signed in before deactivating this one.'),
+                ]);
+            }
+
             $wasActive = $staff->isActive();
 
             $staff->forceFill([

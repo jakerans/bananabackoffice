@@ -2,13 +2,12 @@
 
 use App\Enums\Permission;
 use App\Models\Location;
-use App\Models\Project;
 use App\Models\ProjectBalanceAdjustment;
-use App\Models\ProjectInvoice;
 use App\Models\ProjectPayment;
 use App\Support\Access\CurrentLocation;
 use App\Support\Money;
-use App\Support\Projects\Payments;
+use App\Support\Projects\OutstandingBalances;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -16,6 +15,7 @@ use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
+use Livewire\WithPagination;
 
 /**
  * Finance > Receivables (docs/slice-17-customer-payments-plan.md, step 17c;
@@ -26,21 +26,19 @@ use Livewire\Component;
  *
  * Read only: everything is recorded and approved on each job's page.
  */
-new #[Title('Receivables')] class extends Component {
-    /** The groups of final balances, by days since the final invoice went out, with how each is said. */
-    public const array AGES = [
-        'not_due' => 'Not yet due',
-        'late' => 'Late, days 7 to 13',
-        'escalated' => 'Late, days 14 to 29',
-        'collections' => 'Collections, 30 days or more',
-    ];
+return new #[Title('Receivables')] class extends Component {
+    use WithPagination;
 
     #[Url(as: 'location')]
     public string $locationId = '';
 
-    public function mount(): void
+    public function boot(): void
     {
         $this->authorize(Permission::FinanceAccess);
+    }
+
+    public function mount(): void
+    {
         if ($this->locationId === '') {
             $working = app(CurrentLocation::class)->context(Auth::user());
             $this->locationId = $working?->isAllLocations ? 'all' : (string) $working?->location?->id;
@@ -65,7 +63,7 @@ new #[Title('Receivables')] class extends Component {
      */
     private function shownLocationIds(): array
     {
-        $ids = $this->locations->modelKeys();
+        $ids = array_values(array_map('intval', $this->locations->modelKeys()));
 
         return $this->locationId === 'all' ? $ids : array_values(array_filter($ids, fn (int $id): bool => (string) $id === $this->locationId));
     }
@@ -74,81 +72,45 @@ new #[Title('Receivables')] class extends Component {
      * Credits, refunds and write-offs waiting for someone to decide them, at
      * the Locations shown (slice 24, question 8). Decided on each job.
      *
-     * @return Collection<int, ProjectBalanceAdjustment>
+     * @return LengthAwarePaginator<int, ProjectBalanceAdjustment>
      */
     #[Computed]
-    public function adjustmentsWaiting(): Collection
+    public function adjustmentsWaiting(): LengthAwarePaginator
     {
         return ProjectBalanceAdjustment::query()
             ->where('status', ProjectBalanceAdjustment::STATUS_REQUESTED)
             ->whereHas('project', fn (Builder $project) => $project->whereIn('location_id', $this->shownLocationIds()))
             ->with('project')
             ->orderBy('id')
-            ->get();
+            ->paginate(OutstandingBalances::PER_PAGE, pageName: 'adjustmentsPage');
     }
 
-    /**
-     * Where each job with an invoice still owed stands.
-     *
-     * @return \Illuminate\Support\Collection<int, Payments>
-     */
-    #[Computed]
-    public function owed(): \Illuminate\Support\Collection
+    public function updatedLocationId(): void
     {
-        return Project::query()
-            ->whereIn('location_id', $this->shownLocationIds())
-            ->whereHas('invoices', fn (Builder $invoices) => $invoices->whereNull('voided_at'))
-            ->with('location')
-            ->orderBy('id')
-            ->get()
-            ->map(fn (Project $project): Payments => Payments::for($project))
-            ->filter(fn (Payments $payments): bool => $payments->balanceCents() > 0)
-            ->values();
+        foreach (OutstandingBalances::sections() as $key) {
+            $this->resetPage($key.'Page');
+        }
     }
 
-    /**
-     * The final balances still owed, in their groups, the longest owed first.
-     *
-     * @return array<string, \Illuminate\Support\Collection<int, Payments>>
-     */
+    /** @return array<string, array{total: int, rows: LengthAwarePaginator<int, \App\Support\Projects\Payments>}> */
     #[Computed]
-    public function finalByAge(): array
+    public function balances(): array
     {
-        // A list of its own for each group: array_fill_keys would share one.
-        $groups = array_map(fn (): \Illuminate\Support\Collection => collect(), self::AGES);
-
-        foreach ($this->owed->filter(fn (Payments $payments): bool => $payments->hasOpenBalance())->sortByDesc(fn (Payments $payments): int => (int) $payments->daysSinceFinal()) as $payments) {
-            $days = (int) $payments->daysSinceFinal();
-            $key = match (true) {
-                $days >= Payments::COLLECTIONS_DAYS => 'collections',
-                $days >= 14 => 'escalated',
-                $days >= Payments::DUE_DAYS => 'late',
-                default => 'not_due',
-            };
-            $groups[$key]->push($payments);
+        $pages = [];
+        foreach ([...array_keys(OutstandingBalances::AGES), 'deposits'] as $key) {
+            $pages[$key] = (int) $this->getPage($key.'Page');
         }
 
-        return $groups;
-    }
-
-    /**
-     * Deposits invoiced and not yet paid in full, on jobs with no final invoice.
-     *
-     * @return \Illuminate\Support\Collection<int, Payments>
-     */
-    #[Computed]
-    public function depositsOwed(): \Illuminate\Support\Collection
-    {
-        return $this->owed->filter(fn (Payments $payments): bool => $payments->final() === null && $payments->deposit() !== null)->values();
+        return OutstandingBalances::pages($this->locations->whereIn('id', $this->shownLocationIds()), $pages);
     }
 
     /**
      * Cash and check received and waiting for Finance's approval.
      *
-     * @return Collection<int, ProjectPayment>
+     * @return LengthAwarePaginator<int, ProjectPayment>
      */
     #[Computed]
-    public function awaitingApproval(): Collection
+    public function awaitingApproval(): LengthAwarePaginator
     {
         return ProjectPayment::query()
             ->whereHas('project', fn (Builder $project) => $project->whereIn('location_id', $this->shownLocationIds()))
@@ -158,15 +120,22 @@ new #[Title('Receivables')] class extends Component {
             ->with(['project', 'invoice'])
             ->orderBy('received_on')
             ->orderBy('id')
-            ->get();
+            ->paginate(OutstandingBalances::PER_PAGE, pageName: 'approvalsPage');
     }
 }; ?>
 
 <section class="mx-auto flex w-full max-w-5xl flex-col gap-6" data-test="finance-receivables">
     @php
-        $finalByAge = $this->finalByAge;
+        $balances = $this->balances;
+        $deposits = $balances['deposits']['rows'];
         $queue = ['queue' => 'receivables', 'queue_location' => $locationId];
-        $total = collect($finalByAge)->flatten(1)->sum(fn (Payments $payments): int => $payments->balanceCents()) + $this->depositsOwed->sum(fn (Payments $payments): int => $payments->balanceCents());
+        foreach (OutstandingBalances::sections() as $section) {
+            $page = (int) $this->getPage($section.'Page');
+            if ($page > 1) {
+                $queue['queue_'.$section.'Page'] = $page;
+            }
+        }
+        $total = array_sum(array_column($balances, 'total'));
     @endphp
 
     <div class="flex flex-wrap items-end justify-between gap-4">
@@ -192,7 +161,7 @@ new #[Title('Receivables')] class extends Component {
         </div>
     @endif
 
-    @if ($this->awaitingApproval->isNotEmpty())
+    @if ($this->awaitingApproval->total() > 0)
         <div class="flex flex-col gap-4 rounded-xl border border-amber-300 bg-card p-5" data-test="receivables-awaiting">
             <div>
                 <flux:heading size="lg" level="2">{{ __('Cash and check waiting for approval') }}</flux:heading>
@@ -209,11 +178,12 @@ new #[Title('Receivables')] class extends Component {
                     </li>
                 @endforeach
             </ul>
+            {{ $this->awaitingApproval->links() }}
         </div>
     @endif
 
     {{-- Credits, refunds and write-offs to decide (slice 24). Shown only when there are some. --}}
-    @if ($this->adjustmentsWaiting->isNotEmpty())
+    @if ($this->adjustmentsWaiting->total() > 0)
         <div class="flex flex-col gap-4 rounded-xl border border-amber-300 bg-card p-5" data-test="receivables-adjustments">
             <div>
                 <flux:heading size="lg" level="2">{{ __('Credits, refunds and write-offs waiting for approval') }}</flux:heading>
@@ -231,18 +201,19 @@ new #[Title('Receivables')] class extends Component {
                     </li>
                 @endforeach
             </ul>
+            {{ $this->adjustmentsWaiting->links() }}
         </div>
     @endif
 
-    @foreach (self::AGES as $key => $label)
+    @foreach (OutstandingBalances::AGES as $key => $label)
         @php
-            $group = $finalByAge[$key];
+            $group = $balances[$key]['rows'];
         @endphp
 
         <div wire:key="receivables-{{ $key }}" class="flex flex-col gap-4 rounded-xl border {{ $key === 'collections' ? 'border-rose-300' : 'border-zinc-200' }} bg-card p-5" data-test="receivables-{{ $key }}">
             <div class="flex flex-wrap items-start justify-between gap-3">
                 <flux:heading size="lg" level="2">{{ __($label) }}</flux:heading>
-                <span class="font-nav font-bold tabular-nums text-ink">{{ Money::format($group->sum(fn (Payments $payments): int => $payments->balanceCents())) }}</span>
+                <span class="font-nav font-bold tabular-nums text-ink">{{ Money::format($balances[$key]['total']) }}</span>
             </div>
 
             @if ($group->isEmpty())
@@ -277,6 +248,7 @@ new #[Title('Receivables')] class extends Component {
                         </li>
                     @endforeach
                 </ul>
+                {{ $group->links() }}
             @endif
         </div>
     @endforeach
@@ -285,14 +257,14 @@ new #[Title('Receivables')] class extends Component {
     <div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="receivables-deposits">
         <div class="flex flex-wrap items-start justify-between gap-3">
             <flux:heading size="lg" level="2">{{ __('Deposits not yet paid') }}</flux:heading>
-            <span class="font-nav font-bold tabular-nums text-ink">{{ Money::format($this->depositsOwed->sum(fn (Payments $payments): int => $payments->balanceCents())) }}</span>
+            <span class="font-nav font-bold tabular-nums text-ink">{{ Money::format($balances['deposits']['total']) }}</span>
         </div>
 
-        @if ($this->depositsOwed->isEmpty())
+        @if ($deposits->isEmpty())
             <flux:text class="text-sm">{{ __('Nothing here.') }}</flux:text>
         @else
             <ul class="flex flex-col divide-y divide-zinc-200">
-                @foreach ($this->depositsOwed as $owed)
+                @foreach ($deposits as $owed)
                     <li wire:key="deposit-owed-{{ $owed->project->id }}" class="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0" data-test="deposit-owed">
                         <div class="flex min-w-0 flex-1 flex-col">
                             <flux:link :href="route('projects.show', ['project' => $owed->project, ...$queue]).'#project-step-payments'" wire:navigate class="font-semibold">{{ $owed->project->title }} · {{ __('Review deposit') }}</flux:link>
@@ -303,6 +275,7 @@ new #[Title('Receivables')] class extends Component {
                     </li>
                 @endforeach
             </ul>
+            {{ $deposits->links() }}
         @endif
     </div>
 </section>

@@ -34,7 +34,7 @@ use Livewire\Component;
  * the option the customer chooses to the agreement, to be signed there
  * (docs/slice-33-agreement-plan.md, step 33b).
  */
-new #[Title('Your estimate')] #[Layout('layouts::presentation')] class extends Component {
+return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class extends Component {
     #[Locked]
     public int $leadId;
 

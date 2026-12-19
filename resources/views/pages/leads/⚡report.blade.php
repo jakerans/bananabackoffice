@@ -34,7 +34,7 @@ use Livewire\Component;
  * Lead page do, through the same rules, and is saved whole or not at all. For
  * the salesperson whose appointment it is, or a manager.
  */
-new #[Title('After-action report')] class extends Component {
+return new #[Title('After-action report')] class extends Component {
     /** What an estimate in the report starts with. */
     private const array BLANK = ['presented' => false, 'result' => '', 'optionId' => '', 'soldAmount' => '', 'ambassadorTier' => 'none', 'ambassadorDiscount' => '', 'ambassadorItems' => [], 'ambassadorReason' => '', 'lossReasonId' => '', 'lostTo' => '', 'objectionId' => '', 'note' => ''];
 

@@ -21,7 +21,7 @@ use Livewire\Component;
  * status its owner chose, and who has not submitted. For the Owner and
  * Leadership.
  */
-new #[Title('Leadership Scorecards')] class extends Component {
+return new #[Title('Leadership Scorecards')] class extends Component {
     #[Url(as: 'week')]
     public string $week = '';
 
@@ -59,7 +59,7 @@ new #[Title('Leadership Scorecards')] class extends Component {
 
             return [
                 'location' => $location,
-                'owners' => ScorecardOwnership::owners($location)->pluck('name')->join(', '),
+                'owners' => ScorecardOwnership::owners($location)->pluck('name')->implode(', '),
                 'scorecard' => $scorecard,
                 'overdue' => $scorecard === null && ScorecardWeek::isOverdue($location, $monday),
                 'lines' => $lines,

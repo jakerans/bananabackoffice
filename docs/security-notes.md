@@ -458,10 +458,16 @@ lockout, only confusion.
 Only by sending the request by hand; the selector is not offered. Harmless, because
 there is nothing to see and the Owner has access everywhere anyway.
 
-**16. Two Owners removing each other's Owner role at the same instant might both
-succeed.**
-The check and the change are not locked together. Suspected from reading the code;
-not reproduced. It needs two Owners acting within the same fraction of a second.
+**16. Competing removals of the last usable Owner — addressed in Q06.**
+Revocation and deactivation now lock the staff and Owner rows before
+rechecking current grants and sign-in eligibility in the same transaction.
+The first write serializes SQLite writers. MySQL locks the matching rows.
+The existing queue retry and cleanup rules still apply. Separate processes
+race two revocations and a revocation against deactivation in
+[OwnerContinuityTest](../tests/Feature/Actions/Staff/OwnerContinuityTest.php).
+Exactly one change must succeed and one usable Owner must remain. Stale
+submissions, repeated removals and a failure after the audit insert are
+covered by [StaffAuditEventsTest](../tests/Feature/Audit/StaffAuditEventsTest.php).
 
 **Rules about a grant's scope live in application code.**
 The database now prevents duplicate grants, but "a location grant must name a

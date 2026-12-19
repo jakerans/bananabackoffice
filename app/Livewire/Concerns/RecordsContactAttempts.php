@@ -56,7 +56,7 @@ trait RecordsContactAttempts
         $this->attemptOccurredAt = now()->setTimezone(config('app.display_timezone'))->format('Y-m-d\TH:i');
         $this->attemptChannel = ContactAttemptChannel::Phone->value;
         $this->attemptDirection = ContactAttemptDirection::Outbound->value;
-        $this->attemptNumber = (string) ($lead->contact?->phone ?? $lead->inquiry_phone);
+        $this->attemptNumber = (string) ($lead->contact->phone ?? $lead->inquiry_phone);
         $this->attemptDurationSeconds = null;
         $this->attemptAnswered = false;
         $this->attemptConnected = false;

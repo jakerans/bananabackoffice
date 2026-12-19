@@ -25,7 +25,7 @@ use Livewire\Component;
  * Whether the customer was emailed their copy, and "Email again" for whoever
  * may sign for the Lead (slice 36, step 36a; decision 214).
  */
-new #[Title('Signed agreement')] #[Layout('layouts::presentation')] class extends Component {
+return new #[Title('Signed agreement')] #[Layout('layouts::presentation')] class extends Component {
     #[Locked]
     public int $leadId;
 

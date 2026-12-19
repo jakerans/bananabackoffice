@@ -5,6 +5,7 @@ use App\Livewire\ReportPage;
 use App\Support\Money;
 use App\Support\Reports\MarketingReport;
 use App\Support\Reports\MarketingReportRow;
+use Illuminate\Support\Facades\Lang;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
@@ -19,7 +20,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * and speed to lead and connection rate from the call attempts. Every table
  * downloads as a spreadsheet of figures.
  */
-new #[Title('Marketing reports')] class extends ReportPage {
+return new #[Title('Marketing reports')] class extends ReportPage {
     protected function centerPermission(): Permission
     {
         return Permission::MarketingAccess;
@@ -77,7 +78,7 @@ new #[Title('Marketing reports')] class extends ReportPage {
      * The figures in each table, in order: the column's name, and the
      * figure as shown and as downloaded.
      *
-     * @return array<string, array{label: string, show: Closure(MarketingReportRow): string, cell: Closure(MarketingReportRow): string|int}>
+     * @return array<string, array{label: string, show: Closure(MarketingReportRow): string, cell: Closure(MarketingReportRow): (string|int)}>
      */
     public function columns(): array
     {
@@ -85,18 +86,18 @@ new #[Title('Marketing reports')] class extends ReportPage {
         $money = fn (?int $cents): string => $cents === null ? '—' : Money::format($cents);
 
         return [
-            'spend' => ['label' => __('Spend'), 'show' => fn (MarketingReportRow $r): string => $money($r->spendCents), 'cell' => fn (MarketingReportRow $r): string => self::dollarsCell($r->spendCents)],
-            'leads' => ['label' => __('Leads'), 'show' => fn (MarketingReportRow $r): string => (string) $r->leads, 'cell' => fn (MarketingReportRow $r): int => $r->leads],
-            'cpl' => ['label' => __('Cost per lead'), 'show' => fn (MarketingReportRow $r): string => $money($r->costPerLeadCents()), 'cell' => fn (MarketingReportRow $r): string => self::dollarsCell($r->costPerLeadCents())],
-            'connection' => ['label' => __('Connection rate'), 'show' => fn (MarketingReportRow $r): string => $percent($r->connectionRate()), 'cell' => fn (MarketingReportRow $r): string => self::percentCell($r->connectionRate())],
-            'appointments' => ['label' => __('Appointments'), 'show' => fn (MarketingReportRow $r): string => (string) $r->appointments, 'cell' => fn (MarketingReportRow $r): int => $r->appointments],
-            'booking' => ['label' => __('Booking rate'), 'show' => fn (MarketingReportRow $r): string => $percent($r->bookingRate()), 'cell' => fn (MarketingReportRow $r): string => self::percentCell($r->bookingRate())],
-            'cpa' => ['label' => __('Cost per appointment'), 'show' => fn (MarketingReportRow $r): string => $money($r->costPerAppointmentCents()), 'cell' => fn (MarketingReportRow $r): string => self::dollarsCell($r->costPerAppointmentCents())],
-            'sales' => ['label' => __('Sales'), 'show' => fn (MarketingReportRow $r): string => (string) $r->sales, 'cell' => fn (MarketingReportRow $r): int => $r->sales],
-            'close' => ['label' => __('Close Rate'), 'show' => fn (MarketingReportRow $r): string => $percent($r->closeRate()), 'cell' => fn (MarketingReportRow $r): string => self::percentCell($r->closeRate())],
-            'cps' => ['label' => __('Cost per sale'), 'show' => fn (MarketingReportRow $r): string => $money($r->costPerSaleCents()), 'cell' => fn (MarketingReportRow $r): string => self::dollarsCell($r->costPerSaleCents())],
-            'sold' => ['label' => __('Sold revenue'), 'show' => fn (MarketingReportRow $r): string => Money::format($r->soldCents), 'cell' => fn (MarketingReportRow $r): string => self::dollarsCell($r->soldCents)],
-            'return' => ['label' => __('Return on spend'), 'show' => fn (MarketingReportRow $r): string => $r->returnCents() === null ? '—' : __(':amount per $1', ['amount' => Money::format($r->returnCents())]), 'cell' => fn (MarketingReportRow $r): string => self::dollarsCell($r->returnCents())],
+            'spend' => ['label' => Lang::string('Spend'), 'show' => fn (MarketingReportRow $r): string => $money($r->spendCents), 'cell' => fn (MarketingReportRow $r): string => self::dollarsCell($r->spendCents)],
+            'leads' => ['label' => Lang::string('Leads'), 'show' => fn (MarketingReportRow $r): string => (string) $r->leads, 'cell' => fn (MarketingReportRow $r): int => $r->leads],
+            'cpl' => ['label' => Lang::string('Cost per lead'), 'show' => fn (MarketingReportRow $r): string => $money($r->costPerLeadCents()), 'cell' => fn (MarketingReportRow $r): string => self::dollarsCell($r->costPerLeadCents())],
+            'connection' => ['label' => Lang::string('Connection rate'), 'show' => fn (MarketingReportRow $r): string => $percent($r->connectionRate()), 'cell' => fn (MarketingReportRow $r): string => self::percentCell($r->connectionRate())],
+            'appointments' => ['label' => Lang::string('Appointments'), 'show' => fn (MarketingReportRow $r): string => (string) $r->appointments, 'cell' => fn (MarketingReportRow $r): int => $r->appointments],
+            'booking' => ['label' => Lang::string('Booking rate'), 'show' => fn (MarketingReportRow $r): string => $percent($r->bookingRate()), 'cell' => fn (MarketingReportRow $r): string => self::percentCell($r->bookingRate())],
+            'cpa' => ['label' => Lang::string('Cost per appointment'), 'show' => fn (MarketingReportRow $r): string => $money($r->costPerAppointmentCents()), 'cell' => fn (MarketingReportRow $r): string => self::dollarsCell($r->costPerAppointmentCents())],
+            'sales' => ['label' => Lang::string('Sales'), 'show' => fn (MarketingReportRow $r): string => (string) $r->sales, 'cell' => fn (MarketingReportRow $r): int => $r->sales],
+            'close' => ['label' => Lang::string('Close Rate'), 'show' => fn (MarketingReportRow $r): string => $percent($r->closeRate()), 'cell' => fn (MarketingReportRow $r): string => self::percentCell($r->closeRate())],
+            'cps' => ['label' => Lang::string('Cost per sale'), 'show' => fn (MarketingReportRow $r): string => $money($r->costPerSaleCents()), 'cell' => fn (MarketingReportRow $r): string => self::dollarsCell($r->costPerSaleCents())],
+            'sold' => ['label' => Lang::string('Sold revenue'), 'show' => fn (MarketingReportRow $r): string => Money::format($r->soldCents), 'cell' => fn (MarketingReportRow $r): string => self::dollarsCell($r->soldCents)],
+            'return' => ['label' => Lang::string('Return on spend'), 'show' => fn (MarketingReportRow $r): string => $r->returnCents() === null ? '—' : __(':amount per $1', ['amount' => Money::format($r->returnCents())]), 'cell' => fn (MarketingReportRow $r): string => self::dollarsCell($r->returnCents())],
         ];
     }
 
@@ -110,18 +111,18 @@ new #[Title('Marketing reports')] class extends ReportPage {
 
         return match ($table) {
             'months' => $this->csv('marketing-by-month', [
-                [__('Month'), ...array_map(fn (array $column): string => $column['label'], array_values($this->columns()))],
+                [Lang::string('Month'), ...array_map(fn (array $column): string => $column['label'], array_values($this->columns()))],
                 ...collect($this->byMonth)->map(fn (MarketingReportRow $figures, string $month): array => [$month, ...array_map(fn (array $column): string|int => ($column['cell'])($figures), array_values($this->columns()))])->values(),
             ]),
             'speed' => $this->csv('speed-to-lead', [
-                [__('First call'), __('Leads')],
+                [Lang::string('First call'), Lang::string('Leads')],
                 ...collect($this->report->speedToLead()['bands'])->map(fn (int $count, string $band): array => [$band, $count])->values(),
-                [__('Never called'), $this->report->speedToLead()['never']],
+                [Lang::string('Never called'), $this->report->speedToLead()['never']],
             ]),
             default => $this->csv($this->grouping === MarketingReport::BY_MARKETING_SOURCE ? 'marketing-by-marketing-source' : 'marketing-by-lead-source', [
-                [$this->grouping === MarketingReport::BY_MARKETING_SOURCE ? __('Marketing Source') : __('Lead Source'), ...$header],
+                [$this->grouping === MarketingReport::BY_MARKETING_SOURCE ? Lang::string('Marketing Source') : Lang::string('Lead Source'), ...$header],
                 ...$this->rows->map(fn (MarketingReportRow $source): array => $row($source->source, $source))->values(),
-                $row(__('Total'), $this->total),
+                $row(Lang::string('Total'), $this->total),
             ]),
         };
     }

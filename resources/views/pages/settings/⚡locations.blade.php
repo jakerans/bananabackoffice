@@ -29,7 +29,7 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
-new #[Title('Locations')] class extends Component {
+return new #[Title('Locations')] class extends Component {
     public string $name = '';
 
     /** A new Location's time zone, chosen when it is added so it is never left on the default by mistake (decision 224). */

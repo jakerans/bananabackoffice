@@ -4,7 +4,6 @@ namespace App\Support\Attention;
 
 use App\Enums\Permission;
 use App\Models\AttentionItem;
-use App\Models\Location;
 use App\Models\User;
 use Illuminate\Support\Collection;
 
@@ -40,10 +39,11 @@ final class AttentionList
             $query->whereIn('location_id', $user->locationsWhere(Permission::ManageProjects)->modelKeys());
         }
 
-        $locations = Location::query()->get();
+        if ($scope === self::COMPANY) {
+            abort_unless($user->hasPermissionAcrossAllLocations(Permission::CompanyOverviewAccess), 403);
+        }
 
-        return $query->get()
-            ->filter(fn (AttentionItem $item): bool => Visibility::allows($user, $item, $locations))
+        return Visibility::visibleTo($user, $query->get())
             ->groupBy(fn (AttentionItem $item): string => $item->rule.'|'.$item->subject_key)
             ->map(fn (Collection $items): array => self::row($items, $user))
             ->sortBy([
