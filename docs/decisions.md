@@ -5185,12 +5185,17 @@ The suggestion does not change assignment, calling hours or who may act.
 
 ## PaintScout v2 estimating direction (2026-12-19)
 
-Jacob chose the updated PaintScout estimate builder, presentation and work
-order workflow as the reference for Banana. Replace the copy-based option
-creation experience with PaintScout's selectable extras. Match option
-behavior first, then refine the Banana experience. This changes the direction
-of decision 204, points 1 and 2. The implementation and transition questions
-are in the [review](review/current.md). Existing agreements remain unchanged.
+Jacob wants the entire estimating experience to look and feel exactly like
+PaintScout v2. A rep who uses PaintScout should be able to start an estimate,
+build scope, present it and open the work order on the first visit without
+retraining. Match the screen layout, visual hierarchy, control positions,
+wording, defaults, interaction order and feedback. Keep Banana's identity and
+business safeguards. Defer design changes until that familiarity is verified.
+
+Replace copy-based option creation with PaintScout's selectable extras.
+This changes the direction of decision 204, points 1 and 2. Existing
+agreements stay fixed. The [review](review/current.md) covers remaining
+decisions on open quotes and financial records.
 
 ## Future decisions already constrained by the brief
 

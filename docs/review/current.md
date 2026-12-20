@@ -12,9 +12,27 @@ the restore drill waits until later (decision 217). The plan:
 
 ## PaintScout v2 and Banana estimating — 2026-12-19
 
-Jacob chose [PaintScout-style option creation](../decisions.md#paintscout-v2-estimating-direction-2026-12-19)
-for Banana. The workflow review is complete. Implementation is waiting on two
-decisions under the [collaboration agreement](../collaboration.md#the-workflow).
+Jacob wants [the full PaintScout v2 experience](../decisions.md#paintscout-v2-estimating-direction-2026-12-19)
+from the first screen through presentation and work order. Implementation
+awaits two decisions under the [collaboration agreement](../collaboration.md#the-workflow).
+
+### First-use test
+
+Give a PaintScout rep a fictitious bedroom job with optional doors. Without
+a tour, can they follow their usual steps in Banana and find each control
+where they expect it? Compare both applications at matching desktop and
+tablet sizes. Record any detour, missing control or unexpected result.
+
+- Start with New Estimate, choose the type and template, then find the
+  document, Details sidebar, Save and Estimate actions in familiar positions.
+- Switch Area View and Substrate View. Enter dimensions and rates, make the
+  doors optional from the row menu, then reverse it. Check the same labels,
+  defaults, focus, dialog sequence, totals and return position.
+- Use Preview/Accept, add and remove the doors, find Terms, then Exit Preview.
+  Open Work Order on the same estimate and locate crew notes, products and hours.
+
+A blind preference win alone cannot pass the review if a rep has to relearn
+a step. Compare actual screens and interactions before proposing refinements.
 
 ### What we verified in Banana's PaintScout account
 
