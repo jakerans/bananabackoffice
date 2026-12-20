@@ -108,6 +108,7 @@ class SignAgreement
         ?int $expectedVersion = null,
         ?array $reviewedScope = null,
         ?int $appointmentId = null,
+        ?string $reviewedVersion = null,
     ): Agreement {
         Gate::forUser($actor)->authorize('manageProposals', $lead);
 
@@ -124,21 +125,30 @@ class SignAgreement
         $lines = self::signatureLines($signature);
         $agreement = null;
 
-        $this->changeLeadLifecycle->handle($lead, $expectedVersion, function () use ($lead, $estimate, $option, $signerName, $lines, $actor, $ip, $userAgent, $reviewedScope, $appointmentId, &$agreement): bool {
+        $this->changeLeadLifecycle->handle($lead, $expectedVersion, function () use ($lead, $estimate, $option, $signerName, $lines, $actor, $ip, $userAgent, $reviewedScope, $appointmentId, $reviewedVersion, &$agreement): bool {
             $wording = AgreementWording::current() ?? throw ValidationException::withMessages([
                 'signature' => __('There is no agreement wording yet. The Owner adds it in Pricing Settings.'),
             ]);
 
             // Read as they are now; the Lead's row is claimed, so nothing else can sell it meanwhile.
-            $estimate = Estimate::query()->with(['options', 'discounts', 'proposal'])->findOrFail($estimate->id);
+            $estimate = Estimate::query()->with(['options', 'discounts', 'proposal'])->lockForUpdate()->findOrFail($estimate->id);
             $option = $estimate->options->firstWhere('id', $option->id);
 
             if ($estimate->lead_id !== $lead->id || $option === null) {
                 throw ValidationException::withMessages(['signature' => __('This option is not part of this lead\'s estimate.')]);
             }
 
+            if ($estimate->archived_at !== null) {
+                throw ValidationException::withMessages(['signature' => __('This estimate is archived.')]);
+            }
+
             if ($reviewedScope !== null && $estimate->presentationScope() !== $reviewedScope) {
                 throw ValidationException::withMessages(['signature' => __('The project scope changed. Reload this agreement and review the updated scope before signing.')]);
+            }
+
+            $option->setRelation('estimate', $estimate);
+            if ($reviewedVersion !== null && $option->scopeVersion() !== $reviewedVersion) {
+                throw ValidationException::withMessages(['signature' => __('The work or price changed. Reload this agreement and review it before signing.')]);
             }
 
             if ($option->total_cents <= 0) {

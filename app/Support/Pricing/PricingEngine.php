@@ -79,7 +79,7 @@ class PricingEngine
         $taxCents = (int) round($taxableCents * (float) ($estimate->taxPercent ?? 0) / 100);
 
         $optionalCents = array_sum(array_map(fn (PricedArea $area): int => $area->optionalCents, $areas))
-            + array_sum(array_map(fn (PricedLineItem $item): int => $item->isCounted ? 0 : $item->priceCents, $lineItems));
+            + array_sum(array_map(fn (PricedLineItem $item): int => $item->isCounted || $item->input->isArchived ? 0 : $item->priceCents, $lineItems));
 
         return new PricedEstimate(
             areas: $areas,
@@ -103,7 +103,7 @@ class PricingEngine
     {
         $measurements = AreaMeasurements::of($area);
         $surfaces = array_map(
-            fn (SurfaceInput $surface): PricedSurface => $this->priceSurface($surface, $measurements, $hourlyRateCents, ! $area->isOptional),
+            fn (SurfaceInput $surface): PricedSurface => $this->priceSurface($surface, $measurements, $hourlyRateCents, ! $area->isOptional && ! $area->isArchived),
             $area->surfaces,
         );
 
@@ -117,7 +117,7 @@ class PricingEngine
             prepHours: array_sum(array_map(fn (PricedSurface $surface): float => $surface->prepHours, $counted)),
             workCents: array_sum(array_map(fn (PricedSurface $surface): int => $surface->workCents, $counted)),
             materialsCents: array_sum(array_map(fn (PricedSurface $surface): int => $surface->materialsCents, $counted)),
-            optionalCents: array_sum(array_map(fn (PricedSurface $surface): int => $surface->isCounted ? 0 : $surface->totalCents(), $surfaces)),
+            optionalCents: $area->isArchived ? 0 : array_sum(array_map(fn (PricedSurface $surface): int => $surface->isCounted || $surface->input->isArchived ? 0 : $surface->totalCents(), $surfaces)),
         );
     }
 
@@ -141,7 +141,7 @@ class PricingEngine
                 workCents: (int) round($amount * $value * 100),
                 gallons: 0.0,
                 materialsCents: 0,
-                isCounted: $areaCounts && ! $surface->isOptional,
+                isCounted: $areaCounts && ! $surface->isOptional && ! $surface->isArchived,
             );
         }
 
@@ -160,7 +160,7 @@ class PricingEngine
             workCents: (int) round(($hours + $prepHours) * $hourlyRate),
             gallons: $gallons,
             materialsCents: $materialsCents,
-            isCounted: $areaCounts && ! $surface->isOptional,
+            isCounted: $areaCounts && ! $surface->isOptional && ! $surface->isArchived,
         );
     }
 
@@ -205,7 +205,7 @@ class PricingEngine
                 : $hours * (($item->hourlyRateCents ?? $hourlyRateCents) / 100);
         }
 
-        return new PricedLineItem($item, $hours, (int) ceil($dollars) * 100, ! $item->isOptional);
+        return new PricedLineItem($item, $hours, (int) ceil($dollars) * 100, ! $item->isOptional && ! $item->isArchived);
     }
 
     private function discountCents(DiscountInput $discount, int $discountableCents): int

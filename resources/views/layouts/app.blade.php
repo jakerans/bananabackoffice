@@ -1,6 +1,7 @@
 @inject('shell', \App\Support\Navigation\Shell::class)
 
 @php
+    $estimating = request()->routeIs('leads.estimate');
     $currentDestination = $shell->currentDestination();
     $centers = $shell->centers();
     $externalSurfaces = $shell->externalSurfaces();
@@ -56,8 +57,14 @@
                     <x-shell.navigation :$centers :$externalSurfaces :current="$currentDestination" :$shell />
                 </div>
             </aside>
-            <main id="main-content" tabindex="-1" data-table-scroll-label="{{ __('Scrollable table. Use the left and right arrow keys to see more columns.') }}" class="min-w-0 px-4 py-5 outline-none sm:px-6 lg:px-8 lg:py-6 print:p-0">
-                <x-shell.orientation :shell="$shell" :destination="$currentDestination" :page-title="(string) ($title ?? '')" />
+            <main id="main-content" tabindex="-1" data-table-scroll-label="{{ __('Scrollable table. Use the left and right arrow keys to see more columns.') }}" @class(['min-w-0 outline-none print:p-0', 'bg-slate-50' => $estimating, 'px-4 py-5 sm:px-6 lg:px-8 lg:py-6' => ! $estimating])>
+                @if ($estimating)
+                    <div class="bg-white px-4 pt-2 sm:px-6 [&_nav]:mx-0 [&_nav]:mb-0">
+                        <x-shell.orientation :shell="$shell" :destination="$currentDestination" :page-title="(string) ($title ?? '')" />
+                    </div>
+                @else
+                    <x-shell.orientation :shell="$shell" :destination="$currentDestination" :page-title="(string) ($title ?? '')" />
+                @endif
                 {{ $slot }}
             </main>
         </div>

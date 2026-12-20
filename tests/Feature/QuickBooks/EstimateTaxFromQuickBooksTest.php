@@ -4,8 +4,10 @@ use App\Actions\Agreements\SignAgreement;
 use App\Actions\Audit\RecordAuditEvent;
 use App\Actions\Estimates\ChangeEstimateDeposit;
 use App\Actions\Estimates\ChangeEstimateDiscounts;
+use App\Actions\Estimates\ChangeEstimateScope;
 use App\Actions\Estimates\RepriceEstimate;
 use App\Actions\Estimates\SaveEstimateArea;
+use App\Actions\Estimates\SaveEstimateLineItem;
 use App\Actions\Estimates\SaveEstimateOption;
 use App\Actions\Estimates\SaveEstimateSurface;
 use App\Actions\Estimates\StartEstimate;
@@ -292,6 +294,12 @@ function fakeQuickBooksCompany(): ArrayObject
                 'TxnTaxDetail' => ['TotalTax' => $tax, 'TaxLine' => $parts],
             ];
 
+            if (isset($company['beforeEstimateReply'])) {
+                $beforeReply = $company['beforeEstimateReply'];
+                unset($company['beforeEstimateReply']);
+                $beforeReply();
+            }
+
             return $accepted(['Estimate' => $company['estimates'][$id]]);
         }
 
@@ -361,6 +369,53 @@ test('sent again, an option keeps its one QuickBooks estimate, and a new option 
         ->and($this->quickBooks['customers'])->toHaveCount(1)
         // The rate did not change, so it is not recorded a second time.
         ->and(AuditEvent::query()->where('action', AuditAction::LeadEstimateTaxFromQuickbooks)->count())->toBe(1);
+});
+
+test('adding and removing an extra reprices the same QuickBooks estimate even within one second', function () {
+    $this->freezeTime();
+    $estimate = pricedEstimate();
+    $option = $estimate->options()->sole();
+    $extra = app(SaveEstimateLineItem::class)->handle($estimate, $option, null, [
+        'name' => 'Doors', 'pricing' => 'price', 'price' => '290', 'scope_status' => 'optional',
+    ], $this->sam);
+    $sync = app(SyncEstimateToQuickBooks::class);
+    $sync->handle($estimate->refresh(), $this->sam);
+    $id = $option->refresh()->quickbooks_estimate_id;
+    expect($this->quickBooks['estimates'][$id]['Line'][0]['Amount'])->toEqual(352);
+
+    // QuickBooks rounds each jurisdiction separately (slice 38). The quote rounds once.
+    foreach ([[[$extra->scopeKey()], 642, 69457, 69456], [[], 352, 38082, 38082]] as [$selection, $amount, $remoteTotal, $localTotal]) {
+        app(ChangeEstimateScope::class)->saveSelection($estimate->refresh(), $option, $selection, $this->sam, $option->fresh()->scopeVersion());
+        expect($sync->bringUpToDate($estimate->refresh(), $this->sam))->toBeNull()
+            ->and($this->quickBooks['estimates'])->toHaveCount(1)
+            ->and($this->quickBooks['estimates'][$id]['Line'][0]['Amount'])->toEqual($amount)
+            ->and($option->refresh()->quickbooks_estimate_id)->toBe($id)
+            ->and($option->quickbooks_total_cents)->toBe($remoteTotal)
+            ->and($option->total_cents)->toBe($localTotal);
+    }
+});
+
+test('a selection changed during a tax request keeps the remote identity but waits for a fresh combined price', function () {
+    $this->freezeTime();
+    $estimate = pricedEstimate();
+    $option = $estimate->options()->sole();
+    $extra = app(SaveEstimateLineItem::class)->handle($estimate, $option, null, [
+        'name' => 'Doors', 'pricing' => 'price', 'price' => '290', 'scope_status' => 'optional',
+    ], $this->sam);
+    $this->quickBooks['beforeEstimateReply'] = function () use ($estimate, $option, $extra): void {
+        app(ChangeEstimateScope::class)->saveSelection($estimate, $option, [$extra->scopeKey()], $this->sam, $option->fresh()->scopeVersion());
+    };
+    $sync = app(SyncEstimateToQuickBooks::class);
+    expect($sync->bringUpToDate($estimate, $this->sam))->toContain('The estimate changed')
+        ->and($estimate->refresh()->quickbooks_tax_at)->toBeNull()
+        ->and($option->refresh()->quickbooks_synced_at)->toBeNull()
+        ->and($option->total_cents)->toBe(64200);
+    $id = $option->quickbooks_estimate_id;
+    expect($this->quickBooks['estimates'][$id]['Line'][0]['Amount'])->toEqual(352)
+        ->and($sync->bringUpToDate($estimate, $this->sam))->toBeNull()
+        ->and($this->quickBooks['estimates'])->toHaveCount(1)
+        ->and($this->quickBooks['estimates'][$id]['Line'][0]['Amount'])->toEqual(642)
+        ->and(SyncEstimateToQuickBooks::isBehind($estimate->refresh()))->toBeFalse();
 });
 
 test('an unconfirmed QuickBooks lookup does not mean the estimate was deleted', function (string $problem) {

@@ -116,6 +116,10 @@ class RecordProposalResult
             throw ValidationException::withMessages([$field => __('This estimate belongs to another lead.')]);
         }
 
+        if ($proposal->estimate?->archived_at !== null) {
+            throw ValidationException::withMessages([$field => __('This estimate is archived.')]);
+        }
+
         if ($result === null) {
             throw ValidationException::withMessages([$field => __('Say whether it is sold, lost or still pending.')]);
         }

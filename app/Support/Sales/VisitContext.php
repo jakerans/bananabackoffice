@@ -34,6 +34,7 @@ final class VisitContext
 
     public static function fromEstimateQuery(Lead $lead, Estimate $estimate): ?int
     {
+        abort_if($estimate->archived_at !== null, 404);
         $requested = self::fromQuery($lead);
         $resolved = self::estimateVisit($lead, $estimate, $requested);
         abort_if($requested !== null && $requested !== $resolved, 404);
@@ -48,7 +49,7 @@ final class VisitContext
      */
     public static function estimateVisit(Lead $lead, Estimate $estimate, ?int $preferred = null): ?int
     {
-        if ($estimate->lead_id !== $lead->id || $estimate->location_id !== $lead->location_id) {
+        if ($estimate->archived_at !== null || $estimate->lead_id !== $lead->id || $estimate->location_id !== $lead->location_id) {
             return null;
         }
 

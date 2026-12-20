@@ -78,6 +78,9 @@ enum AuditAction: string
     case LeadEstimateRepriced = 'lead.estimate_repriced';
     case LeadEstimateTaxFromQuickbooks = 'lead.estimate_tax_from_quickbooks';
     case LeadEstimateDepositChanged = 'lead.estimate_deposit_changed';
+    case LeadEstimateNoteChanged = 'lead.estimate_note_changed';
+    case LeadEstimateScopeChanged = 'lead.estimate_scope_changed';
+    case LeadEstimateProductsSwapped = 'lead.estimate_products_swapped';
     case LeadMarkedLost = 'lead.marked_lost';
     case LeadLostUndone = 'lead.lost_undone';
     case ProjectCreated = 'project.created';

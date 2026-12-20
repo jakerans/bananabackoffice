@@ -15,6 +15,7 @@ use Illuminate\Support\Carbon;
  * or color samples (docs/slice-31-estimating-plan.md, step 31c).
  *
  * @property int $id
+ * @property string $scope_status
  * @property int $estimate_option_id
  * @property int|null $line_item_template_id
  * @property string $name
@@ -37,6 +38,16 @@ class EstimateLineItem extends Model
     /** @use HasFactory<EstimateLineItemFactory> */
     use HasFactory;
 
+    public function scopeKey(): string
+    {
+        return 'item:'.$this->id;
+    }
+
+    public function isIncluded(): bool
+    {
+        return in_array($this->scope_status, ['included', 'added'], true);
+    }
+
     /**
      * Get the attributes that should be cast.
      *
@@ -58,14 +69,14 @@ class EstimateLineItem extends Model
     }
 
     /**
-     * @param  bool  $leftOut  Priced, and left out of the total: a closet of an option whose closets are taken out.
+     * @param  bool  $leftOut  Keep the work priced without including it in the quote.
      */
     public function toInput(bool $leftOut = false): LineItemInput
     {
         return match ($this->pricing) {
-            LineItemPricing::Hours => new LineItemInput($this->name, hours: $this->hours ?? '0', hourlyRateCents: $this->hourly_rate_cents, isOptional: $leftOut),
-            LineItemPricing::Price => new LineItemInput($this->name, hours: $this->hours, priceCents: $this->price_cents ?? 0, isOptional: $leftOut),
-            LineItemPricing::Quantity => new LineItemInput($this->name, quantity: $this->quantity ?? '0', hoursEach: $this->hours_each ?? '0', priceEachCents: $this->price_each_cents ?? 0, isOptional: $leftOut),
+            LineItemPricing::Hours => new LineItemInput($this->name, hours: $this->hours ?? '0', hourlyRateCents: $this->hourly_rate_cents, isOptional: $leftOut, isArchived: $this->scope_status === 'archived'),
+            LineItemPricing::Price => new LineItemInput($this->name, hours: $this->hours, priceCents: $this->price_cents ?? 0, isOptional: $leftOut, isArchived: $this->scope_status === 'archived'),
+            LineItemPricing::Quantity => new LineItemInput($this->name, quantity: $this->quantity ?? '0', hoursEach: $this->hours_each ?? '0', priceEachCents: $this->price_each_cents ?? 0, isOptional: $leftOut, isArchived: $this->scope_status === 'archived'),
         };
     }
 

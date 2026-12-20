@@ -257,7 +257,7 @@ class Lead extends Model
      */
     public function estimates(): HasMany
     {
-        return $this->hasMany(Estimate::class)->latest('id');
+        return $this->hasMany(Estimate::class)->whereNull('estimates.archived_at')->latest('id');
     }
 
     /**
@@ -438,7 +438,7 @@ class Lead extends Model
      */
     public function proposals(): HasMany
     {
-        return $this->hasMany(Proposal::class)->orderBy('id');
+        return $this->hasMany(Proposal::class)->unarchived()->orderBy('id');
     }
 
     /**

@@ -56,6 +56,7 @@ class SyncEstimateToQuickBooks
     public function handle(Estimate $estimate, User $actor): void
     {
         // Checked before anything is sent; the change itself is authorized again when it is saved.
+        $estimate = Estimate::query()->findOrFail($estimate->id);
         Gate::forUser($actor)->authorize('update', $estimate);
 
         $connection = QuickBooksConnection::query()->with('location')->where('location_id', $estimate->location_id)->first()
@@ -66,8 +67,11 @@ class SyncEstimateToQuickBooks
         $estimate->unsetRelation('discounts');
 
         $priced = [];
+        $versions = [];
 
-        foreach ($estimate->options()->get() as $option) {
+        foreach ($estimate->options()->with(['areas.surfaces', 'lineItems'])->get() as $option) {
+            $option->setRelation('estimate', $estimate);
+            $versions[$option->id] = $option->scopeVersion();
             $figures = $this->pricing->price($estimate, $option);
 
             if ($figures->subtotalCents - $figures->discountCents > 0) {
@@ -94,7 +98,24 @@ class SyncEstimateToQuickBooks
             }
         }
 
-        $this->changeEstimate->handle($estimate, $actor, function (Estimate $estimate) use ($sent, $percent, $lead, $actor): void {
+        $current = $this->changeEstimate->handle($estimate, $actor, function (Estimate $estimate) use ($sent, $percent, $lead, $actor, $versions): bool {
+            $options = $estimate->options()->with(['areas.surfaces', 'lineItems'])->get()->keyBy('id');
+            $actual = $options->map(fn (EstimateOption $option): string => $option->setRelation('estimate', $estimate)->scopeVersion())->all();
+            if ($actual !== $versions) {
+                // Keep a confirmed create linked for the next update, but never apply old tax to new work.
+                foreach ($sent as [$option, $kept]) {
+                    $latest = $options->get($option->id);
+                    if ($latest !== null && $latest->quickbooks_estimate_id === $option->quickbooks_estimate_id) {
+                        $latest->forceFill([
+                            'quickbooks_estimate_id' => (string) $kept['Id'],
+                            'quickbooks_synced_at' => null,
+                        ])->save();
+                    }
+                }
+
+                return false;
+            }
+
             $before = ['tax' => $estimate->tax_name, 'percent' => $estimate->tax_percent === null ? null : Decimal::plain($estimate->tax_percent)];
 
             $estimate->forceFill([
@@ -125,7 +146,13 @@ class SyncEstimateToQuickBooks
                     location: $estimate->location,
                 );
             }
+
+            return true;
         });
+
+        if (! $current) {
+            throw new QuickBooksUnavailable(__('The estimate changed while QuickBooks was calculating tax. Review the changes and check tax again.'));
+        }
     }
 
     /**
@@ -205,7 +232,7 @@ class SyncEstimateToQuickBooks
         $options = EstimateOption::query()
             ->with('estimate.proposal')
             ->whereNotNull('quickbooks_estimate_id')
-            ->whereHas('estimate', fn ($query) => $query->where('lead_id', $lead->id))
+            ->whereHas('estimate', fn ($query) => $query->where('lead_id', $lead->id)->whereNull('archived_at'))
             ->get();
 
         if ($options->isEmpty()) {

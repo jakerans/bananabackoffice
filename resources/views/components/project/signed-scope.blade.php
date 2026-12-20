@@ -29,7 +29,7 @@
                 </div>
             @endisset
             @if (! empty($details['areas']))
-                <div><dt class="font-medium">{{ __('Rooms and areas') }}</dt><dd>{{ implode(', ', $details['areas']) }}</dd></div>
+                <div><dt class="font-medium">{{ __('Rooms and areas') }}</dt><dd>{{ implode(', ', $details['area_work'] ?? $details['areas']) }}</dd></div>
             @endif
             @if (! empty($details['line_items']))
                 <div>

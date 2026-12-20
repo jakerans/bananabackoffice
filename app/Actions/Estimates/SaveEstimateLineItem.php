@@ -29,7 +29,7 @@ class SaveEstimateLineItem
     public function __construct(private ChangeEstimate $changeEstimate) {}
 
     /**
-     * @param  array{line_item_template_id?: int|string|null, name?: string, description?: string|null, pricing?: string, hours?: string|null, price?: string|null, hourly_rate?: string|null, quantity?: string|null, hours_each?: string|null, price_each?: string|null}  $input
+     * @param  array{scope_status?: string, line_item_template_id?: int|string|null, name?: string, description?: string|null, pricing?: string, hours?: string|null, price?: string|null, hourly_rate?: string|null, quantity?: string|null, hours_each?: string|null, price_each?: string|null}  $input
      *
      * @throws AuthorizationException
      * @throws ValidationException
@@ -44,6 +44,7 @@ class SaveEstimateLineItem
             }
 
             $values = Validator::make($input, [
+                'scope_status' => ['sometimes', 'string', 'in:included,optional,added'],
                 // A retired line item is offered no more; one already on the estimate keeps it (step 35b).
                 'line_item_template_id' => ['nullable', Rule::exists('line_item_templates', 'id')->where('price_book_id', $estimate->price_book_id)
                     ->where(fn ($query) => $query->where(fn ($offered) => $offered->where('is_active', true)->orWhere('id', $item?->line_item_template_id)))],
@@ -84,6 +85,7 @@ class SaveEstimateLineItem
 
             $item ??= new EstimateLineItem;
             $item->forceFill($attributes + [
+                'scope_status' => $item->exists ? $item->scope_status : ($values['scope_status'] ?? 'included'),
                 'estimate_option_id' => $option->id,
                 'line_item_template_id' => $template?->id,
                 'name' => trim($values['name']),

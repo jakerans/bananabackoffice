@@ -1,6 +1,8 @@
 <?php
 
 use App\Actions\Agreements\SignAgreement;
+use App\Actions\Estimates\ChangeEstimateScope;
+use App\Actions\QuickBooks\SyncEstimateToQuickBooks;
 use App\Models\AgreementWording;
 use App\Models\Appointment;
 use App\Models\Estimate;
@@ -13,6 +15,7 @@ use App\Support\Pricing\PricedEstimate;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
@@ -20,15 +23,10 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 
 /**
- * An estimate presented to the homeowner (docs/slice-31-estimating-plan.md,
- * step 31d; decision 207), on the salesperson's tablet. The options follow
- * one another down the page, largest first, each with its name, its
- * description, the rooms and areas it covers, its written line items and its
- * price after discounts; buttons at the top jump to each. Hours, rates,
- * paint and costs are never shown.
- *
- * It only shows: opening it never counts the estimate as presented
- * (decision 207, question 3). Anyone who may see the estimate may open it.
+ * A preview reprices extras in memory. Only saving or proceeding to the
+ * agreement records the selection. Existing multi-option estimates retain
+ * their comparison view. Opening either view never records a presentation
+ * (decision 207).
  *
  * At the Lead's appointment that day, its salesperson or a manager can take
  * the option the customer chooses to the agreement, to be signed there
@@ -44,11 +42,161 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
     #[Locked]
     public ?int $visitId = null;
 
+    /** @var list<string> */
+    #[Locked]
+    public array $selected = [];
+
+    #[Locked]
+    public ?string $reviewedVersion = null;
+
+    private function reviewSelection(): void
+    {
+        $options = $this->estimate->options;
+
+        if ($options->count() === 1) {
+            $option = $options->sole();
+            $option->setRelation('estimate', $this->estimate);
+            $this->selected = $option->selectedExtras();
+            sort($this->selected);
+            $this->reviewedVersion = $option->scopeVersion();
+        }
+    }
+
+    #[Computed]
+    public function wording(): ?AgreementWording
+    {
+        return AgreementWording::current();
+    }
+
+    public function chooseExtra(string $key, bool $add): void
+    {
+        $this->resetValidation();
+        $option = $this->editableOption();
+        $selection = array_values(array_diff($this->selected, [$key]));
+
+        if ($add) {
+            $selection[] = $key;
+        }
+
+        sort($selection);
+        $option->previewExtras($selection);
+        $this->selected = $selection;
+        unset($this->estimate, $this->options, $this->rows);
+    }
+
+    public function saveSelection(ChangeEstimateScope $scope, bool $proceed = false): void
+    {
+        $this->resetValidation();
+        $option = $this->editableOption();
+
+        if ($proceed) {
+            abort_unless($this->canSign, 403);
+            if ($this->options->sole()['priced']->totalCents <= 0) {
+                throw ValidationException::withMessages(['selection' => __('The estimate needs a price before signing.')]);
+            }
+        }
+
+        /** @var User $actor */
+        $actor = Auth::user();
+        if ($this->options->sole()['changed']) {
+            $scope->saveSelection($this->estimate, $option, $this->selected, $actor, (string) $this->reviewedVersion);
+        } elseif (! $proceed) {
+            return;
+        }
+
+        if ($proceed) {
+            $this->redirectRoute('leads.estimate.sign', [$this->leadId, $this->estimateId, $option->id, 'appointment' => $this->visitId], navigate: true);
+
+            return;
+        }
+
+        unset($this->estimate, $this->options, $this->rows);
+        $waiting = app(SyncEstimateToQuickBooks::class)->bringUpToDate($this->estimate, $actor);
+        unset($this->estimate);
+        $this->reviewSelection();
+
+        if ($waiting !== null) {
+            $this->addError('selection', __('Selection saved. Tax needs to be confirmed before signing.'));
+        }
+    }
+
+    private function editableOption(): EstimateOption
+    {
+        $this->authorize('update', $this->estimate);
+        if ($this->reviewedVersion === null || $this->options->count() !== 1 || $this->options->sole()['stale']) {
+            throw ValidationException::withMessages(['selection' => __('This estimate changed. Reopen the preview to review the current scope.')]);
+        }
+
+        return $this->options->sole()['option'];
+    }
+
+    /**
+     * @return array<string, list<array{key: string, title: string, description: string|null, cents: int}>>
+     */
+    #[Computed]
+    public function rows(): array
+    {
+        $entry = $this->options->sole();
+        $option = $entry['option'];
+        $priced = $entry['priced'];
+        $rows = ['included' => [], 'added' => [], 'optional' => []];
+
+        foreach ($option->areas as $index => $area) {
+            if ($area->scope_status === 'archived' || ($option->closets_out && $area->is_closet)) {
+                continue;
+            }
+
+            $description = [];
+            $cents = 0;
+            foreach ($area->surfaces as $position => $surface) {
+                if ($surface->scope_status === 'archived') {
+                    continue;
+                }
+
+                $amount = $priced->areas[$index]->surfaces[$position]->totalCents();
+                $label = $surface->homeownerLabel();
+                if ($area->scope_status === 'included' && $surface->scope_status !== 'included') {
+                    $rows[$surface->scope_status][] = [
+                        'key' => $surface->scopeKey(), 'title' => $area->name,
+                        'description' => $label, 'cents' => $amount,
+                    ];
+
+                    continue;
+                }
+
+                $description[] = $label;
+                $cents += $amount;
+            }
+
+            if ($description !== [] || $area->surfaces->isEmpty()) {
+                $rows[$area->scope_status][] = [
+                    'key' => $area->scopeKey(), 'title' => $area->name,
+                    'description' => implode(', ', $description), 'cents' => $cents,
+                ];
+            }
+        }
+
+        foreach ($option->lineItems as $index => $item) {
+            if ($item->scope_status === 'archived' || ($option->closets_out && $item->is_closet)) {
+                continue;
+            }
+
+            $rows[$item->scope_status][] = [
+                'key' => $item->scopeKey(), 'title' => $item->name,
+                'description' => $item->description, 'cents' => $priced->lineItems[$index]->priceCents,
+            ];
+        }
+
+        return $rows;
+    }
+
     public function mount(Lead $lead, Estimate $estimate): void
     {
         $this->visitId = \App\Support\Sales\VisitContext::fromEstimateQuery($lead, $estimate);
         $this->leadId = $lead->id;
         $this->estimateId = $estimate->id;
+        $this->authorize('view', $this->estimate);
+        $this->reviewSelection();
     }
 
     public function hydrate(): void
@@ -62,7 +210,7 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
     #[Computed]
     public function estimate(): Estimate
     {
-        return Estimate::query()->with(['lead', 'discounts'])->where('lead_id', $this->leadId)->findOrFail($this->estimateId);
+        return Estimate::query()->with(['lead.property', 'location', 'proposal.property', 'discounts', 'options.areas.surfaces', 'options.lineItems'])->where('lead_id', $this->leadId)->findOrFail($this->estimateId);
     }
 
     #[Computed]
@@ -75,7 +223,7 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
             && $this->visitId !== null
             && Gate::forUser($user)->allows('manageProposals', $lead)
             && ! $this->estimate->isSettled()
-            && AgreementWording::query()->exists();
+            && $this->wording !== null;
     }
 
     #[Computed]
@@ -102,15 +250,33 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
      * Each option with its figures, the largest price first; options at the
      * same price keep the order they were made in.
      *
-     * @return Collection<int, array{option: EstimateOption, priced: PricedEstimate}>
+     * @return Collection<int, array{option: EstimateOption, priced: PricedEstimate, stale: bool, changed: bool}>
      */
     #[Computed]
     public function options(): Collection
     {
         $pricing = app(EstimatePricing::class);
 
-        return $this->estimate->options()->with(['areas', 'lineItems'])->get()
-            ->map(fn (EstimateOption $option): array => ['option' => $option, 'priced' => $pricing->price($this->estimate, $option)])
+        $single = $this->estimate->options->count() === 1;
+
+        return $this->estimate->options
+            ->map(function (EstimateOption $option) use ($single, $pricing): array {
+                $option->setRelation('estimate', $this->estimate);
+                $stale = $single && $option->scopeVersion() !== $this->reviewedVersion;
+                $saved = $single ? $option->selectedExtras() : [];
+                sort($saved);
+                $changed = $single && ! $stale && $saved !== $this->selected;
+                if ($changed) {
+                    $option->previewExtras($this->selected);
+                }
+
+                return [
+                    'option' => $option,
+                    'priced' => $pricing->price($this->estimate, $option),
+                    'stale' => $stale,
+                    'changed' => $changed,
+                ];
+            })
             ->sortBy([
                 fn (array $a, array $b): int => $b['priced']->totalCents <=> $a['priced']->totalCents,
                 fn (array $a, array $b): int => [$a['option']->sort_order, $a['option']->id] <=> [$b['option']->sort_order, $b['option']->id],
@@ -128,6 +294,9 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
         $referenceLabel = Estimate::PRESENTATION_REFERENCES[$reference['reference_kind'] ?? ''] ?? null;
     @endphp
 
+    @if ($options->count() === 1)
+        @include('partials.estimate-preview', ['entry' => $options->sole()])
+    @else
     {{-- The quick buttons stay at the top while the homeowner scrolls; on a phone they scroll sideways in one row. --}}
     <nav class="sticky top-0 z-10 border-b border-zinc-200 bg-cream/95 backdrop-blur" aria-label="{{ __('Options') }}">
         <div class="mx-auto flex w-full max-w-4xl gap-2 overflow-x-auto px-4 py-3 sm:flex-wrap sm:px-6">
@@ -332,4 +501,5 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
             <flux:button :href="route('leads.report', [$leadId, $visit, 'estimate' => $estimateId])" wire:navigate data-test="finish-presentation">{{ __('Finish presentation and return to staff view') }}</flux:button>
         @endif
     </main>
+    @endif
 </div>

@@ -1,9 +1,21 @@
 <?php
 
+use App\Actions\Estimates\SaveEstimateLineItem;
+use App\Actions\Estimates\StartEstimate;
+use App\Enums\EstimateType;
+use App\Enums\RateCalculation;
+use App\Enums\RateMeasure;
 use App\Enums\Role;
+use App\Models\AgreementWording;
+use App\Models\EstimateArea;
+use App\Models\EstimateSurface;
 use App\Models\Location;
+use App\Models\PriceBook;
+use App\Models\ProductionRate;
 use App\Models\User;
 use App\Support\Access\CurrentLocation;
+use App\Support\Pricing\PaintSnapshot;
+use App\Support\Pricing\RateSnapshot;
 use Dom\HTMLDocument;
 use Livewire\Livewire;
 use Symfony\Component\Process\ExecutableFinder;
@@ -33,9 +45,10 @@ beforeEach(function () {
  * Capture a single response from the same authenticated test session. The
  * offline renderer can replay it, but cannot submit anything to the site.
  *
+ * @param  list<mixed>  $params
  * @return array<string, mixed>
  */
-function renderedUpdate(TestCase $test, string $html, string $component, string $action): array
+function renderedUpdate(TestCase $test, string $html, string $component, string $action, array $params = []): array
 {
     $document = HTMLDocument::createFromString($html, LIBXML_NOERROR);
     foreach ($document->querySelectorAll('[wire\\:snapshot]') as $element) {
@@ -45,7 +58,7 @@ function renderedUpdate(TestCase $test, string $html, string $component, string 
                 'components' => [[
                     'snapshot' => $snapshot,
                     'updates' => [],
-                    'calls' => [['method' => $action, 'params' => [], 'path' => '']],
+                    'calls' => [['method' => $action, 'params' => $params, 'path' => '']],
                 ]],
             ], ['X-Livewire' => 'true'])->assertOk()->json();
         }
@@ -99,4 +112,48 @@ test('a resumed handoff visibly identifies its job, restores the draft and offer
     $html = $this->get(route('projects.handoff', ['project' => $job, 'queue' => 'home']))->assertOk()->getContent();
 
     checkRenderedPage($this->chrome, 'handoff', $html, ['job' => $job->id, 'home' => route('dashboard')]);
+});
+
+test('the estimating workspace opens the optional item chooser and a homeowner can add work on a tablet', function () {
+    $this->travelTo('2026-10-07 14:00:00');
+    $location = Location::factory()->create(['name' => 'ABQ']);
+    $manager = User::factory()->withRoleAt(Role::LocationManager, $location)->create();
+    $rep = User::factory()->withRoleAt(Role::SalesConsultant, $location)->create();
+    $lead = bookableLead($location);
+    bookAppointment($lead, $rep, $manager);
+    $book = PriceBook::factory()->create();
+    ProductionRate::factory()->create(['price_book_id' => $book->id]);
+    $estimate = app(StartEstimate::class)->handle($lead->refresh(), EstimateType::ResidentialInterior->value, $rep);
+    $option = $estimate->options->sole();
+    $room = EstimateArea::factory()->for($option, 'option')->create(['name' => 'Bedroom', 'width' => '15', 'length' => '15']);
+    EstimateSurface::factory()->for($room, 'area')->create([
+        'rate' => (new RateSnapshot('Paint walls', RateMeasure::WallArea, RateCalculation::UnitsPerHour, ['160', null, null, null], true, hourlyRateCents: 30000, customerLabel: 'Paint walls'))->toArray(),
+        'paint' => (new PaintSnapshot('Sample paint', 5650, '250', '400', '0.2'))->toArray(),
+    ]);
+    $extra = app(SaveEstimateLineItem::class)->handle($estimate, $option, null, [
+        'name' => 'Paint doors', 'pricing' => 'price', 'price' => '290', 'scope_status' => 'optional',
+    ], $rep);
+    AgreementWording::factory()->create();
+    $this->travelTo('2026-10-08 19:30:00');
+    $html = $this->actingAs($rep)->get(route('leads.estimate', [$lead, $estimate]))->assertOk()->getContent();
+    checkRenderedPage($this->chrome, 'estimate', $html, [
+        'chooseItem' => renderedUpdate($this, $html, 'pages::leads.estimate', 'chooseItem', [true]),
+    ]);
+
+    $crew = $this->get(route('leads.estimate', [$lead, $estimate, 'view' => 'work-order']))->assertOk()->getContent();
+    checkRenderedPage($this->chrome, 'crew', $crew);
+
+    $preview = $this->get(route('leads.estimate.present', [$lead, $estimate]))->assertOk()->getContent();
+    $add = renderedUpdate($this, $preview, 'pages::leads.estimate-present', 'chooseExtra', [$extra->scopeKey(), true]);
+    $remove = $this->postJson(route('default-livewire.update'), [
+        'components' => [[
+            'snapshot' => $add['components'][0]['snapshot'],
+            'updates' => [],
+            'calls' => [['method' => 'chooseExtra', 'params' => [$extra->scopeKey(), false], 'path' => '']],
+        ]],
+    ], ['X-Livewire' => 'true'])->assertOk()->json();
+    checkRenderedPage($this->chrome, 'preview', $preview, [
+        'chooseExtra' => $add, 'removeExtra' => $remove,
+    ]);
+    expect($option->refresh()->total_cents)->toBe(100900);
 });

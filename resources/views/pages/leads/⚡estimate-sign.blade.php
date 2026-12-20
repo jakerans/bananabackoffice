@@ -47,11 +47,15 @@ return new #[Title('Customer agreement')] #[Layout('layouts::presentation')] cla
     #[Locked]
     public array $reviewedScope = [];
 
+    #[Locked]
+    public string $reviewedVersion;
+
     public string $signerName = '';
 
     public bool $agreed = false;
 
     /** Why the tax could not be checked with QuickBooks, when it could not (slice 38, step 38b). */
+    #[Locked]
     public ?string $taxWaiting = null;
 
     #[Locked]
@@ -67,6 +71,7 @@ return new #[Title('Customer agreement')] #[Layout('layouts::presentation')] cla
         $this->reviewedScope = $estimate->presentationScope();
 
         $this->checkTax();
+        $this->reviewedVersion = $this->option->scopeVersion();
     }
 
     public function hydrate(): void
@@ -80,7 +85,7 @@ return new #[Title('Customer agreement')] #[Layout('layouts::presentation')] cla
     /**
      * Before the customer signs, QuickBooks sees the estimate as it is now, so the tax signed for is QuickBooks'.
      */
-    public function checkTax(): void
+    private function checkTax(): void
     {
         if (Auth::user()?->can('update', $this->estimate) !== true) {
             return;
@@ -161,6 +166,12 @@ return new #[Title('Customer agreement')] #[Layout('layouts::presentation')] cla
             return;
         }
 
+        if ($this->reviewedVersion !== $this->option->scopeVersion()) {
+            $this->addError('signature', __('The work or price changed. Reload this agreement and review it before signing.'));
+
+            return;
+        }
+
         $this->checkTax();
 
         if ($this->taxWaiting !== null) {
@@ -180,6 +191,7 @@ return new #[Title('Customer agreement')] #[Layout('layouts::presentation')] cla
             $this->knownLifecycleVersion,
             $this->reviewedScope,
             $this->visitId,
+            $this->reviewedVersion,
         );
 
         Flux::toast(variant: 'success', text: __('Signed. The estimate is sold for :option, and the Project is made.', ['option' => $this->option->name]));
@@ -196,7 +208,13 @@ return new #[Title('Customer agreement')] #[Layout('layouts::presentation')] cla
     }
 }; ?>
 
-<div class="flex flex-col" data-test="agreement-signing">
+<div class="flex min-h-screen flex-col bg-white text-slate-800" data-test="agreement-signing">
+    <div class="border-b border-slate-200">
+        <div class="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-8">
+            <img class="h-10 w-auto max-w-36 object-contain" src="{{ asset('images/banana-painting-horizontal.png') }}" alt="{{ __('Banana Painting') }}">
+            <span class="text-sm text-slate-600">{{ __('Estimate #:id', ['id' => $estimateId]) }}</span>
+        </div>
+    </div>
     <main class="mx-auto flex w-full max-w-4xl flex-col gap-8 px-4 py-6 sm:px-6 sm:py-8">
         <header class="flex flex-col items-start gap-3">
             <flux:button
@@ -207,7 +225,7 @@ return new #[Title('Customer agreement')] #[Layout('layouts::presentation')] cla
                 icon="arrow-left"
                 class="-ms-3"
                 data-test="back-to-presentation"
-            >{{ __('Back to the options') }}</flux:button>
+            >{{ __('Back to estimate') }}</flux:button>
             <flux:heading size="xl" level="1">{{ __('Customer agreement') }}</flux:heading>
         </header>
 
@@ -216,7 +234,10 @@ return new #[Title('Customer agreement')] #[Layout('layouts::presentation')] cla
                 <flux:callout.text>{{ $this->unavailable }}</flux:callout.text>
                 @if ($taxWaiting !== null)
                     <x-slot name="actions">
-                        <flux:button size="sm" wire:click="checkTax" data-test="retry-quickbooks-tax">{{ __('Try again') }}</flux:button>
+                        <flux:button size="sm"
+                            :href="route('leads.estimate.sign', [$leadId, $estimateId, $optionId, 'appointment' => $visitId])"
+                            data-test="retry-quickbooks-tax"
+                        >{{ __('Try again') }}</flux:button>
                     </x-slot>
                 @endif
             </flux:callout>

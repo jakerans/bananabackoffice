@@ -1177,6 +1177,9 @@ return new class extends Component {
                         $handoff = $project->handoff;
                         $notes = $handoff === null ? [] : HandoffReview::salesNotes($handoff, $project->proposal->agreement?->details ?? []);
                         $salesFields = array_filter([
+                            __('Crew note') => $this->fromEstimate?->crewNote,
+                            __('Products') => $this->fromEstimate?->productDescription,
+                            __('Estimated materials') => implode("\n", $this->fromEstimate->products ?? []),
                             __('Scope notes') => $notes['included_scope'] ?? null,
                             __('Exclusions recorded by Sales') => $notes['exclusions'] ?? null,
                             __('Prep recorded by Sales') => $notes['condition_prep'] ?? null,

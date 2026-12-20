@@ -33,7 +33,7 @@ class SaveEstimateSurface
     public function __construct(private ChangeEstimate $changeEstimate) {}
 
     /**
-     * @param  array{production_rate_id?: int|string|null, coats?: int|string|null, quantity?: string|null, paint_product_id?: int|string|null, prep_hours?: string|null}  $input
+     * @param  array{scope_status?: string, production_rate_id?: int|string|null, coats?: int|string|null, quantity?: string|null, paint_product_id?: int|string|null, prep_hours?: string|null}  $input
      *
      * @throws AuthorizationException
      * @throws ValidationException
@@ -48,6 +48,7 @@ class SaveEstimateSurface
             }
 
             $values = Validator::make($input, [
+                'scope_status' => ['sometimes', 'string', 'in:included,optional,added'],
                 'production_rate_id' => ['required', 'integer'],
                 'coats' => ['nullable', 'integer', 'min:1', 'max:'.ProductionRate::VALUES],
                 'quantity' => ['nullable', ...ChangeEstimate::MEASUREMENT_RULES],
@@ -64,8 +65,13 @@ class SaveEstimateSurface
                 throw ValidationException::withMessages(['quantity' => __('Say how many.')]);
             }
 
+            if ($surface === null && ($values['scope_status'] ?? 'included') !== 'included' && $area->refresh()->scope_status !== 'included') {
+                throw ValidationException::withMessages(['scope_status' => __('Move the area back into the estimate before offering an individual surface.')]);
+            }
+
             $surface ??= new EstimateSurface;
             $surface->forceFill([
+                'scope_status' => $surface->exists ? $surface->scope_status : ($values['scope_status'] ?? 'included'),
                 'estimate_area_id' => $area->id,
                 'production_rate_id' => $rate->id,
                 'rate' => $snapshot->toArray(),

@@ -441,7 +441,7 @@ Added 2026-10-11 (LOCKED by decisions 121, 123 and 124; these change how the fie
 - One appointment can have several estimates and one estimate several appointments.
 - Build plan: slice-7-appointment-results-plan.md. Built so far (2026-10-12): marking an appointment run or no-show, and proposals (a name and a price, tied to the run appointment or appointments they were presented at). A no-show is treated as a cancellation by the customer (decision 125). Since step 7c (2026-10-13): each estimate is Pending, Sold or Lost, with the sold amount, the Lost Reason and the objection; a Lead shows Sold or Lost; an estimate can be corrected or marked "added in error" (decision 128); and the report itself is one short form opened from the appointment. The "system check whether rehash booked" is shown on the Lead, where the return visit is booked. Not built: the voice note (decision 125), and creating a Project when a sale is Sold (rulebook rule 13).
 - Close Rate is counted for each Lead, not each appointment (decision 125): a return visit that closes the sale does not lower it, and two estimates sold against one Lead are one win.
-- Since step 31e (decision 207) the word is **Estimate**: what was a proposal is an estimate built in the Sales Workspace and presented at a run appointment, ticked in the after-action report or marked presented later on the Lead's Estimates card. It is Pending at its options' range of prices, Sold for the option the customer chose, or Lost; once sold or lost the estimate can no longer be changed. The code and the database keep the name "proposal" for the record of a presented estimate (question 5), and the proposals recorded by hand before then are kept, shown as "Recorded by hand" (question 4).
+- Since step 31e (decision 207) the word is **Estimate**: what was a proposal is an estimate built in the Sales Workspace and presented at a run appointment, ticked in the after-action report or marked presented later on the Lead's Estimates card. For new estimates Pending reflects the saved scope and Sold records the agreed amount. Historical multi-option records retain their prices. Once sold or lost the estimate can no longer be changed. The code and the database keep the name "proposal" for the record of a presented estimate (question 5), and the proposals recorded by hand before then are kept, shown as "Recorded by hand" (question 4).
 
 Added 2026-10-12 (LOCKED by decision 126; this is what "operationally incomplete" stops):
 - Close out first. Once an appointment is over and has no answer, its Lead cannot be booked again, sent back, moved, returned to central or disqualified until someone says run or no-show.
@@ -1517,10 +1517,14 @@ report, and sending a message are explicit actions.
 
 **In-home sales.** A salesperson's Sales Center opens on Today. An appointment
 starts or resumes a visit. The homeowner presentation uses explicitly authored
-customer-facing material, selectable estimate options, and a rep-guided
-comparison. Internal notes and discovery answers are private. The signed
-agreement preserves the scope shown at signing. After signing, staff can
-continue the report and handoff for the same sale.
+customer-facing material. The rep builds one price from included work and
+selected extras. Areas, surfaces and line items carry their own status.
+Preview changes stay local to the presentation until saved or taken to
+signing. One saved total drives Pending and the connected QuickBooks
+estimate. A change requires a fresh tax check before signing. Internal
+notes and discovery answers stay private. The signed agreement preserves
+the chosen scope. The Work Order tab previews quantities and crew notes
+before the sale. Production reviews the handoff before crew delivery.
 
 Full-page workspace, not a small drawer.
 Open from any Center/global context.

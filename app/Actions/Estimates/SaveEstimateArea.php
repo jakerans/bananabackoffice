@@ -23,7 +23,7 @@ class SaveEstimateArea
     public function __construct(private ChangeEstimate $changeEstimate) {}
 
     /**
-     * @param  array{area_template_id?: int|string|null, name?: string, shape?: string, width?: string, length?: string, height?: string}  $input
+     * @param  array{scope_status?: string, area_template_id?: int|string|null, name?: string, shape?: string, width?: string, length?: string, height?: string}  $input
      *
      * @throws AuthorizationException
      * @throws ValidationException
@@ -38,6 +38,7 @@ class SaveEstimateArea
             }
 
             $values = Validator::make($input, [
+                'scope_status' => ['sometimes', 'string', 'in:included,optional,added'],
                 // A retired area is offered no more; an area that already has it keeps it (step 35b).
                 'area_template_id' => ['nullable', Rule::exists('area_templates', 'id')->where('price_book_id', $estimate->price_book_id)
                     ->where(fn ($query) => $query->where(fn ($offered) => $offered->where('is_active', true)->orWhere('id', $area?->area_template_id)))],
@@ -51,6 +52,7 @@ class SaveEstimateArea
 
             $area ??= new EstimateArea;
             $area->forceFill([
+                'scope_status' => $area->exists ? $area->scope_status : ($values['scope_status'] ?? 'included'),
                 'estimate_option_id' => $option->id,
                 'area_template_id' => filled($values['area_template_id'] ?? null) ? AreaTemplate::query()->findOrFail((int) $values['area_template_id'])->id : null,
                 'name' => trim($values['name']),

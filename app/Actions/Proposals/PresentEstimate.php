@@ -86,6 +86,10 @@ class PresentEstimate
         // Read as it is now; the Lead's row is already claimed, so nothing else can present it meanwhile.
         $estimate = Estimate::query()->with('options')->findOrFail($estimate->id);
 
+        if ($estimate->archived_at !== null) {
+            throw ValidationException::withMessages([$field => __('This estimate is archived.')]);
+        }
+
         if ($estimate->lead_id !== $lead->id) {
             throw ValidationException::withMessages([$field => __('This estimate belongs to another lead.')]);
         }

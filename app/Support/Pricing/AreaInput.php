@@ -22,5 +22,6 @@ final readonly class AreaInput
         public string $height,
         public array $surfaces = [],
         public bool $isOptional = false,
+        public bool $isArchived = false,
     ) {}
 }

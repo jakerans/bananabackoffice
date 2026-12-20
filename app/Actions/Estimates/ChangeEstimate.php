@@ -58,6 +58,10 @@ class ChangeEstimate
             Lead::query()->lockForUpdate()->findOrFail($estimate->lead_id);
             $locked = Estimate::query()->lockForUpdate()->findOrFail($estimate->id);
 
+            if ($locked->archived_at !== null) {
+                throw new AuthorizationException(__('This estimate is archived.'));
+            }
+
             if ($locked->isSettled()) {
                 throw new AuthorizationException(__('This estimate is :result and can no longer be changed.', ['result' => mb_strtolower($locked->proposal->result->label())]));
             }

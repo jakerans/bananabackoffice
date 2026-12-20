@@ -13,6 +13,15 @@ wins and this document is corrected.
 - The test: without the logo the interface should still feel intentional, and no
   employee should have to fight the brand to do their job.
 
+## Estimating
+
+Follow the [PaintScout v2 decision](decisions.md#paintscout-v2-estimating-direction-2026-12-19)
+for the estimate workspace. Use a white document, slate section headings,
+tabular amounts with cents and Details on the right. At narrower widths
+put Details beside the estimate actions. Keep Banana's navigation for
+staff and use the painting logo in the customer document. Keep the total
+and acceptance action in view while the homeowner considers options.
+
 ## Color tokens (from the guide)
 
 | Token | Value | Use |

@@ -35,10 +35,34 @@ class StartEstimate
     public function __construct(private RecordAuditEvent $recordAuditEvent) {}
 
     /**
+     * Only reusable price-book entries can seed a new quote.
+     *
+     * @return array<string, array{kind: string, name: string}>
+     */
+    public static function templatesFor(PriceBook $book, EstimateType $type): array
+    {
+        $templates = [];
+
+        foreach ($book->areaTemplates()->where('is_active', true)->get(['id', 'name', 'estimate_types']) as $area) {
+            if (in_array($type->value, $area->estimate_types, true)) {
+                $templates['area:'.$area->id] = ['kind' => __('Area'), 'name' => $area->name];
+            }
+        }
+
+        foreach ($book->lineItems()->where('is_active', true)->get(['id', 'name', 'estimate_types']) as $item) {
+            if (in_array($type->value, $item->estimate_types, true)) {
+                $templates['item:'.$item->id] = ['kind' => __('Line Item'), 'name' => $item->name];
+            }
+        }
+
+        return $templates;
+    }
+
+    /**
      * @throws AuthorizationException
      * @throws ValidationException
      */
-    public function handle(Lead $lead, ?string $type, User $actor, ?int $appointmentId = null): Estimate
+    public function handle(Lead $lead, ?string $type, User $actor, ?int $appointmentId = null, ?string $template = null): Estimate
     {
         Gate::forUser($actor)->authorize('create', [Estimate::class, $lead]);
 
@@ -54,9 +78,13 @@ class StartEstimate
             throw ValidationException::withMessages(['estimateType' => __('There are no production rates to estimate with yet. Owner or Leadership sets them up in Settings > Pricing Settings.')]);
         }
 
-        return DB::transaction(function () use ($lead, $estimateType, $book, $actor, $appointmentId): Estimate {
+        return DB::transaction(function () use ($lead, $estimateType, $book, $actor, $appointmentId, $template): Estimate {
             if ($appointmentId !== null) {
                 VisitContext::assertVisit($lead, $appointmentId);
+            }
+
+            if ($template !== null && ! isset(self::templatesFor($book, $estimateType)[$template])) {
+                throw ValidationException::withMessages(['estimateType' => __('This template is unavailable. Choose another template or start with an empty quote.')]);
             }
 
             $tax = TaxRate::query()->where('price_book_id', $book->id)->where('is_active', true)->where('is_default', true)->orderBy('sort_order')->orderBy('id')->first();
@@ -96,6 +124,7 @@ class StartEstimate
             }
 
             $starting = array_filter([
+                'template' => $template,
                 'discounts' => $discounts->pluck('name')->all(),
                 'tax' => $tax?->name,
             ]);

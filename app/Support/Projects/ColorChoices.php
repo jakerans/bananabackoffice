@@ -32,11 +32,10 @@ final readonly class ColorChoices
         $optionId = $project->proposal->estimate_option_id;
         $option = $optionId === null ? null : EstimateOption::query()->with(['estimate', 'areas.surfaces'])->find($optionId);
 
-        $areas = $option === null ? [] : array_values($option->areas
-            ->reject(fn (EstimateArea $area): bool => $option->closets_out && $area->is_closet)
+        $areas = $option === null ? [] : array_values($option->includedAreas()
             ->map(fn (EstimateArea $area): array => [
                 'name' => $area->name,
-                'surfaces' => array_values($area->surfaces->map(fn (EstimateSurface $surface): string => $surface->rateSnapshot()->customerName())->unique()->all()),
+                'surfaces' => array_values($area->surfaces->filter->isIncluded()->map(fn (EstimateSurface $surface): string => $surface->rateSnapshot()->customerName())->unique()->all()),
             ])
             ->all());
 

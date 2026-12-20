@@ -2,6 +2,7 @@
 
 namespace App\Support\Projects;
 
+use App\Models\Estimate;
 use App\Models\EstimateOption;
 use App\Models\Project;
 use App\Support\Pricing\EstimatePricing;
@@ -22,12 +23,16 @@ final readonly class WorkFromEstimate
     /** The crew a job is planned for until someone says otherwise. */
     public const int USUAL_CREW = 2;
 
+    /** @param  list<string>  $products */
     private function __construct(
         public string $name,
         public string $scope,
         public float $hours,
         public int $crew,
         public ?int $workingDays,
+        public ?string $crewNote,
+        public ?string $productDescription,
+        public array $products,
     ) {}
 
     public static function reviewLabel(Project $project): string
@@ -54,27 +59,39 @@ final readonly class WorkFromEstimate
         }
 
         $priced = $option === null ? null : app(EstimatePricing::class)->price($option->estimate, $option);
-        $hours = $priced === null ? 0.0 : $priced->hours + $priced->prepHours;
+        $order = $priced === null ? null : EstimateWorkOrder::fromPricing($priced);
+        $hours = $order->hours ?? 0.0;
+        $estimate = $option->estimate ?? $project->proposal->estimate;
+        $products = [];
+        foreach ($order->products ?? [] as $name => $gallons) {
+            $products[] = __(':product · :amount gal', ['product' => $name, 'amount' => ceil($gallons)]);
+        }
 
         return new self(
             $signed['option']['name'] ?? $option->name ?? $project->proposal->name,
-            self::crewScope($project),
+            self::crewScope($project, $estimate),
             $hours,
             self::USUAL_CREW,
             $hours > 0 ? self::daysFor($hours, self::USUAL_CREW) : null,
+            $estimate?->crew_note,
+            $estimate?->product_description,
+            $products,
         );
     }
 
-    public static function crewScope(Project $project): string
+    public static function crewScope(Project $project, ?Estimate $estimate = null): string
     {
         $signed = $project->proposal->agreement->details ?? [];
         $handoff = $project->handoff;
         $sales = $handoff === null ? [] : HandoffReview::salesNotes($handoff, $signed);
+        $estimate ??= $project->proposal->estimate;
         $lines = [
             $signed === [] && $handoff === null ? HandoffDraft::for($project)['includedScope'] : HandoffDraft::signedScope($signed),
             $sales['included_scope'] ?? null,
         ];
         foreach ([
+            __('Crew note') => [$estimate?->crew_note],
+            __('Products') => [$estimate?->product_description],
             __('Preparation and protection') => [$signed['scope']['preparation'] ?? null, $sales['condition_prep'] ?? null],
             __('Excluded work') => [$signed['scope']['exclusions'] ?? null, $sales['exclusions'] ?? null],
         ] as $label => $answers) {

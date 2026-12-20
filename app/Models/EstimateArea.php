@@ -17,6 +17,7 @@ use Illuminate\Support\Carbon;
  * (docs/slice-31-estimating-plan.md, step 31c).
  *
  * @property int $id
+ * @property string $scope_status
  * @property int $estimate_option_id
  * @property int|null $area_template_id
  * @property string $name
@@ -34,6 +35,26 @@ class EstimateArea extends Model
 {
     /** @use HasFactory<EstimateAreaFactory> */
     use HasFactory;
+
+    public function scopeKey(): string
+    {
+        return 'area:'.$this->id;
+    }
+
+    public function isIncluded(): bool
+    {
+        return in_array($this->scope_status, ['included', 'added'], true);
+    }
+
+    /** The work as shown to the homeowner and kept with the signed agreement. */
+    public function includedWork(bool $forHomeowner = false): string
+    {
+        $surfaces = $this->surfaces->filter->isIncluded()->map(fn (EstimateSurface $surface): string => $forHomeowner
+            ? $surface->homeownerLabel()
+            : $surface->withCoats($surface->rateSnapshot()->customerName()));
+
+        return $surfaces->isEmpty() ? $this->name : $this->name.': '.$surfaces->implode(', ');
+    }
 
     /**
      * Get the attributes that should be cast.
@@ -53,12 +74,13 @@ class EstimateArea extends Model
     }
 
     /**
-     * @param  bool  $leftOut  Priced, and left out of the total: a closet of an option whose closets are taken out.
+     * @param  bool  $leftOut  Keep the work priced without including it in the quote.
      */
     public function toInput(bool $leftOut = false): AreaInput
     {
         return new AreaInput(
             isOptional: $leftOut,
+            isArchived: $this->scope_status === 'archived',
             name: $this->name,
             shape: $this->shape,
             width: $this->width,

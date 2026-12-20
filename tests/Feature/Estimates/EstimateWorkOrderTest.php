@@ -1,0 +1,122 @@
+<?php
+
+use App\Actions\Estimates\SaveEstimateNote;
+use App\Actions\Projects\RecordPayments;
+use App\Actions\Projects\TakeProject;
+use App\Actions\Proposals\RecordProposalResult;
+use App\Enums\AuditAction;
+use App\Enums\Role;
+use App\Models\AuditEvent;
+use App\Models\EstimateArea;
+use App\Models\EstimateSurface;
+use App\Models\Location;
+use App\Models\Project;
+use App\Models\User;
+use App\Support\Pricing\EstimatePricing;
+use App\Support\Projects\EstimateWorkOrder;
+use App\Support\Projects\WorkFromEstimate;
+use App\Support\Queue\CallingHours;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
+
+beforeEach(function () {
+    $this->location = Location::factory()->create();
+    $this->manager = User::factory()->withRoleAt(Role::LocationManager, $this->location)->create();
+    $this->rep = User::factory()->withRoleAt(Role::SalesConsultant, $this->location)->create();
+    $lead = bookableLead($this->location);
+    bookAppointment($lead, $this->rep, $this->manager);
+    $this->lead = $lead->fresh();
+    $this->estimate = estimateFor($this->lead, $this->rep);
+    $this->option = $this->estimate->options->sole();
+});
+
+test('the two work order views count only included work, including prep and chosen extras', function () {
+    $room = EstimateArea::factory()->for($this->option, 'option')->create(['name' => 'Bedroom']);
+    EstimateSurface::factory()->for($room, 'area')->create(['prep_hours' => '0.50', 'scope_status' => 'added']);
+    EstimateSurface::factory()->for($room, 'area')->create(['scope_status' => 'optional']);
+    EstimateSurface::factory()->for($room, 'area')->create(['scope_status' => 'archived']);
+    $extra = EstimateArea::factory()->for($this->option, 'option')->create(['name' => 'Garage', 'scope_status' => 'optional']);
+    EstimateSurface::factory()->for($extra, 'area')->create();
+    $this->option->lineItems()->update(['scope_status' => 'optional']);
+
+    $work = EstimateWorkOrder::fromPricing(app(EstimatePricing::class)->price($this->estimate, $this->option));
+
+    expect($work->hours)->toBe(3.5)
+        ->and($work->products)->toBe(['Sample paint' => 1.664])
+        ->and($work->areas)->toHaveCount(1)
+        ->and($work->areas[0]['title'])->toBe('Bedroom')
+        ->and($work->areas[0]['rows'])->toHaveCount(1)
+        ->and($work->substrates)->toHaveCount(1)
+        ->and($work->substrates[0]['rows'][0]['label'])->toBe('Bedroom');
+});
+
+test('notes reject stale edits, unrelated fields and staff from another location', function () {
+    $notes = app(SaveEstimateNote::class);
+    $other = User::factory()->withRoleAt(Role::LocationManager, Location::factory()->create())->create();
+
+    $notes->handle($this->estimate, 'crew_note', 'Mask the trim', null, $this->rep);
+    expect(fn () => $notes->handle($this->estimate, 'crew_note', 'Overwrite', null, $this->manager))
+        ->toThrow(ValidationException::class)
+        ->and(fn () => $notes->handle($this->estimate, 'crew_note', 'Overwrite', 'Mask the trim', $other))
+        ->toThrow(AuthorizationException::class)
+        ->and(fn () => $notes->handle($this->estimate, 'product_description', str_repeat('a', 501), null, $this->rep))
+        ->toThrow(ValidationException::class);
+    expect($this->estimate->refresh()->crew_note)->toBe('Mask the trim')
+        ->and(AuditEvent::query()->where('action', AuditAction::LeadEstimateNoteChanged)->sole()->after())
+        ->toBe(['estimate' => $this->estimate->id, 'field' => 'crew_note', 'characters' => 13]);
+
+    Livewire::actingAs($this->rep)->test('pages::leads.estimate', ['lead' => $this->lead, 'estimate' => $this->estimate])
+        ->call('editEstimateNote', 'hourly_rate_cents')->assertNotFound();
+});
+
+test('crew instructions go to Production review while internal notes stay private and the homeowner sees neither', function () {
+    $this->travelTo(now()->timezone(CallingHours::timezoneFor($this->location))->addDay()->setTime(15, 30));
+    runAppointment($this->lead, $this->rep);
+    $notes = app(SaveEstimateNote::class);
+    Livewire::actingAs($this->rep)->test('pages::leads.estimate', ['lead' => $this->lead, 'estimate' => $this->estimate])
+        ->set('tab', 'work-order')
+        ->assertSee('Add Crew Note')
+        ->assertSee('Add Product Description')
+        ->assertSee('Total hours')
+        ->call('editEstimateNote', 'crew_note')
+        ->set('noteText', 'Mask the trim')
+        ->call('saveEstimateNote')
+        ->assertHasNoErrors()
+        ->assertSee('Mask the trim')
+        ->call('editEstimateNote', 'product_description')
+        ->set('noteText', 'Use the labeled cans')
+        ->call('saveEstimateNote')
+        ->assertHasNoErrors()
+        ->assertSee('Use the labeled cans')
+        ->set('tab', 'notes')
+        ->assertSee('Add Note')
+        ->call('editEstimateNote', 'internal_notes')
+        ->set('noteText', 'Private follow-up plan')
+        ->call('saveEstimateNote')
+        ->assertHasNoErrors()
+        ->assertSee('Private follow-up plan')
+        ->set('tab', 'work-order')
+        ->assertDontSee('Private follow-up plan');
+    expect($this->estimate->refresh()->internal_notes)->toBe('Private follow-up plan');
+
+    $this->actingAs($this->rep)->get(route('leads.estimate.present', [$this->lead, $this->estimate]))
+        ->assertOk()->assertDontSee('Private follow-up plan')->assertDontSee('Mask the trim')->assertDontSee('Use the labeled cans');
+
+    $proposal = presentEstimate($this->estimate->refresh(), $this->rep);
+    app(RecordProposalResult::class)->handle($this->lead->fresh(), $proposal, 'sold', ['optionId' => $this->option->id], $this->rep);
+    $project = Project::query()->where('lead_id', $this->lead->id)->sole();
+
+    expect(WorkFromEstimate::for($project)->scope)->toContain('Mask the trim', 'Use the labeled cans')->not->toContain('Private follow-up plan')
+        ->and(fn () => $notes->handle($this->estimate, 'crew_note', 'Late edit', 'Mask the trim', $this->manager))->toThrow(AuthorizationException::class);
+
+    $production = User::factory()->withRoleAt(Role::ProductionManager, $this->location)->create();
+    completeHandoff($project, $this->rep);
+    app(RecordPayments::class)->changeDeposit($project, '0', 'Returning customer.', $this->manager);
+    app(TakeProject::class)->handle($project->refresh(), $production);
+    Livewire::actingAs($production)->test('pages::projects.work', ['project' => $project->refresh()])
+        ->call('openScopeReview')
+        ->assertSee('Mask the trim')
+        ->assertSee('Use the labeled cans')
+        ->assertDontSee('Private follow-up plan');
+});

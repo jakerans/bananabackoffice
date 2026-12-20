@@ -24,13 +24,14 @@ class AgreementDetails
     public function __construct(private EstimatePricing $estimatePricing) {}
 
     /**
-     * @return array{customer: string|null, property: string|null, location: string, estimate_type: string, scope: array<string, string>, option: array{name: string, description: string|null}, areas: list<string>, line_items: list<array{name: string, description: string|null}>, discounts: list<array{name: string, cents: int}>, tax_cents: int, total_cents: int, price_before_tax_cents: int, deposit_percent: int|null, deposit_cents: int}
+     * @return array{customer: string|null, property: string|null, location: string, estimate_type: string, scope: array<string, string>, option: array{name: string, description: string|null}, areas: list<string>, area_work: list<string>, line_items: list<array{name: string, description: string|null}>, discounts: list<array{name: string, cents: int}>, tax_cents: int, total_cents: int, price_before_tax_cents: int, deposit_percent: int|null, deposit_cents: int}
      */
     public function for(Lead $lead, Estimate $estimate, EstimateOption $option, ?string $property): array
     {
         $priced = $this->estimatePricing->price($estimate, $option);
         $priceCents = $priced->subtotalCents - $priced->discountCents;
         $depositCents = $estimate->depositCentsOn($priceCents);
+        $areas = $option->includedAreas();
 
         return [
             'customer' => $lead->displayName(),
@@ -39,8 +40,8 @@ class AgreementDetails
             'estimate_type' => $estimate->estimate_type->label(),
             'scope' => $estimate->presentationScope(),
             'option' => ['name' => $option->name, 'description' => $option->description],
-            'areas' => array_values($option->areas->reject(fn (EstimateArea $area): bool => $option->closets_out && $area->is_closet)
-                ->map(fn (EstimateArea $area): string => $area->name)->all()),
+            'areas' => array_values($areas->pluck('name')->all()),
+            'area_work' => array_values($areas->map(fn (EstimateArea $area): string => $area->includedWork(forHomeowner: true))->all()),
             'line_items' => array_values($option->lineItems->filter(fn (EstimateLineItem $item, int $index): bool => $priced->lineItems[$index]->isCounted)
                 ->map(fn (EstimateLineItem $item): array => ['name' => $item->name, 'description' => $item->description])->all()),
             'discounts' => array_values(array_map(

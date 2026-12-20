@@ -21,7 +21,7 @@ class EstimatePolicy
 {
     public function view(User $user, Estimate $estimate): bool
     {
-        return Gate::forUser($user)->allows('view', $estimate->lead);
+        return $estimate->archived_at === null && Gate::forUser($user)->allows('view', $estimate->lead);
     }
 
     /**
@@ -37,7 +37,7 @@ class EstimatePolicy
         // Read as it is now, not as it was when the estimate was loaded.
         $result = $estimate->proposal()->first()?->result;
 
-        return ($result === null || $result === ProposalResult::Pending) && Gate::forUser($user)->allows('manageProposals', $estimate->lead);
+        return $estimate->archived_at === null && ($result === null || $result === ProposalResult::Pending) && Gate::forUser($user)->allows('manageProposals', $estimate->lead);
     }
 
     /**

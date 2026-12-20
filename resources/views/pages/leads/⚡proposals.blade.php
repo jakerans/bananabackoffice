@@ -10,6 +10,7 @@ use App\Actions\Proposals\PresentProposalAgain;
 use App\Actions\Proposals\RecordNoDemoReason;
 use App\Actions\Proposals\RecordProposalResult;
 use App\Actions\Proposals\UndoLeadLost;
+use App\Enums\EstimateType;
 use App\Enums\LeadStatus;
 use App\Enums\ProposalResult;
 use App\Models\Appointment;
@@ -17,6 +18,7 @@ use App\Models\ContactCenterSettings;
 use App\Models\Estimate;
 use App\Models\Lead;
 use App\Models\Objection;
+use App\Models\PriceBook;
 use App\Models\Property;
 use App\Models\Proposal;
 use App\Models\SalesLossReason;
@@ -295,12 +297,35 @@ return new class extends Component {
         return $this->runAppointments->whereNotIn('id', $proposal->appointments->modelKeys())->values();
     }
 
-    /**
-     * Start an estimate, Interior or Exterior, and open it.
-     */
-    public function start(StartEstimate $startEstimate): void
+    public function openNewEstimate(): void
     {
-        $estimate = $startEstimate->handle($this->lead, $this->estimateType, Auth::user(), $this->journeyAppointmentId);
+        $this->authorize('create', [Estimate::class, $this->lead]);
+        $this->resetValidation('estimateType');
+        $this->reset('estimateType');
+        Flux::modal('new-estimate')->show();
+    }
+
+    /**
+     * @return array<string, array{kind: string, name: string}>
+     */
+    #[Computed]
+    public function estimateTemplates(): array
+    {
+        $type = EstimateType::tryFrom($this->estimateType);
+        $book = PriceBook::forLocation($this->lead->location);
+
+        return $book && $type && in_array($type, Estimate::offeredTypes(), true)
+            ? StartEstimate::templatesFor($book, $type)
+            : [];
+    }
+
+    public function start(StartEstimate $startEstimate, ?string $template = null): void
+    {
+        $estimate = $startEstimate->handle($this->lead, $this->estimateType, Auth::user(), $this->journeyAppointmentId, $template);
+
+        if ($template !== null) {
+            session()->flash('estimate_starter_'.$estimate->id, $template);
+        }
 
         $this->redirectRoute('leads.estimate', ['lead' => $this->leadId, 'estimate' => $estimate->id, 'appointment' => $this->journeyAppointmentId], navigate: true);
     }
@@ -692,18 +717,64 @@ return new class extends Component {
             <flux:heading size="lg" level="2">{{ __('Estimates') }}</flux:heading>
 
             @can('create', [Estimate::class, $lead])
-                <form wire:submit="start" class="flex flex-wrap items-end gap-2">
-                    <flux:select wire:model="estimateType" :placeholder="__('Interior or Exterior')" size="sm" class="min-w-44" data-test="estimate-type">
-                        @foreach (Estimate::offeredTypes() as $type)
-                            <flux:select.option :value="$type->value">{{ $type->label() }}</flux:select.option>
-                        @endforeach
-                    </flux:select>
-                    <flux:button type="submit" size="sm" :variant="$journeyAccountId !== null && $this->entries !== [] ? 'outline' : 'primary'" icon="plus" data-test="start-estimate">{{ __('New estimate') }}</flux:button>
-                </form>
+                <flux:button type="button" wire:click="openNewEstimate" size="sm" :variant="$journeyAccountId !== null && $this->entries !== [] ? 'outline' : 'primary'" icon="plus" data-test="start-estimate">{{ __('New Estimate') }}</flux:button>
+
+                <flux:modal name="new-estimate" class="w-full md:max-w-lg">
+                    <div class="space-y-5">
+                        <flux:heading size="lg">{{ __('Create New Estimate') }}</flux:heading>
+                        @if ($estimateType === '')
+                            <div wire:key="estimate-types" class="space-y-3" data-test="estimate-type">
+                                <flux:heading>{{ __('Estimate Type') }}</flux:heading>
+                                <flux:text>{{ __('Rates, line items, and areas are filtered by estimate type.') }}</flux:text>
+                                <div class="grid grid-cols-2 gap-3">
+                                    @foreach (Estimate::offeredTypes() as $type)
+                                        @php($interior = $type === EstimateType::ResidentialInterior)
+                                        <button type="button" wire:click="$set('estimateType', '{{ $type->value }}')" wire:loading.attr="disabled"
+                                                class="flex min-h-28 flex-col items-center justify-center gap-3 rounded-lg border border-slate-200 text-sm font-semibold hover:border-slate-400 hover:bg-slate-50 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-700">
+                                            @if ($interior)
+                                                <flux:icon.squares-2x2 class="size-8" />
+                                            @else
+                                                <flux:icon.home class="size-8" />
+                                            @endif
+                                            {{ $interior ? __('Interior') : __('Exterior') }}
+                                        </button>
+                                    @endforeach
+                                </div>
+                            </div>
+                        @else
+                            <div wire:key="estimate-templates-{{ $estimateType }}" class="space-y-3" x-data="{ query: '' }" data-test="estimate-templates">
+                                <flux:heading>{{ __('Estimate Template') }}</flux:heading>
+                                @if (count($this->estimateTemplates) > 5)
+                                    <flux:input type="search" x-model="query" icon="magnifying-glass" :placeholder="__('Search')" :aria-label="__('Search templates')" />
+                                @endif
+                                <div class="max-h-[50dvh] divide-y divide-slate-200 overflow-y-auto rounded-lg border border-slate-200 text-sm dark:divide-zinc-700 dark:border-zinc-700">
+                                    <button type="button" wire:click="start" wire:loading.attr="disabled" data-test="empty-quote"
+                                            class="flex w-full items-center gap-2 p-3 text-left font-semibold hover:bg-slate-50 disabled:opacity-50 dark:hover:bg-zinc-700">
+                                        <flux:icon.plus variant="mini" /> {{ __('Empty Quote') }}
+                                    </button>
+                                    @foreach ($this->estimateTemplates as $key => $template)
+                                        <button type="button" wire:click="start('{{ $key }}')" wire:key="starter-{{ $key }}" wire:loading.attr="disabled"
+                                                x-show="$el.textContent.toLowerCase().includes(query.trim().toLowerCase())"
+                                                class="flex w-full items-center gap-2 p-3 text-left hover:bg-slate-50 disabled:opacity-50 dark:hover:bg-zinc-700">
+                                            <span class="flex-1">{{ $template['name'] }}</span>
+                                            <span class="text-xs text-slate-500 dark:text-zinc-400">{{ $template['kind'] }}</span>
+                                            <flux:icon.chevron-right class="text-slate-400" variant="micro" />
+                                        </button>
+                                    @endforeach
+                                </div>
+                            </div>
+                        @endif
+                        <flux:error name="estimateType" />
+                        <div class="flex justify-between">
+                            @if ($estimateType !== '')
+                                <flux:button type="button" wire:click="$set('estimateType', '')" icon="chevron-left" variant="ghost">{{ __('Back') }}</flux:button>
+                            @endif
+                            <flux:modal.close><flux:button type="button" class="ms-auto">{{ __('Cancel') }}</flux:button></flux:modal.close>
+                        </div>
+                    </div>
+                </flux:modal>
             @endcan
         </div>
-
-        <flux:error name="estimateType" />
 
         @if ($this->entries === [])
             <flux:text class="text-sm">{{ __('No estimates yet.') }}</flux:text>

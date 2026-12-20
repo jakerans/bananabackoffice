@@ -39,6 +39,51 @@ async function check(frame, scenario, fixtures) {
     await doc.fonts.ready
     assert(win.Livewire && win.Flux, 'missing page scripts')
     assert(doc.documentElement.scrollWidth <= Number(frame.width), 'page overflow')
+    if (['crew', 'estimate', 'preview'].includes(scenario)) {
+        win.requestAnimationFrame = callback => win.setTimeout(() => callback(win.performance.now()), 16)
+    }
+    if (scenario === 'crew') {
+        const order = control('estimate-work-order')
+        assert(visible(order) && visible(control('work-order-hours')), 'missing work order')
+        assert(!order.innerText.includes('Paint doors'), 'unselected work included')
+        assert(order.innerText.includes('Bedroom') && order.innerText.includes('Estimated 2 gal'), 'missing room or paint')
+        assert(control('work-order-hours').innerText.trim() === '3 hrs', 'expected three hours')
+        order.querySelector('[aria-label="Show total hours"]').click()
+        await until(() => !visible(control('work-order-hours')), 'hours did not hide')
+        return
+    }
+    if (scenario === 'estimate' || scenario === 'preview') {
+        win.fetch = async (_, options) => {
+            const action = JSON.parse(options.body).components[0].calls[0]
+            const key = action.method === 'chooseExtra' && action.params[1] === false ? 'removeExtra' : action.method
+            assert(Object.hasOwn(fixtures, key), 'unexpected estimate action')
+            return win.Response.json(fixtures[key])
+        }
+        if (scenario === 'estimate') {
+            assert(visible(control('present')) && visible(control('add-option')), 'missing estimate actions')
+            if (Number(frame.width) < 1280) {
+                const details = control('toggle-details')
+                assert(visible(details), 'no details shortcut')
+                details.click()
+                await until(() => visible(find('#estimate-details')), 'missing tablet details')
+                details.click()
+                await until(() => !visible(find('#estimate-details')), 'details did not close')
+            }
+            control('add-option').click()
+            await until(() => visible(control('add-area')) && visible(control('add-line-item')), 'missing option chooser')
+            assert(find('dialog[open]').innerText.includes('Add Option'), 'opening a regular item instead of an option')
+        } else {
+            assert(visible(control('items-optional')) && control('preview-total').innerText === '$1,009.00', 'incorrect base price')
+            control('items-optional').querySelector('button').click()
+            await until(() => control('preview-total').innerText === '$1,299.00', 'preview total not updated')
+            assert(visible(control('items-added')), 'missing added work')
+            control('items-added').querySelector('button').click()
+            await until(() => control('preview-total').innerText === '$1,009.00', 'removing did not restore price')
+            assert(visible(control('items-optional')) && !control('items-added'), 'extra did not return to options')
+        }
+        assert(doc.documentElement.scrollWidth <= Number(frame.width), 'overflow after changing work')
+        return
+    }
     const account = control('user-menu-button')
     assert(visible(account) && account.getBoundingClientRect().right <= Number(frame.width), 'account menu clipped')
 

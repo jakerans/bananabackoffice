@@ -3,7 +3,65 @@
 How this file is used: [../collaboration.md](../collaboration.md), "Review handoff".
 No secrets or customer information belong here.
 
-**Updated:** 2026-12-19
+**Updated:** 2026-12-20
+
+## PaintScout v2 and Banana estimating — 2026-12-20
+
+Jacob [approved](../decisions.md#paintscout-v2-estimating-direction-2026-12-19)
+one estimate with extras. The branch is `checkpoint-paintscout-estimating`.
+A migration archives pre-launch drafts and pending estimates. It preserves
+their history, settled estimates and signed agreements. Once people have
+saved selections, dropping the new columns would lose those choices and
+could bring archived work back into totals. Keep a pre-migration backup and
+review newer changes before any rollback.
+
+**What to review.** Reps start with Interior or Exterior and an empty quote
+or a price-book entry. They can build, duplicate, archive and group work,
+swap products and offer individual substrates. Preview keeps trial choices
+out of Pending and QuickBooks. Save selection or proceed to signing to keep
+them. A changed scope invalidates the earlier tax check. A stale preview
+cannot overwrite a newer price. Work Order previews the saved scope. Crew
+notes and product instructions go to Production review. Internal notes
+stay private.
+
+**Evidence.** In the authenticated PaintScout account we opened an archived
+test draft, added doors in Preview/Accept, removed them and opened Work
+Order. No estimate was saved, signed or sent there. A blind comparison of
+the written workflows favored reversible selections. Independent review of
+Banana's desktop and tablet screens led to a Details shortcut on narrow
+screens and a measured bedroom test. Chrome checked 320, 390, 768 and 1280
+pixels with synthetic data. The same quote returned to $1,009 after adding
+and removing $290 of doors. Crew work showed three hours and 1.92 gallons,
+rounded to two gallons for ordering. Separate feature tests exercise
+signing, stale edits, saved totals, crew handoff and simulated QuickBooks.
+
+**Walkthrough.** Use synthetic records in an isolated environment with
+external delivery disabled. Give a PaintScout rep the bedroom job first,
+without a tour. Record each control they have to hunt for. Then check the
+following on desktop and tablet.
+
+1. From the booked lead open Estimates → New Estimate → Interior → Empty
+   Quote. Choose Add Area or Line Item. Enter a bedroom and dimensions,
+   add walls and doors and alternate Area View and Substrate View.
+2. Open the doors menu → Make Option. Verify the doors leave the total.
+   Try Move to Estimate, then Make Option again. Check Add Option opens
+   the area and line item chooser. Find Details and Prepare presentation.
+3. Open Preview/Accept. Add the doors, check Options Added and the total,
+   then Remove. Find Terms. Exit Preview without saving a trial choice.
+   Open Work Order. Check walls only, hours, products and Add Crew Note.
+4. Return to Preview/Accept, add doors and Save selection. Reopen the
+   estimate and confirm the total and work order include them. On a
+   signing-eligible test visit check Accept Estimate, tax confirmation,
+   the agreement and Production handoff. Test a concurrent price edit
+   from another tab before signing and confirm the old review is refused.
+
+**Limits.** Banana retains its navigation, branding, pricing and signing
+checks. Templates start one area or line item. Room details expand in
+place. The presentation uses Banana's configured material and agreement.
+Work Order visibility switches affect the current view. Production still
+controls release to a crew. Full quote templates, beta tiers and live
+provider delivery were outside this exercise. A PaintScout rep's unaided
+trial and a matched screen comparison remain open. No deployment.
 
 ## Quality review — Phase 4
 
@@ -58,81 +116,6 @@ it remains unproved.
 **Decisions outstanding.** Confirm trial staffing and devices, assign the
 independent reviewer and recovery operator, then review the evidence by
 category. Keep release approval separate.
-
-## PaintScout v2 and Banana estimating — 2026-12-19
-
-Jacob wants [the full PaintScout v2 experience](../decisions.md#paintscout-v2-estimating-direction-2026-12-19)
-from the first screen through presentation and work order. Implementation
-awaits two decisions under the [collaboration agreement](../collaboration.md#the-workflow).
-
-### First-use test
-
-Give a PaintScout rep a fictitious bedroom job with optional doors. Without
-a tour, can they follow their usual steps in Banana and find each control
-where they expect it? Compare both applications at matching desktop and
-tablet sizes. Record any detour, missing control or unexpected result.
-
-- Start with New Estimate, choose the type and template, then find the
-  document, Details sidebar, Save and Estimate actions in familiar positions.
-- Switch Area View and Substrate View. Enter dimensions and rates, make the
-  doors optional from the row menu, then reverse it. Check the same labels,
-  defaults, focus, dialog sequence, totals and return position.
-- Use Preview/Accept, add and remove the doors, find Terms, then Exit Preview.
-  Open Work Order on the same estimate and locate crew notes, products and hours.
-
-A blind preference win alone cannot pass the review if a rep has to relearn
-a step. Compare actual screens and interactions before proposing refinements.
-
-### What we verified in Banana's PaintScout account
-
-- **Build.** New Estimate → Interior or Exterior filters templates and rates.
-  Interior offers an empty quote or a template. Add Option starts an area or
-  line item. An area can be a room or single wall. Dimensions lead to rate
-  category, rate and quantity. A custom line can use hours, quantity or a
-  custom price. Existing items and individual surfaces have **Make Option**.
-  One room can contain included walls and optional doors. The rep can move
-  optional work back into the estimate or into **Added Options**.
-- **Present.** The rep picks a presentation in Details. The default preview
-  separates Estimate and Terms and keeps the total and acceptance action
-  visible. Options start below the total. Selected extras move into
-  **Options Added**, with a separate amount and a Remove action.
-- **Prepare work.** Work Order on the same draft shows crew notes, products,
-  hours and room or surface cards. Optional work is separate in the editor.
-  Banana should let staff preview this early and keep [Production review](../slice-39-production-from-estimate-plan.md),
-  approved colors, crew acceptance and delivery checks in force.
-
-### Decisions for Jacob
-
-1. **Existing quotes.** I recommend starting new estimates with one base
-   scope and selectable extras. Keep every existing draft and pending
-   estimate on its current comparison and signing path. Converting old
-   copies would require a rep to decide whether different paints or scopes
-   replace one another or can be bought together. Signed history stays fixed.
-2. **When a choice counts.** I recommend letting homeowners try extras
-   in preview without changing Pending or writing to QuickBooks. Save the
-   selection when the rep explicitly keeps it for follow-up or proceeds to
-   signing. Pending then reflects that saved scope. Update one QuickBooks
-   estimate for the combined scope using the existing tax checks before
-   signature. Saving every tap instead would change the pipeline during
-   a demonstration. Today's [QuickBooks link](../slice-38-quickbooks-tax-plan.md)
-   and [pending range](../slice-31-estimating-plan.md) assume independent quotes.
-
-### How to judge the build
-
-In PaintScout open Estimates → Filter → Archived → Only Archived → Search.
-Open synthetic draft #43 → Estimate actions → Preview/Accept. Add the doors,
-remove them and exit without accepting. Open Work Order. We observed
-**$1,009 → $1,299 → $1,009** and **3 included hours** with the doors out.
-No quote was saved, signed or sent. Tiered Packages was offered as a beta.
-No enrollment or external delivery was tested.
-
-A blind comparison of the two written workflows favored the reversible
-selection. The Banana UI comparison is still pending. Repeat the same case
-at matching desktop and tablet sizes, then exercise both final selections
-with synthetic records and simulated QuickBooks. Check agreement, manual
-sale, deposit, handoff, colors, crew hours and PDF against the saved scope.
-Reject a stale selection before signing. Keep staff pricing and notes private.
-Compare each screen blind and revise until Banana wins.
 
 ## Quality review — Phase 3
 

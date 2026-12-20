@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Estimates\ChangeEstimateClosets;
+use App\Actions\Estimates\ChangeEstimateScope;
 use App\Actions\Estimates\ChangeEstimateDeposit;
 use App\Actions\Estimates\ChangeEstimateDiscounts;
 use App\Actions\Estimates\ChangeEstimateHourlyRate;
@@ -48,20 +49,26 @@ use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 
-/**
- * An estimate in the Sales Workspace (docs/slice-31-estimating-plan.md, step
- * 31c; decision 204), laid out for a tablet first. The salesperson builds
- * each option from the Location's price book: areas with their
- * measurements, surfaces from the production rates with their coats, paint
- * and prep, and line items. Every figure is worked out by the pricing engine
- * as it is changed. More options start as copies of one. The discounts, the
- * tax and the hourly rate are the estimate's and apply to every option.
- *
- * Anyone who may see the Lead sees the estimate, read-only. The salesperson
- * the Lead is with, or a manager, builds it; only a manager changes its
- * hourly rate.
- */
+/** The estimate, optional work and crew draft share one priced scope. */
 return new #[Title('Estimate')] class extends Component {
+    use \App\Livewire\Concerns\PreparesEstimateWorkOrder;
+    use \App\Livewire\Concerns\StartsFromEstimateTemplate;
+    use \App\Livewire\Concerns\SwapsEstimateProducts;
+
+    #[Url(as: 'view', except: 'estimate')]
+    public string $tab = 'estimate';
+
+    public bool $bySubstrate = false;
+
+    #[Locked]
+    public bool $addingOption = false;
+
+    #[Locked]
+    public string $reviewedScope;
+
+    /** @var list<string> */
+    public array $selectedWork = [];
+
     private const array NO_AREA = ['id' => null, 'area_template_id' => '', 'name' => '', 'shape' => 'room', 'width' => '', 'length' => '', 'height' => '', 'is_closet' => false];
 
     private const array NO_SURFACE = ['id' => null, 'area_id' => null, 'category_id' => '', 'production_rate_id' => '', 'coats' => '1', 'quantity' => '', 'paint_product_id' => '', 'prep_hours' => '', 'also_area_ids' => []];
@@ -130,6 +137,40 @@ return new #[Title('Estimate')] class extends Component {
         }
 
         $this->fillTerms();
+        $this->startFromTemplate();
+    }
+
+    public function dehydrate(): void
+    {
+        $this->reviewedScope = $this->option->scopeVersion();
+    }
+
+    public function moveWork(string $status, ?string $key = null): void
+    {
+        $this->resetValidation();
+        app(ChangeEstimateScope::class)->move(
+            $this->estimate, $this->option, $key === null ? $this->selectedWork : [$key], $status, $this->user(), $this->reviewedScope,
+        );
+        $this->changed();
+    }
+
+    public function duplicateWork(string $key): void
+    {
+        $this->resetValidation();
+        app(\App\Actions\Estimates\DuplicateEstimatePart::class)->handle(
+            $this->estimate, $this->option, $key, $this->user(), $this->reviewedScope,
+        );
+        $this->changed();
+    }
+
+    public function updatedTab(): void
+    {
+        $this->selectedWork = [];
+    }
+
+    public function updatedBySubstrate(): void
+    {
+        $this->selectedWork = [];
     }
 
     public function hydrate(): void
@@ -172,7 +213,8 @@ return new #[Title('Estimate')] class extends Component {
     #[Computed]
     public function priced(): PricedEstimate
     {
-        $option = $this->option->load(['areas.surfaces', 'lineItems']);
+        $option = $this->option->loadMissing(['areas.surfaces', 'lineItems']);
+        $option->setRelation('estimate', $this->estimate);
 
         return app(EstimatePricing::class)->price($this->estimate, $option);
     }
@@ -317,20 +359,22 @@ return new #[Title('Estimate')] class extends Component {
         Flux::toast(variant: 'success', text: __('Homeowner presentation saved.'));
     }
 
-    public function copyOption(SaveEstimateOption $saveEstimateOption): void
+    public function chooseItem(bool $optional = false): void
     {
-        $copy = $saveEstimateOption->copy($this->estimate, $this->option, $this->user());
-        $this->optionId = $copy->id;
-        $this->changed();
-        Flux::toast(__('Copied. Change this option to make it different.'));
+        $this->authorize('update', $this->estimate);
+        $this->resetValidation();
+        $this->addingOption = $optional;
+        Flux::modal('estimate-add-item')->show();
     }
 
     /*
      * Areas.
      */
 
-    public function newArea(): void
+    public function newArea(bool $optional = false): void
     {
+        Flux::modal('estimate-add-item')->close();
+        $this->addingOption = $optional;
         $this->resetValidation();
         $this->areaForm = ['shape' => $this->defaultShape()->value] + self::NO_AREA;
         Flux::modal('estimate-area')->show();
@@ -338,6 +382,7 @@ return new #[Title('Estimate')] class extends Component {
 
     public function editArea(int $areaId): void
     {
+        $this->addingOption = false;
         $area = $this->area($areaId);
         $this->resetValidation();
         $this->areaForm = [
@@ -358,6 +403,12 @@ return new #[Title('Estimate')] class extends Component {
      */
     public function updatedAreaFormAreaTemplateId(string $value): void
     {
+        if ($value === '' && $this->areaForm['id'] === null) {
+            $this->areaForm = ['shape' => $this->defaultShape()->value] + self::NO_AREA;
+
+            return;
+        }
+
         $template = $this->areaTemplates->firstWhere('id', (int) $value);
 
         if ($template !== null) {
@@ -372,20 +423,33 @@ return new #[Title('Estimate')] class extends Component {
         }
     }
 
-    public function saveArea(SaveEstimateArea $saveEstimateArea): void
+    public function saveAreaAndContinue(SaveEstimateArea $saveEstimateArea): void
+    {
+        $this->saveArea($saveEstimateArea, true);
+    }
+
+    public function saveArea(SaveEstimateArea $saveEstimateArea, bool $continue = false): void
     {
         $area = $this->areaForm['id'] === null ? null : $this->area((int) $this->areaForm['id']);
-        $this->asForm('areaForm', fn () => $saveEstimateArea->handle($this->estimate, $this->option, $area, $this->areaForm, $this->user()));
+        $this->areaForm['scope_status'] = $this->addingOption ? 'optional' : 'included';
+        $this->asForm('areaForm', function () use ($saveEstimateArea, &$area): void {
+            $area = $saveEstimateArea->handle($this->estimate, $this->option, $area, $this->areaForm, $this->user());
+        });
         $this->changed();
         Flux::modal('estimate-area')->close();
+        if ($continue && $area !== null) {
+            $this->newSurface($area->id);
+        }
     }
 
     /*
      * Surfaces.
      */
 
-    public function newSurface(int $areaId): void
+    public function newSurface(int $areaId, bool $optional = false): void
     {
+        Flux::modal('estimate-add-item')->close();
+        $this->addingOption = $optional;
         $this->resetValidation();
         $this->surfaceForm = ['area_id' => $this->area($areaId)->id] + self::NO_SURFACE;
         Flux::modal('estimate-surface')->show();
@@ -393,6 +457,7 @@ return new #[Title('Estimate')] class extends Component {
 
     public function editSurface(int $surfaceId): void
     {
+        $this->addingOption = false;
         $surface = $this->surface($surfaceId);
         $rate = $surface->productionRate;
 
@@ -435,6 +500,8 @@ return new #[Title('Estimate')] class extends Component {
     public function alsoEveryArea(): void
     {
         $this->surfaceForm['also_area_ids'] = $this->option->areas
+            ->where('scope_status', '!=', 'archived')
+            ->when($this->addingOption, fn ($areas) => $areas->where('scope_status', 'included'))
             ->where('id', '!=', (int) $this->surfaceForm['area_id'])
             ->map(fn (EstimateArea $area): string => (string) $area->id)
             ->values()
@@ -448,17 +515,20 @@ return new #[Title('Estimate')] class extends Component {
         // New work can go into other rooms of the same option in one go; each is measured by itself,
         // and a room that already has this work is left as it is (slice 40).
         $also = $surface !== null ? collect() : $this->option->areas
+            ->where('scope_status', '!=', 'archived')
+            ->when($this->addingOption, fn ($areas) => $areas->where('scope_status', 'included'))
             ->where('id', '!=', $area->id)
             ->whereIn('id', array_map(intval(...), (array) ($this->surfaceForm['also_area_ids'] ?? [])))
             ->reject(fn (EstimateArea $other): bool => $other->surfaces->contains('production_rate_id', (int) $this->surfaceForm['production_rate_id']));
 
-        $this->asForm('surfaceForm', function () use ($saveEstimateSurface, $area, $surface, $also): void {
+        $this->surfaceForm['scope_status'] = $this->addingOption ? 'optional' : 'included';
+        $this->asForm('surfaceForm', fn () => \Illuminate\Support\Facades\DB::transaction(function () use ($saveEstimateSurface, $area, $surface, $also): void {
             $saveEstimateSurface->handle($this->estimate, $area, $surface, $this->surfaceForm, $this->user());
 
             foreach ($also as $other) {
                 $saveEstimateSurface->handle($this->estimate, $this->area($other->id), null, $this->surfaceForm, $this->user());
             }
-        });
+        }));
         $this->changed();
         Flux::modal('estimate-surface')->close();
     }
@@ -484,15 +554,17 @@ return new #[Title('Estimate')] class extends Component {
         $changeEstimateClosets->handle($this->estimate, $this->option, $out, $this->user());
         unset($this->closetCount);
         $this->changed();
-        Flux::toast($out ? __('Closets taken out of this option. They are kept here to put back.') : __('Closets put back in this option.'));
+        Flux::toast($out ? __('Closets removed from the total. You can put them back.') : __('Closets restored to the estimate.'));
     }
 
     /*
      * Line items.
      */
 
-    public function newLineItem(): void
+    public function newLineItem(bool $optional = false): void
     {
+        Flux::modal('estimate-add-item')->close();
+        $this->addingOption = $optional;
         $this->resetValidation();
         $this->lineItemForm = self::NO_LINE_ITEM;
         Flux::modal('estimate-line-item')->show();
@@ -500,6 +572,7 @@ return new #[Title('Estimate')] class extends Component {
 
     public function editLineItem(int $itemId): void
     {
+        $this->addingOption = false;
         $item = $this->lineItem($itemId);
         $this->resetValidation();
         $this->lineItemForm = [
@@ -524,6 +597,12 @@ return new #[Title('Estimate')] class extends Component {
      */
     public function updatedLineItemFormLineItemTemplateId(string $value): void
     {
+        if ($value === '' && $this->lineItemForm['id'] === null) {
+            $this->lineItemForm = self::NO_LINE_ITEM;
+
+            return;
+        }
+
         $template = $this->lineItemTemplates->firstWhere('id', (int) $value);
 
         if ($template === null) {
@@ -547,6 +626,7 @@ return new #[Title('Estimate')] class extends Component {
     public function saveLineItem(SaveEstimateLineItem $saveEstimateLineItem): void
     {
         $item = $this->lineItemForm['id'] === null ? null : $this->lineItem((int) $this->lineItemForm['id']);
+        $this->lineItemForm['scope_status'] = $this->addingOption ? 'optional' : 'included';
         $this->asForm('lineItemForm', fn () => $saveEstimateLineItem->handle($this->estimate, $this->option, $item, $this->lineItemForm, $this->user()));
         $this->changed();
         Flux::modal('estimate-line-item')->close();
@@ -708,7 +788,8 @@ return new #[Title('Estimate')] class extends Component {
      */
     private function changed(bool $fetchTax = true): void
     {
-        unset($this->estimate, $this->options, $this->option, $this->priced, $this->removingName);
+        $this->selectedWork = [];
+        unset($this->estimate, $this->options, $this->option, $this->priced, $this->removingName, $this->draftWorkOrder, $this->closetCount);
 
         // The first time there is something priced, its tax rate is fetched from QuickBooks by itself;
         // after that the rate is kept and every change is priced with it at once (slice 38, step 38b).
@@ -781,331 +862,164 @@ return new #[Title('Estimate')] class extends Component {
     }
 }; ?>
 
-<div class="mx-auto flex w-full max-w-6xl flex-col gap-6" data-test="estimate-page">
+<div x-data="{ details: false }" class="min-w-0 text-sm text-slate-700 [overflow-wrap:anywhere]" data-test="estimate-page">
     @php
         $estimate = $this->estimate;
         $priced = $this->priced;
         $editable = $this->editable;
+        $customer = $estimate->lead->displayName() ?? __('Lead #:id', ['id' => $leadId]);
+        $title = $this->option->name === 'Option 1' ? $customer : $this->option->name;
+        $status = $estimate->proposal?->result->label() ?? __('Draft');
+        $preview = route('leads.estimate.present', [$leadId, $estimateId, 'appointment' => $visitId]);
+        $sections = \App\Support\Pricing\EstimateEditor::sections($this->option, $priced, $bySubstrate);
     @endphp
-
-    <div class="flex flex-col gap-2">
-        @if ($estimate->lead->account !== null && auth()->user()->can('view', $estimate->lead->account))
-            <flux:link :href="route('customers.journey', ['account' => $estimate->lead->account, 'lead' => $leadId, 'stage' => 'estimate', 'appointment' => $visitId])" wire:navigate class="text-sm">&larr; {{ __('Customer timeline') }}</flux:link>
-        @else
-            <flux:link :href="route('leads.show', $leadId)" wire:navigate class="text-sm">{{ __('Back to the lead') }}</flux:link>
-        @endif
-        <div class="flex flex-wrap items-end justify-between gap-3">
-            <div>
-                <flux:heading size="xl" level="1">{{ __(':type estimate', ['type' => $estimate->estimate_type->label()]) }}</flux:heading>
-                <flux:text class="mt-1">
-                    {{ $estimate->lead->displayName() ?? __('Lead #:id', ['id' => $leadId]) }} ·
-                    {{ $estimate->priceBook?->label() ?? __('No price book') }} ·
-                    {{ __('prices from :date', ['date' => $estimate->priced_at->timezone(config('app.display_timezone'))->format('M j, Y g:i a')]) }}
-                </flux:text>
-            </div>
-            <div class="flex flex-wrap gap-2">
-                @if ($editable && (int) $this->options->max('total_cents') === 0)
-                    @if ($firstArea = $this->option->areas->first())
-                        <flux:button size="sm" variant="primary" icon="plus" wire:click="newSurface({{ $firstArea->id }})">{{ __('Add work to :area', ['area' => $firstArea->name]) }}</flux:button>
-                    @else
-                        <flux:button size="sm" variant="primary" icon="plus" wire:click="newArea">{{ $estimate->estimate_type === EstimateType::ResidentialExterior ? __('Add a surface or area') : __('Add a room or area') }}</flux:button>
-                    @endif
-                @else
-                    <flux:button size="sm" variant="primary" icon="presentation-chart-bar" :href="route('leads.estimate.present', [$leadId, $estimateId, 'appointment' => $visitId])" wire:navigate data-test="present">{{ __('Present') }}</flux:button>
-                @endif
-                @if ($editable)
-                    <flux:button size="sm" wire:click="editPresentation">{{ __('Prepare presentation') }}</flux:button>
-                    <flux:button size="sm" icon="arrow-path" wire:click="openReprice" data-test="reprice">{{ __('Reprice with today\'s prices') }}</flux:button>
-                @endif
-            </div>
-        </div>
-    </div>
-
-    {{-- Discovery beside the estimate, written during the appointment (slice 34, step 34b; decision 212). --}}
-    <livewire:pages::leads.discovery :lead="$estimate->lead" :key="'discovery-'.$estimate->lead_id" />
-
-    {{-- Once sold or lost it is kept as it was (step 31e; decision 207). --}}
-    @if ($estimate->isSettled())
-        <flux:callout icon="lock-closed" data-test="estimate-settled">
-            <flux:callout.heading>
-                {{ $estimate->proposal->result === ProposalResult::Sold
-                    ? __('Sold: :option, :price. It can no longer be changed.', ['option' => $estimate->proposal->option?->name ?? __('an option'), 'price' => $estimate->proposal->soldFor()])
-                    : __('Lost. It can no longer be changed unless a manager corrects the result.') }}
-            </flux:callout.heading>
-            @if ($estimate->proposal->result === ProposalResult::Sold && $estimate->proposal->agreement !== null)
-                <x-slot name="actions">
-                    <flux:button size="sm" :href="route('leads.agreement', [$estimate->lead_id, $estimate->proposal->agreement])" wire:navigate data-test="estimate-agreement-link">{{ __('Signed agreement') }}</flux:button>
-                </x-slot>
-            @endif
-        </flux:callout>
-    @elseif ($estimate->proposal !== null)
-        <flux:text class="text-sm" data-test="estimate-presented">{{ __('Presented, and pending. Its price on the lead follows any change made here.') }}</flux:text>
-    @endif
-
-    {{-- The options, each with its price. --}}
-    <div class="flex flex-wrap items-center gap-2" data-test="estimate-options">
-        @foreach ($this->options as $option)
-            <flux:button size="sm" wire:key="option-tab-{{ $option->id }}" wire:click="showOption({{ $option->id }})" :variant="$option->id === $this->option->id ? 'primary' : 'outline'" data-test="option-{{ $option->id }}">
-                {{ $option->name }} · <span class="tabular-nums">{{ Money::format($option->total_cents) }}</span>
-            </flux:button>
-        @endforeach
-        @if ($editable)
-            <flux:button size="sm" variant="ghost" icon="document-duplicate" wire:click="copyOption" data-test="copy-option">{{ __('Copy this option') }}</flux:button>
-        @endif
-    </div>
-
-    <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <div class="flex min-w-0 flex-col gap-4">
-            <div class="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-zinc-200 bg-card p-4">
-                <div class="min-w-0">
-                    <flux:heading size="lg" level="2">{{ $this->option->name }}</flux:heading>
-                    @if ($this->option->description)
-                        <flux:text class="mt-1 whitespace-pre-line text-sm">{{ $this->option->description }}</flux:text>
-                    @endif
-                </div>
-                @if ($editable)
-                    <div class="flex gap-2">
-                        <flux:button size="sm" wire:click="editOption" data-test="edit-option">{{ __('Name and describe') }}</flux:button>
-                        @if ($this->closetCount > 0)
-                            <flux:button size="sm" wire:click="setClosetsOut({{ $this->option->closets_out ? 'false' : 'true' }})" data-test="toggle-closets">
-                                {{ $this->option->closets_out ? trans_choice('Put the closet back|Put the :count closets back', $this->closetCount) : trans_choice('Take the closet out|Take the :count closets out', $this->closetCount) }}
-                            </flux:button>
-                        @endif
-                        @if ($this->options->count() > 1)
-                            <flux:button size="sm" variant="ghost" wire:click="confirmRemove('option', {{ $this->option->id }})" data-test="remove-option">{{ __('Remove option') }}</flux:button>
-                        @endif
-                    </div>
-                @endif
-            </div>
-
-            {{-- Areas, each with its surfaces and their figures. --}}
-            @foreach ($this->option->areas as $index => $area)
-                @php($pricedArea = $priced->areas[$index])
-                <div class="flex flex-col gap-3 rounded-xl border border-zinc-200 bg-card p-4" wire:key="area-{{ $area->id }}" data-test="area-{{ $area->id }}">
-                    <div class="flex flex-wrap items-start justify-between gap-2">
-                        <div class="min-w-0">
-                            <flux:heading level="3" class="flex flex-wrap items-center gap-2">
-                                {{ $area->name }}
-                                @if ($area->is_closet)
-                                    <flux:badge size="sm" :color="$this->option->closets_out ? 'zinc' : 'sky'" data-test="closet-area-{{ $area->id }}">{{ $this->option->closets_out ? __('Closet, taken out') : __('Closet') }}</flux:badge>
-                                @endif
-                            </flux:heading>
-                            <flux:text class="text-sm">
-                                {{ $area->shape->label() }} · {{ Decimal::plain($area->width) }} × {{ Decimal::plain($area->length) }} × {{ Decimal::plain($area->height) }} ft ·
-                                {{ __('walls :walls sq ft, ceiling :ceiling sq ft, :length ft', ['walls' => round($pricedArea->measurements->wallArea, 2), 'ceiling' => round($pricedArea->measurements->ceilingArea, 2), 'length' => round($pricedArea->measurements->linearFeet, 2)]) }}
-                            </flux:text>
-                        </div>
-                        <div class="flex items-center gap-2">
-                            <span class="font-medium tabular-nums {{ $pricedArea->input->isOptional ? 'text-zinc-400 line-through' : 'text-ink' }}" data-test="area-total-{{ $area->id }}">{{ Money::format($pricedArea->input->isOptional ? $pricedArea->optionalCents : $pricedArea->totalCents()) }}</span>
-                            @if ($editable)
-                                <flux:button size="xs" variant="ghost" wire:click="editArea({{ $area->id }})" data-test="edit-area-{{ $area->id }}">{{ __('Edit') }}</flux:button>
-                                <flux:button size="xs" variant="ghost" wire:click="confirmRemove('area', {{ $area->id }})" data-test="remove-area-{{ $area->id }}">{{ __('Remove') }}</flux:button>
-                            @endif
-                        </div>
-                    </div>
-
-                    @if ($area->surfaces->isNotEmpty())
-                        <div class="-mx-4 overflow-x-auto px-4">
-                            <flux:table>
-                                <flux:table.columns>
-                                    <flux:table.column>{{ __('Work') }}</flux:table.column>
-                                    <flux:table.column align="end">{{ __('Hours') }}</flux:table.column>
-                                    <flux:table.column align="end">{{ __('Paint') }}</flux:table.column>
-                                    <flux:table.column align="end">{{ __('Price') }}</flux:table.column>
-                                    @if ($editable)
-                                        <flux:table.column align="end"><span class="sr-only">{{ __('Actions') }}</span></flux:table.column>
-                                    @endif
-                                </flux:table.columns>
-                                <flux:table.rows>
-                                    @foreach ($area->surfaces as $position => $surface)
-                                        @php($pricedSurface = $pricedArea->surfaces[$position])
-                                        @php($rate = $surface->rateSnapshot())
-                                        <flux:table.row :key="'surface-'.$surface->id" data-test="surface-{{ $surface->id }}">
-                                            <flux:table.cell class="min-w-48 whitespace-normal">
-                                                <div class="font-medium text-ink">{{ $rate->customerName() }}</div>
-                                                <div class="text-xs text-zinc-500">
-                                                    {{ $rate->name }}
-                                                    @if ($rate->usesCoats) · {{ trans_choice(':count coat|:count coats', $surface->coats) }} @endif
-                                                    @if ($rate->measure === RateMeasure::Count) · {{ __(':count each', ['count' => Decimal::plain($surface->quantity)]) }} @endif
-                                                    @if ($surface->paint) · {{ data_get($surface->paint, 'name') }} @endif
-                                                    @if ($pricedSurface->prepHours > 0) · {{ __(':hours prep hours', ['hours' => $pricedSurface->prepHours]) }} @endif
-                                                </div>
-                                            </flux:table.cell>
-                                            <flux:table.cell align="end" class="tabular-nums">{{ $pricedSurface->hours + $pricedSurface->prepHours }}</flux:table.cell>
-                                            <flux:table.cell align="end" class="tabular-nums">{{ $pricedSurface->materialsCents > 0 ? Money::format($pricedSurface->materialsCents) : '—' }}</flux:table.cell>
-                                            <flux:table.cell align="end" class="font-medium tabular-nums">{{ Money::format($pricedSurface->totalCents()) }}</flux:table.cell>
-                                            @if ($editable)
-                                                <flux:table.cell align="end">
-                                                    <div class="flex justify-end gap-1">
-                                                        <flux:button size="xs" variant="ghost" wire:click="editSurface({{ $surface->id }})" data-test="edit-surface-{{ $surface->id }}">{{ __('Edit') }}</flux:button>
-                                                        <flux:button size="xs" variant="ghost" wire:click="confirmRemove('surface', {{ $surface->id }})" data-test="remove-surface-{{ $surface->id }}">{{ __('Remove') }}</flux:button>
-                                                    </div>
-                                                </flux:table.cell>
-                                            @endif
-                                        </flux:table.row>
-                                    @endforeach
-                                </flux:table.rows>
-                            </flux:table>
-                        </div>
-                    @endif
-
-                    @if ($editable)
-                        <div>
-                            <flux:button size="sm" icon="plus" wire:click="newSurface({{ $area->id }})" data-test="add-surface-{{ $area->id }}">{{ __('Add work') }}</flux:button>
-                        </div>
-                    @endif
-                </div>
-            @endforeach
-
+    <header class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-3 sm:px-6">
+        <div class="flex flex-wrap items-center gap-2">
+            <h1 class="text-2xl font-semibold tracking-tight text-slate-800">{{ $title }}</h1>
             @if ($editable)
-                <div>
-                    <flux:button icon="plus" wire:click="newArea" data-test="add-area">{{ $estimate->estimate_type === EstimateType::ResidentialExterior ? __('Add a surface or area') : __('Add a room or area') }}</flux:button>
-                </div>
+                <flux:button icon="pencil-square" size="xs" variant="ghost" wire:click="editOption" aria-label="{{ __('Edit name and description') }}" data-test="edit-option" />
             @endif
-
-            {{-- Line items. --}}
-            <div class="flex flex-col gap-3 rounded-xl border border-zinc-200 bg-card p-4" data-test="line-items">
-                <flux:heading level="3">{{ __('Line items') }}</flux:heading>
-                @forelse ($this->option->lineItems as $position => $item)
-                    @php($pricedItem = $priced->lineItems[$position])
-                    <div class="flex flex-wrap items-start justify-between gap-2 border-t border-zinc-100 pt-3 first-of-type:border-0 first-of-type:pt-0" wire:key="line-item-{{ $item->id }}" data-test="line-item-{{ $item->id }}">
-                        <div class="min-w-0">
-                            <div class="flex flex-wrap items-center gap-2 font-medium text-ink">
-                                {{ $item->name }}
-                                @if ($item->is_closet)
-                                    <flux:badge size="sm" :color="$this->option->closets_out ? 'zinc' : 'sky'" data-test="closet-line-item-{{ $item->id }}">{{ $this->option->closets_out ? __('Closet, taken out') : __('Closet') }}</flux:badge>
-                                @endif
-                            </div>
-                            <div class="text-xs text-zinc-500">
-                                {{ $item->pricing->label() }}
-                                @if ($pricedItem->hours > 0) · {{ __(':hours hours', ['hours' => $pricedItem->hours]) }} @endif
-                            </div>
-                        </div>
-                        <div class="flex items-center gap-2">
-                            <span class="font-medium tabular-nums {{ $pricedItem->isCounted ? '' : 'text-zinc-400 line-through' }}">{{ Money::format($pricedItem->priceCents) }}</span>
-                            @if ($editable)
-                                <flux:button size="xs" variant="ghost" wire:click="editLineItem({{ $item->id }})" data-test="edit-line-item-{{ $item->id }}">{{ __('Edit') }}</flux:button>
-                                <flux:button size="xs" variant="ghost" wire:click="confirmRemove('line-item', {{ $item->id }})" data-test="remove-line-item-{{ $item->id }}">{{ __('Remove') }}</flux:button>
-                            @endif
-                        </div>
-                    </div>
-                @empty
-                    <flux:text class="text-sm">{{ __('No line items.') }}</flux:text>
-                @endforelse
-                @if ($editable)
-                    <div>
-                        <flux:button size="sm" icon="plus" wire:click="newLineItem" data-test="add-line-item">{{ __('Add line item') }}</flux:button>
-                    </div>
-                @endif
-            </div>
         </div>
+        <div class="flex flex-wrap items-center gap-2">
+            <button type="button" x-on:click="details = !details" x-bind:aria-expanded="details" aria-controls="estimate-details" data-test="toggle-details"
+                class="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-1.5 font-medium hover:bg-slate-50 xl:hidden">
+                {{ __('Details') }}<flux:icon.chevron-down variant="micro" x-bind:class="details && 'rotate-180'" />
+            </button>
+            @if ($editable)
+                <span class="text-xs text-slate-500" role="status">
+                    <span wire:loading.remove wire:dirty.remove>{{ __('Saved') }}</span>
+                    <span wire:loading style="display: none">{{ __('Working…') }}</span>
+                </span>
+            @endif
+            @if ($priced->totalCents > 0 || $priced->optionalCents > 0 || ! $editable)
+                <flux:button size="sm" :href="$preview" wire:navigate data-test="present" class="bg-slate-800! text-white!">{{ __('Preview/Accept') }}</flux:button>
+            @endif
+            @if ($editable)
+                <flux:dropdown position="bottom" align="end">
+                    <flux:button size="sm" icon="ellipsis-horizontal" :aria-label="__('Estimate actions')" />
+                    <flux:menu>
+                        <flux:menu.item :href="$preview" wire:navigate>{{ __('Preview/Accept') }}</flux:menu.item>
+                        <flux:menu.item wire:click="editOption">{{ __('Estimate name and description') }}</flux:menu.item>
+                        <flux:menu.item wire:click="editPresentation">{{ __('Prepare presentation') }}</flux:menu.item>
+                        <flux:menu.item wire:click="openReprice" data-test="reprice">{{ __('Reprice with today\'s prices') }}</flux:menu.item>
+                    </flux:menu>
+                </flux:dropdown>
+            @endif
+        </div>
+    </header>
 
-        {{-- The option's total, and the estimate's discounts, tax and hourly rate. --}}
-        <div class="flex flex-col gap-4 lg:sticky lg:top-4 lg:self-start">
-            <div class="flex flex-col gap-2 rounded-xl border border-zinc-200 bg-card p-4" data-test="option-total">
-                <flux:heading level="3">{{ __('This option') }}</flux:heading>
-                <dl class="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm">
-                    <dt class="text-zinc-500">{{ __('Hours') }}</dt><dd class="text-end tabular-nums">{{ $priced->hours }}@if ($priced->prepHours > 0) + {{ $priced->prepHours }} {{ __('prep') }}@endif</dd>
-                    <dt class="text-zinc-500">{{ __('Labor') }}</dt><dd class="text-end tabular-nums">{{ Money::format($priced->workCents) }}</dd>
-                    <dt class="text-zinc-500">{{ __('Paint') }}</dt><dd class="text-end tabular-nums">{{ Money::format($priced->materialsCents) }}</dd>
-                    <dt class="text-zinc-500">{{ __('Line items') }}</dt><dd class="text-end tabular-nums">{{ Money::format($priced->lineItemsCents) }}</dd>
-                    <dt class="text-zinc-500">{{ __('Subtotal') }}</dt><dd class="text-end tabular-nums">{{ Money::format($priced->subtotalCents) }}</dd>
-                    @foreach ($priced->discounts as $given)
-                        <dt class="text-zinc-500">{{ $given['discount']->name }}</dt><dd class="text-end tabular-nums">−{{ Money::format($given['cents']) }}</dd>
-                    @endforeach
-                    @if ($estimate->tax_name)
-                        <dt class="text-zinc-500">{{ $estimate->tax_name }} ({{ Decimal::plain($estimate->tax_percent) }}%)</dt><dd class="text-end tabular-nums">{{ Money::format($priced->taxCents) }}</dd>
+    <div class="mx-auto max-w-[1520px] p-3 sm:p-5 xl:p-7">
+        <div class="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_17rem] 2xl:grid-cols-[minmax(0,1fr)_20rem]">
+            <div class="min-w-0 space-y-4">
+                {{-- Once sold or lost it is kept as it was (step 31e; decision 207). --}}
+                @if ($estimate->isSettled())
+                    <flux:callout icon="lock-closed" data-test="estimate-settled">
+                        <flux:callout.heading>
+                            {{ $estimate->proposal->result === ProposalResult::Sold
+                                ? __('Sold: :option, :price. It can no longer be changed.', ['option' => $estimate->proposal->option?->name ?? __('an option'), 'price' => $estimate->proposal->soldFor()])
+                                : __('Lost. It can no longer be changed unless a manager corrects the result.') }}
+                        </flux:callout.heading>
+                        @if ($estimate->proposal->result === ProposalResult::Sold && $estimate->proposal->agreement !== null)
+                            <x-slot name="actions">
+                                <flux:button size="sm" :href="route('leads.agreement', [$estimate->lead_id, $estimate->proposal->agreement])" wire:navigate data-test="estimate-agreement-link">{{ __('Signed agreement') }}</flux:button>
+                            </x-slot>
+                        @endif
+                    </flux:callout>
+                @elseif ($estimate->proposal !== null)
+                    <flux:text class="text-sm" data-test="estimate-presented">{{ __('Presented, and pending. Its price on the lead follows any change made here.') }}</flux:text>
+                @endif
+
+                @if ($this->options->count() > 1)
+                    <div class="flex flex-wrap items-center gap-2" data-test="estimate-options">
+                        @foreach ($this->options as $option)
+                            <flux:button size="sm" wire:key="option-tab-{{ $option->id }}" wire:click="showOption({{ $option->id }})" :variant="$option->id === $this->option->id ? 'primary' : 'outline'" data-test="option-{{ $option->id }}">
+                                {{ $option->name }} · <span class="tabular-nums">{{ Money::format($option->total_cents) }}</span>
+                            </flux:button>
+                        @endforeach
+                    </div>
+                @endif
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <nav class="flex flex-wrap items-center gap-1.5" aria-label="{{ __('Estimate views') }}">
+                        @foreach (['estimate' => __('Estimate'), 'work-order' => __('Work Order'), 'archived' => __('Archived'), 'notes' => __('Notes')] as $value => $label)
+                            <button type="button" wire:key="editor-tab-{{ $value }}" wire:click="$set('tab', '{{ $value }}')" aria-pressed="{{ $tab === $value ? 'true' : 'false' }}"
+                                @class(['rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors', 'bg-slate-800 border-slate-800 text-white' => $tab === $value, 'bg-white border-slate-200 hover:bg-slate-100' => $tab !== $value])>
+                                {{ $label }}
+                            </button>
+                        @endforeach
+                    </nav>
+                    @if ($editable)
+                        <flux:button.group>
+                            <flux:button icon="plus" size="sm" wire:click="chooseItem" :aria-label="__('Add')" />
+                            <flux:button icon="cog-6-tooth" size="sm" x-on:click="details = true; $refs.settings.open = true; $nextTick(() => $refs.settings.scrollIntoView({ block: 'center' }))" :aria-label="__('Estimate settings')" />
+                        </flux:button.group>
                     @endif
-                    <dt class="font-medium text-ink">{{ __('Total') }}</dt><dd class="text-end text-lg font-semibold tabular-nums text-ink" data-test="option-total-amount">{{ Money::format($priced->totalCents) }}</dd>
-                </dl>
+                </div>
+
+                <flux:error name="selection" />
+                <div class="min-w-0 rounded-xl border border-slate-200 bg-white shadow-xs" wire:key="document-{{ $tab }}-{{ $this->option->id }}">
+                    @switch($tab)
+                        @case('work-order')
+                            @include('partials.estimate-work-order')
+                            @break
+                        @case('notes')
+                            @include('partials.estimate-notes')
+                            @break
+                        @default
+                            @include('partials.estimate-document')
+                    @endswitch
+                </div>
             </div>
 
-            <form wire:submit="saveDiscounts" class="flex flex-col gap-3 rounded-xl border border-zinc-200 bg-card p-4" data-test="estimate-discounts">
-                <flux:heading level="3">{{ __('Discounts and tax') }}</flux:heading>
-                <flux:text class="text-xs">{{ __('For every option.') }}</flux:text>
-                @forelse ($this->bookDiscounts as $discount)
-                    <flux:checkbox wire:model="discountIds" :value="(string) $discount->id" :label="$discount->is_active ? $discount->name : __(':name (retired)', ['name' => $discount->name])" :disabled="! $editable" wire:key="discount-{{ $discount->id }}" />
-                @empty
-                    <flux:text class="text-sm">{{ __('No named discounts in this price book.') }}</flux:text>
-                @endforelse
-                <flux:error name="discountIds" />
-                @if ($this->usesQuickBooksTax)
-                    <div class="flex flex-col gap-2 rounded-lg bg-zinc-50 p-3" data-test="quickbooks-tax">
-                        <div class="text-sm font-medium text-ink">{{ __('Tax') }}</div>
-                        @if ($estimate->taxIsFromQuickBooks())
-                            <flux:text class="text-sm" data-test="quickbooks-tax-rate">{{ $estimate->tax_percent === null ? __('QuickBooks charges no tax at this address.') : __(':percent%, worked out by QuickBooks from the job\'s address.', ['percent' => Decimal::plain($estimate->tax_percent)]) }}</flux:text>
-                        @else
-                            <flux:text class="text-sm">{{ __('QuickBooks works it out from the job\'s address, once something is priced.') }}</flux:text>
+            <aside id="estimate-details" x-bind:class="{ 'max-xl:hidden': !details }" class="grid min-w-0 gap-3 max-xl:order-first md:grid-cols-2 xl:grid-cols-1" aria-label="{{ __('Estimate details') }}">
+                <details open class="rounded-lg border border-slate-200 bg-white p-4">
+                    <summary class="cursor-pointer font-semibold text-slate-800">{{ __('Details') }}</summary>
+                    <dl class="mt-4 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-3 text-sm [&_dt]:text-slate-500">
+                        <dt>{{ __('Status') }}</dt><dd>{{ $status }}</dd>
+                        <dt>{{ __('Type') }}</dt><dd>{{ $estimate->estimate_type->label() }}</dd>
+                        <dt>{{ __('Presentation') }}</dt>
+                        <dd>
+                            @if ($editable)
+                                <button class="font-medium text-blue-700 hover:underline" wire:click="editPresentation">{{ $estimate->homeowner_presentation ? __('Custom') : __('Default') }}</button>
+                            @else
+                                {{ $estimate->homeowner_presentation ? __('Custom') : __('Default') }}
+                            @endif
+                        </dd>
+                        <dt>{{ __('Estimator') }}</dt><dd>{{ $estimate->created_by_name }}</dd>
+                        <dt>{{ __('Contact') }}</dt><dd>{{ $customer }}</dd>
+                    </dl>
+                </details>
+                <details class="rounded-lg border border-slate-200 bg-white p-4" open>
+                    <summary class="cursor-pointer font-semibold">{{ __('Activity') }}</summary>
+                    <ol class="mt-3 space-y-3 border-s border-slate-200 ps-4 text-sm">
+                        @if ($estimate->proposal)
+                            <li>{{ __('Presented') }} <span class="text-slate-500">· {{ $status }}</span></li>
                         @endif
-                        <flux:error name="quickBooksTax" />
-                        @if ($editable)
-                            <div>
-                                <flux:button type="button" size="sm" icon="arrow-path" wire:click="fetchTax" data-test="fetch-quickbooks-tax">{{ $estimate->taxIsFromQuickBooks() ? __('Check with QuickBooks again') : __('Get tax from QuickBooks') }}</flux:button>
-                            </div>
-                        @endif
-                    </div>
-                @else
-                    <flux:select wire:model="taxRateId" :label="__('Tax')" :disabled="! $editable" data-test="tax-rate">
-                        <flux:select.option value="">{{ __('No tax') }}</flux:select.option>
-                        @foreach ($this->taxRates as $taxRate)
-                            <flux:select.option :value="(string) $taxRate->id" wire:key="tax-{{ $taxRate->id }}">{{ $taxRate->name }} ({{ Decimal::plain($taxRate->percent) }}%){{ $taxRate->is_active ? '' : ' · '.__('retired') }}</flux:select.option>
-                        @endforeach
-                    </flux:select>
-                    <flux:error name="taxRateId" />
-                @endif
-                @if ($editable)
-                    <div class="flex justify-end">
-                        <flux:button type="submit" size="sm" variant="primary" data-test="save-discounts">{{ __('Save') }}</flux:button>
-                    </div>
-                @endif
-            </form>
-
-            @php($priceBeforeTax = $priced->subtotalCents - $priced->discountCents)
-            @php($depositNow = $estimate->depositCentsOn($priceBeforeTax))
-            <form wire:submit="saveDeposit" class="flex flex-col gap-3 rounded-xl border border-zinc-200 bg-card p-4" data-test="estimate-deposit">
-                <flux:heading level="3">{{ __('Deposit') }}</flux:heading>
-                <flux:text class="text-xs" data-test="estimate-deposit-now">{{ __('For every option. On this one: :amount, with no tax on it.', ['amount' => Money::format($depositNow)]) }}</flux:text>
-                <flux:select wire:model.live="depositKind" :label="__('Deposit')" :disabled="! $editable" data-test="deposit-kind">
-                    <flux:select.option :value="ChangeEstimateDeposit::POLICY">{{ __(':percent% (the usual here)', ['percent' => (int) $estimate->location->deposit_percent]) }}</flux:select.option>
-                    <flux:select.option :value="ChangeEstimateDeposit::PERCENT">{{ __('Another percent') }}</flux:select.option>
-                    <flux:select.option :value="ChangeEstimateDeposit::FLAT">{{ __('A flat amount') }}</flux:select.option>
-                    <flux:select.option :value="ChangeEstimateDeposit::NONE">{{ __('No deposit') }}</flux:select.option>
-                </flux:select>
-                @if ($depositKind === ChangeEstimateDeposit::PERCENT)
-                    <flux:input wire:model="depositValue" :label="__('Percent of the price before tax')" inputmode="numeric" :disabled="! $editable" data-test="deposit-value" />
-                @elseif ($depositKind === ChangeEstimateDeposit::FLAT)
-                    <flux:input wire:model="depositValue" :label="__('Deposit ($)')" inputmode="decimal" :disabled="! $editable" data-test="deposit-value" />
-                @endif
-                <flux:error name="depositKind" />
-                @if ($priceBeforeTax > 0 && $depositNow * 100 < $priceBeforeTax * Estimate::ADVANCE_DEPOSIT_PERCENT)
-                    <flux:text class="text-xs text-amber-700" data-test="deposit-no-advance">{{ __('No deposit, or one under :percent% of the price, pays no commission advance on this job.', ['percent' => Estimate::ADVANCE_DEPOSIT_PERCENT]) }}</flux:text>
-                @endif
-                @if ($editable)
-                    <div class="flex justify-end">
-                        <flux:button type="submit" size="sm" variant="primary" data-test="save-deposit">{{ __('Save') }}</flux:button>
-                    </div>
-                @endif
-            </form>
-
-            <form wire:submit="saveHourlyRate" class="flex flex-col gap-3 rounded-xl border border-zinc-200 bg-card p-4" data-test="estimate-hourly-rate">
-                <flux:input wire:model="hourlyRate" :label="__('Hourly rate ($)')" inputmode="decimal" :disabled="! $this->rateEditable" data-test="hourly-rate" />
-                @if ($this->rateEditable)
-                    <div class="flex justify-end">
-                        <flux:button type="submit" size="sm" data-test="save-hourly-rate">{{ __('Save') }}</flux:button>
-                    </div>
-                @else
-                    <flux:text class="text-xs">{{ __('A manager changes the hourly rate.') }}</flux:text>
-                @endif
-            </form>
+                        <li>{{ __('Last saved') }}<br><span class="text-slate-500">{{ $estimate->updated_at?->timezone(config('app.display_timezone'))->format('M j, Y g:i a') }}</span></li>
+                        <li>{{ __('Created by :name', ['name' => $estimate->created_by_name]) }}<br><span class="text-slate-500">{{ $estimate->created_at?->timezone(config('app.display_timezone'))->format('M j, Y') }}</span></li>
+                    </ol>
+                </details>
+                <details class="rounded-lg border border-slate-200 bg-white p-4">
+                    <summary class="cursor-pointer font-semibold">{{ __('Calculations') }}</summary>
+                    <div class="mt-3 text-xs text-slate-500">{{ $estimate->priceBook?->label() ?? __('No price book') }} · {{ __('prices from :date', ['date' => $estimate->priced_at->timezone(config('app.display_timezone'))->format('M j, Y g:i a')]) }}</div>
+                    @include('partials.estimate-calculations')
+                </details>
+                <details x-ref="settings" class="rounded-lg border border-slate-200 bg-white p-4" @if ($errors->any()) open @endif>
+                    <summary class="cursor-pointer font-semibold">{{ __('Estimate settings') }}</summary>
+                    @include('partials.estimate-settings')
+                </details>
+                <details class="rounded-lg border border-slate-200 bg-white p-4 md:col-span-2 xl:col-span-1">
+                    <summary class="cursor-pointer font-semibold">{{ __('Discovery') }}</summary>
+                    <livewire:pages::leads.discovery :lead="$estimate->lead" :key="'discovery-'.$estimate->lead_id" />
+                </details>
+            </aside>
         </div>
     </div>
-
     @if ($editable)
         <flux:modal name="homeowner-presentation" class="w-full max-w-xl">
             <form wire:submit="savePresentation" class="flex flex-col gap-5">
                 <div>
                     <flux:heading size="lg">{{ __('Prepare the homeowner presentation') }}</flux:heading>
-                    <flux:subheading>{{ __('These optional details apply to every option. The homeowner sees them on the tablet and in the signed agreement.') }}</flux:subheading>
+                    <flux:subheading>{{ __('The homeowner sees these details in the presentation and in the signed agreement.') }}</flux:subheading>
                 </div>
                 @foreach (Estimate::PRESENTATION_SCOPE as $field => $label)
                     <flux:textarea wire:model="presentationForm.{{ $field }}" :label="__($label)" rows="2" maxlength="1200" wire:key="presentation-field-{{ $field }}" />
@@ -1130,7 +1044,7 @@ return new #[Title('Estimate')] class extends Component {
 
         <flux:modal name="estimate-option" class="w-full max-w-lg">
             <form wire:submit="saveOption" class="flex flex-col gap-5">
-                <flux:heading size="lg">{{ __('Name and describe this option') }}</flux:heading>
+                <flux:heading size="lg">{{ __('Estimate name and description') }}</flux:heading>
                 <flux:input wire:model="optionForm.name" :label="__('Name')" :placeholder="__('Whole interior')" data-test="option-name" />
                 <flux:error name="optionForm.name" />
                 <flux:textarea wire:model="optionForm.description" :label="__('What the customer reads about it')" rows="4" />
@@ -1142,148 +1056,18 @@ return new #[Title('Estimate')] class extends Component {
             </form>
         </flux:modal>
 
-        <flux:modal name="estimate-area" class="w-full max-w-lg">
-            <form wire:submit="saveArea" class="flex flex-col gap-5">
-                <flux:heading size="lg">{{ $areaForm['id'] === null ? __('Add an area') : __('Edit area') }}</flux:heading>
-                <flux:select wire:model.live="areaForm.area_template_id" :label="__('Area')" :placeholder="__('Choose, or type a name below')" data-test="area-template">
-                    @foreach ($this->areaTemplates as $template)
-                        <flux:select.option :value="(string) $template->id" wire:key="area-template-{{ $template->id }}">{{ $template->name }}</flux:select.option>
-                    @endforeach
-                </flux:select>
-                <flux:input wire:model="areaForm.name" :label="__('Name')" data-test="area-name" />
-                <flux:error name="areaForm.name" />
-                <flux:radio.group wire:model="areaForm.shape" :label="__('Shape')" variant="segmented">
-                    @foreach (AreaShape::cases() as $shape)
-                        <flux:radio :value="$shape->value" :label="$shape->label()" />
-                    @endforeach
-                </flux:radio.group>
-                <div class="grid grid-cols-3 gap-3">
-                    <flux:input wire:model="areaForm.width" :label="__('Width (ft)')" inputmode="decimal" data-test="area-width" />
-                    <flux:input wire:model="areaForm.length" :label="__('Length (ft)')" inputmode="decimal" data-test="area-length" />
-                    <flux:input wire:model="areaForm.height" :label="__('Height (ft)')" inputmode="decimal" data-test="area-height" />
-                </div>
-                <flux:error name="areaForm.width" />
-                <flux:error name="areaForm.length" />
-                <flux:error name="areaForm.height" />
-                <flux:checkbox wire:model="areaForm.is_closet" :label="__('This is a closet')" :description="__('Closets can be taken out of an option, and put back, all at once.')" data-test="area-is-closet" />
-                <div class="flex justify-end gap-2">
-                    <flux:modal.close><flux:button variant="ghost">{{ __('Cancel') }}</flux:button></flux:modal.close>
-                    <flux:button type="submit" variant="primary" data-test="save-area">{{ __('Save') }}</flux:button>
-                </div>
-            </form>
+        <flux:modal name="estimate-add-item" class="w-full max-w-lg">
+            <flux:heading size="lg">{{ $addingOption ? __('Add Option') : __('Create Area or Line Item') }}</flux:heading>
+            <flux:text class="mt-6">{{ __('Item Type') }}</flux:text>
+            <div class="mt-3 grid grid-cols-2 gap-3">
+                <button type="button" class="flex flex-col items-center gap-3 rounded-lg border border-slate-200 py-7 hover:bg-slate-50" wire:click="newArea({{ $addingOption ? 'true' : 'false' }})" data-test="add-area"><flux:icon.cube />{{ __('Area') }}</button>
+                <button type="button" class="flex flex-col items-center gap-3 rounded-lg border border-slate-200 py-7 hover:bg-slate-50" wire:click="newLineItem({{ $addingOption ? 'true' : 'false' }})" data-test="add-line-item"><flux:icon.bars-3 />{{ __('Line Item') }}</button>
+            </div>
         </flux:modal>
 
-        <flux:modal name="estimate-surface" class="w-full max-w-xl">
-            <form wire:submit="saveSurface" class="flex flex-col gap-5">
-                <flux:heading size="lg">{{ $surfaceForm['id'] === null ? __('Add work') : __('Edit work') }}</flux:heading>
-                <flux:select wire:model.live="surfaceForm.category_id" :label="__('Category')" :placeholder="__('Choose a category')" data-test="surface-category">
-                    @foreach ($this->categories as $category)
-                        <flux:select.option :value="(string) $category->id" wire:key="category-{{ $category->id }}">{{ $category->name }}</flux:select.option>
-                    @endforeach
-                </flux:select>
-                @php($categoryRates = $this->categories->firstWhere('id', (int) $surfaceForm['category_id'])?->rates ?? collect())
-                <flux:select wire:model.live="surfaceForm.production_rate_id" :label="__('Rate')" :placeholder="__('Choose a rate')" :disabled="$categoryRates->isEmpty() && ! $this->chosenRate" data-test="surface-rate">
-                    @foreach ($categoryRates as $rate)
-                        <flux:select.option :value="(string) $rate->id" wire:key="rate-{{ $rate->id }}">{{ $rate->name }}</flux:select.option>
-                    @endforeach
-                    @if ($this->chosenRate && ! $categoryRates->contains('id', $this->chosenRate->id))
-                        <flux:select.option :value="(string) $this->chosenRate->id">{{ $this->chosenRate->name }}</flux:select.option>
-                    @endif
-                </flux:select>
-                <flux:error name="surfaceForm.production_rate_id" />
-
-                @if ($rate = $this->chosenRate)
-                    <div class="grid gap-4 sm:grid-cols-2">
-                        @if ($rate->uses_coats)
-                            <flux:select wire:model="surfaceForm.coats" :label="__('Coats')" data-test="surface-coats">
-                                @foreach (array_keys(array_filter($rate->values(), fn ($value) => $value !== null && (float) $value > 0)) as $index)
-                                    <flux:select.option :value="(string) ($index + 1)">{{ $index + 1 }}</flux:select.option>
-                                @endforeach
-                            </flux:select>
-                        @endif
-                        @if ($rate->measure === RateMeasure::Count)
-                            <flux:input wire:model="surfaceForm.quantity" :label="__('How many')" inputmode="decimal" data-test="surface-quantity" />
-                        @endif
-                        @if ($rate->calculation !== RateCalculation::PricePerUnit)
-                            <flux:select wire:model="surfaceForm.paint_product_id" :label="__('Paint')" data-test="surface-paint">
-                                <flux:select.option value="">{{ __('No paint') }}</flux:select.option>
-                                @foreach ($this->paints as $paint)
-                                    <flux:select.option :value="(string) $paint->id" wire:key="paint-{{ $paint->id }}">{{ $paint->name }}</flux:select.option>
-                                @endforeach
-                            </flux:select>
-                            <flux:input wire:model="surfaceForm.prep_hours" :label="__('Prep hours')" inputmode="decimal" data-test="surface-prep" />
-                        @endif
-                    </div>
-                    <flux:error name="surfaceForm.coats" />
-                    <flux:error name="surfaceForm.quantity" />
-                    <flux:error name="surfaceForm.paint_product_id" />
-                    <flux:error name="surfaceForm.prep_hours" />
-                @endif
-
-                @if ($surfaceForm['id'] === null && $this->option->areas->count() > 1)
-                    <div class="flex flex-col gap-2 rounded-lg bg-zinc-50 p-3" data-test="surface-also">
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <flux:label>{{ __('Add it to other rooms too') }}</flux:label>
-                            <div class="flex gap-1">
-                                <flux:button type="button" size="xs" wire:click="alsoEveryArea" data-test="surface-also-all">{{ __('All rooms') }}</flux:button>
-                                <flux:button type="button" size="xs" variant="ghost" wire:click="$set('surfaceForm.also_area_ids', [])" data-test="surface-also-none">{{ __('None') }}</flux:button>
-                            </div>
-                        </div>
-                        <div class="grid gap-2 sm:grid-cols-2">
-                            @foreach ($this->option->areas->where('id', '!=', (int) $surfaceForm['area_id']) as $other)
-                                <flux:checkbox wire:model="surfaceForm.also_area_ids" :value="(string) $other->id" :label="$other->name" wire:key="also-area-{{ $other->id }}" />
-                            @endforeach
-                        </div>
-                        <flux:text size="sm">{{ __('Each room is measured by itself. A room that already has this work is left as it is.') }}</flux:text>
-                    </div>
-                @endif
-
-                <div class="flex justify-end gap-2">
-                    <flux:modal.close><flux:button variant="ghost">{{ __('Cancel') }}</flux:button></flux:modal.close>
-                    <flux:button type="submit" variant="primary" data-test="save-surface">{{ __('Save') }}</flux:button>
-                </div>
-            </form>
-        </flux:modal>
-
-        <flux:modal name="estimate-line-item" class="w-full max-w-xl">
-            <form wire:submit="saveLineItem" class="flex flex-col gap-5">
-                <flux:heading size="lg">{{ $lineItemForm['id'] === null ? __('Add a line item') : __('Edit line item') }}</flux:heading>
-                <flux:select wire:model.live="lineItemForm.line_item_template_id" :label="__('Start from')" :placeholder="__('Type one in')" data-test="line-item-template">
-                    @foreach ($this->lineItemTemplates as $template)
-                        <flux:select.option :value="(string) $template->id" wire:key="line-template-{{ $template->id }}">{{ $template->name }}</flux:select.option>
-                    @endforeach
-                </flux:select>
-                <flux:input wire:model="lineItemForm.name" :label="__('Name')" data-test="line-item-name" />
-                <flux:error name="lineItemForm.name" />
-                <flux:textarea wire:model="lineItemForm.description" :label="__('Description')" rows="3" />
-                <flux:checkbox wire:model="lineItemForm.is_closet" :label="__('This is a closet')" :description="__('For a closet priced as one item. Closets can be taken out of an option, and put back, all at once.')" data-test="line-item-is-closet" />
-                <flux:radio.group wire:model.live="lineItemForm.pricing" :label="__('Priced')" variant="segmented">
-                    @foreach (LineItemPricing::cases() as $pricing)
-                        <flux:radio :value="$pricing->value" :label="$pricing->label()" />
-                    @endforeach
-                </flux:radio.group>
-                <div class="grid gap-4 sm:grid-cols-3">
-                    @if ($lineItemForm['pricing'] === 'hours')
-                        <flux:input wire:model="lineItemForm.hours" :label="__('Hours')" inputmode="decimal" data-test="line-item-hours" />
-                        <flux:input wire:model="lineItemForm.hourly_rate" :label="__('Own hourly rate ($)')" inputmode="decimal" :placeholder="Money::format($estimate->hourly_rate_cents)" :disabled="! $this->rateEditable" />
-                    @elseif ($lineItemForm['pricing'] === 'price')
-                        <flux:input wire:model="lineItemForm.price" :label="__('Price ($)')" inputmode="decimal" data-test="line-item-price" />
-                    @else
-                        <flux:input wire:model="lineItemForm.quantity" :label="__('How many')" inputmode="decimal" data-test="line-item-quantity" />
-                        <flux:input wire:model="lineItemForm.hours_each" :label="__('Hours each')" inputmode="decimal" />
-                        <flux:input wire:model="lineItemForm.price_each" :label="__('Price each ($)')" inputmode="decimal" data-test="line-item-price-each" />
-                    @endif
-                </div>
-                @foreach (['hours', 'hourly_rate', 'price', 'quantity', 'hours_each', 'price_each'] as $field)
-                    <flux:error name="lineItemForm.{{ $field }}" />
-                @endforeach
-                <flux:text class="text-xs">{{ __('A line item\'s price is rounded up to the whole dollar.') }}</flux:text>
-                <div class="flex justify-end gap-2">
-                    <flux:modal.close><flux:button variant="ghost">{{ __('Cancel') }}</flux:button></flux:modal.close>
-                    <flux:button type="submit" variant="primary" data-test="save-line-item">{{ __('Save') }}</flux:button>
-                </div>
-            </form>
-        </flux:modal>
+        @include('partials.estimate-area')
+        @include('partials.estimate-surface')
+        @include('partials.estimate-line-item')
 
         <x-confirmation-modal
             name="estimate-remove"

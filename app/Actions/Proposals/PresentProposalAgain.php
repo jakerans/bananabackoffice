@@ -66,6 +66,10 @@ class PresentProposalAgain
             throw ValidationException::withMessages([$field => __('This estimate belongs to another lead.')]);
         }
 
+        if ($proposal->estimate()->whereNotNull('archived_at')->exists()) {
+            throw ValidationException::withMessages([$field => __('This estimate is archived.')]);
+        }
+
         if ($proposal->isAddedInError()) {
             throw ValidationException::withMessages([$field => __('This estimate was marked "added in error".')]);
         }

@@ -190,16 +190,22 @@ class Proposal extends Model
             ->orderBy('appointments.starts_at');
     }
 
+    /** @param  Builder<self>  $query */
+    #[Scope]
+    protected function unarchived(Builder $query): void
+    {
+        $query->whereDoesntHave('estimate', fn (Builder $estimates) => $estimates->whereNotNull('estimates.archived_at'));
+    }
+
     /**
-     * Proposals that count: every one a manager has not marked "added in
-     * error" (decision 128).
+     * Exclude archived test work and proposals marked "added in error" (decision 128).
      *
      * @param  Builder<self>  $query
      */
     #[Scope]
     protected function counted(Builder $query): void
     {
-        $query->whereNull('proposals.added_in_error_at');
+        $query->unarchived()->whereNull('proposals.added_in_error_at');
     }
 
     /** @param  Builder<self>  $query */

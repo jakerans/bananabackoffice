@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 
 /**
  * One piece of work in an estimate's area, priced by a production rate
@@ -18,6 +19,7 @@ use Illuminate\Support\Carbon;
  * change in the price book never changes it (decision 197, question 4).
  *
  * @property int $id
+ * @property string $scope_status
  * @property int $estimate_area_id
  * @property int|null $production_rate_id The rate it was copied from.
  * @property int|null $paint_product_id The paint it was copied from.
@@ -35,6 +37,16 @@ class EstimateSurface extends Model
 {
     /** @use HasFactory<EstimateSurfaceFactory> */
     use HasFactory;
+
+    public function scopeKey(): string
+    {
+        return 'surface:'.$this->id;
+    }
+
+    public function isIncluded(): bool
+    {
+        return in_array($this->scope_status, ['included', 'added'], true);
+    }
 
     /**
      * Get the attributes that should be cast.
@@ -58,6 +70,21 @@ class EstimateSurface extends Model
         return RateSnapshot::fromArray($this->rate);
     }
 
+    public function homeownerLabel(): string
+    {
+        $rate = $this->rateSnapshot();
+
+        return $this->withCoats($rate->customerLabel ?: __('Painting'));
+    }
+
+    public function withCoats(string $label): string
+    {
+        $rate = $this->rateSnapshot();
+        $coats = $rate->coatsFor($this->coats);
+
+        return $rate->usesCoats ? __(':surface (:count :coats)', ['surface' => $label, 'count' => $coats, 'coats' => Str::plural('coat', $coats)]) : $label;
+    }
+
     public function paintSnapshot(): ?PaintSnapshot
     {
         return $this->paint === null ? null : PaintSnapshot::fromArray($this->paint);
@@ -71,6 +98,8 @@ class EstimateSurface extends Model
             coats: $this->coats,
             quantity: $this->quantity,
             prepHours: $this->prep_hours,
+            isOptional: ! $this->isIncluded(),
+            isArchived: $this->scope_status === 'archived',
         );
     }
 

@@ -50,7 +50,7 @@
         <div class="flex flex-col gap-2">
             <flux:heading level="3">{{ __('Rooms and areas') }}</flux:heading>
             <ul class="flex flex-wrap gap-2">
-                @foreach ($details['areas'] as $area)
+                @foreach ($details['area_work'] ?? $details['areas'] as $area)
                     <li class="rounded-full bg-zinc-100 px-3 py-1 text-sm text-zinc-800">{{ $area }}</li>
                 @endforeach
             </ul>

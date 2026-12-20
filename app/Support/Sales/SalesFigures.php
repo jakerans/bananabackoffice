@@ -127,6 +127,8 @@ final readonly class SalesFigures
             ->from('appointment_proposal')
             ->join('proposals', 'proposals.id', '=', 'appointment_proposal.proposal_id')
             ->whereColumn('appointment_proposal.appointment_id', $appointment.'.id')
+            ->whereNotExists(fn (QueryBuilder $estimates) => $estimates->selectRaw('1')->from('estimates')
+                ->whereColumn('estimates.id', 'proposals.estimate_id')->whereNotNull('estimates.archived_at'))
             ->whereNull('proposals.added_in_error_at');
 
         // Each Lead is placed once, in the month of its first demo, so a return visit or a second proposal never counts it twice.

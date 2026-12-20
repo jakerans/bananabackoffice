@@ -64,12 +64,10 @@ portal.
 
 - There is no Good / Better / Best model. No `basic_price`, `better_price`,
   `best_price`. No fixed count of three. No maximum of twelve.
-- An estimate holds any number of named, ordered options, each with its own scope
-  and pricing.
-- The interface must cope with many options without laying out twelve price cards
-  side by side.
-- Whether options are alternatives, add-ons, or both is decided before estimating
-  is built.
+- Each new estimate combines included work and selectable extras. A rep
+  can offer a room, a single substrate or a line item as an option.
+- Preview lets the homeowner add or remove options. Pending, signing and
+  production use the saved selection. See the [estimating decision](decisions.md#paintscout-v2-estimating-direction-2026-12-19).
 - An accepted proposal is preserved as a versioned snapshot.
 
 ### Coming-soon features

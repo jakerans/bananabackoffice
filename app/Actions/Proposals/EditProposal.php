@@ -48,7 +48,7 @@ class EditProposal
             Gate::forUser($actor)->authorize('manageProposals', $lead);
 
             // Read as it is now; the Lead's row is already claimed, so it cannot change underneath.
-            $proposal = Proposal::query()->findOrFail($proposal->id);
+            $proposal = Proposal::query()->unarchived()->findOrFail($proposal->id);
 
             if ($proposal->lead_id !== $lead->id || $proposal->isAddedInError() || $proposal->result !== ProposalResult::Pending) {
                 throw ValidationException::withMessages(['proposalName' => __('Only an estimate that is still pending can be changed.')]);

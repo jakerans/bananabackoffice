@@ -20,5 +20,6 @@ final readonly class SurfaceInput
         public string $quantity = '1',
         public bool $isOptional = false,
         public ?string $prepHours = null,
+        public bool $isArchived = false,
     ) {}
 }

@@ -177,6 +177,7 @@ class Appointment extends Model
     public function proposals(): BelongsToMany
     {
         return $this->belongsToMany(Proposal::class)
+            ->unarchived()
             ->withPivot(['added_by', 'added_by_name', 'created_at'])
             ->orderBy('proposals.id');
     }

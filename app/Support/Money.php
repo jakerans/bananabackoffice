@@ -34,8 +34,8 @@ class Money
      * it has cents. An amount below zero, as a month's figures can be after a
      * correction, reads "-$8,450".
      */
-    public static function format(int $cents): string
+    public static function format(int $cents, bool $showCents = false): string
     {
-        return ($cents < 0 ? '-' : '').'$'.number_format(abs($cents) / 100, $cents % 100 === 0 ? 0 : 2);
+        return ($cents < 0 ? '-' : '').'$'.number_format(abs($cents) / 100, ! $showCents && $cents % 100 === 0 ? 0 : 2);
     }
 }

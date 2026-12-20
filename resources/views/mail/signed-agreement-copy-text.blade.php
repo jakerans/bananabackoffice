@@ -20,7 +20,7 @@
 @endforeach
 @if ($details['areas'] !== [])
 
-{!! __('Rooms and areas') !!}: {!! implode(', ', $details['areas']) !!}
+{!! __('Rooms and areas') !!}: {!! implode(', ', $details['area_work'] ?? $details['areas']) !!}
 @endif
 @if ($details['line_items'] !== [])
 

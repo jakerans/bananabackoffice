@@ -232,7 +232,7 @@ test('someone who may only see the Lead sees its estimate read-only', function (
     $this->actingAs($this->sam)->get(route('leads.estimate', [$other, $estimate]))->assertNotFound();
 });
 
-test('from the page, the salesperson builds an option, copies it and removes a surface after confirming', function () {
+test('from the page the salesperson offers a surface as an extra, adds it back and confirms its removal', function () {
     $this->actingAs($this->sam);
 
     Livewire::test('pages::leads.proposals', ['lead' => $this->lead])
@@ -266,16 +266,25 @@ test('from the page, the salesperson builds an option, copies it and removes a s
         ->call('saveSurface')
         ->assertHasErrors(['surfaceForm.quantity']);
 
-    $page->call('copyOption')->assertSee('Option 1 (copy)');
-    expect($estimate->options()->count())->toBe(2);
-
     $surface = $area->surfaces()->sole();
-    $page->call('showOption', $estimate->options()->first()->id)
+    $page->assertDontSee('Copy this option')
+        ->call('moveWork', 'optional', $surface->scopeKey())
+        ->assertHasNoErrors()->assertSeeHtml('data-test="surface-'.$surface->id.'"');
+    expect($estimate->options()->sole()->total_cents)->toBe(0);
+    $page->call('moveWork', 'archived', $area->scopeKey())
+        ->assertDontSeeHtml('data-test="surface-'.$surface->id.'"')
+        ->set('bySubstrate', true)->assertDontSeeHtml('data-test="surface-'.$surface->id.'"')
+        ->set('tab', 'archived')->assertSee('Bedroom')
+        ->call('moveWork', 'included', $area->scopeKey())
+        ->set('tab', 'estimate')->assertSeeHtml('data-test="surface-'.$surface->id.'"')
+        ->call('moveWork', 'added', $surface->scopeKey())->assertSee('Options Added');
+    expect($estimate->options()->sole()->total_cents)->toBe(35200);
+
+    $page->call('moveWork', 'included', $surface->scopeKey())
         ->call('confirmRemove', 'surface', $surface->id)
         ->assertSee('Remove Paint walls?')
         ->call('remove');
 
     expect($area->surfaces()->count())->toBe(0)
-        ->and($estimate->options()->first()->total_cents)->toBe(0)
-        ->and($estimate->options()->get()->last()->total_cents)->toBe(35200);
+        ->and($estimate->options()->sole()->total_cents)->toBe(0);
 });

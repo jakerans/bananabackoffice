@@ -53,7 +53,7 @@
 
                                     @if ($details['areas'] !== [])
                                         <p style="{{ $heading }}">{{ __('Rooms and areas') }}</p>
-                                        <p style="{{ $text }}">{{ implode(', ', $details['areas']) }}</p>
+                                        <p style="{{ $text }}">{{ implode(', ', $details['area_work'] ?? $details['areas']) }}</p>
                                     @endif
 
                                     @if ($details['line_items'] !== [])

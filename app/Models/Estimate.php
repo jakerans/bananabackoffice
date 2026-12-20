@@ -39,7 +39,11 @@ use Illuminate\Support\Carbon;
  * @property int|null $deposit_percent The deposit the salesperson chose, as a percent of the price before tax; null for the Location's policy (slice 38, step 38c).
  * @property int|null $deposit_flat_cents A flat deposit instead; 0 for none.
  * @property array<string, string>|null $homeowner_presentation Text and public references explicitly chosen for this estimate.
+ * @property string|null $crew_note
+ * @property string|null $product_description
+ * @property string|null $internal_notes
  * @property Carbon|null $quickbooks_tax_at When its tax rate was last taken from QuickBooks (slice 38).
+ * @property Carbon|null $archived_at Pre-launch test estimates are retained outside active sales.
  * @property int|null $created_by
  * @property string $created_by_name
  * @property Carbon|null $created_at
@@ -78,7 +82,7 @@ class Estimate extends Model
 
     public function belongsToVisit(Appointment $appointment): bool
     {
-        if ($this->lead_id !== $appointment->lead_id || $this->location_id !== $appointment->location_id || $this->isSettled()) {
+        if ($this->archived_at !== null || $this->lead_id !== $appointment->lead_id || $this->location_id !== $appointment->location_id || $this->isSettled()) {
             return false;
         }
 
@@ -116,6 +120,7 @@ class Estimate extends Model
             'deposit_flat_cents' => 'integer',
             'homeowner_presentation' => 'array',
             'quickbooks_tax_at' => 'datetime',
+            'archived_at' => 'datetime',
         ];
     }
 
