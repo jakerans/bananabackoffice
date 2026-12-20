@@ -1,12 +1,22 @@
 # Slice 30 — Production Readiness: Plan
 
-Status: **proposed on 2026-10-26 as slice 29; renumbered 30 when Jacob
-asked for it to wait until he is back (decision 191); approved on
-2026-10-27 with the recommendation on every question (decision 193). Step
-30a is built and merged (decision 194); 30b is done except QuickBooks's
-live keys, which wait for Intuit's review; 30c is planned below and goes
-ahead, except first use, which waits (decision 215).** Written as
-what the implementation agent recommended from the plan check below.
+**Historical plan, reconciled 2026-12-19.** Proposed as slice 29, renumbered
+30 (decision 191) and approved on 2026-10-27 (decision 193). Step 30a
+shipped and 30b established the production server. The dated findings below
+describe those steps. Use the [roadmap](roadmap.md) for deployment history.
+
+- Decision 216 dropped staging database backups. Decision 217 allowed
+  first use before the restore drill, superseding the sequence in decision
+  215. The empty-production drill in 30c-4 is obsolete. Recovery remains
+  unproved. Follow the [recovery procedure](recovery-procedure.md) and seek
+  Jacob's separate approval for any actual restore or production change.
+- Decision 221 made production two-factor enforcement optional. The check
+  still flags that risk. Verify settings, QuickBooks readiness and backup
+  freshness on the actual environment. The [security notes](security-notes.md)
+  supersede the historical dependency and backup findings below.
+- Slice 37 added the noninteractive first Owner invitation and location
+  setup checklist. See [local setup](README.md#running-backoffice-locally)
+  and the [second-operator exercise](recovery-procedure.md#second-operator-exercise).
 
 ## Why this is next (the plan check)
 

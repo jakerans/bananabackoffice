@@ -1,0 +1,158 @@
+// Offline regression check for server-rendered pages. Each run owns a temporary
+// browser profile and only receives synthetic markup and test responses on stdin.
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+const { scenario, html, fixtures } = JSON.parse(readFileSync(0, 'utf8'))
+const url = file => pathToFileURL(file).href
+const build = 'public/build/'
+const manifest = JSON.parse(readFileSync(build + 'manifest.json', 'utf8'))
+const app = url(build + manifest['resources/js/app.js'].file)
+const css = Object.values(manifest).filter(asset => asset.file.endsWith('.css'))
+    .map(asset => readFileSync(build + asset.file, 'utf8')).join('\n')
+    .replace(/\/build\/assets\/([\w.-]+\.woff2?)/g, (_, file) =>
+        'data:font/woff2;base64,' + readFileSync(build + 'assets/' + file).toString('base64'))
+
+// Use the installed assets even if a developer has a Vite server open.
+// Disallow network requests, form navigation and external resources.
+const page = html.replace(/<link\b[^>]*>|<script\b[^>]*\bsrc="[^"]+"[^>]*><\/script>/gi, '')
+    .replace('<head>', '<head><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src file: \'unsafe-inline\' \'unsafe-eval\'; style-src file: \'unsafe-inline\'; font-src data:; img-src file: data:; form-action \'none\'">' +
+        '<link rel="stylesheet" href="app.css"><script defer src="' + app + '"></script>')
+    .replace('</body>', '<script src="' + url('vendor/livewire/flux/dist/flux-lite.min.js') + '"></script>' +
+        '<script src="' + url('vendor/livewire/livewire/dist/livewire.min.js') + '" data-csrf="offline" data-update-uri="/livewire/update"></script></body>')
+
+async function check(frame, scenario, fixtures) {
+    const win = frame.contentWindow
+    const doc = frame.contentDocument
+    const find = selector => doc.querySelector(selector)
+    const control = name => find('[data-test="' + name + '"]')
+    const visible = node => node?.getClientRects().length && win.getComputedStyle(node).visibility === 'visible'
+    const assert = (ok, label) => { if (!ok) throw new Error(frame.width + 'px ' + label) }
+    async function until(predicate, label) {
+        for (let i = 0; i < 60 && !predicate(); i++) await new Promise(resolve => setTimeout(resolve, 20))
+        assert(predicate(), label)
+    }
+
+    await doc.fonts.ready
+    assert(win.Livewire && win.Flux, 'missing page scripts')
+    assert(doc.documentElement.scrollWidth <= Number(frame.width), 'page overflow')
+    const account = control('user-menu-button')
+    assert(visible(account) && account.getBoundingClientRect().right <= Number(frame.width), 'account menu clipped')
+
+    if (scenario === 'handoff') {
+        const job = control('handoff-project')
+        const home = [...control('project-handoff-form').querySelectorAll('a')].find(a => a.href === fixtures.home)
+        assert(visible(job) && job.innerText.includes('Job #' + fixtures.job), 'job number missing')
+        assert(visible(home) && home.innerText.includes('My work today'), 'return to Home missing')
+        const scope = control('handoff-includedScope')
+        assert(visible(scope) && scope.value === 'All four sides.', 'draft missing')
+        return
+    }
+
+    function checkTabWrap(dialog) {
+        const stops = [...dialog.querySelectorAll('a[href], button:enabled')].filter(visible)
+        const tab = shiftKey => doc.activeElement.dispatchEvent(new win.KeyboardEvent('keydown', {
+            key: 'Tab', bubbles: true, cancelable: true, shiftKey,
+        }))
+        stops[0].focus()
+        tab(true)
+        assert(doc.activeElement === stops.at(-1), 'Shift+Tab escaped')
+        tab(false)
+        assert(doc.activeElement === stops[0], 'Tab escaped')
+    }
+    if (Number(frame.width) === 320) {
+        const trigger = find('[aria-controls="mobile-navigation"]')
+        trigger.focus()
+        trigger.click()
+        const menu = find('#mobile-navigation')
+        assert(menu.open && menu.contains(doc.activeElement), 'mobile menu focus')
+        checkTabWrap(menu)
+        menu.querySelector('[aria-label="Close menu"]').click()
+        assert(!menu.open && doc.activeElement === trigger, 'menu focus return')
+    }
+
+    win.fetch = async (_, options) => {
+        const method = JSON.parse(options.body).components[0].calls[0].method
+        if (!Object.hasOwn(fixtures, method)) throw new Error('unexpected action')
+        return win.Response.json(fixtures[method])
+    }
+    if (scenario === 'intake' && Number(frame.width) === 768) {
+        const button = control('address-manual')
+        button.focus()
+        button.click()
+        await until(() => doc.activeElement.id === 'lead-addressLine1', 'focus lost switching to manual entry')
+    }
+    if (scenario === 'intake' && Number(frame.width) === 1280) {
+        const services = control('lead-services').querySelectorAll('input[type=checkbox]')
+        // Chrome's dump-dom virtual clock advances timers but can stop painting.
+        // Give the picker its next Alpine update without measuring frame times.
+        win.requestAnimationFrame = callback => win.setTimeout(() => callback(win.performance.now()), 16)
+        services[0].click()
+        await win.Alpine.nextTick()
+        services[1].click()
+        const choices = () => [...control('lead-services').querySelectorAll('input[type=radio]')].filter(visible)
+        await until(() => choices().length === 2, 'missing primary service choices')
+        const [first, second] = choices()
+        first.click()
+        second.click()
+        assert(second.checked && !first.checked && first.name && first.name === second.name, 'radio group split')
+        assert(win.getComputedStyle(second.nextElementSibling, '::after').content !== 'none', 'selection relies on color')
+    }
+    if (Number(frame.width) !== 390) return
+    if (scenario === 'intake') {
+        control('save-lead').click()
+        const summary = () => control('form-errors')
+        await until(() => summary() && doc.activeElement === summary(), 'summary did not receive focus')
+        const bounds = summary().getBoundingClientRect()
+        assert(bounds.top >= 0 && bounds.bottom < win.innerHeight, 'errors hidden')
+        const links = summary().querySelectorAll('a')
+        assert(links.length === 4, 'missing required field links')
+        for (const link of links) {
+            link.click()
+            assert(find(link.hash)?.contains(doc.activeElement), 'wrong focus for ' + link.hash)
+            const rect = doc.activeElement.getBoundingClientRect()
+            assert(rect.top >= 0 && rect.bottom < control('save-lead').getBoundingClientRect().top, 'focus obscured')
+        }
+    } else {
+        for (const close of ['cancel', 'requestClose']) {
+            const trigger = () => control('unlink-customer')
+            trigger().focus()
+            trigger().click()
+            const opened = () => find('dialog[open]')
+            await until(() => opened(), 'confirmation did not open')
+            const dialog = opened()
+            const cancel = dialog.querySelector('button[autofocus]')
+            assert(doc.activeElement === cancel && cancel.innerText.trim() === 'Cancel', 'unsafe initial focus')
+            checkTabWrap(dialog)
+            if (close === 'cancel') cancel.click()
+            else dialog.requestClose()
+            await until(() => !dialog.open && doc.activeElement === trigger(), 'focus lost after ' + close)
+        }
+    }
+}
+
+const root = realpathSync(tmpdir())
+const folder = mkdtempSync(join(root, 'backoffice-page-'))
+try {
+    const frames = [320, 390, 768, 1280].map(width =>
+        '<iframe style="position:fixed;inset:0;border:none" width="' + width + '" height="844" srcdoc="' + page.replaceAll('&', '&amp;').replaceAll('"', '&quot;') + '"></iframe>')
+    const data = JSON.stringify(fixtures).replaceAll('<', '\\u003c')
+    const script = 'window.onload = async () => { try { for (const frame of document.querySelectorAll("iframe")) ' +
+        'await (' + check + ')(frame, "' + scenario + '", ' + data + '); document.body.innerText = "passed" ' +
+        '} catch(error) { document.body.innerText = error.message } }'
+    const file = join(folder, 'test.html')
+    writeFileSync(file, '<!doctype html><body>' + frames.join('') + '<script>' + script + '</script></body>')
+    writeFileSync(join(folder, 'app.css'), css)
+    const result = execFileSync(process.argv[2], ['--headless', '--disable-background-networking', '--no-first-run',
+        '--disable-sync', '--hide-scrollbars', '--user-data-dir=' + join(folder, 'profile'),
+        '--window-size=1400,900', '--virtual-time-budget=4500', '--dump-dom', url(file)],
+    { encoding: 'utf8', maxBuffer: 10_000_000, timeout: 30000, stdio: ['ignore', 'pipe', 'ignore'] })
+    // Never print a full DOM or snapshot when the renderer fails.
+    console.log(result.match(/<body>([^<]{1,180})<\/body>/)?.[1] ?? 'renderer did not finish')
+} finally {
+    if (dirname(folder) !== root || realpathSync(folder) !== folder) throw new Error('Unexpected temporary directory')
+    rmSync(folder, { recursive: true, force: true, maxRetries: 5 })
+}

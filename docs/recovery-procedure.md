@@ -4,7 +4,9 @@
 [Decision 217](decisions.md) deferred the drill. No production restore was
 performed during the 2026-12-18 Phase 1 review. Treat these steps as untested.
 
-This covers production only. Staging is not backed up (decision 216).
+The incident instructions cover production only. Staging is not backed up
+(decision 216). For the [second-operator exercise](#second-operator-exercise)
+use a disposable local checkout and simulated failures only.
 
 ## Who does what
 
@@ -55,13 +57,13 @@ Jacob's direction. Do not follow them against production to test a backup.
 
 ## First, which problem is it?
 
-| What happened | What to do | What is lost |
+| What happened | What to do | Potential loss, subject to verification |
 | --- | --- | --- |
-| One file was deleted | "One file", below | Nothing |
+| One file was deleted | "One file", below | Depends on version and copy availability |
 | A wrong change or a bad deploy, and the server is fine | "Back to a chosen minute", below | Everything after that minute |
 | The database is damaged and the server is fine | "Back to a chosen minute", to just before the damage | Everything after that minute |
-| The whole server is gone | "The whole server", below | Up to an hour, since the change log goes with the server |
-| The main file bucket is gone | "The file bucket", below | Files from the last few minutes |
+| The whole server is gone | "The whole server", below | Changes since the latest usable backup if the change log is lost |
+| The main file bucket is gone | "The file bucket", below | Files absent from the verified copy |
 
 **A restore replaces the whole database,** for everyone, at every Location.
 For one wrong record, correct that record in Backoffice instead.
@@ -79,9 +81,10 @@ nothing else yet.
 
 ### 2. Close the site
 
-In the site's Commands tab, run `php artisan down`. People see a maintenance
-page, and the scheduler and queue stop, so nothing is sent or written while
-the database changes.
+In the site's Commands tab, run `php artisan down`. Confirm the maintenance
+page. Separately pause scheduled runs, workers and outbound integrations.
+Account for work already in progress. Verify writes and sends have stopped
+before continuing. Keep them paused through reconciliation in step 7.
 
 ### 3. Take a backup of how things are now
 
@@ -94,6 +97,10 @@ Find the last successful backup taken **before** the chosen minute. Press
 Restore on it and wait for Forge to finish.
 
 ### 5. Bring it forward to the chosen minute
+
+**Historical recipe, unverified.** Do not run this on a live database.
+First prove the backup boundary, event order and cutoff with copies in
+the approved isolated rehearsal. Stop if the boundary is unknown.
 
 Skip this if the backup is already the moment wanted.
 
@@ -109,9 +116,9 @@ cd /var/lib/mysql
 { echo "SET SESSION rbr_exec_mode=IDEMPOTENT;"; mysqlbinlog --start-datetime="$START" --stop-datetime="$STOP" --database=banana_backoffice binlog.[0-9]*; } | mysql && echo "Put back to $STOP"
 ```
 
-`START` is early on purpose: the backup does not record exactly where in the
-log it was taken. The first line makes the overlap harmless. **`STOP` must be
-before step 4,** or the restore itself would be replayed.
+The original proposal overlaps the backup by five minutes. That overlap
+has never been proved safe. **`STOP` must precede step 4** to exclude
+the restore itself.
 
 ### 6. Confirm
 
@@ -121,36 +128,39 @@ before step 4,** or the restore itself would be replayed.
 
 ### 7. Before opening
 
-1. Run `php artisan cache:clear`. The restored cache can hold the scheduler's
-   old locks, which would stop its jobs for a time.
-2. **Look at what is waiting to be sent:**
-   `php artisan tinker --execute 'echo DB::table("jobs")->count().PHP_EOL;'`.
-   Anything above zero was already waiting at the chosen minute, and may send
-   an email or a message a second time. Ask the agent before going on.
-3. Run `php artisan up`, then sign in and open a recent Lead.
-4. Run `php artisan backoffice:production-check`.
+1. Confirm the release and schema match. Preserve the operation receipts
+   and invoice references introduced in migration 133. For populated
+   receipts follow the [Q05 forward-fix guidance](quality-plan.md).
+2. Review pending jobs, completed work and changes since the cutoff against
+   the pre-restore backup and the provider's history. Even an empty jobs
+   table can hide a lost receipt. Scheduled payment sync can send writes.
+   Have Finance reconcile invoices, payments and email attempts by location.
+   Keep unresolved work paused and escalate discrepancies to Jacob.
+3. Resolve restored scheduler locks only after confirming no work is running.
+   With Jacob's go-ahead, reopen with `php artisan up`, verify sign-in and
+   a recent Lead, then resume reconciled services. Run
+   `php artisan backoffice:production-check --no-interaction` and verify
+   fresh heartbeats and the next backup below.
 
 ### 8. Afterward
 
 - **Tell staff** what was lost, so it can be entered again.
 - **The Audit Log goes back too,** so what was lost is not in it. Write down
   what happened and when.
-- **QuickBooks:** if a nightly read fails afterward, the restored connection
-  is out of date. Reconnect in Settings > Integrations.
+- **QuickBooks.** Investigate a failed read using the escalation path below.
+  Verify the location and company before any authorized reconnection.
 - **Emails, payments recorded elsewhere and signed agreements** that happened
   after the chosen minute happened in the world, even though Backoffice no
   longer shows them.
-- **Files** uploaded after the chosen minute stay in the bucket, unattached.
-  They do no harm, and can be attached again.
+- **Files** uploaded after the chosen minute can remain unattached in the
+  bucket. Verify the owner and job before reattaching them.
 
 ### If it fails partway
 
-- **The Restore fails:** the site stays closed. Press Restore on the same
-  backup again; a failed attempt leaves nothing that a full one will not
-  replace. If it fails twice, try the backup before it.
-- **Step 5 fails:** the database is still at the backup's hour, which is
-  whole. Send the agent what the recipe printed. Run step 4 again before
-  retrying, so the replay starts from the same place.
+- **Restore or replay fails.** Keep the site closed. Assume a partial
+  write. Record the failed stage, UTC time and redacted error. Have Jacob
+  and the implementation engineer verify a clean recovery point before
+  any retry. Never resume replay on an uncertain database.
 - **The result is wrong, or worse than before:** restore the backup from step
   3, and stop to think.
 - **Backups will not restore at all:** download the newest one from the
@@ -161,8 +171,10 @@ inconvenience; new work on top of a wrong database is much harder to undo.
 
 ## One file
 
-Follow "Restoring a file" in [security-notes.md](security-notes.md). A removed
-file can be brought back for 30 days.
+Check when the attachment was removed. The nightly purge targets files
+removed more than 30 days ago. Check the original object first. After a
+purge check retained versions promptly using "Restoring a file" in
+[security-notes.md](security-notes.md).
 
 ## The whole server
 
@@ -175,9 +187,10 @@ Measure it separately from a database-only restore.
    cannot be read.
 2. Download the newest backup from `banana-backoffice-production-backups`.
 3. Load it as root: `gunzip -c banana_backoffice.sql.gz | mysql`.
-4. Deploy, turn on the scheduler and the change log, set up hourly backups,
-   and point `app.bananapainting.com` at the new server.
-5. Follow "Before opening" and "Afterward" above.
+4. Deploy under maintenance, enable the change log and configure hourly
+   backups. Keep traffic, workers, outbound sends and the scheduler paused.
+5. Follow "Before opening" above before routing traffic and resuming work.
+   Then follow "Afterward".
 
 ## The file bucket
 
@@ -229,3 +242,66 @@ that the designated person receives the alert and can diagnose it.
 Use `php artisan backoffice:production-check --no-interaction` to check
 the database change log setting and review the manual checklist. Rehearse
 recovery again after changes to the server, MySQL or Forge backups.
+
+## Second-operator exercise
+
+**Q14b, 2026-12-19.** The written steps were compared with the CI setup,
+example environment, scheduler, commands and
+[health-check tests](../tests/Feature/Console/Commands/HealthCheckTest.php).
+The [automated rehearsal](quality-plan.md#q14-operating-evidence) used
+Node 24 and offline caches. An independent human operator still needs to
+complete this exercise unaided. Before starting, confirm with Jacob who
+will receive any escalation and where to record redacted incident evidence.
+Use fictitious records only. Leave accounting, mail and remote storage
+services disconnected.
+
+1. **Prepare.** Use a fresh disposable checkout outside any served folder,
+   PHP 8.4 with SQLite, Composer 2 and Node 22 with npm. Start in the
+   project root without inherited application or database settings,
+   cached configuration, workers or scheduler. Copy `.env.example` to
+   `.env`. Keep local SQLite, local files, log mail, customer mail disabled
+   and provider credentials empty. Create an empty `database/database.sqlite`.
+2. **Verify isolation.** Run `composer install --no-interaction`,
+   `npm ci`, `npm run build` and `php artisan key:generate --no-interaction`.
+   Run `php artisan config:show database.connections.sqlite.database --no-interaction`.
+   Stop unless it names that exact disposable file and neither `DB_URL`
+   nor an external connection overrides it.
+3. **Check setup.** Run `php artisan migrate --no-interaction`,
+   `php artisan migrate:status --no-interaction`, then
+   `php artisan db:seed --class=LocalDemoSeeder --no-interaction` once.
+   Expect no pending migrations. Confirm three locations and seven demo
+   users with `php artisan db:show --counts --no-interaction`.
+4. **Reproduce a missed sync.** Run
+   `php artisan backoffice:health-check --no-interaction`. Expect a nonzero
+   exit for the missing queue tick and backup observation. Unconfigured
+   QuickBooks skips the payment check. Leave credentials blank and run
+   `php artisan test --compact tests/Feature/Console/Commands/HealthCheckTest.php`.
+   Expect the suite to pass. In its **stopped payments** case, a current
+   tick and valid backup isolate the failed payment check at 30 minutes
+   and one second. In the partial sync case identify the last successful
+   timestamp and explain why the failed run leaves it unchanged.
+5. **Report and clean up.** Explain the response below. Record the revision,
+   UTC start and finish, expected and actual results, diagnosis, escalation,
+   assistance needed and cleanup in the private exercise record. Remove
+   only the disposable checkout. Repeat any failed step after correction.
+   Live alert delivery and actual restoration require separate evidence.
+
+### Diagnose and escalate
+
+- **Both timers stale.** Ask the implementation engineer to check scheduler
+  execution each minute, deployment or maintenance interruptions, server
+  time and database access. If only the payment timer is stale, inspect the
+  15-minute payment run, last full success, partial failures, affected
+  locations and connection status. Review logs privately. Never run
+  `backoffice:quickbooks-payments` as a probe. It can send accounting writes.
+- **Missing profit and loss.** Check the separate daily `backoffice:quickbooks`
+  run at 04:30 in the company's display time. Review per-location warnings
+  even on exit zero. Payment health does not cover that read.
+- **Escalate.** Give the implementation engineer and affected Finance team
+  the environment, UTC times, location, affected operation IDs and redacted
+  symptoms. Notify Jacob immediately for backup failure, suspected loss,
+  duplicate activity or a need for production intervention. Finance compares
+  provider history before any retry. Follow the
+  [invoice email rules](permission-model.md#checking-an-uncertain-invoice-email-2026-12-18).
+  Leave uncertain items blocked. Confirm the next successful run and
+  reconcile affected records before closing the incident.

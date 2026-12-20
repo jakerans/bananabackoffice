@@ -58,6 +58,31 @@ function adjust(): RecordBalanceAdjustments
     return app(RecordBalanceAdjustments::class);
 }
 
+test('the owner traces an approved credit to its requester and approver on the correct job', function () {
+    $owner = User::factory()->withRoleEverywhere(Role::Owner)->create();
+    $credit = adjust()->requestCredit($this->project, '125.25', 'Missing trim.', $this->pat);
+    adjust()->approve($this->project, $credit->id, 'CM-1077', $this->fran);
+
+    $approval = AuditEvent::query()->where('action', AuditAction::ProjectAdjustmentApproved)->sole();
+    expect($approval->after())->toMatchArray(['adjustment' => $credit->id, 'amount_cents' => 12525]);
+
+    $this->actingAs($owner)->get(route('dashboard'))->assertOk()->assertSeeHtml(route('company.home'));
+    $this->get(route('company.home'))->assertRedirect(route('company.performance'));
+    $this->get(route('company.performance'))->assertOk()->assertSeeHtml(route('settings.locations'));
+    $locationLog = route('settings.audit_log', ['location' => $this->lakeview->id]);
+    $this->get(route('settings.locations'))->assertOk()->assertSeeHtml($locationLog);
+    $url = route('settings.audit_log', ['record' => 'project:'.$this->project->id]);
+    $this->get($locationLog)->assertOk()->assertSeeHtml('href="'.$url.'"');
+    $this->get($url)->assertOk()
+        ->assertSeeInOrder([
+            'Project · Adjustment approved', 'Whole exterior — 1 Oak St', 'Fran Finance', 'Lakeview', '$125.25',
+            'Project · Adjustment requested', 'Whole exterior — 1 Oak St', 'Pat Production', 'Lakeview', 'Why: Missing trim.', '$125.25',
+        ])
+        ->assertSee(route('projects.show', $this->project), false);
+
+    $this->actingAs($this->fran)->get($url)->assertForbidden();
+});
+
 test('a malformed credit cannot create an adjustment for approval', function () {
     expect(fn () => adjust()->requestCredit($this->project, '12,50', 'Goodwill.', $this->pat))
         ->toThrow(ValidationException::class, 'Give the amount in dollars');

@@ -1,9 +1,9 @@
-// Flux uses a modal dialog for Escape, Cancel and focus restoration. Keep
+// Flux and the navigation drawer use native dialogs for Escape and focus restoration. Keep
 // Tab inside its controls too, including when the browser would focus its toolbar.
 document.addEventListener('keydown', (event) => {
     if (event.key !== 'Tab' || event.defaultPrevented) return
 
-    const dialog = event.target.closest('[data-flux-modal] dialog[open]')
+    const dialog = event.target.closest('[data-flux-modal] dialog[open], #mobile-navigation[open]')
     if (!dialog?.querySelector('button[autofocus]')) return
 
     const controls = Array.from(dialog.querySelectorAll('button, input, textarea, select, a[href], [tabindex]'))
@@ -46,11 +46,26 @@ function observeTables() {
     }
 }
 
+// A mode change replaces the focused lookup button. Only move focus if the
+// person stayed on that button until the response arrived and it went away.
+function preserveAddressFocus({ el }) {
+    const button = document.activeElement
+    const picker = button?.closest('[data-address-mode]')
+    if (!picker || !button.matches('button') || !el.contains(picker)) return
+
+    const mode = picker.dataset.addressMode
+    queueMicrotask(() => {
+        if (!picker.isConnected || mode === picker.dataset.addressMode || document.activeElement !== document.body) return
+        picker.querySelector('input:enabled:not([type="hidden"]), button:enabled')?.focus()
+    })
+}
+
 document.addEventListener('livewire:navigated', observeTables)
-function watchTables() {
+function watchLivewire() {
     observeTables()
+    window.Livewire.hook('morph', preserveAddressFocus)
     window.Livewire.hook('morphed', observeTables)
 }
 
-if (window.Livewire) watchTables()
-else document.addEventListener('livewire:init', watchTables, { once: true })
+if (window.Livewire) watchLivewire()
+else document.addEventListener('livewire:init', watchLivewire, { once: true })

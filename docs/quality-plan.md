@@ -1,8 +1,9 @@
 # Banana Backoffice quality plan
 
 **Prepared 2026-12-18 against `e417f3c`. Product direction for the four-phase
-sequence is LOCKED. Phases 1 through 3 are approved. Phase 4 is
-proposed.** Unsettled targets remain PENDING. Q01–Q14 are review labels,
+sequence is LOCKED. Jacob authorized all four phases.** The
+[current scorecard](#phase-4-scorecard) distinguishes tested results from
+outstanding acceptance. Unsettled targets remain PENDING. Q01–Q14 are review labels,
 separate from feature checkpoint and slice numbers.
 
 ## What counts as a 10
@@ -821,6 +822,154 @@ acceptance criteria. Reopen the affected checkpoint when evidence falls short.
 | Weekly | Implementation engineer reviews dependency alerts, slow queries, test skips and recurring staff friction. |
 | Monthly | Finance reconciles the close. Jacob and role leads review the scorecard, usability and outstanding risks. |
 | Quarterly and after material changes | Jacob coordinates an isolated restore rehearsal, access review and a repeat of critical device and workflow checks. |
+
+### Q13 trial sheet
+
+**Status on 2026-12-19.** Zero employee attempts have been observed.
+No employee success rate, median ease or measured time saving is available.
+Q01 server times cannot stand in for time spent by a person. The goals
+above are proposed for evaluation. Sample size depends on actual staffing.
+
+1. Use a disposable environment with mail and external writes disabled.
+   Staging can send real mail. Use synthetic names, locations, invoices,
+   prices and files. Test the correct role without an Owner's extra access.
+   Give each worker an anonymous code. Never record customer details.
+2. Prepare two comparable versions of the six tasks in the table above.
+   For example, give each returning customer two similar jobs with different
+   packages. Vary the target and location on the second round. Keep a private
+   answer sheet with the intended record, amount and next owner. Include
+   a second job that must remain unchanged. Give only the goal to the worker.
+3. Start on Home. Start timing at the end of the prompt. Stop when the
+   person declares completion or stops trying. Log role, round, task, device,
+   elapsed seconds, completion, errors, backtracking, help and ease from 1
+   (very hard) to 5 (very easy). Verify the outcome before moving on.
+   Stop an unsafe action before it reaches a real service. Treat a wrong
+   identity, send, balance, privacy or handoff error as a blocking exception.
+4. Keep incomplete and assisted attempts in the denominator. Report raw
+   counts per role and round alongside the combined unaided rate. Report
+   median ease and elapsed time with sample sizes. Compare time only between
+   equivalent successful tasks. Without a real pre-change measurement,
+   round one is a reference for future changes. Record every fix and retest
+   with an equivalent second task. Leave a missing round unverified.
+
+### Q13 accessibility and regression checks
+
+**Observed in the Phase 4 working tree on 2026-12-19.** The
+[rendered-page tests](../tests/Feature/RenderedPagesTest.php) use
+[Chrome headless](https://developer.chrome.com/docs/chromium/headless)
+and the built assets, with fictitious staff and in-memory test responses.
+Run `npm run build`, then
+`php vendor/bin/pest tests/Feature/RenderedPagesTest.php`. No application
+server, live account, new package or network submission is needed.
+The temporary browser profile and pages are removed after each test.
+
+- All three pages fit at 320, 390, 768 and 1280 CSS pixels wide by 844 high.
+  Checks include the account button, mobile drawer, error links, address
+  mode focus, service selection, Cancel and close-request behavior and the
+  saved Sales handoff with its job number and route back to Home.
+- The [renderer](../tests/Support/rendered-page.mjs) uses simulated key
+  events for Tab boundaries, replays individual Livewire responses and uses
+  a timer for the service picker's animation frame. It measures layout and
+  interaction outcomes only. It cannot measure paint times, authenticate
+  against staging, replicate a physical Escape key or certify screen readers.
+- The [shared palette](../resources/css/app.css) raises the calculated
+  placeholder contrast on white from 2.52 to 4.80 and the input boundary
+  from 1.26 to 4.80. Selected pills have a checkmark. The primary service
+  options share a radio group. Address feedback now has a persistent status
+  and a failure alert. Verify announcements with assistive technology.
+
+**WCAG 2.2 review register.** Use the linked
+[A and AA requirements](https://www.w3.org/TR/WCAG22/) for every complete
+role journey, including errors, interruption and return. Groups below are
+review coverage and outstanding work. None certifies an entire process.
+Record the criterion, device, browser, state, expected and observed outcome,
+reproduction steps, fix and retest against the exact build. Document the
+reason for each inapplicable criterion.
+
+| Criteria | Evidence and next check |
+| --- | --- |
+| 1.1.1 and 1.2.1–5 | Check alternatives for photos, charts, signatures and documents. No audio or video player appeared in the scoped templates. Recheck any linked walkthrough with media. |
+| 1.3.1–5 | Labels, groups and the selected job are exposed in sampled markup. Verify reading order, purpose, orientation and instructions on phones and tablets. |
+| 1.4.1–5 and 1.4.10–13 | Choice marks and color contrast improved. Width tests cover reflow in the sample. Check actual zoom, text spacing, hover and focus content, images of text and audio where present. |
+| 2.1.1, 2.1.2, 2.1.4 | Drawer and confirmation boundaries exercised. Use physical keys through every action, shortcut, radio group and exit. Check alternatives to pointer-only operations. |
+| 2.2.1–2 and 2.3.1 | Review call holds, refreshing lists, timeouts, preservation of work and moving or flashing feedback. Repeat while reading slowly. |
+| 2.4.1–7 and 2.4.11 | Sampled skip link, headings, errors and focus return. Check real Tab order, link purpose, alternate navigation, titles and focus visibility behind the virtual keyboard. |
+| 2.5.1–4, 2.5.7–8 | Check labels, cancellation, target spacing, gestures, dragging and motion on field devices. Include signing and its essential drawing constraints. |
+| 3.1.1–2 and 3.2.1–4, 3.2.6 | Review page and passage language, consistent help, navigation and changes on focus or input, including lookups. |
+| 3.3.1–4, 3.3.7–8 | Blank intake, retained draft and safe dismissal sampled. Verify correction, review of financial commitments, redundant entry, password manager support and accessible sign-in across methods. |
+| 4.1.2–3 | Names, radio grouping, alerts and status markup reviewed. Listen to the actual reading of error, loading, saved and unavailable states. |
+
+### Q14 operating evidence
+
+**Staging before the change.** On 2026-12-20 UTC (December 19 Eastern)
+Forge showed `658be96` on staging and `ec3070731c` in production. The
+staging release was 51 commits and 11 migration files ahead of the deployed
+production source. These counts compare Git revisions. No direct inspection
+of the production database was made. Phase 4 changes no schema or provider
+write contract. Recheck the entire intervening release before production.
+
+| Exercise | Expected | Observed and remaining limits |
+| --- | --- | --- |
+| Staging schema | All migrations applied | Forge ran `php artisan migrate:status --no-interaction --no-ansi`. 133 ran and zero were pending. |
+| Isolated upgrade | Preserve seeded staff and grants and allow a safe repeat | Applied the first 122 migrations through `2026_11_24_042040` to an empty SQLite file and seeded it. All 11 later migrations applied. A second migrate found nothing pending. Three locations, seven staff and eight grants remained at all three checks. This used the current source at the earlier schema boundary without production data. |
+| Access and private files | A signed-out request must not retrieve protected data | Home, Call Queue, Calendar, handoff, Receivables, reports, attachment and crew PDF redirected to login. The three record paths used ID zero. Signed-in staff checks with real browser sessions remain open. |
+| Scheduler and monitoring | A recent queue tick and an error for missing backup evidence | Forge showed an installed minutely schedule. At the check, `php artisan backoffice:health-check --no-interaction --no-ansi` returned nonzero with only the expected missing backup observation. Staging has no regular backup under decision 216. An unconfigured payment provider skips its heartbeat. No alert delivery or live provider health inferred. |
+| Production backup inventory | Successful recent backup, hourly schedule | Read-only Forge check at 02:29 UTC found three successful completions, latest at 02:00:15 UTC. Retention was 720 and failure notification configured. No restore or notification test was performed. |
+| Payment interruption | No second blind send or duplicate settlement | [Receipt tests](../tests/Feature/QuickBooks/OperationReceiptTest.php) and [invoice tests](../tests/Feature/QuickBooks/EstimateTaxFromQuickBooksTest.php) simulate interruption, audit failure, inconsistent replay and recovery. Provider sandbox and staged outage rehearsal remain open. |
+| Performance at the agreed peak | Warm 95th percentile under 500 ms and a single winner for the last call | The [15-reader exercise](../tests/Feature/Performance/StaffReadTest.php) repeated Q08 on SQLite with 10,000 invoices. Across 465 warm reads the median was 96.9 ms, p95 173.5 ms and peak 70 MiB. The cold median was 5,682.2 ms. One setter won. The 31 ticks took at most 991.0 ms and three simulated syncs at most 90.7 ms. Production responsiveness and sustained MySQL load remain unverified. |
+
+**Containment.** For a Phase 4 UI regression, retain the database and
+receipts. Revert the affected templates, JS and styles together in a
+reviewed change and rebuild before retesting. For a suspected accounting
+failure, suspend affected writes, reconcile by job and company, then apply
+a compatible forward fix. Never run a payment sync to check availability.
+No staging rollback, production restore or external invoice send was run.
+The [operator exercise](recovery-procedure.md#second-operator-exercise)
+and [review](review/current.md) give the remaining steps.
+
+**Setup rehearsal.** A separate implementation agent followed the written
+exercise from 02:32 to 02:37 UTC on December 20 in a disposable checkout.
+Locked installs used offline caches with PHP 8.4.26, Composer 2.10.2 and
+Node 24.19.0 because Node 22 was unavailable locally. Build and fresh
+install passed. The expected missing heartbeat and backup warning occurred.
+All 15 [monitor tests](../tests/Feature/Console/Commands/HealthCheckTest.php)
+passed with 44 assertions. The payment check detected a 1,801-second gap.
+A partial failure preserved the prior heartbeat until the next fully
+successful poll. Both temporary databases and the checkout were removed.
+This dry run leaves independent human execution and alert delivery open.
+
+### Phase 4 scorecard
+
+**Provisional engineering assessment, 2026-12-19.** Starting scores are
+from `e417f3c`. Current estimates apply to the Phase 4 changes based on
+`658be96`, using local PHP 8.4, SQLite, headless Chrome and the separately
+identified Forge observations above. Confidence describes the coverage
+behind the estimate. Every listed gap remains unverified. Scores are
+judgments against the original rubric, not measured percentages.
+
+| Area | Start | Now / 10 | Confidence, evidence and exception |
+| --- | ---: | ---: | --- |
+| Business logic and product design | 8.5 | 9 | High for the [two-location lifecycle](../tests/Feature/Projects/HouseholdLifecycleTest.php). Reconcile live exceptions and a full close independently. |
+| User experience | 7 | 8 | Limited. [Shorter paths](#phase-3-evidence--2026-12-19) and [returning household booking](../tests/Feature/Leads/NewLeadForCustomerTest.php) are exercised. Both employee rounds are missing. |
+| Visual design and branding | 8 | 8.5 | Moderate. [Page inventory](#phase-3-evidence--2026-12-19) and [crew output](../tests/Feature/Projects/WorkOrderTest.php) cover samples. Review printed and exceptional states across the remaining pages. |
+| Mobile experience and accessibility | 6.5 | 7.5 | Limited. [Keyboard and reflow results](#q13-accessibility-and-regression-checks) cover selected pages. Complete field-device and assistive-technology review. |
+| Technical foundation | 8.5 | 9 | Moderate. [Schema and integration checks](#q14-operating-evidence) support two database engines. Rehearse forward recovery with representative MySQL history. |
+| Code quality and maintainability | 7 | 8.5 | Moderate. [PHPStan](../phpstan.neon) covers page PHP at level 7. Complex Blade and Alpine flows still depend on focused interaction checks. Review on each affected change and monthly. |
+| Permissions and accountability | 8.5 | 9 | High in fixtures. [Access matrix](#phase-2-evidence--2026-12-19), [manager follow-up](../tests/Feature/Attention/AttentionSweepTest.php) and [Owner audit trail](../tests/Feature/Projects/CreditsAndRefundsTest.php) passed. Repeat signed-in staging roles and independent review. |
+| Performance and scalability | 6 | 8 | Moderate. [Load results](#q14-operating-evidence) meet the warm target. Cold startup, sustained MySQL, exports and field timings remain open. |
+| Integration reliability | 6.5 | 8 | Moderate. [Retry protections](../tests/Feature/QuickBooks/EstimateTaxFromQuickBooksTest.php) work against fakes. Verify outages, reconciliation and delayed delivery in a provider sandbox. |
+| Automated testing | 9 | 9.5 | High for [feature coverage](../tests/Feature) and [offline interactions](../tests/Feature/RenderedPagesTest.php). Live navigation, physical inputs and the private fixture gap remain. |
+| Security and dependency management | 5.5 | 7.5 | Moderate. [Audit checks](../.github/workflows/dependency-audits.yml) and [security controls](security-notes.md) improved. Confirm deployed dependencies, independent review, two-factor settings, notification delivery and access scope. |
+| Production resilience and recovery | 5.5 | 6 | Limited. [Monitor tests](../tests/Feature/Console/Commands/HealthCheckTest.php) and recent backups are evidence of detection and backup creation. Prove alert delivery, recovery point and recovery time in an approved drill. |
+| Documentation | 7 | 8 | Moderate. [Operating instructions](recovery-procedure.md#second-operator-exercise) reconcile release, storage and monitoring rules. A human operator still needs to complete the exercise unaided. |
+
+**Acceptance remains open.** The changes support the role ownership,
+follow-up and financial accountability goals in [architecture sections
+26–27](product-architecture.md). They add test coverage and operating
+guidance without adding a product workflow. Employee outcomes, field
+performance, independent review and recovery are distinct gates. Jacob
+decides each category and any release separately. Keep production results
+open through the proposed observation period including a financial close.
 
 ## Decisions and stopping points
 

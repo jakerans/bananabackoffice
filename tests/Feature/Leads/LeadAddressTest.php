@@ -153,6 +153,7 @@ test('suggestions appear once enough has been typed, and are requested from the 
 
     $form = leadFormFor($agent)
         ->assertSet('addressMode', 'search')
+        ->assertSeeHtml('role="status" aria-atomic="true"')
         ->assertSee('Start typing the street address');
 
     // Too little typed: nothing is asked of the provider.
@@ -161,6 +162,7 @@ test('suggestions appear once enough has been typed, and are requested from the 
     Http::assertNothingSent();
 
     $form->set('addressSearch', '14 Oak')
+        ->assertSee('2 address suggestions available.')
         ->assertSee('14 Oak Street, Lakeview, Georgia 30301, United States')
         ->assertSee('14 Oakdale Road, Northside, Georgia 30305, United States');
 
@@ -200,8 +202,11 @@ test('selecting a suggestion looks it up again as a permanent result and stores 
 
     leadFormFor($agent)
         ->set('addressSearch', '14 Oak Street')
+        ->assertSee('One address suggestion available.')
         ->call('selectAddress', 0)
         ->assertSet('addressMode', 'selected')
+        ->assertSee('Address selected.')
+        ->assertDontSee('One address suggestion available.')
         ->assertSee('14 Oak Street, Lakeview, Georgia 30301, United States')
         ->assertSee('Found by address lookup')
         ->call('save')

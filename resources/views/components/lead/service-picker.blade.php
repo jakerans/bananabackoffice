@@ -53,7 +53,7 @@
         <div class="flex flex-wrap gap-2">
             @foreach ($services as $service)
                 <label wire:key="primary-service-{{ $service->id }}" x-show="selected.includes('{{ $service->id }}')" class="cursor-pointer">
-                    <input type="radio" value="{{ $service->id }}" x-model="primary" class="peer sr-only" />
+                    <input type="radio" name="primaryServiceId" value="{{ $service->id }}" x-model="primary" class="peer sr-only" />
                     <span class="{{ $smallPill }}">{{ $service->name }}</span>
                 </label>
             @endforeach

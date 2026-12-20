@@ -2,6 +2,12 @@
 
 ## Where we are
 
+**Quality Phase 4 (2026-12-19).** Jacob authorized Q13–Q14. See the
+[scorecard](quality-plan.md#phase-4-scorecard), [trial instructions](quality-plan.md#q13-trial-sheet)
+and [review](review/current.md). Staff observations, full device review,
+independent verification and the isolated restore remain open. Each category
+requires its own acceptance. A production release requires a separate decision.
+
 **Quality Phase 3 (2026-12-19).** Jacob approved Q10–Q12. The
 [quality plan](quality-plan.md#phase-3-evidence--2026-12-19) records the
 form, navigation, queue, Calendar, handoff, Finance and reporting changes.
@@ -124,13 +130,13 @@ calendar continue to manage work across customers. See
 
 **Checkpoint A — Secure branded foundation — is approved and merged into `main`
 (2026-10-04).**
-**Current: slices 1 to 4 are built and merged into `main`, and slice 5's rulebook
+**October 2026 history.** Slices 1 to 4 are built and merged into `main`, and slice 5's rulebook
 is written and merged (2026-10-09). Slice 4 was built in three steps: 4a (location
 timezones and the Contact Center settings), 4b (the scheduling engine and the
 atomic due queue) and 4c (the Call Queue screen and manager tools). Both GitHub
 jobs passed on the `main` commit that holds all of it, and staging deployed that
 commit. The staging scheduler is on. The browser review of 4c was done on
-2026-10-09 (see "Slice 4 boundary" below).** Its plan is
+2026-10-09 (see "Slice 4 boundary" below). Its plan is
 [slice-4-plan.md](slice-4-plan.md). The B1–B7 record and older unbuilt plan are in
 [checkpoint-b.md](checkpoint-b.md). Jacob approved the five-slice order. **The
 MySQL deadlock fix (decision 87), the fixes for three display faults found in
@@ -386,15 +392,11 @@ alternative the plan check after slice 28 named: every important change is
 recorded, but no page shows them. Its plan is
 [slice-29-audit-log-plan.md](slice-29-audit-log-plan.md).
 
-**Slice 30, Production Readiness, is approved (2026-10-27, decision 193).
-Step 30a is built and merged (decision 194); 30b and 30c need him.** The plan check after slice
-28 found a job running end to end, what is still Coming Soon not needed
-before real use, and real work, including Banana's real QuickBooks, possible
-only on production, whose safeguards below are written but not met. Its plan
-is [slice-30-production-readiness-plan.md](slice-30-production-readiness-plan.md).
-Step 30b goes ahead at Jacob's pace, from a step-by-step guide (decision 195).
-Step 30c is planned in five parts. Production is deployed; first use goes
-ahead now, and the restore drill waits until later (decision 217).
+**Slice 30, Production Readiness.** Jacob approved the plan on 2026-10-27
+(decision 193). Step 30a shipped and 30b established the production server.
+Decision 217 allowed first use while deferring the restore drill.
+The [readiness plan](slice-30-production-readiness-plan.md) records the
+original sequence and later decisions.
 
 **Slice 31, Estimating, is complete (decision 209):** PaintScout's pricing
 rebuilt exactly, with only the presentation of options changed, and
@@ -757,15 +759,13 @@ empty, so no data was involved.
 
 ### Database backups
 
-State: **automated staging backups are configured and a successful backup has been
-verified** (2026-10-05 UTC). A restore has deliberately not been run yet; see
-"Restoring" below. **Since 2026-10-28 they have been failing; step 30c fixes this
-first** ([slice-30-production-readiness-plan.md](slice-30-production-readiness-plan.md)).
+**Current.** Staging backups were paused on 2026-11-01 (decision 216).
+Production has hourly backups. First use went ahead with the restore drill
+deferred (decision 217). Follow the [recovery procedure](recovery-procedure.md)
+for current responsibilities and outstanding checks.
 
-**Paused on 2026-11-01 (decision 216):** staging is no longer backed up. The
-table records how it was set up.
-
-Staging configuration:
+**Historical staging configuration.** The first check succeeded on
+2026-10-05. Backups started failing on 2026-10-28.
 
 | | |
 | --- | --- |
@@ -790,9 +790,6 @@ What was verified on the first backup:
 - Not verified directly: the file sitting in the bucket. That needs the storage
   credentials, which were deliberately not used. Forge's own report is the evidence.
 
-Production will get its own, stricter configuration when it is set up: more
-frequent backups, longer retention, its own bucket and its own access key.
-
 ### Restoring
 
 **Forge restores a backup directly over the database it was taken from.** It does
@@ -809,19 +806,9 @@ the file from the storage bucket and load it by hand.
 database at this stage.** No restore of any kind has been performed. The backups
 are verified as taken, not as restorable.
 
-**Required before production holds meaningful real data: a full Forge restore
-drill.** It should be done deliberately, not in passing:
-
-- at a time when staging can safely be overwritten, and rebuilt if the restore
-  goes wrong;
-- with a fresh backup taken immediately beforehand, so nothing is lost;
-- following a written recovery procedure, which the drill should produce or
-  correct: who does what, in what order, how to confirm the result, and what to do
-  if the restore fails partway.
-
-Both gaps once listed here are closed for production: its change log is on,
-and the procedure is [recovery-procedure.md](recovery-procedure.md), to be
-proved by the drill in step 30c-4.
+Decisions 216 and 217 supersede the original plan to overwrite staging
+and complete a drill before first use. Only rehearse with Jacob's approval
+and an isolated destination. Step 30c-4 remains unproved.
 
 ### Uploaded files are NOT covered
 
@@ -830,29 +817,20 @@ only. Customer and project files (photos, documents, anything uploaded) live on 
 server's disk or in file storage, and no database backup of any frequency will
 bring them back.
 
-Backoffice stores no uploaded files today. **Before it begins storing meaningful
-uploaded files, it needs its own durable storage and backup strategy for them:**
-
-- files kept in durable object storage, not only on the application server's disk;
-- private by default, since they will include customers' homes and details;
-- protected against accidental deletion and overwriting, for example with versioning;
-- a defined way to restore them, tested, and kept in step with the database so a
-  restored record still finds its files.
-
-Checkpoint B introduces private attachments in step B10. The storage itself is
-decided (a private Space separate from backups; see checkpoint-b.md,
-"Attachments"). How those files are backed up and restored must still be settled
-in B10, before the first real file is stored.
+The [private file storage rules](security-notes.md) supersede the original
+Checkpoint B proposal. Verify versioning, permissions and restoration
+of files alongside the database. Production recovery remains unproved.
 
 ## Automated checks on GitHub
 
 Every push to `main`, every push to a `checkpoint-` branch, and every pull request
-runs two jobs:
+runs the following checks. The independent dependency workflow also runs daily.
 
 | Job | Database | What it runs |
 | --- | --- | --- |
 | Checks and tests (SQLite) | SQLite, as in local development | Code style, static analysis, every test |
 | Migrations and tests (MySQL 8.4) | MySQL 8.4, as on staging and production | Every migration on an empty database, then every test |
+| Dependency audits | None | Composer and npm lockfiles |
 
 The MySQL job exists because MySQL enforces rules SQLite does not, which is how
 the first staging deployment failed. Its database is created for the job and
@@ -944,7 +922,7 @@ What was checked:
 - Nothing was added to staging by these checks: no location, lead, customer or
   staff member.
 
-One thing to know: **staging has no locations yet.** Until one exists, Leads and
+**At that review staging had no locations.** Until one exists, Leads and
 Customers are refused even to the Owner and are not shown in the menus, because
 nobody has a location to work in. This is the Checkpoint A rule that a missing
 location never means "all locations". Adding a location in Settings > Locations
@@ -953,9 +931,9 @@ existed only inside a database transaction that was rolled back.
 
 ### Historical production-readiness plan
 
-The former plan placed production readiness around B7 or B8. Its safeguards below
-remain valid constraints, but its timing is pending the reconciled roadmap and no
-production action is authorized by this historical section.
+The former plan placed production readiness around B7 or B8. The list
+below predates decisions 193–221. Use the current security notes and
+recovery procedure. This section authorizes no production action.
 
 Production is prepared before the operational steps are finished, not after B12.
 Production does not reuse staging, and **real customer data is never entered into
@@ -988,11 +966,10 @@ staging.** Before real customer data is entered into production:
   reveal, Sold Amount, disqualification categories, launch scope): all settled.
   See checkpoint-b.md, "Decisions settled at the final review".
 
-### Still open
+### Later decisions
 
-- ~~Two-factor sign-in, the production domain, and Owner impersonation in
-  production.~~ Settled by decision 193: required for Owner, Leadership and
-  Finance; `app.bananapainting.com` (decision 198); impersonation kept as decision 46.
-- **How uploaded files are backed up.** Database backups do not cover them. This is
-  settled as part of step B10, before the first real file is stored. See "Backups"
-  above.
+- Decision 221 makes two-factor sign-in optional on production. See
+  [permissions](permission-model.md) for the rule when enforcement is enabled.
+  Decisions 198 and 46 cover the production domain and Owner impersonation.
+- Decisions 156 and 195 supersede the original storage proposal. See the
+  [recovery procedure](recovery-procedure.md) for the remaining proof.

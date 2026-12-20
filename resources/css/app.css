@@ -88,6 +88,56 @@ select:focus[data-flux-control] {
 }
 
 @media screen {
+    /* Flux defaults assume lighter borders and placeholders on white. */
+    :is(input, select, textarea)[data-flux-control]:not(:disabled, [data-invalid]),
+    :is(ui-checkbox, ui-radio):not([disabled]) > :is([data-flux-checkbox-indicator], [data-flux-radio-indicator]),
+    label > input.peer.sr-only:not(:checked) + span {
+        border-color: var(--color-zinc-500);
+    }
+
+    :is(input, textarea)[data-flux-control]:enabled::placeholder,
+    select[data-flux-control]:enabled:has(option.placeholder:checked) {
+        color: var(--color-zinc-500);
+        opacity: 1;
+    }
+
+    [data-flux-error] {
+        color: var(--color-red-700);
+    }
+
+    [data-flux-button].bg-red-500 {
+        background-color: var(--color-red-700);
+    }
+
+    [data-flux-button].bg-red-500:hover {
+        background-color: var(--color-red-800);
+    }
+
+    /* A selected choice must stay distinct when system colors replace the fill. */
+    label > input.peer.sr-only + span {
+        position: relative;
+        padding-inline-end: 2rem;
+        overflow-wrap: anywhere;
+    }
+
+    label > input.peer.sr-only:checked + span::after {
+        content: '';
+        position: absolute;
+        inset-inline-end: 0.75rem;
+        top: 50%;
+        width: 0.45rem;
+        height: 0.85rem;
+        border: solid currentColor;
+        border-width: 0 0.15rem 0.15rem 0;
+        transform: translateY(-60%) rotate(45deg);
+    }
+
+    label > input.peer.sr-only:focus-visible + span,
+    :is(ui-checkbox, ui-radio)[data-flux-control]:focus-visible {
+        outline: 2px solid var(--color-wall-teal);
+        outline-offset: 2px;
+    }
+
     [data-app-header] :is(a, button):focus-visible,
     [data-app-header] [data-flux-menu-item][data-active] {
         outline: 2px solid var(--color-banana);
@@ -113,7 +163,8 @@ select:focus[data-flux-control] {
         overscroll-behavior-inline: contain;
     }
 
-    #main-content [data-scrollable-table]:focus-visible {
+    #main-content [data-scrollable-table]:focus-visible,
+    #main-content [data-address-suggestions] button:focus-visible {
         outline-offset: -2px;
     }
 }

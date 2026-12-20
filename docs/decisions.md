@@ -5197,6 +5197,13 @@ This changes the direction of decision 204, points 1 and 2. Existing
 agreements stay fixed. The [review](review/current.md) covers remaining
 decisions on open quotes and financial records.
 
+## Quality Phase 4 verification (2026-12-19)
+
+Jacob authorized Q13–Q14. The review includes staff trials, device and
+accessibility testing, operational rehearsal and a scorecard. Record unavailable
+evidence as open. Jacob retains the release and recovery decisions. There
+is no authorization here for live sends, restores or a production deployment.
+
 ## Future decisions already constrained by the brief
 
 - Estimates hold any number of named, ordered options. No fixed tiers.

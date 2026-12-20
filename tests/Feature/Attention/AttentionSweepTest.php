@@ -62,6 +62,28 @@ function openItems(): array
         ->all();
 }
 
+test('a location manager follows an overdue Home item only to the job in their own branch', function () {
+    $harbor = Location::factory()->create(['name' => 'Harbor']);
+    $otherManager = User::factory()->withRoleAt(Role::LocationManager, $harbor)->create();
+    $otherJob = soldProject($harbor, User::factory()->withRoleAt(Role::SalesConsultant, $harbor)->create(), ['title' => 'North bay shop']);
+
+    $record = app(RecordPayments::class);
+    $record->recordInvoice($this->project, 'final', '1077', '8,450', '2026-11-05', $this->fran);
+    $record->recordInvoice($otherJob, 'final', '1078', '975', '2026-11-05', $this->finley);
+    sweep();
+
+    $this->actingAs($otherManager)->get(route('dashboard'))->assertOk()->assertSee('North bay shop: $975 is past due.');
+    $this->actingAs($this->manager)->get(route('dashboard'))->assertOk()
+        ->assertSee('Whole exterior — 1 Oak St: $8,450 is past due.')
+        ->assertSee('For Pat Production')
+        ->assertSeeHtml('href="'.route('projects.show', $this->project).'"')
+        ->assertDontSee('North bay shop')
+        ->assertDontSeeHtml('href="'.route('projects.show', $otherJob).'"');
+
+    $this->get(route('projects.show', $this->project))->assertOk()->assertSee('Whole exterior — 1 Oak St');
+    $this->get(route('projects.show', $otherJob))->assertForbidden();
+});
+
 test('work running past its last day is Urgent for its Production Manager, rings the bell once, and closes when finished', function () {
     Notification::fake();
     $this->package->forceFill(['scheduled_first_day' => '2026-11-09', 'scheduled_last_day' => '2026-11-13', 'work_started_on' => '2026-11-09'])->save();
