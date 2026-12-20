@@ -5183,6 +5183,15 @@ appointment**, then **Next rehash**. If nothing is due show no recommendation.
 Keep separate counts and controls for each queue (decisions 98 and 117).
 The suggestion does not change assignment, calling hours or who may act.
 
+## PaintScout v2 estimating direction (2026-12-19)
+
+Jacob chose the updated PaintScout estimate builder, presentation and work
+order workflow as the reference for Banana. Replace the copy-based option
+creation experience with PaintScout's selectable extras. Match option
+behavior first, then refine the Banana experience. This changes the direction
+of decision 204, points 1 and 2. The implementation and transition questions
+are in the [review](review/current.md). Existing agreements remain unchanged.
+
 ## Future decisions already constrained by the brief
 
 - Estimates hold any number of named, ordered options. No fixed tiers.
