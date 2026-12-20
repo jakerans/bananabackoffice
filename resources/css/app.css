@@ -87,9 +87,45 @@ select:focus[data-flux-control] {
     @apply outline-hidden ring-2 ring-wall-teal ring-offset-2 ring-offset-card;
 }
 
+@media screen {
+    [data-app-header] :is(a, button):focus-visible,
+    [data-app-header] [data-flux-menu-item][data-active] {
+        outline: 2px solid var(--color-banana);
+        outline-offset: -2px;
+    }
+
+    [data-app-header] > div > a:focus-visible,
+    :is(#main-content, #mobile-navigation) :is(a, button, summary, [data-scrollable-table]):focus-visible {
+        outline: 2px solid var(--color-wall-teal);
+        outline-offset: 2px;
+    }
+
+    [data-app-header] > div > a:focus-visible {
+        outline-offset: -4px;
+    }
+
+    #main-content :is(a, button, summary, input, select, textarea):focus-visible {
+        scroll-margin-block: 1rem;
+    }
+
+    #main-content [data-scrollable-table] {
+        scrollbar-color: var(--color-wall-teal) var(--color-zinc-100);
+        overscroll-behavior-inline: contain;
+    }
+
+    #main-content [data-scrollable-table]:focus-visible {
+        outline-offset: -2px;
+    }
+}
+
 /* A table's scroll area holds its own hidden labels, so they never widen the page on a phone. */
 ui-table-scroll-area {
     position: relative;
+    min-width: 0;
+}
+
+#main-content table {
+    font-variant-numeric: tabular-nums;
 }
 
 /* A crew printout must not include staff banners, notifications or open dialogs. */

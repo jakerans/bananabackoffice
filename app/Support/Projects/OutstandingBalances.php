@@ -68,7 +68,11 @@ final class OutstandingBalances
             array_push($visible, ...$selected[$key]->all());
         }
 
-        $details = Payments::forJobs($jobs->whereKey($visible)->get())->keyBy(fn (Payments $item): int => $item->project->id);
+        $visibleJobs = $jobs->whereKey($visible)->get();
+        $details = Payments::forJobs($visibleJobs)->keyBy(fn (Payments $item): int => $item->project->id);
+        if ($details->contains(fn (Payments $item): bool => $item->final()?->awaitsEmail() === true)) {
+            $visibleJobs->loadMissing('invoices.recorder.accessGrants');
+        }
         $result = [];
         foreach ($sections as $key => $items) {
             $rows = $selected[$key]->map(fn (int $id) => $details->get($id))->filter(fn (?Payments $item): bool => $item !== null

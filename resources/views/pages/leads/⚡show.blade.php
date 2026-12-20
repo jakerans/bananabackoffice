@@ -39,6 +39,7 @@ use App\Models\Location;
 use App\Models\ManagedListOption;
 use App\Models\MarketingSource;
 use App\Models\Note;
+use App\Models\Project;
 use App\Models\ProjectSize;
 use App\Models\Service;
 use App\Models\User;
@@ -182,6 +183,14 @@ return new #[Title('Lead')] class extends AddressCapturePage {
         $this->pageLifecycleVersion = (int) $lead->lifecycle_version;
 
         $this->startAddressCapture();
+    }
+
+    /** @return Collection<int, Project> */
+    #[Computed]
+    public function soldJobs(): Collection
+    {
+        return $this->lead->projects()->visibleOnJourneyTo(Auth::user())
+            ->where('account_id', $this->lead->account_id)->standing()->with('proposal.agreement')->get();
     }
 
     public function dehydrate(): void
@@ -1352,7 +1361,13 @@ return new #[Title('Lead')] class extends AddressCapturePage {
         </div>
 
         <div id="booking-qualification" class="flex scroll-mt-24 flex-wrap gap-2">
+            @if ($lead->status === LeadStatus::Qualified)
+                @can('bookAppointment', $lead)
+                    <flux:button href="#lead-appointment" variant="primary">{{ __('Book appointment') }}</flux:button>
+                @endcan
+            @endif
             @can('update', $lead)
+                <flux:button wire:click="openContactAttempt" data-test="lead-record-attempt">{{ __('Record attempt') }}</flux:button>
                 <flux:button wire:click="edit" icon="pencil-square" data-test="edit-lead">{{ __('Correct details') }}</flux:button>
             @endcan
 
@@ -1397,10 +1412,32 @@ return new #[Title('Lead')] class extends AddressCapturePage {
         </div>
     </div>
 
+    <nav aria-label="{{ __('On this lead') }}" class="flex flex-wrap items-center gap-x-5 gap-y-1 border-y border-zinc-300 py-1 text-sm font-semibold text-wall-teal" data-test="lead-shortcuts">
+        <a class="py-2 underline underline-offset-2" href="#lead-appointment">{{ __('Appointment') }}</a>
+        <a class="py-2 underline underline-offset-2" href="#discovery">{{ __('Discovery') }}</a>
+        <a class="py-2 underline underline-offset-2" href="#estimates">{{ __('Estimates') }}</a>
+        <a class="py-2 underline underline-offset-2" href="#contact-attempts">{{ __('Contact history') }}</a>
+        <a class="py-2 underline underline-offset-2" href="#lead-notes">{{ __('Notes') }}</a>
+    </nav>
+
+    @if ($lead->status === LeadStatus::Sold && $lead->account !== null && Auth::user()->can('viewJourney', $lead->account))
+        @foreach ($this->soldJobs as $job)
+            <div wire:key="lead-job-{{ $job->id }}" class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-zinc-200 bg-card p-4 text-sm">
+                <div class="min-w-0 wrap-anywhere">
+                    <flux:link :href="route('customers.journey', ['account' => $lead->account, 'project' => $job])" wire:navigate>{{ __('Job #:number', ['number' => $job->id]) }} · {{ $job->title }}</flux:link>
+                    <flux:text size="sm">{{ __($job->production_state->label()) }}</flux:text>
+                </div>
+                @if ($job->proposal->agreement !== null)
+                    <flux:link :href="route('leads.agreement', [$lead, $job->proposal->agreement])" wire:navigate>{{ __('Signed agreement') }}</flux:link>
+                @endif
+            </div>
+        @endforeach
+    @endif
+
     @if ($lead->status === LeadStatus::Qualified)
         <div class="rounded-lg border border-green-300 bg-green-50 p-4 text-sm text-ink" data-test="lead-qualified">
             <span class="font-semibold">{{ __('Qualified') }}</span>
-            <span>{{ __('Qualification milestone only; not booked, Lead Issued, demoed, sold or Project-created.') }}</span>
+            <span>{{ __('Booking an appointment, issuing the lead and recording a sale are separate steps.') }}</span>
             @if ($lead->first_qualified_at)
                 &middot; {{ __('first qualified') }} <x-local-time :at="$lead->first_qualified_at" />
             @endif
@@ -1625,7 +1662,7 @@ return new #[Title('Lead')] class extends AddressCapturePage {
             </div>
         @endif
 
-        <div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="contact-attempts">
+        <div id="contact-attempts" class="flex scroll-mt-24 flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="contact-attempts">
             <div class="flex flex-wrap items-start justify-between gap-3">
                 <div>
                     <flux:heading size="lg" level="2">{{ __('Contact attempts') }}</flux:heading>
@@ -1705,7 +1742,7 @@ return new #[Title('Lead')] class extends AddressCapturePage {
             @endif
         </div>
 
-        <div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="lead-notes">
+        <div id="lead-notes" class="flex scroll-mt-24 flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="lead-notes">
             <div>
                 <flux:heading size="lg" level="2">{{ __('Notes') }}</flux:heading>
                 <flux:subheading>{{ __('What the team should know, in your own words. A note cannot be edited once it is added.') }}</flux:subheading>
@@ -2209,29 +2246,18 @@ return new #[Title('Lead')] class extends AddressCapturePage {
             </form>
         </flux:modal>
 
-        <flux:modal name="return-to-working" class="w-full max-w-lg">
-            <form wire:submit="resumeWorking" class="flex flex-col gap-5">
-                <flux:error name="stale" />
-                <div>
-                    <flux:heading size="lg">{{ __('Return this lead to working?') }}</flux:heading>
-                    <flux:subheading>
-                        @if ($lead->status === LeadStatus::Qualified)
-                            {{ __('It will no longer count as qualified now, though it stays on record as having been qualified. Whoever is assigned keeps it.') }}
-                        @else
-                            {{ __('The scheduled follow-up will clear, and whoever is assigned keeps the lead. The previous follow-up stays in its history.') }}
-                        @endif
-                    </flux:subheading>
-                </div>
-
-                <div class="flex justify-end gap-2">
-                    <flux:modal.close>
-                        <flux:button type="button" variant="ghost" autofocus>{{ __('Cancel') }}</flux:button>
-                    </flux:modal.close>
-
-                    <flux:button type="submit" variant="primary" data-test="return-to-working-submit">{{ __('Return to working') }}</flux:button>
-                </div>
-            </form>
-        </flux:modal>
+        <x-confirmation-modal
+            name="return-to-working"
+            :title="__('Return this lead to working?')"
+            :description="$lead->status === LeadStatus::Qualified
+                ? __('It will no longer count as qualified now, though it stays on record as having been qualified. Whoever is assigned keeps it.')
+                : __('The scheduled follow-up will clear, and whoever is assigned keeps the lead. The previous follow-up stays in its history.')"
+            action="resumeWorking"
+            :confirm-label="__('Return to working')"
+            confirm-variant="primary"
+            confirm-test="return-to-working-submit"
+            error="stale"
+        />
 
         <flux:modal name="nurture-lead" class="w-full max-w-lg">
             <form wire:submit="saveNurture" class="flex flex-col gap-5">

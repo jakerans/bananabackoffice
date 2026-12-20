@@ -203,11 +203,11 @@ final readonly class MyWorkToday
             if ($this->viewer->cannot('completeHandoff', $job) || VisitContext::signedReportForHandoff($job, $this->viewer) !== null) {
                 continue;
             }
-            $tasks[] = [
-                'customer' => $job->customerAndJobNumber(), 'action' => Lang::string('Complete sales handoff'),
-                'customerUrl' => $this->projectCustomerUrl($job),
-                'detail' => $job->title.' · '.$job->location->name, 'url' => route('projects.handoff', $job),
-            ];
+            $task = $this->jobTask($job, Lang::string('Complete sales handoff'), route('projects.handoff', $job));
+            if ($job->handoff_draft_saved_at !== null) {
+                $task['status'] = Lang::string('Draft saved · Continue where you left off');
+            }
+            $tasks[] = $task;
             if (count($tasks) === self::PER_LIST) {
                 break;
             }
@@ -330,6 +330,7 @@ final readonly class MyWorkToday
                     ? JobJourneyStep::costingStep($job, $this->viewer) : JobJourneyStep::for($job, $this->viewer);
                 if ($step !== null && $step['url'] !== null && ! isset($step['upcomingStart']) && ! ($step['updatedToday'] ?? false)) {
                     $task = $this->jobTask($job, $step['action'], $step['url']);
+                    $task['status'] = $step['detail'];
                     if (isset($step['progressPackage'])) {
                         $task['status'] = $step['progressPackage']['name'];
                         $task['finishUrl'] = self::finishUrl($job, $step['progressPackage']['id']);
@@ -544,7 +545,7 @@ final readonly class MyWorkToday
      */
     private function financeCosting(array $alreadyShown): array
     {
-        $customerUrls = array_column($alreadyShown, 'customerUrl');
+        $actionUrls = array_column($alreadyShown, 'url');
         $jobs = Project::query()->standing()->where('production_state', ProjectProductionState::SignedOff)
             ->whereIn('location_id', $this->locations(Permission::FinanceAccess))
             ->whereHas('latestCostingStep', fn (Builder $step) => $step->whereIn('kind', [JobCosting::SUBMITTED, JobCosting::REOPENED, JobCosting::APPROVED]))
@@ -552,10 +553,11 @@ final readonly class MyWorkToday
             ->with(['account', 'location', 'latestCostingStep'])->orderBy('sold_at')->orderBy('id')->lazy(10);
         $tasks = [];
         foreach ($jobs as $job) {
-            if (! in_array($this->projectCustomerUrl($job), $customerUrls, true)) {
-                $step = JobJourneyStep::costingStep($job, $this->viewer);
-                if ($step !== null && $step['url'] !== null) {
-                    $tasks[] = $this->jobTask($job, $step['action'], $step['url']);
+            $step = JobJourneyStep::costingStep($job, $this->viewer);
+            if ($step !== null && $step['url'] !== null) {
+                $task = $this->jobTask($job, $step['action'], $step['url']);
+                if (! in_array($task['url'], $actionUrls, true)) {
+                    $tasks[] = $task;
                 }
             }
             if (count($tasks) === self::PER_LIST) {
@@ -614,9 +616,9 @@ final readonly class MyWorkToday
         foreach ($payments as $payment) {
             $job = $payment->project;
             if ($this->viewer->can('approvePayments', $job)) {
-                $tasks[] = ['customer' => $job->customerAndJobNumber(), 'action' => __('Review the payment'),
-                    'customerUrl' => $this->projectCustomerUrl($job),
-                    'detail' => $job->title.' · '.$job->location->name, 'url' => route('projects.show', $job).'#payment-'.$payment->id];
+                $task = $this->jobTask($job, __('Review the payment'), route('projects.show', $job).'#payment-'.$payment->id);
+                $task['status'] = $payment->amount().' · '.__($payment->methodLabel()).' · '.__('Received :date', ['date' => $payment->received_on->format('M j, Y')]);
+                $tasks[] = $task;
             }
         }
         $jobs = Project::query()->standing()->whereIn('location_id', $locations)->where('production_state', ProjectProductionState::SignedOff)

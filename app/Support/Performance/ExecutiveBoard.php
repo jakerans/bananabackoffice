@@ -42,7 +42,7 @@ final readonly class ExecutiveBoard
     /**
      * One column for each Location, then the company's.
      *
-     * @return list<array{name: string, sold: int, target: int|null, pace: string, quarterSold: int, quarterGoal: int|null, yearSold: int, yearGoal: int|null, completed: int, margin: int, marginPercent: float|null, targetMargin: int|null, cash: int, late: int, collections: int, leads: int, costPerLead: int|null, atRisk: int, booksIncome: int|null, netIncome: int|null, netProfit: int|null}>
+     * @return list<array{locationId: int|null, name: string, sold: int, target: int|null, pace: string, quarterSold: int, quarterGoal: int|null, yearSold: int, yearGoal: int|null, completed: int, margin: int, marginPercent: float|null, targetMargin: int|null, cash: int, late: int, collections: int, leads: int, costPerLead: int|null, atRisk: int, booksIncome: int|null, netIncome: int|null, netProfit: int|null}>
      */
     public function columns(): array
     {
@@ -66,6 +66,7 @@ final readonly class ExecutiveBoard
         }
 
         $columns[] = [
+            'locationId' => null,
             'name' => 'Company',
             'sold' => $sum('sold'),
             'target' => $target,
@@ -103,7 +104,7 @@ final readonly class ExecutiveBoard
     }
 
     /**
-     * @return array{name: string, sold: int, target: int|null, pace: string, quarterSold: int, quarterGoal: int|null, yearSold: int, yearGoal: int|null, completed: int, margin: int, marginPercent: float|null, targetMargin: int|null, cash: int, late: int, collections: int, leads: int, costPerLead: int|null, atRisk: int, booksIncome: int|null, netIncome: int|null, netProfit: int|null}
+     * @return array{locationId: int, name: string, sold: int, target: int|null, pace: string, quarterSold: int, quarterGoal: int|null, yearSold: int, yearGoal: int|null, completed: int, margin: int, marginPercent: float|null, targetMargin: int|null, cash: int, late: int, collections: int, leads: int, costPerLead: int|null, atRisk: int, booksIncome: int|null, netIncome: int|null, netProfit: int|null}
      */
     private function column(Location $location): array
     {
@@ -116,6 +117,7 @@ final readonly class ExecutiveBoard
         $marketing = MarketingBoard::for(collect([$location]), $this->month)->total();
 
         return [
+            'locationId' => $location->id,
             'name' => $location->name,
             'sold' => $sold,
             'target' => $target,

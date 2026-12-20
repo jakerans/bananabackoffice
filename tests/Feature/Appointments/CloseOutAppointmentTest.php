@@ -705,12 +705,13 @@ test('the calendar lists appointments waiting to be closed out, to the people wh
 
     Livewire::actingAs($this->sam)->test('pages::sales.calendar')
         ->assertSeeHtml('data-test="calendar-to-close-out"')
-        ->assertSee('To close out')
+        ->assertSeeInOrder(['List', 'Month', 'To close out (1)', 'Open Pat Customer'])
+        ->assertSeeHtmlInOrder(['data-test="calendar-views"', route('leads.report', [$this->lead, $this->appointment]), 'data-test="calendar-first-closeout"'])
         ->assertSee('Pat Customer')
         ->assertDontSee('Riley Customer');
 
     Livewire::actingAs($this->manager)->test('pages::sales.calendar')
-        ->assertSeeInOrder(['To close out', 'Riley Customer', 'Pat Customer'])
+        ->assertSeeInOrder(['To close out (2)', 'Riley Customer', 'Pat Customer'])
         ->assertSeeHtml('data-test="calendar-close-out-salesperson"');
 
     closeOut($this->lead, $this->sam);

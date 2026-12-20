@@ -232,6 +232,31 @@ test('a Location\'s requirements are added and taken away by whoever manages Loc
     expect(AuditEvent::query()->where('action', AuditAction::LocationComplianceRequirementRemoved)->count())->toBe(1);
 });
 
+test('a shared checklist item cannot be selected for removal from a single location', function () {
+    Livewire::actingAs($this->owner)->test('pages::settings.locations')
+        ->call('editRequirements', $this->lakeview->id)
+        ->call('confirmRemoveRequirement', $this->base['w9'])
+        ->assertNotFound();
+
+    expect(ComplianceRequirement::query()->findOrFail($this->base['w9'])->is_active)->toBeTrue();
+});
+
+test('a stale requirement confirmation preserves the replacement and records only the original removal', function () {
+    $requirements = app(ChangeComplianceRequirements::class);
+    $original = $requirements->add($this->lakeview, 'Local permit', false, $this->owner);
+    $page = Livewire::actingAs($this->owner)->test('pages::settings.locations')
+        ->call('editRequirements', $this->lakeview->id)
+        ->call('confirmRemoveRequirement', $original->id);
+    $requirements->remove($this->lakeview, $original->id, $this->owner);
+    $replacement = $requirements->add($this->lakeview, 'Replacement permit', false, $this->owner);
+
+    $page->call('removeRequirement')->assertHasErrors('requirementName')
+        ->assertSee('This requirement is no longer here.');
+
+    expect($replacement->fresh()->is_active)->toBeTrue();
+    expect(AuditEvent::query()->where('action', AuditAction::LocationComplianceRequirementRemoved)->count())->toBe(1);
+});
+
 test('settings adds the New Mexico waiver to a Location', function () {
     Livewire::actingAs($this->owner)->test('pages::settings.locations')
         ->call('editRequirements', $this->lakeview->id)

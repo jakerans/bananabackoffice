@@ -210,7 +210,7 @@ test('someone other than who recorded a cash payment approves it; the Owner is t
     $invoice = depositInvoiced($this);
     $cash = app(RecordPayments::class)->recordPayment($this->project, $invoice, '2,000', 'cash', '2026-10-23', null, UploadedFile::fake()->image('Receipt.jpg'), $this->fran);
 
-    $approvalPage = route('projects.show', $this->project).'#payment-'.$cash->id;
+    $approvalPage = route('projects.show', ['project' => $this->project, 'queue' => 'home']).'#payment-'.$cash->id;
     $this->actingAs($this->flo)->get(route('dashboard'))->assertOk()->assertSeeHtml($approvalPage);
     $this->actingAs($this->fran)->get(route('dashboard'))->assertOk()->assertDontSeeHtml($approvalPage);
 
@@ -222,7 +222,7 @@ test('someone other than who recorded a cash payment approves it; the Owner is t
     expect($cash->fresh()->approved_by_name)->toBe('Flo Finance');
 
     $check = app(RecordPayments::class)->recordPayment($this->project, $invoice, '2,225', 'check', '2026-10-23', '2231', UploadedFile::fake()->image('Check.jpg'), $this->owner);
-    $this->actingAs($this->owner)->get(route('dashboard'))->assertOk()->assertSeeHtml(route('projects.show', $this->project).'#payment-'.$check->id);
+    $this->actingAs($this->owner)->get(route('dashboard'))->assertOk()->assertSeeHtml(route('projects.show', ['project' => $this->project, 'queue' => 'home']).'#payment-'.$check->id);
     app(RecordPayments::class)->approvePayment($this->project, $check->id, $this->owner);
 
     expect($check->fresh()->approved_by_name)->toBe('Olive Owner')

@@ -136,6 +136,8 @@ return new #[Title('Receivables')] class extends Component {
             }
         }
         $total = array_sum(array_column($balances, 'total'));
+        $pending = $this->awaitingApproval->total() + $this->adjustmentsWaiting->total();
+        $hasScope = $locationId === 'all' ? $this->locations->isNotEmpty() : $this->locations->contains(fn ($location) => (string) $location->id === $locationId);
     @endphp
 
     <div class="flex flex-wrap items-end justify-between gap-4">
@@ -144,9 +146,9 @@ return new #[Title('Receivables')] class extends Component {
             <flux:subheading>{{ $locationId === 'all' ? __('Balances across your finance locations.') : __('Balances for :location.', ['location' => $this->locations->find($locationId)?->name ?? __('a location outside your finance access')]) }}</flux:subheading>
         </div>
 
-        <div class="text-right">
+        <div class="min-w-0 text-right" role="status">
             <div class="text-sm text-zinc-500">{{ __('Total outstanding') }}</div>
-            <div class="font-nav text-2xl font-bold tabular-nums text-ink" data-test="receivables-total">{{ Money::format($total) }}</div>
+            <div class="text-2xl font-bold tabular-nums text-ink" data-test="receivables-total">{{ Money::format($total) }}</div>
         </div>
     </div>
 
@@ -161,6 +163,15 @@ return new #[Title('Receivables')] class extends Component {
         </div>
     @endif
 
+    @if (! $hasScope)
+        <flux:text role="status">{{ __('Choose a location where you have Finance access to see balances.') }}</flux:text>
+    @elseif ($total === 0 && $pending === 0)
+        <div role="status" class="rounded-xl border border-zinc-200 bg-card p-5" data-test="receivables-clear">
+            <flux:heading size="lg" level="2">{{ __('No outstanding balances') }}</flux:heading>
+            <flux:text>{{ __('No deposits or final balances are owed. There are no pending approvals.') }}</flux:text>
+        </div>
+    @endif
+
     @if ($this->awaitingApproval->total() > 0)
         <div class="flex flex-col gap-4 rounded-xl border border-amber-300 bg-card p-5" data-test="receivables-awaiting">
             <div>
@@ -171,8 +182,8 @@ return new #[Title('Receivables')] class extends Component {
             <ul class="flex flex-col divide-y divide-zinc-200">
                 @foreach ($this->awaitingApproval as $payment)
                     <li wire:key="awaiting-{{ $payment->id }}" class="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0" data-test="receivables-awaiting-payment">
-                        <div class="flex min-w-0 flex-1 flex-col">
-                            <flux:link :href="route('projects.show', ['project' => $payment->project, ...$queue]).'#payment-'.$payment->id" wire:navigate class="font-semibold">{{ $payment->project->title }} · {{ __('Review payment') }}</flux:link>
+                        <div class="flex min-w-0 flex-1 basis-64 flex-col wrap-anywhere">
+                            <flux:link :href="route('projects.show', ['project' => $payment->project, ...$queue]).'#payment-'.$payment->id" wire:navigate class="font-semibold">{{ __('Job #:number', ['number' => $payment->project->id]) }} · {{ $payment->project->title }} · {{ __('Review payment') }}</flux:link>
                             <span class="text-sm text-zinc-700">{{ $payment->amount() }} &middot; {{ __($payment->methodLabel()) }} &middot; {{ __('received :day', ['day' => $payment->received_on->format('M j, Y')]) }} &middot; {{ __('recorded by :name', ['name' => $payment->recorded_by_name ?? __('Unknown')]) }}</span>
                         </div>
                     </li>
@@ -192,12 +203,12 @@ return new #[Title('Receivables')] class extends Component {
             <ul class="flex flex-col divide-y divide-zinc-200">
                 @foreach ($this->adjustmentsWaiting as $adjustment)
                     <li wire:key="adjustment-waiting-{{ $adjustment->id }}" class="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0" data-test="receivables-adjustment">
-                        <div class="flex min-w-0 flex-1 flex-col">
-                            <flux:link :href="route('projects.show', ['project' => $adjustment->project, ...$queue]).'#project-step-adjustments'" wire:navigate class="font-semibold">{{ $adjustment->project->title }} · {{ __('Review adjustment') }}</flux:link>
+                        <div class="flex min-w-0 flex-1 basis-64 flex-col wrap-anywhere">
+                            <flux:link :href="route('projects.show', ['project' => $adjustment->project, ...$queue]).'#project-step-adjustments'" wire:navigate class="font-semibold">{{ __('Job #:number', ['number' => $adjustment->project->id]) }} · {{ $adjustment->project->title }} · {{ __('Review adjustment') }}</flux:link>
                             <span class="text-sm text-zinc-700">{{ __($adjustment->kindLabel()) }}: {{ $adjustment->reason }}</span>
                             <span class="text-sm text-zinc-500">{{ __('Asked by :name', ['name' => $adjustment->requested_by_name ?? __('Unknown')]) }}</span>
                         </div>
-                        <span class="font-nav font-bold tabular-nums text-ink">{{ $adjustment->amount() }}</span>
+                        <span class="font-bold tabular-nums text-ink">{{ $adjustment->amount() }}</span>
                     </li>
                 @endforeach
             </ul>
@@ -205,15 +216,15 @@ return new #[Title('Receivables')] class extends Component {
         </div>
     @endif
 
-    @foreach (OutstandingBalances::AGES as $key => $label)
+    @foreach ($total > 0 ? OutstandingBalances::AGES : [] as $key => $label)
         @php
             $group = $balances[$key]['rows'];
         @endphp
 
-        <div wire:key="receivables-{{ $key }}" class="flex flex-col gap-4 rounded-xl border {{ $key === 'collections' ? 'border-rose-300' : 'border-zinc-200' }} bg-card p-5" data-test="receivables-{{ $key }}">
+        <div wire:key="receivables-{{ $key }}" class="flex flex-col rounded-xl border {{ $key === 'collections' && $group->isNotEmpty() ? 'border-rose-300' : 'border-zinc-200' }} bg-card {{ $group->isEmpty() ? 'gap-1 px-5 py-3' : 'gap-4 p-5' }}" data-test="receivables-{{ $key }}">
             <div class="flex flex-wrap items-start justify-between gap-3">
                 <flux:heading size="lg" level="2">{{ __($label) }}</flux:heading>
-                <span class="font-nav font-bold tabular-nums text-ink">{{ Money::format($balances[$key]['total']) }}</span>
+                <span class="font-bold tabular-nums text-ink">{{ Money::format($balances[$key]['total']) }}</span>
             </div>
 
             @if ($group->isEmpty())
@@ -227,16 +238,19 @@ return new #[Title('Receivables')] class extends Component {
                             $delivery = $final->quickBooksDeliverySummary();
                         @endphp
                         <li wire:key="receivable-{{ $owed->project->id }}" class="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0" data-test="receivable">
-                            <div class="flex min-w-0 flex-1 flex-col">
-                                <flux:link :href="route('projects.show', ['project' => $owed->project, ...$queue]).'#project-step-payments'" wire:navigate class="font-semibold">{{ $owed->project->title }} · {{ __('Review balance') }}</flux:link>
+                            <div class="flex min-w-0 flex-1 basis-64 flex-col wrap-anywhere">
+                                <flux:link :href="route('projects.show', ['project' => $owed->project, ...$queue]).'#invoice-'.$final->id" wire:navigate class="font-semibold">{{ __('Job #:number', ['number' => $owed->project->id]) }} · {{ $owed->project->title }} · {{ __('Review balance') }}</flux:link>
                                 <span class="text-sm text-zinc-700">
                                     @if ($delivery !== null)
                                         {{ $delivery }} &middot; {{ __('Due :day', ['day' => $owed->balanceDueOn()->format('M j, Y')]) }}
                                     @else
-                                        {{ trans_choice('{0} Final invoice #:number, sent today; due :day|{1} Final invoice #:number, sent yesterday; due :day|[2,*] Final invoice #:number, sent :count days ago; due :day', (int) $owed->daysSinceFinal(), ['number' => $final->number, 'day' => $owed->balanceDueOn()->format('M j, Y')]) }}
+                                        {{ __('Final invoice #:number · Issued :issued · Due :due', ['number' => $final->number, 'issued' => $final->sent_on->format('M j, Y'), 'due' => $owed->balanceDueOn()->format('M j, Y')]) }}
                                     @endif
                                     @if ($owed->isLate()) &middot; {{ __('late fee applies') }}@endif
                                 </span>
+                                @if ($final->awaitsEmail())
+                                    <span class="text-sm font-medium text-ink">{{ __('Sender: :owner', ['owner' => $final->senderLabel($owed->project)]) }}</span>
+                                @endif
                                 <span class="text-sm text-zinc-500">
                                     {{ $owed->project->location->name }} &middot; {{ __('chased by :who', ['who' => __($owed->chasedBy())]) }}
                                     @if ($lastContact !== null)
@@ -244,7 +258,7 @@ return new #[Title('Receivables')] class extends Component {
                                     @endif
                                 </span>
                             </div>
-                            <span class="font-nav font-bold tabular-nums text-ink">{{ $owed->balance() }}</span>
+                            <span class="font-bold tabular-nums text-ink">{{ $owed->balance() }}</span>
                         </li>
                     @endforeach
                 </ul>
@@ -253,29 +267,30 @@ return new #[Title('Receivables')] class extends Component {
         </div>
     @endforeach
 
+    @if ($total > 0)
+        <div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="receivables-deposits">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+                <flux:heading size="lg" level="2">{{ __('Deposits not yet paid') }}</flux:heading>
+                <span class="font-bold tabular-nums text-ink">{{ Money::format($balances['deposits']['total']) }}</span>
+            </div>
 
-    <div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="receivables-deposits">
-        <div class="flex flex-wrap items-start justify-between gap-3">
-            <flux:heading size="lg" level="2">{{ __('Deposits not yet paid') }}</flux:heading>
-            <span class="font-nav font-bold tabular-nums text-ink">{{ Money::format($balances['deposits']['total']) }}</span>
+            @if ($deposits->isEmpty())
+                <flux:text class="text-sm">{{ __('Nothing here.') }}</flux:text>
+            @else
+                <ul class="flex flex-col divide-y divide-zinc-200">
+                    @foreach ($deposits as $owed)
+                        <li wire:key="deposit-owed-{{ $owed->project->id }}" class="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0" data-test="deposit-owed">
+                            <div class="flex min-w-0 flex-1 basis-64 flex-col wrap-anywhere">
+                                <flux:link :href="route('projects.show', ['project' => $owed->project, ...$queue]).'#invoice-'.$owed->deposit()->id" wire:navigate class="font-semibold">{{ __('Job #:number', ['number' => $owed->project->id]) }} · {{ $owed->project->title }} · {{ __('Review deposit') }}</flux:link>
+                                <span class="text-sm text-zinc-700">{{ $owed->deposit()->quickBooksDeliverySummary() ?? __('Deposit invoice #:number · Issued :day', ['number' => $owed->deposit()->number, 'day' => $owed->deposit()->sent_on->format('M j, Y')]) }}</span>
+                                <span class="text-sm text-zinc-500">{{ $owed->project->location->name }}</span>
+                            </div>
+                            <span class="font-bold tabular-nums text-ink">{{ $owed->balance() }}</span>
+                        </li>
+                    @endforeach
+                </ul>
+                {{ $deposits->links() }}
+            @endif
         </div>
-
-        @if ($deposits->isEmpty())
-            <flux:text class="text-sm">{{ __('Nothing here.') }}</flux:text>
-        @else
-            <ul class="flex flex-col divide-y divide-zinc-200">
-                @foreach ($deposits as $owed)
-                    <li wire:key="deposit-owed-{{ $owed->project->id }}" class="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0" data-test="deposit-owed">
-                        <div class="flex min-w-0 flex-1 flex-col">
-                            <flux:link :href="route('projects.show', ['project' => $owed->project, ...$queue]).'#project-step-payments'" wire:navigate class="font-semibold">{{ $owed->project->title }} · {{ __('Review deposit') }}</flux:link>
-                            <span class="text-sm text-zinc-700">{{ $owed->deposit()->quickBooksDeliverySummary() ?? __('Deposit invoice #:number, sent :day', ['number' => $owed->deposit()->number, 'day' => $owed->deposit()->sent_on->format('M j, Y')]) }}</span>
-                            <span class="text-sm text-zinc-500">{{ $owed->project->location->name }}</span>
-                        </div>
-                        <span class="font-nav font-bold tabular-nums text-ink">{{ $owed->balance() }}</span>
-                    </li>
-                @endforeach
-            </ul>
-            {{ $deposits->links() }}
-        @endif
-    </div>
+    @endif
 </section>

@@ -76,6 +76,9 @@ return new #[Title('New lead')] class extends AddressCapturePage {
     #[Locked]
     public string $submissionKey = '';
 
+    #[Locked]
+    public int $saveAttempt = 0;
+
     /** The existing customer this Lead is being recorded for, when it was started from that customer's page. */
     #[Locked]
     public ?int $customerId = null;
@@ -406,8 +409,10 @@ return new #[Title('New lead')] class extends AddressCapturePage {
     {
         $this->authorize('create', Lead::class);
 
+        $this->saveAttempt++;
+
         $validated = $this->validate([
-            'name' => ['nullable', 'string', 'max:255'],
+            'name' => ['required_without_all:phone,email', 'nullable', 'string', 'max:255'],
             'phone' => ['nullable', 'string', 'max:50'],
             'email' => ['nullable', 'string', 'email', 'max:255'],
             'businessName' => ['nullable', 'string', 'max:255'],
@@ -422,6 +427,10 @@ return new #[Title('New lead')] class extends AddressCapturePage {
             'receivedAt' => ['required', 'date_format:Y-m-d\TH:i'],
             ...$this->addressRules(),
         ], [
+            'name.required_without_all' => __('Enter at least a name, a phone number or an email address.'),
+            'email.email' => __('Enter an email address in the format name@example.com.'),
+            'channelId.exists' => __('Choose an available channel.'),
+            'serviceIds.*.exists' => __('Choose an available service.'),
             'channelId.required' => __('Choose how the inquiry arrived.'),
             'serviceIds.required' => __('Choose at least one service.'),
             'serviceIds.min' => __('Choose at least one service.'),
@@ -554,30 +563,50 @@ return new #[Title('New lead')] class extends AddressCapturePage {
     }
 }; ?>
 
-<section class="mx-auto flex w-full max-w-3xl flex-col gap-6 pb-24 sm:pb-0">
+<section class="mx-auto flex w-full max-w-3xl flex-col gap-4 sm:gap-6">
     <div>
         <flux:link :href="route('leads')" wire:navigate class="text-sm">&larr; {{ __('Leads') }}</flux:link>
-        <flux:heading size="xl" level="1" class="mt-2">{{ __('New lead') }}</flux:heading>
-        <flux:subheading>{{ __('Record the inquiry as it came in. A name or a number, how it arrived, a service and a project size are enough to save it.') }}</flux:subheading>
+        <div class="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+            <flux:heading size="xl" level="1">{{ __('New lead') }}</flux:heading>
+            @if ($customerId === null)
+                @can(Permission::ViewAccounts)
+                    <flux:link :href="route('customers', ['intake' => 1])" wire:navigate class="py-2 text-sm">{{ __('Find a returning customer') }}</flux:link>
+                @endcan
+            @endif
+        </div>
+        <flux:subheading>{{ __('Enter a name, phone number or email address. Choose how the inquiry arrived, at least one service and a project size.') }}</flux:subheading>
     </div>
 
-    <form wire:submit="save" class="flex flex-col gap-6">
+    <form
+        wire:submit="save"
+        novalidate
+        class="flex min-w-0 flex-col gap-4 sm:gap-6 [&_input]:scroll-mb-28 [&_select]:scroll-mb-28 [&_textarea]:scroll-mb-28"
+        x-data
+        x-on:focusin="
+            const field = $event.target
+            if (!$refs.actions.contains(field) && field.getBoundingClientRect().bottom > $refs.actions.getBoundingClientRect().top) {
+                field.scrollIntoView({ block: 'center' })
+            }
+        "
+    >
+        <x-form-errors prefix="lead" :attempt="$saveAttempt" :targets="['customer' => 'lead-customerContactId']" />
+
         @if ($this->customer !== null)
-            <div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="lead-for-customer">
+            <div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-4 sm:p-5" data-test="lead-for-customer">
                 <div>
                     <flux:heading size="lg" level="2">{{ __('For :customer', ['customer' => $this->customer->display_name]) }}</flux:heading>
                     <flux:subheading>{{ __('This lead will be linked to this customer. The inquiry below starts from what is already known and can be changed.') }}</flux:subheading>
                 </div>
 
                 <div class="grid gap-4 sm:grid-cols-2">
-                    <flux:select wire:model.live="customerContactId" :label="__('Contact')" data-test="customer-contact">
+                    <flux:select wire:model.live="customerContactId" id="lead-customerContactId" :label="__('Contact')" data-test="customer-contact">
                         <flux:select.option value="">{{ __('No contact chosen') }}</flux:select.option>
                         @foreach ($this->customerContacts as $link)
                             <flux:select.option :value="$link->contact_id" wire:key="customer-contact-{{ $link->contact_id }}">{{ $link->contact->fullName() ?? __('No name given') }}</flux:select.option>
                         @endforeach
                     </flux:select>
 
-                    <flux:select wire:model.live="customerPropertyId" :label="__('Which property is this inquiry for?')" :description="__('Confirm the address with the caller.')" data-test="customer-property">
+                    <flux:select wire:model.live="customerPropertyId" id="lead-customerPropertyId" :label="__('Which property is this inquiry for?')" :description="__('Confirm the address with the caller.')" data-test="customer-property">
                         <flux:select.option value="">{{ __('A different address or unknown') }}</flux:select.option>
                         @foreach ($this->customerProperties as $property)
                             <flux:select.option :value="$property->id" wire:key="customer-property-{{ $property->id }}">{{ $property->summary() }}</flux:select.option>
@@ -586,18 +615,19 @@ return new #[Title('New lead')] class extends AddressCapturePage {
                 </div>
 
                 <flux:error name="customer" />
-                <flux:error name="customerContactId" />
-                <flux:error name="customerPropertyId" />
             </div>
         @endif
 
-        <div class="flex flex-col gap-5 rounded-xl border border-zinc-200 bg-card p-5">
-            <flux:heading size="lg" level="2">{{ __('Quick capture') }}</flux:heading>
-            <flux:input wire:model="name" :label="__('Name')" type="text" autofocus autocomplete="off" data-test="lead-name" />
+        <div class="flex flex-col gap-5 rounded-xl border border-zinc-200 bg-card p-4 sm:p-5">
+            <div>
+                <flux:heading size="lg" level="2">{{ __('Quick capture') }}</flux:heading>
+                <flux:subheading>{{ __('One contact detail is enough. Email alone works.') }}</flux:subheading>
+            </div>
+            <flux:input wire:model="name" id="lead-name" :label="__('Name')" type="text" autofocus autocomplete="off" data-test="lead-name" />
 
             <div class="grid gap-5 sm:grid-cols-2">
                 <div class="flex flex-col gap-1">
-                    <flux:input wire:model.blur="phone" :label="__('Phone')" type="tel" inputmode="tel" autocomplete="off" data-test="lead-phone" />
+                    <flux:input wire:model.live.blur="phone" id="lead-phone" :label="__('Phone')" type="tel" inputmode="tel" autocomplete="off" data-test="lead-phone" />
 
                     @if ($this->phoneIsUnrecognized)
                         <flux:text class="text-sm text-amber-700" data-test="phone-hint">
@@ -606,18 +636,18 @@ return new #[Title('New lead')] class extends AddressCapturePage {
                     @endif
                 </div>
 
-                <flux:input wire:model.blur="email" :label="__('Email')" type="email" inputmode="email" autocomplete="off" data-test="lead-email" />
+                <flux:input wire:model.live.blur="email" id="lead-email" :label="__('Email')" type="email" inputmode="email" autocomplete="off" data-test="lead-email" />
             </div>
 
             @if ($this->earlierInquiries->isNotEmpty())
                 <div class="rounded-lg border border-amber-300 bg-amber-50 p-4" data-test="earlier-inquiries">
                     <flux:heading size="sm" level="3">{{ __('Earlier inquiries with this phone or email') }}</flux:heading>
-                    <flux:text class="text-sm">{{ __('A repeat inquiry is still a new lead. Open one to check before you save.') }}</flux:text>
+                    <flux:text class="text-sm">{{ __('Open a match in a new tab to check it. For the same inquiry, continue there. For new work, save this as a new lead.') }}</flux:text>
 
                     <ul class="mt-2 flex flex-col gap-1 text-sm">
                         @foreach ($this->earlierInquiries as $earlier)
                             <li wire:key="earlier-{{ $earlier->id }}">
-                                <a href="{{ route('leads.show', $earlier) }}" target="_blank" rel="noopener" class="font-semibold text-ink underline">
+                                <a href="{{ route('leads.show', $earlier) }}" target="_blank" rel="noopener" class="wrap-anywhere font-semibold text-ink underline">
                                     {{ $earlier->displayName() ?? __('No name given') }}
                                 </a>
                                 &middot; {{ $earlier->status->label() }}
@@ -629,10 +659,8 @@ return new #[Title('New lead')] class extends AddressCapturePage {
                 </div>
             @endif
 
-            <flux:input wire:model="businessName" :label="__('Business name')" :description="__('Only if the inquiry is from a business.')" type="text" autocomplete="off" />
-
-            <fieldset class="flex flex-col gap-2">
-                <legend class="text-sm font-medium text-ink">{{ __('How did it arrive?') }}</legend>
+            <fieldset id="lead-channelId" tabindex="-1" class="flex flex-col gap-2">
+                <legend class="text-sm font-medium text-ink">{{ __('How did it arrive?') }} <span class="font-normal text-zinc-600">&middot; {{ __('required') }}</span></legend>
 
                 <div class="flex flex-wrap gap-2" data-test="lead-channels">
                     @foreach ($this->channels as $channel)
@@ -648,12 +676,18 @@ return new #[Title('New lead')] class extends AddressCapturePage {
                 <flux:error name="channelId" />
             </fieldset>
 
-            <x-lead.service-picker :services="$this->services" />
+            <x-lead.service-picker id-prefix="lead" :services="$this->services" />
 
-            <x-lead.size-picker :sizes="$this->projectSizes" />
+            <x-lead.size-picker id="lead-projectSizeId" tabindex="-1" :sizes="$this->projectSizes" />
+        </div>
+
+        <div class="flex flex-col gap-5 rounded-xl border border-zinc-200 bg-card p-4 sm:p-5">
+            <flux:heading size="lg" level="2">{{ __('More details (optional)') }}</flux:heading>
+
+            <flux:input wire:model="businessName" id="lead-businessName" :label="__('Business name')" :description="__('Only if the inquiry is from a business.')" type="text" autocomplete="off" />
 
             <flux:textarea
-                wire:model="message"
+                wire:model="message" id="lead-message"
                 :label="__('Tell us about what we\'re painting today')"
                 :placeholder="__('For example: whole exterior, single-story, about 2,000 sq ft, peeling on the south side.')"
                 rows="3"
@@ -661,6 +695,7 @@ return new #[Title('New lead')] class extends AddressCapturePage {
 
             @if ($customerPropertyId === null)
                 <x-lead.address-picker
+                    id-prefix="lead"
                     :mode="$addressMode"
                     :suggestions="$addressSuggestions"
                     :selected="$selectedAddress"
@@ -676,20 +711,20 @@ return new #[Title('New lead')] class extends AddressCapturePage {
             @endif
         </div>
 
-        <div class="flex flex-col gap-5 rounded-xl border border-zinc-200 bg-card p-5">
+        <div class="flex flex-col gap-5 rounded-xl border border-zinc-200 bg-card p-4 sm:p-5">
             <div>
                 <flux:heading size="lg" level="2">{{ __('Attribution and routing') }}</flux:heading>
-                <flux:subheading>{{ __('Leave these as they are if you do not know. Unknown is better than a guess.') }}</flux:subheading>
+                <flux:subheading>{{ __('Keep the defaults if the sources are unknown. Check the location before saving.') }}</flux:subheading>
             </div>
 
             <div class="grid gap-5 sm:grid-cols-2">
-                <flux:select wire:model="marketingSourceId" :label="__('Marketing source')" :description="__('How did they first hear about us?')">
+                <flux:select wire:model="marketingSourceId" id="lead-marketingSourceId" :label="__('Marketing source')" :description="__('How did they first hear about us?')">
                     @foreach ($this->marketingSources as $source)
                         <flux:select.option :value="$source->id">{{ $source->name }}</flux:select.option>
                     @endforeach
                 </flux:select>
 
-                <flux:select wire:model="leadSourceId" :label="__('Lead source')" :description="__('Where did this inquiry come in from?')">
+                <flux:select wire:model="leadSourceId" id="lead-leadSourceId" :label="__('Lead source')" :description="__('Where did this inquiry come in from?')">
                     @foreach ($this->leadSources as $source)
                         <flux:select.option :value="$source->id">{{ $source->name }}</flux:select.option>
                     @endforeach
@@ -701,10 +736,11 @@ return new #[Title('New lead')] class extends AddressCapturePage {
                     @if (! $this->canLeaveUnrouted && $this->locations->count() === 1)
                         <div>
                             <div class="text-sm font-medium text-ink">{{ __('Location') }}</div>
-                            <div class="mt-2 text-ink" data-test="lead-location-fixed">{{ $this->locations->first()->name }}</div>
+                            <div id="lead-locationId" tabindex="-1" class="mt-2 text-ink" data-test="lead-location-fixed">{{ $this->locations->first()->name }}</div>
+                            <flux:error name="locationId" />
                         </div>
                     @else
-                        <flux:select wire:model.live="locationId" :label="__('Location')" data-test="lead-location">
+                        <flux:select wire:model.live="locationId" id="lead-locationId" :label="__('Location')" data-test="lead-location">
                             @if ($this->canLeaveUnrouted)
                                 <flux:select.option value="">{{ __('Not yet routed') }}</flux:select.option>
                             @endif
@@ -728,19 +764,18 @@ return new #[Title('New lead')] class extends AddressCapturePage {
                     @endif
                 </div>
 
-                <flux:input wire:model="receivedAt" :label="__('Received')" :description="__('Change this only if it arrived earlier.')" type="datetime-local" />
+                <flux:input wire:model="receivedAt" id="lead-receivedAt" :label="__('Received')" :description="__('Change this only if it arrived earlier.')" type="datetime-local" />
             </div>
         </div>
 
-        {{-- Pinned to the bottom on a phone, so Save is always within reach. --}}
-        <div class="fixed inset-x-0 bottom-0 z-10 flex flex-wrap justify-end gap-2 border-t border-zinc-200 bg-card px-4 py-3 sm:static sm:border-0 sm:bg-transparent sm:p-0">
-            <flux:button variant="ghost" :href="route('leads')" wire:navigate>{{ __('Cancel') }}</flux:button>
+        <div x-ref="actions" class="sticky bottom-0 z-10 -mx-4 flex flex-wrap justify-end gap-2 border-t border-zinc-200 bg-card px-3 py-3 sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0">
+            <flux:button variant="ghost" :href="route('leads')" wire:navigate class="max-sm:hidden!">{{ __('Cancel') }}</flux:button>
 
-            <flux:button type="button" wire:click="saveAndAddAnother" wire:loading.attr="disabled" data-test="save-and-add-another">
+            <flux:button type="button" wire:click="saveAndAddAnother" wire:loading.attr="disabled" wire:target="save,saveAndAddAnother" class="max-sm:grow max-sm:px-2!" data-test="save-and-add-another">
                 {{ __('Save and add another') }}
             </flux:button>
 
-            <flux:button type="submit" variant="primary" wire:loading.attr="disabled" data-test="save-lead">
+            <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="save,saveAndAddAnother" class="max-sm:grow max-sm:px-2!" data-test="save-lead">
                 {{ __('Save lead') }}
             </flux:button>
         </div>

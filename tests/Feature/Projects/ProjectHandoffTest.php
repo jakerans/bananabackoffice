@@ -512,11 +512,16 @@ test('the answers are kept as they are typed, and are there again when the sales
         ->and($project->updated_at->equalTo($this->project->updated_at))->toBeTrue();
 
     // Another day, another device.
-    handoffPage($this->sam, $project)
+    $this->actingAs($this->sam)->get(route('dashboard'))->assertOk()
+        ->assertSee(route('projects.handoff', ['project' => $project, 'queue' => 'home']))->assertSee('Draft saved');
+    Livewire::withQueryParams(['queue' => 'home'])->test('pages::projects.handoff', ['project' => $project])
+        ->assertSee('My work today')->assertSee($project->customerAndJobNumber())
         ->assertSet('handoff.includedScope', 'All four sides.')
         ->assertSet('handoff.colorsStatus', 'chosen')
         ->assertSet('handoff.companyCamUrl', 'https://app.companycam.com/projects/4411')
-        ->assertDontSeeHtml('data-test="handoff-prefilled"');
+        ->assertDontSeeHtml('data-test="handoff-prefilled"')
+        ->set('handoff', handoffAnswers())->call('save')->assertHasNoErrors()
+        ->assertRedirect(route('customers.journey', ['account' => $project->account_id, 'lead' => $project->lead_id, 'project' => $project->id, 'stage' => 'production', 'queue' => 'home']));
 });
 
 test('completing the handoff keeps the Company Cam link, shows it on the job, and clears the draft', function () {

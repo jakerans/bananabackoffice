@@ -507,7 +507,19 @@ return new #[Title('Locations')] class extends Component {
      */
     public function confirmRemoveRequirement(?int $requirementId): void
     {
-        $this->confirmingRequirementId = $requirementId;
+        $this->confirmingRequirementId = null;
+        $this->resetValidation('requirementName');
+        if ($requirementId === null) {
+            return;
+        }
+
+        $location = $this->requirementsLocation ?? abort(409, __('Choose the location again.'));
+        $this->authorize('update', $location);
+        $requirement = $this->locationRequirements->find($requirementId);
+        abort_unless($requirement !== null && $requirement->location_id === $location->id, 404);
+
+        $this->confirmingRequirementId = $requirement->id;
+        Flux::modal('remove-location-requirement')->show();
     }
 
     public function removeRequirement(ChangeComplianceRequirements $changeComplianceRequirements): void
@@ -522,6 +534,7 @@ return new #[Title('Locations')] class extends Component {
         $this->confirmingRequirementId = null;
         unset($this->locationRequirements);
 
+        Flux::modal('remove-location-requirement')->close();
         Flux::toast(variant: 'success', text: __('Requirement taken away.'));
     }
 
@@ -1053,15 +1066,7 @@ return new #[Title('Locations')] class extends Component {
                             <span class="text-sm text-zinc-500">&middot; {{ $requirement->location_id === null ? __('everywhere') : __('this location') }}@if ($requirement->expires) &middot; {{ __('expires') }}@endif</span>
                         </span>
                         @if ($requirement->location_id !== null)
-                            @if ($confirmingRequirementId === $requirement->id)
-                                <span class="flex flex-wrap items-center justify-end gap-2" data-test="confirm-remove-location-requirement">
-                                    <span class="text-sm text-zinc-700">{{ __('Take it away? What was recorded is kept.') }}</span>
-                                    <flux:button size="sm" variant="danger" wire:click="removeRequirement" data-test="remove-location-requirement-confirmed">{{ __('Take away') }}</flux:button>
-                                    <flux:button size="sm" variant="ghost" wire:click="confirmRemoveRequirement(null)">{{ __('Keep') }}</flux:button>
-                                </span>
-                            @else
-                                <flux:button size="sm" variant="ghost" wire:click="confirmRemoveRequirement({{ $requirement->id }})" data-test="remove-location-requirement">{{ __('Take away') }}</flux:button>
-                            @endif
+                            <flux:button size="sm" variant="ghost" wire:click="confirmRemoveRequirement({{ $requirement->id }})" data-test="remove-location-requirement">{{ __('Take away') }}</flux:button>
                         @endif
                     </li>
                 @endforeach
@@ -1084,6 +1089,23 @@ return new #[Title('Locations')] class extends Component {
             </form>
         </div>
     </flux:modal>
+
+    <x-confirmation-modal
+        name="remove-location-requirement"
+        :title="__('Take away this requirement?')"
+        :description="__('What was recorded is kept.')"
+        action="removeRequirement"
+        :confirm-label="__('Take away')"
+        confirm-test="remove-location-requirement-confirmed"
+        wire:close="confirmRemoveRequirement(null)"
+        error="requirementName"
+    >
+        @if ($confirmingRequirementId !== null)
+            <p class="font-medium" data-test="confirm-remove-location-requirement">
+                {{ $this->requirementsLocation?->name }} · {{ $this->locationRequirements->find($confirmingRequirementId)?->name }}
+            </p>
+        @endif
+    </x-confirmation-modal>
 
     <x-confirmation-modal
         name="deactivate-location-confirmation"

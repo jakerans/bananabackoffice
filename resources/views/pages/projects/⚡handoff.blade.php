@@ -6,6 +6,7 @@ use App\Enums\HandoffColors;
 use App\Models\Project;
 use App\Models\ProjectHandoff;
 use App\Support\Projects\HandoffDraft;
+use App\Support\Projects\ProjectQueueReturn;
 use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
@@ -48,12 +49,18 @@ return new #[Title('Handoff to Production')] class extends Component {
     #[Locked]
     public ?int $journeyAccountId = null;
 
-    public function mount(Project $project, ?int $journeyAccountId = null): void
+    /** @var array<string, string> */
+    #[Locked]
+    public array $queueContext = [];
+
+    /** @param array<string, string> $queueContext */
+    public function mount(Project $project, ?int $journeyAccountId = null, array $queueContext = []): void
     {
         $this->authorize('completeHandoff', $project);
 
         $this->projectId = $project->id;
         $this->journeyAccountId = $journeyAccountId;
+        $this->queueContext = ProjectQueueReturn::parameters($journeyAccountId === null ? request()->query() : $queueContext, Auth::user());
 
         $saved = $project->handoff;
 
@@ -85,6 +92,7 @@ return new #[Title('Handoff to Production')] class extends Component {
     public function hydrate(): void
     {
         $this->authorize('completeHandoff', $this->project);
+        $this->queueContext = ProjectQueueReturn::parameters($this->queueContext, Auth::user());
 
         if ($this->journeyAccountId !== null) {
             $this->authorize('viewOnJourney', [$this->project, $this->journeyAccountId]);
@@ -133,6 +141,7 @@ return new #[Title('Handoff to Production')] class extends Component {
             'lead' => Auth::user()->can('view', $project->lead) ? $project->lead_id : null,
             'project' => $project->id,
             'stage' => $project->awaiting_deposit ? 'handoff' : 'production',
+            ...$this->queueContext,
         ], navigate: true);
     }
 }; ?>
@@ -154,8 +163,11 @@ return new #[Title('Handoff to Production')] class extends Component {
     @endphp
 
     @if ($journeyAccountId === null)
-    <div>
-        <flux:link :href="route('customers.journey', ['account' => $project->account_id, 'lead' => Auth::user()->can('view', $project->lead) ? $project->lead_id : null, 'project' => $project, 'stage' => 'handoff'])" wire:navigate class="text-sm">&larr; {{ __('Back to customer') }}</flux:link>
+    <div class="flex flex-wrap gap-3">
+        @if (($back = ProjectQueueReturn::link($queueContext)) !== null)
+            <flux:link :href="$back['url']" wire:navigate class="text-sm">{{ $back['label'] }}</flux:link>
+        @endif
+        <flux:link :href="route('customers.journey', ['account' => $project->account_id, 'lead' => Auth::user()->can('view', $project->lead) ? $project->lead_id : null, 'project' => $project, 'stage' => 'handoff', ...$queueContext])" wire:navigate class="text-sm">&larr; {{ __('Back to customer') }}</flux:link>
     </div>
     @endif
 
@@ -170,7 +182,7 @@ return new #[Title('Handoff to Production')] class extends Component {
 
     <div class="rounded-xl border border-zinc-200 bg-card p-5" data-test="handoff-project">
         <div class="font-semibold text-ink">{{ $project->title }}</div>
-        <div class="text-ink">{{ $project->account->display_name }} &middot; {{ $project->property->summary() }}</div>
+        <div class="text-ink">{{ $project->customerAndJobNumber() }} &middot; {{ $project->property->summary() }}</div>
         <div class="text-sm text-zinc-700">{{ $project->proposal->name }} &middot; {{ __('Sold for :amount', ['amount' => $project->soldFor()]) }}</div>
         {{-- The Brand Ambassador package, corrected on the job until the handoff is complete (slice 21). --}}
         <div class="text-sm text-zinc-700" data-test="handoff-ambassador">
@@ -240,7 +252,7 @@ return new #[Title('Handoff to Production')] class extends Component {
         @endif
 
         <div class="flex flex-wrap justify-end gap-2">
-            <flux:button :href="route('projects.show', $project)" wire:navigate variant="ghost">{{ __('Cancel') }}</flux:button>
+            <flux:button :href="route('projects.show', ['project' => $project, ...$queueContext])" wire:navigate variant="ghost">{{ __('Cancel') }}</flux:button>
             <flux:button type="submit" variant="primary" data-test="handoff-submit">{{ $project->handoff === null ? __('Complete the handoff') : __('Save') }}</flux:button>
         </div>
     </form>

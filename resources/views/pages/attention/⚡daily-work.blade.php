@@ -90,8 +90,8 @@ return new class extends Component
         <h2 class="font-nav text-lg font-bold text-ink">{{ __('Next customer tasks') }}</h2>
         <ul class="divide-y divide-zinc-200">
             @foreach ($tasks as $task)
-                <li class="flex flex-wrap items-center justify-between gap-2 py-2">
-                    <div>
+                <li class="flex flex-wrap items-center justify-between gap-3 py-3">
+                    <div class="min-w-0 flex-1 basis-64 wrap-anywhere">
                         <div class="font-semibold">
                             @if ($task['customerUrl'] !== null)
                                 <flux:link :href="$task['customerUrl']" wire:navigate>{{ $task['customer'] }}</flux:link>
@@ -104,13 +104,13 @@ return new class extends Component
                             <p class="mt-1 text-sm font-medium text-ink">{{ $task['status'] }}</p>
                         @endisset
                     </div>
-                    <div class="flex flex-col items-start gap-2 sm:items-end">
-                        <flux:button size="sm" :variant="$loop->first ? 'primary' : 'outline'" :href="$task['url']" wire:navigate>{{ $task['action'] }}</flux:button>
+                    <div class="flex max-w-full min-w-0 flex-col items-start gap-2 sm:items-end">
+                        <flux:button size="sm" class="max-w-full h-auto! min-h-9 whitespace-normal! py-2 text-start wrap-anywhere" :variant="$loop->first ? 'primary' : 'outline'" :href="$task['url']" wire:navigate>{{ $task['action'] }}</flux:button>
                         @isset($task['finishUrl'])
                             <flux:link class="text-sm" :href="$task['finishUrl']" wire:navigate>{{ __('Mark crew work finished') }}</flux:link>
                         @endisset
                         @foreach ($task['otherVisits'] ?? [] as $visit)
-                            <flux:button size="sm" :href="$visit['url']" wire:navigate>{{ $visit['action'] }} · {{ $visit['detail'] }}</flux:button>
+                            <flux:button size="sm" class="max-w-full h-auto! min-h-9 whitespace-normal! py-2 text-start wrap-anywhere" :href="$visit['url']" wire:navigate>{{ $visit['action'] }} · {{ $visit['detail'] }}</flux:button>
                         @endforeach
                         @foreach ($task['callbacks'] ?? [] as $callback)
                             <flux:link class="text-sm" :href="$callback['url']" wire:navigate>{{ $callback['label'] }}</flux:link>
@@ -166,7 +166,7 @@ return new class extends Component
         </section>
     @endif
     <h2 class="font-nav text-lg font-bold text-ink">{{ __('Open a work list') }}</h2>
-    <div class="flex flex-wrap gap-2">
+    <div class="flex flex-wrap gap-2 *:h-auto! *:min-h-10 *:max-w-full *:py-2 *:text-center *:whitespace-normal!">
         @if ($queueUrl !== null)
             <flux:button :href="$queueUrl" wire:navigate>{{ __('Work the call queue') }}</flux:button>
         @endif

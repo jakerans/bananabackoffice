@@ -1247,6 +1247,9 @@ test('logging an email preference hands the specific final invoice to its Financ
         ->assertDontSee('How would you like to receive your invoice?');
     $home($this->fran)->assertSee('Send invoice')->assertSee('#invoice-'.$invoice->id);
     $home($other)->assertDontSee('Email requested · awaiting delivery');
+    $this->get(route('finance.receivables'))->assertOk()
+        ->assertSee('Email requested · awaiting delivery')->assertSee('Sender: Fran Finance')
+        ->assertSee('#invoice-'.$invoice->id)->assertDontSee($recipient);
     expect(fn () => $service->email($job, $invoice, $other))->toThrow(AuthorizationException::class);
     $sentBefore = count($this->quickBooks['emailed']);
 

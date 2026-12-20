@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Projects\RecordBalanceAdjustments;
 use App\Actions\Projects\RecordPayments;
 use App\Actions\Projects\TakeProject;
 use App\Enums\AuditAction;
@@ -190,7 +191,9 @@ test('Receivables groups each balance by days since the final invoice, with who 
 
     $page = fn () => Livewire::actingAs($this->fran)->test('pages::finance.receivables');
 
-    $page()->assertSee('Final invoice #1077, sent today; due Nov 9, 2026')
+    $page()->assertSee('Final invoice #1077 · Issued Nov 2, 2026 · Due Nov 9, 2026')
+        ->assertSee('Job #'.$this->project->id)->assertSeeHtml('#invoice-'.$this->final->id.'"')
+        ->assertSeeHtml('#invoice-'.$deposit->id.'"')
         ->assertSeeInOrder(['Not yet due', 'Whole exterior — 1 Oak St', 'Late, days 7 to 13', 'Nothing here.', 'Late, days 14 to 29', 'Nothing here.', 'Collections, 30 days or more', 'Nothing here.'])
         ->assertSeeInOrder(['Deposits not yet paid', 'Kitchen — 9 Elm St', '$3,000'])
         ->assertSee('$7,562.75');
@@ -211,8 +214,20 @@ test('Receivables lists cash and check waiting for approval', function () {
 
     Livewire::actingAs($this->flo)->test('pages::finance.receivables')
         ->assertSeeHtml('data-test="receivables-awaiting"')
+        ->assertDontSeeHtml('data-test="receivables-clear"')
         ->assertSee('Kitchen — 9 Elm St')
         ->assertSee('recorded by Fran Finance');
+});
+
+test('a zero balance clears the page only when nothing needs approval in an authorized location', function () {
+    app(RecordPayments::class)->recordPayment($this->project, $this->final->id, '4,562.75', 'ach', '2026-11-02', 'ach_1077', null, $this->fran);
+    $page = Livewire::actingAs($this->fran)->test('pages::finance.receivables')
+        ->assertSee('$0')->assertSeeHtml('data-test="receivables-clear"')->assertDontSee('Nothing here.');
+
+    app(RecordBalanceAdjustments::class)->requestCredit($this->project, '200', 'Repair allowance.', $this->manager);
+    $page->call('$refresh')->assertSee('$0')->assertSee('Repair allowance.')->assertDontSeeHtml('data-test="receivables-clear"')
+        ->set('locationId', (string) $this->harbor->id)
+        ->assertDontSeeHtml('data-test="receivables-clear"')->assertDontSee('Repair allowance.');
 });
 
 test('Receivables shows only the Locations the person has Finance for, and only to Finance', function () {

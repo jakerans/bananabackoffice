@@ -537,6 +537,45 @@ test('a form that was refused can be corrected and saved', function () {
     expect(Lead::query()->count())->toBe(1);
 });
 
+test('a blank lead links every missing requirement and keeps optional details until corrected', function () {
+    $agent = User::factory()->withRoleAt(Role::CallCenterAgent, Location::factory()->create())->create();
+    $page = Livewire::actingAs($agent)->test('pages::leads.create')
+        ->assertSee('Email alone works.')
+        ->assertSeeHtml(route('customers', ['intake' => 1]))
+        ->assertDontSeeHtml('data-test="form-errors"')
+        ->set('message', 'Repaint two rooms')
+        ->call('save')
+        ->assertHasErrors(['name', 'channelId', 'serviceIds', 'projectSizeId'])
+        ->assertSet('message', 'Repaint two rooms')
+        ->assertSeeHtmlInOrder([
+            'data-test="form-errors"',
+            'href="#lead-name"', 'Enter at least a name, a phone number or an email address.',
+            'href="#lead-channelId"', 'Choose how the inquiry arrived.',
+            'href="#lead-serviceIds"', 'Choose at least one service.',
+            'href="#lead-projectSizeId"', 'Choose a project size.',
+            'id="lead-name"', 'Enter at least a name, a phone number or an email address.',
+            'id="lead-channelId"', 'Choose how the inquiry arrived.',
+            'id="lead-serviceIds"', 'Choose at least one service.',
+            'id="lead-projectSizeId"', 'Choose a project size.',
+        ]);
+
+    $page->set('email', 'incomplete')
+        ->call('saveAndAddAnother')
+        ->assertHasErrors('email')
+        ->assertSeeHtml('href="#lead-email"')
+        ->assertDontSeeHtml('href="#lead-name"')
+        ->assertSet('message', 'Repaint two rooms');
+    expect(Lead::query()->count())->toBe(0);
+
+    $page->set('email', 'client@example.test')
+        ->set('projectSizeId', projectSizeId())
+        ->set('serviceIds', oneService())
+        ->set('channelId', channelNamed('Phone Call')->id)
+        ->call('save')
+        ->assertHasNoErrors();
+    expect(Lead::query()->sole()->inquiry_message)->toBe('Repaint two rooms');
+});
+
 test('the form starts with the name ready to type and the save button reachable', function () {
     $agent = User::factory()->withRoleEverywhere(Role::CallCenterAgent)->create();
 
@@ -544,7 +583,7 @@ test('the form starts with the name ready to type and the save button reachable'
         ->get(route('leads.create'))
         ->assertOk()
         ->assertSeeInOrder([
-            'Quick capture', 'Name', 'Phone', 'Email', 'Business name', 'How did it arrive?', 'Service(s)', 'Project size',
+            'Quick capture', 'Name', 'Phone', 'Email', 'How did it arrive?', 'Service(s)', 'Project size', 'Business name',
             'Tell us about what we&#039;re painting today', 'Property address', 'Street address', 'City', 'State', 'ZIP code',
             'Attribution and routing', 'Marketing source', 'Lead source', 'Location', 'Received',
             'Save and add another', 'Save lead',

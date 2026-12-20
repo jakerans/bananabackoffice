@@ -711,13 +711,29 @@ return new #[Title('Call Queue')] class extends Component {
 
     <flux:error name="stale" />
 
+    @php
+        $summary = $this->summary;
+    @endphp
+    @if ($summary !== null && $summary['heartbeatStale'])
+        <flux:callout variant="warning" icon="exclamation-triangle" data-test="heartbeat-warning">
+            <flux:callout.heading>{{ __('The queue timer has not run lately') }}</flux:callout.heading>
+            <flux:callout.text>
+                @if ($summary['heartbeat'] === null)
+                    {{ __('It has never reported in. The queue still works, but holds are tidied up late and finished leads are not noticed until it runs.') }}
+                @else
+                    {{ __('It last ran :when. The queue still works, but holds are tidied up late and finished leads are not noticed until it runs.', ['when' => $summary['heartbeat']->diffForHumans()]) }}
+                @endif
+            </flux:callout.text>
+        </flux:callout>
+    @endif
+
     @if ($this->card !== null)
         @php
             $cadence = $this->card;
             $lead = $cadence->lead;
         @endphp
 
-        <div class="flex flex-col gap-5 rounded-xl border border-zinc-200 bg-card p-5" data-test="queue-card">
+        <div class="flex min-w-0 flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-4 wrap-anywhere sm:p-5" data-test="queue-card">
             <div class="flex flex-wrap items-start justify-between gap-3">
                 <div class="flex flex-col gap-1">
                     <flux:heading size="lg" level="2" data-test="card-name">{{ $lead->displayName() ?? __('No name given') }}</flux:heading>
@@ -745,6 +761,19 @@ return new #[Title('Call Queue')] class extends Component {
                             destroy() { clearInterval(this.timer); },
                         }">{{ __('Time left on your hold') }}: <span class="tabular-nums" x-text="left">{{ max(0, (int) now()->diffInMinutes($cadence->held_until)) }} {{ __('min') }}</span></span>
                 </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                @can('update', $lead)
+                    <flux:button variant="primary" wire:click="openContactAttempt" data-test="log-attempt">{{ __('Log attempt') }}</flux:button>
+                @endcan
+                <flux:button wire:click="openSkip" data-test="skip-lead">{{ __('Skip') }}</flux:button>
+                @can('changeStatus', $lead)
+                    <flux:button variant="ghost" wire:click="openDisqualify" data-test="disqualify-lead">{{ __('Disqualify') }}</flux:button>
+                @endcan
+                @can('view', $lead)
+                    <flux:link :href="route('leads.show', $lead)" wire:navigate data-test="card-open-lead" class="ml-auto text-sm">{{ __('Open the full lead') }}</flux:link>
+                @endcan
             </div>
 
             <x-lead.sales-return :lead="$lead" data-test="card-sales-return" />
@@ -785,66 +814,87 @@ return new #[Title('Call Queue')] class extends Component {
                     <flux:text>{{ __('No earlier attempts.') }}</flux:text>
                 @endforelse
             </div>
-
-            <div class="flex flex-wrap items-center gap-2">
-                @can('update', $lead)
-                    <flux:button variant="primary" wire:click="openContactAttempt" data-test="log-attempt">{{ __('Log attempt') }}</flux:button>
-                @endcan
-                <flux:button wire:click="openSkip" data-test="skip-lead">{{ __('Skip') }}</flux:button>
-                @can('changeStatus', $lead)
-                    <flux:button variant="ghost" wire:click="openDisqualify" data-test="disqualify-lead">{{ __('Disqualify') }}</flux:button>
-                @endcan
-                @can('view', $lead)
-                    <flux:link :href="route('leads.show', $lead)" wire:navigate data-test="card-open-lead" class="ml-auto text-sm">{{ __('Open the full lead') }}</flux:link>
-                @endcan
-            </div>
         </div>
     @else
-        <div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="queue-empty-card">
+        <div class="flex flex-col gap-4" data-test="queue-empty-card">
             @if ($this->goneNotice !== null)
                 <flux:callout icon="information-circle" data-test="gone-notice">
                     <flux:callout.text>{{ $this->goneNotice }}</flux:callout.text>
                 </flux:callout>
             @endif
 
-            <div class="flex flex-wrap items-center justify-between gap-4">
-                <div>
-                    <flux:heading size="lg" level="2" data-test="due-now">{{ trans_choice(':count lead due now|:count leads due now', $this->dueNow) }}</flux:heading>
-                    @if ($this->dueNow === 0)
-                        <flux:text data-test="nothing-due">
-                            {{ __('Nothing is due for you right now.') }}
-                            @if ($this->opensNext !== null)
-                                {{ __('Calling hours are closed. They open') }} <x-queue-time :at="$this->opensNext['at']" :timezone="$this->opensNext['timezone']" />.
+            @php
+                $cancelledDue = $this->cancelledDueNow();
+                $rehashDue = $this->rehashDueNow();
+                $recommended = match (true) {
+                    $this->dueNow > 0 => CallQueue::Main,
+                    $cancelledDue > 0 => CallQueue::CancelledAppointments,
+                    $rehashDue > 0 => CallQueue::Rehash,
+                    default => null,
+                };
+            @endphp
+
+            @if ($recommended === null)
+                <div role="status" data-test="nothing-due">
+                    <flux:heading level="2" size="lg">{{ __('Nothing is due for you right now.') }}</flux:heading>
+                    <flux:text>
+                        @if ($this->opensNext !== null)
+                            {{ __('Calling hours are closed. They open') }} <x-queue-time :at="$this->opensNext['at']" :timezone="$this->opensNext['timezone']" />.
+                        @else
+                            {{ __('This page checks for new calls every 10 seconds.') }}
+                        @endif
+                    </flux:text>
+                </div>
+            @endif
+
+            <div class="grid gap-3 xl:grid-cols-3">
+                @foreach ([
+                    'main' => [
+                        'queue' => CallQueue::Main,
+                        'countTest' => 'due-now',
+                        'count' => trans_choice(':count lead due now|:count leads due now', $this->dueNow),
+                        'help' => __('Call a new lead or follow up on an earlier inquiry.'),
+                        'action' => 'nextLead',
+                        'buttonTest' => 'next-lead',
+                        'label' => __('Next lead'),
+                    ],
+                    'cancelled' => [
+                        'queue' => CallQueue::CancelledAppointments,
+                        'countTest' => 'cancelled-due-now',
+                        'count' => trans_choice(':count cancelled appointment due now|:count cancelled appointments due now', $cancelledDue),
+                        'help' => __('Call to rebook a cancelled visit.'),
+                        'action' => 'nextCancelledAppointment',
+                        'buttonTest' => 'next-cancelled-appointment',
+                        'label' => __('Next cancelled appointment'),
+                    ],
+                    'rehash' => [
+                        'queue' => CallQueue::Rehash,
+                        'countTest' => 'rehash-due-now',
+                        'count' => trans_choice(':count rehash due now|:count rehashes due now', $rehashDue),
+                        'help' => __('Follow up after a visit and offer a return appointment.'),
+                        'action' => 'nextRehash',
+                        'buttonTest' => 'next-rehash',
+                        'label' => __('Next rehash'),
+                    ],
+                ] as $key => $option)
+                    @php
+                        $isRecommended = $recommended === $option['queue'];
+                    @endphp
+                    <section wire:key="queue-{{ $key }}" data-test="{{ $key }}-queue"
+                        @class(['flex min-w-0 flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between xl:flex-col xl:items-stretch', 'border-wall-teal bg-card ring-1 ring-wall-teal' => $isRecommended, 'border-zinc-200 bg-card' => !$isRecommended])>
+                        <div class="min-w-0 space-y-1">
+                            @if ($isRecommended)
+                                <p id="queue-recommended" class="text-sm font-semibold text-wall-teal" data-test="recommended-{{ $key }}">{{ __('Recommended next') }}</p>
                             @endif
-                        </flux:text>
-                    @endif
-                </div>
-
-                <flux:button variant="primary" wire:click="nextLead" wire:loading.attr="disabled" data-test="next-lead">{{ __('Next lead') }}</flux:button>
-            </div>
-
-            {{-- Cancelled appointments are a queue of their own, so the setter knows the script before dialling (decision 117). --}}
-            @php($cancelledDue = $this->cancelledDueNow())
-
-            <div class="flex flex-wrap items-center justify-between gap-4 border-t border-zinc-200 pt-4" data-test="cancelled-queue">
-                <div>
-                    <flux:heading size="lg" level="2" data-test="cancelled-due-now">{{ trans_choice(':count cancelled appointment due now|:count cancelled appointments due now', $cancelledDue) }}</flux:heading>
-                    <flux:text>{{ __('Leads whose appointment was cancelled, to call and try to rebook.') }}</flux:text>
-                </div>
-
-                <flux:button :variant="$cancelledDue > 0 ? 'primary' : 'filled'" wire:click="nextCancelledAppointment" wire:loading.attr="disabled" data-test="next-cancelled-appointment">{{ __('Next cancelled appointment') }}</flux:button>
-            </div>
-
-            {{-- Rehash is a queue of its own too: a bid to follow up, with what was pitched on the card (slice 9, step 9b). --}}
-            @php($rehashDue = $this->rehashDueNow())
-
-            <div class="flex flex-wrap items-center justify-between gap-4 border-t border-zinc-200 pt-4" data-test="rehash-queue">
-                <div>
-                    <flux:heading size="lg" level="2" data-test="rehash-due-now">{{ trans_choice(':count rehash due now|:count rehashes due now', $rehashDue) }}</flux:heading>
-                    <flux:text>{{ __('Leads that had an appointment and were not sold, lost or booked again in time, to call and try to book a return visit.') }}</flux:text>
-                </div>
-
-                <flux:button :variant="$rehashDue > 0 ? 'primary' : 'filled'" wire:click="nextRehash" wire:loading.attr="disabled" data-test="next-rehash">{{ __('Next rehash') }}</flux:button>
+                            <flux:heading level="2" size="lg" class="tabular-nums" data-test="{{ $option['countTest'] }}">{{ $option['count'] }}</flux:heading>
+                            <flux:text size="sm" id="queue-help-{{ $key }}">{{ $option['help'] }}</flux:text>
+                        </div>
+                        <flux:button :variant="$isRecommended ? 'primary' : 'outline'" wire:click="{{ $option['action'] }}"
+                            wire:loading.attr="disabled" wire:target="nextLead,nextCancelledAppointment,nextRehash"
+                            aria-describedby="{{ $isRecommended ? 'queue-recommended ' : '' }}queue-help-{{ $key }}"
+                            data-test="{{ $option['buttonTest'] }}" class="!h-auto min-h-11 !whitespace-normal py-2 text-center">{{ $option['label'] }}</flux:button>
+                    </section>
+                @endforeach
             </div>
         </div>
     @endif
@@ -861,23 +911,8 @@ return new #[Title('Call Queue')] class extends Component {
 
     <flux:error name="hold" />
 
-    @if ($this->summary !== null)
-        @php($summary = $this->summary)
-
+    @if ($summary !== null)
         <div class="flex flex-col gap-5" data-test="manager-summary">
-            @if ($summary['heartbeatStale'])
-                <flux:callout variant="warning" icon="exclamation-triangle" data-test="heartbeat-warning">
-                    <flux:callout.heading>{{ __('The queue timer has not run lately') }}</flux:callout.heading>
-                    <flux:callout.text>
-                        @if ($summary['heartbeat'] === null)
-                            {{ __('It has never reported in. The queue still works, but holds are tidied up late and finished leads are not noticed until it runs.') }}
-                        @else
-                            {{ __('It last ran :when. The queue still works, but holds are tidied up late and finished leads are not noticed until it runs.', ['when' => $summary['heartbeat']->diffForHumans()]) }}
-                        @endif
-                    </flux:callout.text>
-                </flux:callout>
-            @endif
-
             <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div class="rounded-xl border border-zinc-200 bg-card p-4">
                     <flux:text>{{ __('Due now') }}</flux:text>

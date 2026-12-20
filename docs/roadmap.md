@@ -2,12 +2,19 @@
 
 ## Where we are
 
+**Quality Phase 3 (2026-12-19).** Jacob approved Q10–Q12. The
+[quality plan](quality-plan.md#phase-3-evidence--2026-12-19) records the
+form, navigation, queue, Calendar, handoff, Finance and reporting changes.
+Call Queue suggests Next lead first, then cancelled appointments, then
+Rehash. The queues remain separate. See the [walkthrough](review/current.md)
+before scheduling the Phase 4 employee trials and release review.
+
 **Quality Phase 2 (2026-12-19).** Jacob approved Q06–Q09 and a 15-person
 test for a peak of ten. The [quality plan](quality-plan.md) records the
 access checks, two-location household reconciliation, payment and reporting
 benchmarks and static analysis of the Livewire pages. Independent review,
 real-world capacity and the device walkthroughs remain open. See the
-[review](review/current.md) before scheduling Phase 3.
+[review](review/current.md) for the remaining checks.
 
 **Quality Phase 1 (2026-12-18).** Jacob approved the four-phase
 [quality plan](quality-plan.md) and implementation through Q05. The working

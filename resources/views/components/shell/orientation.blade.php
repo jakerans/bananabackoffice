@@ -9,7 +9,7 @@
                     <span aria-hidden="true" class="text-zinc-400">/</span>
                 </li>
             @endforeach
-            <li aria-current="page" class="break-words font-medium text-ink">{{ $pageTitle }}</li>
+            <li aria-current="page" class="min-w-0 font-medium wrap-anywhere text-ink">{{ $pageTitle }}</li>
         </ol>
     </nav>
 @endif

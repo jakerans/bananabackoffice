@@ -102,6 +102,7 @@ test('a work package with expired proposed dates never sends its manager to give
 
 test('the next closeout action follows the walkthrough and unresolved punch items into signoff', function () {
     $this->travelTo('2026-11-02 17:00:00');
+    completeHandoff($this->job, $this->rep);
     $this->job->forceFill(['production_manager_id' => $this->pm->id, 'production_manager_name' => $this->pm->name, 'production_state' => ProjectProductionState::WorkComplete])->save();
     $complete = app(CompleteProject::class);
     $complete->inspect($this->job, '2026-11-02', $this->pm->name, null, $this->pm);
@@ -109,8 +110,27 @@ test('the next closeout action follows the walkthrough and unresolved punch item
     $complete->walkthrough($this->job, '2026-11-02', $this->pm->name, null, null, $this->pm);
     $touchup = $complete->addPunchItem($this->job, 'Bedroom trim', 'banana', $this->pm);
     expect(JobJourneyStep::for($this->job->fresh(), $this->pm)['action'])->toBe('Finish the open punch list');
+    $url = route('customers.journey', ['account' => $this->job->account_id, 'project' => $this->job, 'stage' => 'completion', 'queue' => 'home']);
+    $this->actingAs($this->pm)->get(route('dashboard'))->assertSee($url.'#punch-item-'.$touchup->id);
+    $this->get($url)->assertOk()->assertSeeHtml('id="punch-item-'.$touchup->id.'"')->assertSee('Bedroom trim')->assertSee('Mark repair verified');
     $complete->finishPunchItem($this->job, $touchup->id, '2026-11-02', $this->pm);
     expect(JobJourneyStep::for($this->job->fresh(), $this->pm)['url'])->toEndWith('#completion-signoff');
+});
+
+test('a payment awaiting approval does not hide a separate pending margin review for the same job', function () {
+    $this->travelTo('2026-12-11 17:00:00');
+    $this->job->forceFill(['production_manager_id' => $this->pm->id, 'production_state' => ProjectProductionState::SignedOff])->save();
+    app(RecordJobCosts::class)->submit($this->job, $this->pm);
+    $record = app(RecordPayments::class);
+    $invoice = $record->recordInvoice($this->job, 'final', 'F100', '500', '2026-12-11', $this->finance);
+    $payment = $record->recordPayment($this->job, $invoice->id, '500', 'check', '2026-12-11', 'check100', UploadedFile::fake()->image('Receipt.jpg'), $this->finance);
+    $reviewer = User::factory()->withRoleAt(Role::Finance, $this->branch)->create();
+
+    $base = route('projects.show', ['project' => $this->job, 'queue' => 'home']);
+    $this->actingAs($reviewer)->get(route('dashboard'))->assertOk()
+        ->assertSee($base.'#payment-'.$payment->id)->assertSee('Review the payment')
+        ->assertSee($base.'#project-step-costing')->assertSee('Approve final gross margin');
+    $this->actingAs($this->finance)->get(route('dashboard'))->assertDontSee($base.'#payment-'.$payment->id)->assertSee($base.'#project-step-costing');
 });
 
 test('after signoff payment and an open warranty case keep their own owners', function () {

@@ -10,6 +10,73 @@ the restore drill waits until later (decision 217). The plan:
 [../slice-30-production-readiness-plan.md](../slice-30-production-readiness-plan.md),
 "Step 30c: the plan", 30c-5.
 
+## Quality review — Phase 3
+
+Jacob approved Q10–Q12 and [selected the call priority](../decisions.md#quality-phase-3-and-call-queue-2026-12-19).
+The [evidence and inventory](../quality-plan.md#phase-3-evidence--2026-12-19)
+cover each role, page states, implementation choices and rollback.
+No new business workflow or data migration was introduced.
+
+**What changed.** New lead and New customer focus a linked error summary.
+Compact controls retain their names. Confirmations protect the reviewed
+record, including the rooms in a bulk estimate removal. Call Queue
+recommends Next lead when due, then cancelled appointments, then Rehash.
+Sales can reach a pending report without scrolling through the backlog.
+Customer and Home links preserve the job, handoff or package in context.
+Finance keeps billing and margin work independently visible. Reports
+distinguish the selected period from current exceptions.
+
+**Verification.** The asset build, Pint and PHPStan passed. The first
+local run overlapped an asset rebuild and one Home request could not find
+its font stylesheet. That test passed in isolation and the complete
+`composer test` rerun passed 4,148 tests and 22,401 assertions on SQLite.
+Offline headless
+Chrome checked 19 synthetic states at four widths. The agreement button
+and a Home shortcut now wrap. All 76 samples fit. This used rendered pages
+and replayed Livewire responses because the local Herd site was unavailable.
+The signed-in staging walkthrough, real keyboards, devices, screen readers
+and staff timings remain unverified.
+
+**Live walkthrough with fictitious records only.** Use isolated accounts
+with external calls disabled. Keep the other job open in another tab for
+comparison. Do not send an invoice or agreement to a real recipient.
+
+1. At 390 × 844 open Leads → New lead. Save empty. Follow each of the four
+   links. Enter an email, choose the channel, service and size, then save
+   again. Verify one lead. Repeat with a matching contact and inspect the
+   duplicate choices. At 320 pixels open the location and account controls
+   with a long location and two roles. Check the header fits.
+2. On a linked lead use the keyboard to open **Remove link**. Verify
+   Cancel has focus, cycle Tab and Shift+Tab, press Escape and check the
+   link remains and focus returns. Repeat using Cancel. In two sessions
+   open the same estimate, start removal across rooms, add matching work
+   in the other session and confirm. Verify the change is refused.
+3. Open Call Queue with all three queues due. Check counts, the single
+   recommendation and all three buttons. Repeat with only cancelled
+   appointments and Rehash, then Rehash alone. As a manager with nothing
+   due and a stale timer, verify the warning and no recommendation.
+4. With ten pending visits at 390 × 844 switch Calendar from List to Month
+   and back. Open the oldest report, then expand **Visits awaiting closeout**
+   to select a different one. From a sold lead check discovery, estimates,
+   contact history, the numbered job and its signed agreement.
+5. For a customer with two jobs, save a Sales handoff draft, return to
+   Home, refresh and resume. Follow the selected job as Production through
+   scope review, crew start, blocker, repair and costs. Verify the package
+   and return path. Compare the homeowner presentation and signed terms
+   with the chosen option. Check the crew print preview and PDF separately
+   for the right package, photos and absence of staff controls.
+6. As Finance open an empty location, one with a pending check and one
+   with overdue balances. Verify totals, job numbers, issue dates, sender,
+   payment approval and responsible collector. Finish billing first and
+   verify margin work remains. Repeat in the other order. As Leadership
+   follow a board exception and check period, location and permitted links.
+   Refresh the second job and verify its data is unchanged.
+
+**Decision still needed.** Phase 4 begins with Q13 employee trials and
+device checks. The release decision stays separate. Earlier open evidence
+including the restore drill, provider sandbox and independent review carries
+forward.
+
 ## Quality review — Phase 2
 
 Jacob approved Q06–Q09 and 15 concurrent staff for an expected peak of
@@ -75,9 +142,8 @@ with external calls disabled. Do not change the access of real staff.
 
 **Still open.** Independent ASVS review, authenticated browser and device
 checks, representative MySQL load, real scheduler and provider timings,
-and Phase 1 recovery and sandbox evidence. The next proposed phase starts
-at Q10. No new navigation, crew replacement policy or production release
-is included.
+and Phase 1 recovery and sandbox evidence. No new navigation, crew
+replacement policy or production release is included.
 
 ## Quality review — Phase 1
 

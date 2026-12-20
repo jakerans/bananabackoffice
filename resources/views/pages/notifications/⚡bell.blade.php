@@ -70,16 +70,16 @@ return new class extends Component {
     }
 }; ?>
 
-<div data-test="notification-bell">
+<div class="shrink-0" data-test="notification-bell">
     <flux:dropdown position="bottom" align="end">
-        <flux:button variant="ghost" size="sm" icon="bell" wire:click="open" :aria-label="$this->unseen > 0 ? trans_choice('{1} Notices, 1 new|[2,*] Notices, :count new', $this->unseen, ['count' => $this->unseen]) : __('Notices')" data-test="notification-bell-button">
+        <flux:button variant="ghost" size="sm" icon="bell" class="max-sm:size-10! max-sm:gap-0! max-sm:px-0!" wire:click="open" :aria-label="$this->unseen > 0 ? trans_choice('{1} Notices, 1 new|[2,*] Notices, :count new', $this->unseen, ['count' => $this->unseen]) : __('Notices')" data-test="notification-bell-button">
             @if ($this->unseen > 0)
                 {{-- On a phone the count sits on the bell, so the top bar fits the screen. --}}
                 <span class="rounded-full bg-banana px-1.5 text-xs font-semibold tabular-nums text-ink max-sm:absolute max-sm:-top-1 max-sm:-right-1 max-sm:px-1 max-sm:text-[10px] max-sm:leading-4" data-test="notification-count">{{ $this->unseen > 99 ? '99+' : $this->unseen }}</span>
             @endif
         </flux:button>
 
-        <flux:menu class="w-80 max-w-[90vw]">
+        <flux:menu class="max-h-[70dvh] w-80 max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain">
             <div class="px-2 py-1.5">
                 <flux:heading>{{ __('Notices') }}</flux:heading>
             </div>
@@ -94,7 +94,7 @@ return new class extends Component {
                     class="!h-auto items-start whitespace-normal py-2"
                     data-test="notice"
                 >
-                    <span class="flex flex-col gap-0.5 text-start">
+                    <span class="flex min-w-0 flex-col gap-0.5 text-start wrap-anywhere">
                         <span>
                             @if (in_array($notice->id, $newIds, true))
                                 <span class="font-semibold" data-test="notice-new">{{ __('New') }}:</span>

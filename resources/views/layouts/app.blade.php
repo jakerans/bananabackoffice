@@ -15,15 +15,15 @@
         <a href="#main-content" class="sr-only z-60 rounded-md bg-card px-4 py-3 font-bold text-ink focus:not-sr-only focus:fixed focus:start-2 focus:top-2">{{ __('Skip to content') }}</a>
         @include('partials.impersonation-banner')
 
-        <header class="dark bg-ink text-white print:hidden">
+        <header class="dark bg-ink text-white print:hidden" data-app-header>
             <div class="flex h-14 items-stretch">
-                <x-app-logo :href="route('dashboard')" wire:navigate class="justify-center bg-cream px-3 sm:px-4 lg:w-60" height="h-6 sm:h-9" />
+                <x-app-logo :href="route('dashboard')" wire:navigate class="justify-center bg-cream px-2 sm:px-4 lg:w-60" height="h-6 sm:h-9" />
 
-                <div class="flex min-w-0 flex-1 items-center gap-1 px-2 sm:gap-4 sm:px-3 lg:px-6">
-                    <flux:button variant="ghost" icon="bars-3" class="lg:hidden!" x-on:click="$refs.mobileNav.showModal()" aria-haspopup="dialog" aria-controls="mobile-navigation">
-                        {{ __('Menu') }}
+                <div class="flex min-w-0 flex-1 items-center gap-1 px-2 sm:gap-2 sm:px-3 lg:gap-4 lg:px-6">
+                    <flux:button variant="ghost" icon="bars-3" class="shrink-0 max-[23rem]:size-10! max-[23rem]:gap-0! max-[23rem]:px-0! lg:hidden!" x-on:click="$refs.mobileNav.showModal()" aria-haspopup="dialog" aria-controls="mobile-navigation">
+                        <span class="max-[23rem]:sr-only">{{ __('Menu') }}</span>
                     </flux:button>
-                    <div class="flex-1"></div>
+                    <div class="flex-1" aria-hidden="true"></div>
                     <x-shell.location-switcher :shell="$shell" />
                     <x-shell.attention-link />
                     <livewire:pages::notifications.bell />
@@ -56,7 +56,7 @@
                     <x-shell.navigation :$centers :$externalSurfaces :current="$currentDestination" :$shell />
                 </div>
             </aside>
-            <main id="main-content" tabindex="-1" class="min-w-0 px-4 py-5 outline-none sm:px-6 lg:px-8 lg:py-6 print:p-0">
+            <main id="main-content" tabindex="-1" data-table-scroll-label="{{ __('Scrollable table. Use the left and right arrow keys to see more columns.') }}" class="min-w-0 px-4 py-5 outline-none sm:px-6 lg:px-8 lg:py-6 print:p-0">
                 <x-shell.orientation :shell="$shell" :destination="$currentDestination" :page-title="(string) ($title ?? '')" />
                 {{ $slot }}
             </main>

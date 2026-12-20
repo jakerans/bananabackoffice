@@ -277,11 +277,39 @@ test('the page lists the named discounts and tax rates', function () {
         ->assertSeeInOrder(['Tax rates', 'Sample City Tax', '6.125%']);
 });
 
+test('changing location after opening customization leaves both locations on the default book', function () {
+    importSamplePricing();
+    $other = Location::factory()->create();
+
+    Livewire::actingAs($this->owner)->test('pages::settings.pricing', ['book' => (string) $this->lakeview->id])
+        ->call('openCustomize')
+        ->set('book', (string) $other->id)
+        ->call('customize')
+        ->assertHasErrors('book')
+        ->assertSee('The selected location changed.');
+
+    expect(PriceBook::query()->whereNotNull('location_id')->count())->toBe(0);
+});
+
+test('a person who lost permission after opening customization cannot copy the default book', function () {
+    importSamplePricing();
+    $page = Livewire::actingAs($this->owner)->test('pages::settings.pricing', ['book' => (string) $this->lakeview->id])
+        ->call('openCustomize');
+    $this->owner->accessGrants()->delete();
+    $this->owner->refresh();
+
+    $page->call('customize')->assertForbidden();
+
+    expect(PriceBook::forLocation($this->lakeview)->isDefault())->toBeTrue();
+});
+
 test('from the page, an Owner customizes a Location and changes one of its rates', function () {
     importSamplePricing();
 
     $page = Livewire::actingAs($this->owner)->test('pages::settings.pricing', ['book' => (string) $this->lakeview->id])
         ->assertSee('Lakeview uses the default price book')
+        ->call('openCustomize')
+        ->assertSet('pendingCustomizationLocationId', $this->lakeview->id)
         ->call('customize')
         ->assertSee('Lakeview has its own price book');
 

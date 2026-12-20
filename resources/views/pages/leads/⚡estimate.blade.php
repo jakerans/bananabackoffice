@@ -109,6 +109,10 @@ return new #[Title('Estimate')] class extends Component {
     #[Locked]
     public ?array $removing = null;
 
+    /** @var array{rate: int|null, others: array<int, int>}|null */
+    #[Locked]
+    public ?array $reviewedWork = null;
+
     /** Removing a piece of work: from every room of the option that has it (slice 40). */
     public bool $removeEverywhere = false;
 
@@ -554,8 +558,13 @@ return new #[Title('Estimate')] class extends Component {
 
     public function confirmRemove(string $kind, int $id): void
     {
-        $this->part($kind, $id);
+        $this->authorize('update', $this->estimate);
+        $part = $this->part($kind, $id);
+        $this->resetValidation('option');
         $this->removing = ['kind' => $kind, 'id' => $id];
+        $this->reviewedWork = $part instanceof EstimateSurface
+            ? ['rate' => $part->production_rate_id, 'others' => RemoveFromEstimate::sameWorkElsewhere($part)->modelKeys()]
+            : null;
         $this->removeEverywhere = false;
         Flux::modal('estimate-remove')->show();
     }
@@ -569,11 +578,7 @@ return new #[Title('Estimate')] class extends Component {
         // Resolved again on confirmation, and authorized by the action.
         $part = $this->part($this->removing['kind'], $this->removing['id']);
 
-        foreach ($part instanceof EstimateSurface && $this->removeEverywhere ? $this->sameWorkElsewhere($part) : [] as $same) {
-            $removeFromEstimate->handle($this->estimate, $same, $this->user());
-        }
-
-        $removeFromEstimate->handle($this->estimate, $part, $this->user());
+        $removeFromEstimate->handle($this->estimate, $part, $this->user(), $this->reviewedWork, $this->removeEverywhere);
 
         if ($part instanceof EstimateOption) {
             // Its QuickBooks estimate goes with it (slice 38).
@@ -582,24 +587,11 @@ return new #[Title('Estimate')] class extends Component {
         }
 
         $this->removing = null;
+        $this->reviewedWork = null;
         $this->removeEverywhere = false;
         unset($this->removingElsewhere);
         $this->changed();
         Flux::modal('estimate-remove')->close();
-    }
-
-    /**
-     * The same work in the option's other rooms: the surfaces priced on the same rate.
-     *
-     * @return Collection<int, EstimateSurface>
-     */
-    private function sameWorkElsewhere(EstimateSurface $surface): Collection
-    {
-        return EstimateSurface::query()
-            ->whereKeyNot($surface->id)
-            ->where('production_rate_id', $surface->production_rate_id)
-            ->whereHas('area', fn ($query) => $query->where('estimate_option_id', $surface->area()->value('estimate_option_id')))
-            ->get();
     }
 
     /**
@@ -608,11 +600,7 @@ return new #[Title('Estimate')] class extends Component {
     #[Computed]
     public function removingElsewhere(): int
     {
-        if ($this->removing === null || $this->removing['kind'] !== 'surface') {
-            return 0;
-        }
-
-        return $this->sameWorkElsewhere($this->surface($this->removing['id']))->count();
+        return count($this->reviewedWork['others'] ?? []);
     }
 
     #[Computed]
@@ -681,6 +669,13 @@ return new #[Title('Estimate')] class extends Component {
         $changeEstimateHourlyRate->handle($this->estimate, $this->hourlyRate, $this->user());
         $this->changed();
         Flux::toast(__('Hourly rate saved.'));
+    }
+
+    public function openReprice(): void
+    {
+        $this->authorize('update', $this->estimate);
+        $this->resetValidation('reprice');
+        Flux::modal('estimate-reprice')->show();
     }
 
     public function reprice(RepriceEstimate $repriceEstimate): void
@@ -820,9 +815,7 @@ return new #[Title('Estimate')] class extends Component {
                 @endif
                 @if ($editable)
                     <flux:button size="sm" wire:click="editPresentation">{{ __('Prepare presentation') }}</flux:button>
-                    <flux:modal.trigger name="estimate-reprice">
-                        <flux:button size="sm" icon="arrow-path" data-test="reprice">{{ __('Reprice with today\'s prices') }}</flux:button>
-                    </flux:modal.trigger>
+                    <flux:button size="sm" icon="arrow-path" wire:click="openReprice" data-test="reprice">{{ __('Reprice with today\'s prices') }}</flux:button>
                 @endif
             </div>
         </div>
@@ -1292,35 +1285,29 @@ return new #[Title('Estimate')] class extends Component {
             </form>
         </flux:modal>
 
-        <flux:modal name="estimate-remove" class="w-full max-w-md">
-            <div class="flex flex-col gap-6">
-                <div>
-                    <flux:heading size="lg">{{ __('Remove :name?', ['name' => $this->removingName]) }}</flux:heading>
-                    <flux:text class="mt-2">{{ ($removing['kind'] ?? null) === 'area' ? __('Its work comes out with it.') : __('It comes out of this estimate.') }}</flux:text>
-                </div>
-                @if ($this->removingElsewhere > 0)
-                    <flux:checkbox wire:model="removeEverywhere" :label="trans_choice('Remove it from the :count other room that has it too|Remove it from the :count other rooms that have it too', $this->removingElsewhere)" data-test="remove-everywhere" />
-                @endif
-                <flux:error name="option" />
-                <div class="flex justify-end gap-2">
-                    <flux:modal.close><flux:button variant="ghost" autofocus>{{ __('Cancel') }}</flux:button></flux:modal.close>
-                    <flux:button variant="danger" wire:click="remove" data-test="confirm-remove">{{ __('Remove') }}</flux:button>
-                </div>
-            </div>
-        </flux:modal>
+        <x-confirmation-modal
+            name="estimate-remove"
+            :title="__('Remove :name?', ['name' => $this->removingName])"
+            :description="($removing['kind'] ?? null) === 'area' ? __('Its work comes out with it.') : __('It comes out of this estimate.')"
+            action="remove"
+            :confirm-label="__('Remove')"
+            confirm-test="confirm-remove"
+            error="option"
+        >
+            @if ($this->removingElsewhere > 0)
+                <flux:checkbox wire:model="removeEverywhere" :label="trans_choice('Remove it from the :count other room that has it too|Remove it from the :count other rooms that have it too', $this->removingElsewhere)" data-test="remove-everywhere" />
+            @endif
+        </x-confirmation-modal>
 
-        <flux:modal name="estimate-reprice" class="w-full max-w-md">
-            <div class="flex flex-col gap-6">
-                <div>
-                    <flux:heading size="lg">{{ __('Reprice with today\'s prices?') }}</flux:heading>
-                    <flux:text class="mt-2">{{ __('Every rate, paint, discount, tax rate and the hourly rate are taken again from the price book as it is now. Prices that changed since this estimate was priced change here too.') }}</flux:text>
-                </div>
-                <flux:error name="reprice" />
-                <div class="flex justify-end gap-2">
-                    <flux:modal.close><flux:button variant="ghost" autofocus>{{ __('Cancel') }}</flux:button></flux:modal.close>
-                    <flux:button variant="primary" wire:click="reprice" data-test="confirm-reprice">{{ __('Reprice') }}</flux:button>
-                </div>
-            </div>
-        </flux:modal>
+        <x-confirmation-modal
+            name="estimate-reprice"
+            :title="__('Reprice with today\'s prices?')"
+            :description="__('Every rate, paint, discount, tax rate and the hourly rate are taken again from the price book as it is now. Prices that changed since this estimate was priced change here too.')"
+            action="reprice"
+            :confirm-label="__('Reprice')"
+            confirm-variant="primary"
+            confirm-test="confirm-reprice"
+            error="reprice"
+        />
     @endif
 </div>

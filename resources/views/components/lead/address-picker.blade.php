@@ -1,5 +1,6 @@
 @props([
     'mode',
+    'idPrefix' => null,
     'suggestions' => [],
     'selected' => null,
     'available' => false,
@@ -33,18 +34,18 @@
             <flux:text class="text-sm">{{ $subject === 'property' ? __('Type the address. The street is needed; the rest can be added later.') : __('Type the address as they gave it. Any part can be left empty.') }}</flux:text>
         @endif
 
-        <flux:input wire:model="addressLine1" :label="__('Street address')" type="text" autocomplete="off" />
-        <flux:input wire:model="addressLine2" :label="__('Unit, suite or lot')" type="text" autocomplete="off" />
+        <flux:input wire:model="addressLine1" :id="$idPrefix === null ? null : $idPrefix.'-addressLine1'" :label="__('Street address')" type="text" autocomplete="off" />
+        <flux:input wire:model="addressLine2" :id="$idPrefix === null ? null : $idPrefix.'-addressLine2'" :label="__('Unit, suite or lot')" type="text" autocomplete="off" />
 
         <div class="grid gap-3 sm:grid-cols-6">
             <div class="sm:col-span-3">
-                <flux:input wire:model="addressCity" :label="__('City')" type="text" autocomplete="off" />
+                <flux:input wire:model="addressCity" :id="$idPrefix === null ? null : $idPrefix.'-addressCity'" :label="__('City')" type="text" autocomplete="off" />
             </div>
             <div class="sm:col-span-1">
-                <flux:input wire:model="addressState" :label="__('State')" type="text" autocomplete="off" />
+                <flux:input wire:model="addressState" :id="$idPrefix === null ? null : $idPrefix.'-addressState'" :label="__('State')" type="text" autocomplete="off" />
             </div>
             <div class="sm:col-span-2">
-                <flux:input wire:model.blur="addressPostalCode" :label="__('ZIP code')" type="text" inputmode="numeric" autocomplete="off" />
+                <flux:input wire:model.live.blur="addressPostalCode" :id="$idPrefix === null ? null : $idPrefix.'-addressPostalCode'" :label="__('ZIP code')" type="text" inputmode="numeric" autocomplete="off" />
             </div>
         </div>
 

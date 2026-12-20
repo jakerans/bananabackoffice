@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Locations\ChangeSalesTarget;
+use App\Actions\Projects\RecordPayments;
 use App\Enums\Role;
 use App\Models\Location;
 use App\Models\SaleEntry;
@@ -62,4 +63,25 @@ test('the Executive Board shows the Locations, the company and the leaders, to C
 
     $this->actingAs($this->owner)->get(route('company.performance'))->assertOk();
     $this->actingAs($this->manager)->get(route('company.performance'))->assertForbidden();
+});
+
+test('current exceptions keep their location and link only to boards the person may open', function () {
+    $job = soldProject($this->lakeview, $this->sam);
+    app(RecordPayments::class)->recordInvoice($job, 'final', 'F100', '500', '2026-10-20', $this->owner);
+    $this->travelTo('2026-11-02 15:00:00');
+    $board = route('company.performance', ['month' => '2026-10']);
+    $filters = ['location' => $this->lakeview->id, 'month' => '2026-10'];
+    $risk = route('production.performance', $filters).'#jobs-at-risk';
+    $balances = route('finance.receivables', ['location' => $this->lakeview->id]);
+
+    $this->actingAs($this->leader)->get($board)->assertOk()
+        ->assertSee($risk)->assertDontSee(route('finance.performance'))->assertDontSee($balances);
+    $this->get($risk)->assertOk()->assertSeeHtml('id="jobs-at-risk"')
+        ->assertSee('Final balance past due')->assertSee('Job #'.$job->id);
+
+    $mixed = User::factory()->withRoleEverywhere(Role::Leadership)->withRoleAt(Role::Finance, $this->lakeview)->create();
+    $this->actingAs($mixed)->get($board)->assertOk()->assertSee($balances)->assertSee(route('finance.performance', $filters))
+        ->assertDontSee(route('finance.receivables', ['location' => 'all']))
+        ->assertDontSee(route('finance.performance', ['location' => $this->harbor->id, 'month' => '2026-10']));
+    $this->actingAs($this->owner)->get($board)->assertOk()->assertSee(route('finance.receivables', ['location' => 'all']));
 });

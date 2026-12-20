@@ -232,6 +232,7 @@ return new #[Title('Customer agreement')] #[Layout('layouts::presentation')] cla
                     type="button"
                     variant="primary"
                     icon:trailing="arrow-down"
+                    class="h-auto! min-h-11 max-w-full whitespace-normal! py-2 text-center"
                     x-on:click="$wire.agreed = true; document.getElementById('sign-to-accept').scrollIntoView({ behavior: 'smooth' })"
                     data-test="agree-and-sign"
                 >{{ __('I have read and agree to the terms below') }}</flux:button>
@@ -349,7 +350,8 @@ return new #[Title('Customer agreement')] #[Layout('layouts::presentation')] cla
                 @endif
 
                 <div class="flex flex-wrap justify-end gap-2">
-                    <flux:button variant="primary" x-on:click="$wire.sign(JSON.parse(JSON.stringify(lines)))" data-test="sign-agreement">
+                    <flux:button variant="primary" class="h-auto! min-h-11 max-w-full whitespace-normal! py-2 text-center"
+                        x-on:click="$wire.sign(JSON.parse(JSON.stringify(lines)))" data-test="sign-agreement">
                         {{ __('Sign and accept :amount', ['amount' => \App\Support\Money::format($this->details['total_cents'])]) }}
                     </flux:button>
                 </div>

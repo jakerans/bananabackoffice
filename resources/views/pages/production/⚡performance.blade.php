@@ -128,7 +128,7 @@ return new #[Title('Production performance')] class extends PerformanceBoard {
         @endif
     </div>
 
-    <div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="board-at-risk">
+    <div id="jobs-at-risk" class="flex scroll-mt-20 flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="board-at-risk">
         <div>
             <flux:heading size="lg" level="2">{{ __('Jobs at risk now') }}</flux:heading>
             <flux:subheading>{{ __('Work running past its last day, over budget, a final balance past due, or an open warranty case.') }}</flux:subheading>
@@ -140,9 +140,9 @@ return new #[Title('Production performance')] class extends PerformanceBoard {
             <ul class="flex flex-col divide-y divide-zinc-200">
                 @foreach ($atRisk as $row)
                     <li wire:key="board-risk-{{ $row['project']->id }}" class="flex flex-col py-2 first:pt-0 last:pb-0" data-test="board-risk">
-                        <flux:link :href="route('projects.show', $row['project'])" wire:navigate class="font-semibold">{{ $row['project']->title }}</flux:link>
+                        <flux:link :href="route('projects.show', $row['project'])" wire:navigate class="font-semibold">{{ __('Job #:number', ['number' => $row['project']->id]) }} · {{ $row['project']->title }}</flux:link>
                         <span class="text-sm text-rose-700">{{ collect($row['reasons'])->map(fn (string $reason): string => __($reason))->implode(' · ') }}</span>
-                        <span class="text-sm text-zinc-500">{{ $row['project']->production_manager_name ?? __('No Production Manager') }}</span>
+                        <span class="text-sm text-zinc-500">{{ $row['project']->location->name }} · {{ $row['project']->production_manager_name ?? __('No Production Manager') }}</span>
                     </li>
                 @endforeach
             </ul>
@@ -155,8 +155,8 @@ return new #[Title('Production performance')] class extends PerformanceBoard {
             <ul class="flex flex-col divide-y divide-zinc-200">
                 @foreach ($jobCosting['overdue'] as $project)
                     <li wire:key="board-overdue-{{ $project->id }}" class="flex flex-col py-2 first:pt-0 last:pb-0">
-                        <flux:link :href="route('projects.show', $project)" wire:navigate class="font-semibold">{{ $project->title }}</flux:link>
-                        <span class="text-sm text-zinc-500">{{ $project->production_manager_name ?? __('No Production Manager') }}</span>
+                        <flux:link :href="route('projects.show', $project).'#project-step-costing'" wire:navigate class="font-semibold">{{ __('Job #:number', ['number' => $project->id]) }} · {{ $project->title }}</flux:link>
+                        <span class="text-sm text-zinc-500">{{ $project->location->name }} · {{ $project->production_manager_name ?? __('No Production Manager') }}</span>
                     </li>
                 @endforeach
             </ul>

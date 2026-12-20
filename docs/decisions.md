@@ -5175,6 +5175,14 @@ estimate is ten people working at once. Test with fifteen. Keep existing
 business rules and location boundaries. Production and the recovery drill
 remain separate decisions.
 
+## Quality Phase 3 and Call Queue (2026-12-19)
+
+Jacob approved Q10–Q12 with the same phase-level review. In Call Queue
+highlight **Next lead** when available, otherwise **Next cancelled
+appointment**, then **Next rehash**. If nothing is due show no recommendation.
+Keep separate counts and controls for each queue (decisions 98 and 117).
+The suggestion does not change assignment, calling hours or who may act.
+
 ## Future decisions already constrained by the brief
 
 - Estimates hold any number of named, ordered options. No fixed tiers.

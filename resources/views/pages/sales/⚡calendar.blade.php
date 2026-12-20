@@ -208,7 +208,7 @@ return new #[Title('Calendar')] class extends Component {
             ->with(['account', 'property', 'location'])
             ->orderBy('starts_at')
             ->orderBy('id')
-            ->limit(self::LIMIT)
+            ->limit(self::LIMIT + 1)
             ->get();
     }
 
@@ -305,66 +305,77 @@ return new #[Title('Calendar')] class extends Component {
             : route('leads.show', $appointment->lead_id);
     @endphp
 
-    <div>
-        <flux:heading size="xl" level="1">{{ __('Calendar') }}</flux:heading>
-        <flux:subheading>
-            {{ $this->seesOthers
-                ? __('Upcoming appointments at the locations you manage, soonest first. Each time is in its own location\'s time.')
-                : __('Your upcoming appointments, soonest first. Each time is in its own location\'s time.') }}
-        </flux:subheading>
-    </div>
-
-    @if ($this->toCloseOut->isNotEmpty())
-        <div class="flex flex-col gap-3 rounded-xl border border-amber-300 bg-amber-50 p-5" data-test="calendar-to-close-out">
-            <div>
-                <flux:heading size="lg" level="2">{{ __('To close out') }}</flux:heading>
-                <flux:subheading>{{ __('Appointments whose time has come. Open each one and say whether it was run or was a no-show.') }}</flux:subheading>
-            </div>
-
-            <ul class="divide-y divide-amber-200">
-                @foreach ($this->toCloseOut as $waiting)
-                    @php
-                        $startsAt = $waiting->starts_at->copy()->timezone($waiting->timezone);
-                    @endphp
-
-                    <li wire:key="calendar-close-out-{{ $waiting->id }}" class="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0" data-test="calendar-close-out">
-                        <div class="min-w-0">
-                            <div class="font-medium tabular-nums text-ink">{{ $startsAt->format('D, M j, Y') }} &middot; {{ $startsAt->format('g:i A T') }}</div>
-                            <a href="{{ route('leads.show', $waiting->lead_id) }}" wire:navigate class="font-semibold text-wall-teal underline">
-                                {{ $waiting->account->display_name }}
-                            </a>
-                            <div class="text-sm text-zinc-700">{{ $waiting->property->summary() }}</div>
-                        </div>
-
-                        <div class="text-right text-sm text-zinc-700">
-                            <div>{{ $waiting->location->name }}</div>
-                            @if ($this->seesOthers)
-                                <div data-test="calendar-close-out-salesperson">{{ $waiting->salesperson_name }}</div>
-                            @endif
-                            <a href="{{ route('leads.report', [$waiting->lead_id, $waiting->id]) }}" wire:navigate class="font-semibold text-wall-teal underline" data-test="calendar-report-link">{{ __('After-action report') }}</a>
-                        </div>
-                    </li>
-                @endforeach
-            </ul>
+    <header class="space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2" data-test="calendar-views">
+            <flux:heading size="xl" level="1">{{ __('Calendar') }}</flux:heading>
+            <flux:button.group aria-label="{{ __('Calendar view') }}">
+                <flux:button aria-pressed="{{ $show === 'month' ? 'false' : 'true' }}" :variant="$show === 'month' ? 'outline' : 'primary'" wire:click="$set('show', 'list')" data-test="calendar-show-list">{{ __('List') }}</flux:button>
+                <flux:button aria-pressed="{{ $show === 'month' ? 'true' : 'false' }}" :variant="$show === 'month' ? 'primary' : 'outline'" wire:click="$set('show', 'month')" data-test="calendar-show-month">{{ __('Month') }}</flux:button>
+            </flux:button.group>
         </div>
-    @endif
-
-    {{-- The list, or the month to look at (slice 43, step 43a). --}}
-    <div class="flex flex-wrap items-center justify-between gap-3" data-test="calendar-views">
-        <flux:button.group>
-            <flux:button size="sm" :variant="$show === 'month' ? 'outline' : 'primary'" wire:click="$set('show', 'list')" data-test="calendar-show-list">{{ __('List') }}</flux:button>
-            <flux:button size="sm" :variant="$show === 'month' ? 'primary' : 'outline'" wire:click="$set('show', 'month')" data-test="calendar-show-month">{{ __('Month') }}</flux:button>
-        </flux:button.group>
-
         @if ($show === 'month')
-            <div class="flex items-center gap-2">
-                <flux:button size="sm" icon="chevron-left" wire:click="shiftMonth(-1)" :aria-label="__('The month before')" data-test="calendar-month-before" />
-                <span class="min-w-36 text-center font-nav text-lg font-bold text-ink" data-test="calendar-month-name">{{ $this->monthStart->format('F Y') }}</span>
-                <flux:button size="sm" icon="chevron-right" wire:click="shiftMonth(1)" :aria-label="__('The month after')" data-test="calendar-month-after" />
+            <div class="flex flex-wrap items-center gap-2">
+                <div class="flex items-center gap-1">
+                    <flux:button icon="chevron-left" wire:click="shiftMonth(-1)" :aria-label="__('The month before')" data-test="calendar-month-before" />
+                    <span aria-live="polite" class="min-w-36 text-center font-nav text-lg font-bold text-ink" data-test="calendar-month-name">{{ $this->monthStart->format('F Y') }}</span>
+                    <flux:button icon="chevron-right" wire:click="shiftMonth(1)" :aria-label="__('The month after')" data-test="calendar-month-after" />
+                </div>
                 <flux:button size="sm" variant="ghost" wire:click="thisMonth" data-test="calendar-this-month">{{ __('This month') }}</flux:button>
             </div>
+            <flux:subheading>{{ __('Each visit uses its location’s time. Scroll across the calendar to see the full week.') }}</flux:subheading>
+        @else
+            <flux:subheading>
+                {{ $this->seesOthers
+                    ? __('Upcoming appointments at the locations you manage, soonest first. Each time is in its own location\'s time.')
+                    : __('Your upcoming appointments, soonest first. Each time is in its own location\'s time.') }}
+            </flux:subheading>
         @endif
-    </div>
+    </header>
+
+    @if ($this->toCloseOut->isNotEmpty())
+        @php
+            $oldest = $this->toCloseOut->first();
+        @endphp
+        <section class="rounded-xl border border-amber-300 bg-amber-50 p-4" data-test="calendar-to-close-out">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="min-w-0">
+                    <flux:heading size="lg" level="2">{{ __('To close out') }} ({{ $this->toCloseOut->count() > self::LIMIT ? self::LIMIT.'+' : $this->toCloseOut->count() }})</flux:heading>
+                    <flux:text size="sm">{{ __('Includes visits already in progress. Mark each as run or no-show, oldest first.') }}</flux:text>
+                </div>
+                <flux:button :href="route('leads.report', [$oldest->lead_id, $oldest->id])" wire:navigate data-test="calendar-first-closeout" class="max-w-full">
+                    <span class="truncate">{{ __('Open :customer', ['customer' => $oldest->account->display_name]) }}</span>
+                </flux:button>
+            </div>
+            <details class="mt-2" @if ($this->toCloseOut->count() === 1) open @endif>
+                <summary class="cursor-pointer py-2 text-sm font-semibold text-wall-teal underline">{{ __('Visits awaiting closeout') }}</summary>
+                <ul class="divide-y divide-amber-200">
+                    @foreach ($this->toCloseOut->take(self::LIMIT) as $waiting)
+                        @php
+                            $startsAt = $waiting->starts_at->copy()->timezone($waiting->timezone);
+                        @endphp
+
+                        <li wire:key="calendar-close-out-{{ $waiting->id }}" class="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0" data-test="calendar-close-out">
+                            <div class="min-w-0 wrap-anywhere">
+                                <div class="font-medium tabular-nums text-ink">{{ $startsAt->format('D, M j, Y') }} &middot; {{ $startsAt->format('g:i A T') }}</div>
+                                <a href="{{ route('leads.show', $waiting->lead_id) }}" wire:navigate class="font-semibold text-wall-teal underline">
+                                    {{ $waiting->account->display_name }}
+                                </a>
+                                <div class="text-sm text-zinc-700">{{ $waiting->property->summary() }}</div>
+                            </div>
+
+                            <div class="text-sm text-zinc-700 sm:text-right">
+                                <div>{{ $waiting->location->name }}</div>
+                                @if ($this->seesOthers)
+                                    <div data-test="calendar-close-out-salesperson">{{ $waiting->salesperson_name }}</div>
+                                @endif
+                                <a href="{{ route('leads.report', [$waiting->lead_id, $waiting->id]) }}" wire:navigate class="font-semibold text-wall-teal underline" data-test="calendar-report-link">{{ __('After-action report') }}</a>
+                            </div>
+                        </li>
+                    @endforeach
+                </ul>
+            </details>
+        </section>
+    @endif
 
     @if ($show === 'month')
         @php
@@ -375,7 +386,7 @@ return new #[Title('Calendar')] class extends Component {
             $states = [AppointmentState::Run->value => __('ran'), AppointmentState::NoShow->value => __('no-show')];
         @endphp
 
-        <div class="overflow-x-auto rounded-xl border border-zinc-200 bg-card" data-test="calendar-month">
+        <div class="overflow-x-auto rounded-xl border border-zinc-200 bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wall-teal" data-test="calendar-month" role="region" tabindex="0" aria-label="{{ $this->monthStart->format('F Y') }}">
             <div class="grid min-w-[44rem] grid-cols-7 text-sm">
                 @foreach ([__('Sun'), __('Mon'), __('Tue'), __('Wed'), __('Thu'), __('Fri'), __('Sat')] as $weekday)
                     <div class="border-b border-zinc-200 px-2 py-1.5 text-center font-semibold text-zinc-600">{{ $weekday }}</div>

@@ -323,7 +323,7 @@ return new class extends Component {
                         @endif
                     </div>
                     @forelse ($this->punchItems as $item)
-                        <div wire:key="punch-{{ $item->id }}" class="flex flex-col gap-2 border-b border-zinc-200 pb-2 last:border-b-0 last:pb-0" data-test="punch-item">
+                        <div id="punch-item-{{ $item->id }}" wire:key="punch-{{ $item->id }}" class="flex scroll-mt-20 flex-col gap-2 border-b border-zinc-200 pb-2 last:border-b-0 last:pb-0" data-test="punch-item">
                             <div class="flex flex-wrap items-start justify-between gap-3">
                                 <div class="min-w-0 text-sm">
                                     <p class="font-medium text-ink">{{ $item->description }}</p>

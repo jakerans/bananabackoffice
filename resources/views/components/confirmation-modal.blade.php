@@ -6,27 +6,34 @@
     'confirmLabel',
     'error' => null,
     'confirmVariant' => 'danger',
+    'confirmTest' => 'confirmation-submit',
 ])
 
-<flux:modal :name="$name" class="w-full max-w-lg">
-    <form wire:submit="{{ $action }}" class="flex flex-col gap-5">
+<flux:modal :name="$name" class="w-full min-w-0 max-w-lg max-sm:w-[calc(100%-2rem)] max-sm:p-4" {{ $attributes }}>
+    <form wire:submit="{{ $action }}" class="flex flex-col gap-5 wrap-anywhere"
+        x-data x-id="['confirmation-title', 'confirmation-description']"
+        x-init="
+            const dialog = $el.closest('dialog')
+            dialog.setAttribute('aria-labelledby', $id('confirmation-title'))
+            dialog.setAttribute('aria-describedby', $id('confirmation-description'))
+        ">
         @foreach ((array) $error as $errorName)
             <flux:error :name="$errorName" />
         @endforeach
 
-        <div>
-            <flux:heading size="lg">{{ $title }}</flux:heading>
-            <flux:subheading>{{ $description }}</flux:subheading>
+        <div class="pe-9">
+            <flux:heading size="lg" x-bind:id="$id('confirmation-title')">{{ $title }}</flux:heading>
+            <flux:subheading x-bind:id="$id('confirmation-description')">{{ $description }}</flux:subheading>
         </div>
 
         {{ $slot }}
 
-        <div class="flex justify-end gap-2">
+        <div class="flex flex-wrap justify-end gap-2">
             <flux:modal.close>
                 <flux:button type="button" variant="ghost" autofocus>{{ __('Cancel') }}</flux:button>
             </flux:modal.close>
 
-            <flux:button type="submit" :variant="$confirmVariant" data-test="confirmation-submit">{{ $confirmLabel }}</flux:button>
+            <flux:button type="submit" :variant="$confirmVariant" class="h-auto! min-h-10 whitespace-normal! py-2" data-test="{{ $confirmTest }}">{{ $confirmLabel }}</flux:button>
         </div>
     </form>
 </flux:modal>

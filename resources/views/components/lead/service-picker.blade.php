@@ -1,5 +1,6 @@
 @props([
     'services',
+    'idPrefix' => null,
 ])
 
 @php
@@ -13,6 +14,7 @@
     The page it sits on holds "serviceIds" and "primaryServiceId", and the server checks both again.
 --}}
 <fieldset
+    @if ($idPrefix !== null) id="{{ $idPrefix }}-serviceIds" tabindex="-1" @endif
     x-data="{
         selected: $wire.entangle('serviceIds'),
         primary: $wire.entangle('primaryServiceId'),
@@ -42,11 +44,11 @@
         @endforeach
     </div>
 
-    <div x-show="selected.length > 1" x-cloak class="flex flex-col gap-2 rounded-lg border border-zinc-200 bg-cream p-3">
-        <span class="text-sm font-medium text-ink">
+    <fieldset @if ($idPrefix !== null) id="{{ $idPrefix }}-primaryServiceId" tabindex="-1" @endif x-show="selected.length > 1" x-cloak class="flex flex-col gap-2 rounded-lg border border-zinc-200 bg-cream p-3">
+        <legend class="text-sm font-medium text-ink">
             {{ __('Which is the main one?') }}
             <span class="font-normal text-zinc-500">&middot; {{ __('required') }}</span>
-        </span>
+        </legend>
 
         <div class="flex flex-wrap gap-2">
             @foreach ($services as $service)
@@ -56,7 +58,7 @@
                 </label>
             @endforeach
         </div>
-    </div>
+    </fieldset>
 
     <flux:error name="serviceIds" />
     <flux:error name="primaryServiceId" />

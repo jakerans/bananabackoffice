@@ -1,7 +1,7 @@
 # Banana Backoffice quality plan
 
 **Prepared 2026-12-18 against `e417f3c`. Product direction for the four-phase
-sequence is LOCKED. Phases 1 and 2 are approved. Phases 3–4 are
+sequence is LOCKED. Phases 1 through 3 are approved. Phase 4 is
 proposed.** Unsettled targets remain PENDING. Q01–Q14 are review labels,
 separate from feature checkpoint and slice numbers.
 
@@ -634,8 +634,9 @@ typography and restrained branding. Start with representative pages.
    content states. Check headings, spacing, number alignment, meaningful
    labels, contrast and color-independent status cues.
 2. **Q11b — Pilot the patterns.** In Call Queue give one recommended action
-   emphasis while keeping all permitted queues available. Confirm priorities
-   with Jacob before implying a business order. In Receivables, show one
+   emphasis while keeping all permitted queues available. Jacob chose
+   Next lead first, cancelled appointments second, then Rehash when due.
+   In Receivables, show one
    clear all-clear state when nothing is owed. Preserve pending approvals
    and meaningful zero totals. Keep issue date distinct from email status.
 3. **Q11c — Apply the approved patterns.** Reuse shared components in small
@@ -677,6 +678,72 @@ at 390 × 844. Reach List and Month in the first viewport and open a pending
 item directly. On a customer with two jobs, follow each role's Home action,
 verify the job number at every step, return, refresh and resume. Confirm the
 other job is unchanged. Repeat with only the permissions for that role.
+
+### Phase 3 evidence — 2026-12-19
+
+**Q10.** New lead and New customer share a linked error summary that
+receives focus on a failed save. Field errors remain in place. The compact
+header preserves accessible names. Wide tables get a keyboard stop when
+they overflow. Confirmations use the shared Flux dialog or the same safe
+Cancel pattern for forms with extra input. Estimate removal checks the
+reviewed rooms again under the estimate lock. A new matching room blocks
+the bulk removal until the employee reviews the change. Passkey, price
+book and compliance changes also recheck their targets. Browser permission
+prompts and permission boundaries are unchanged.
+
+**Q11 state inventory.** These are the representative states and recovery
+paths used for review. Some output is read-only. A blank or blocked state
+there belongs at the source action. The table describes the checks to keep,
+including cases covered by feature tests rather than viewport samples.
+
+| Page type | Normal and long content | Waiting or empty | Blocked or error | Success |
+| --- | --- | --- | --- | --- |
+| Home | Group work by role with job, package and owner. Wrap long actions. | Keep work lists available between tasks. | Surface blockers and incomplete handoffs. | Resume a draft or see the next task. |
+| Record | Identify the selected job and stage before its history. | Offer the permitted record choices. | Recheck visibility and stale actions. | Link to the matching agreement or next step. |
+| Queue | Keep counts, instructions and all three controls. | Disable competing claims while waiting. Show calling hours or refresh interval when empty. | Show a stale timer to managers and explain a lost hold. | Show the claimed card and earlier attempts. |
+| List | Show full totals, accessible scrolling and numbered links. | Distinguish zero owed from work awaiting approval. | Distinguish no authorized location from a clear location. | Open the exact payment or invoice. |
+| Form | Put required details first and keep optional attribution. | Guard both submit actions during save. | Link each error and keep previous values. | Continue to the lead or capture another. |
+| Calendar | Keep List and Month near the title with the oldest pending visit. | Keep the schedule available without pending reports. | Preserve urgent prompts and visit permissions. | Return to the schedule after closeout. |
+| Report | Align numbers and identify location, period and current exceptions. | Separate missing targets from zeros. | Label missed targets in text. Restrict financial links. | Open the permitted location follow-up. |
+| Presentation | Show homeowner options, scope and prices. | Keep unavailable options out of acceptance. | Restrict acceptance to permitted staff. | Carry the selected option into signing. |
+| Agreement | Keep price, terms and signature legible at phone width. | Keep tax checks and retry visible where required. | Report missing consent, name or signature. | Display the signed snapshot. |
+| Print and PDF | Keep job, package, revision and crew instructions together. | Wait for photos before printing. | Limit downloads to permitted packages. Flag unaccepted revisions. | Use the crew sheet without staff navigation. |
+
+**Q12 role comparison.** These are changes in how staff reach work. No
+employee completion time or ease score has been inferred.
+
+| Role | Previous obstacle | New path |
+| --- | --- | --- |
+| Contact Center | Required details, next call and activity were easy to miss. | Quick capture explains that email alone works. Search returning customers, follow linked errors and jump to attempts or booking where allowed. One due queue is recommended in Jacob's order. |
+| Sales | A backlog pushed Calendar controls down the page. Job choice could bury the current stage. | Switch views, open the first pending visit and expand the list as needed. Calendar includes visits in progress while the header counts overdue reports. Jump to discovery, estimates, history or the signed agreement on the authorized record. |
+| Production | A handoff could lose its Home context. Related packages needed another lookup. | Home shows draft progress and package context. Continue the selected job, review scope, return to Home and reach the first outstanding repair. Crew start, blocker and cost gates stay in force. |
+| Finance | One job could hide an independent task. Issue and email status were easy to confuse. | Track billing and margin separately. Keep approvals visible, distinguish delegated email and follow the numbered invoice. |
+| Leadership | Monthly performance and current exceptions could look interchangeable. | Read the period, location and exception label, then follow the scoped link when authorized. |
+
+**Browser evidence.** The local Herd endpoint was unavailable. A disposable
+copy rendered synthetic Laravel responses with built assets in offline
+headless Chrome. All 19 states at 320, 390, 768 and 1280 CSS pixels wide
+and 844 high fit the page after fixing the agreement button and Home
+shortcut. Samples included Home with two roles and a long location, Leads,
+New lead, a linked lead, customer journey, both Calendar views, Call Queue
+with all three due and with a stale timer and none due, Finance reports,
+empty, pending and overdue Receivables, presentation, signing, the signed
+agreement and crew work order. Month scrolls inside its own region.
+
+At 390 pixels the view switch finished at y=229 and the first pending link
+at y=422 in List with ten overdue visits. Offline Livewire response replay
+focused the blank form summary at y=96. All four links focused their
+fields. With a name entered it remained intact. Remove link initially
+focused Cancel, wrapped simulated Tab both ways and restored focus on
+Cancel and a browser close request. The account popover stayed within
+320 pixels. This exercise did not test a live network session, physical
+Escape, assistive technology, paper output or field devices. Use the
+[walkthrough](review/current.md) for the live checks.
+
+No dependency, schema, authorization policy or financial calculation changed.
+If a regression blocks work, revert the affected views, supporting code and
+assets together and rerun the role and stale-record checks. Retain all
+history and existing access safeguards.
 
 ## Phase 4 — Verify the results and keep them
 
@@ -764,7 +831,7 @@ acceptance criteria. Reopen the affected checkpoint when evidence falls short.
 | Q05 | Approved permanent receipts and human checks by location Finance, also by the job's salesperson for deposits. | An uncertain send requires a manual check in QuickBooks. |
 | Q08 | Approved ten simultaneous staff plus 50% headroom. Test with fifteen. | Synthetic results need comparison with real workloads. |
 | Q13 | Confirm employee trial goals, devices and any new tooling. | More representative trials need staff time and may require a tool decision. |
-| Q11 and Q12 | Confirm any changed emphasis that implies a new business priority. | Faster routine work must preserve visibility of overdue and exceptional work. |
+| Q11 and Q12 | Approved Next lead first, cancelled appointments second, then Rehash. | Preserve separate counts and choices, overdue work and exceptions. |
 | Q14 | Accept the evidence category by category and make a separate release decision. | Unverified areas stay open even if every automated check passes. |
 
 Existing open decisions, including Calendar integration and mid-job crew

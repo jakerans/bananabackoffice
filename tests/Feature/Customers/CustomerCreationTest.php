@@ -83,6 +83,24 @@ test('a new customer page that is already open stops working once the person los
 |--------------------------------------------------------------------------
 */
 
+test('a new customer form links contact errors to the input and role group without clearing the name', function () {
+    $owner = User::factory()->withRoleEverywhere(Role::Owner)->create();
+    Livewire::actingAs($owner)->test('pages::customers.create')
+        ->set('contactFirstName', 'Maria')
+        ->set('contactEmail', 'invalid')
+        ->set('contactRoles', [])
+        ->call('save')
+        ->assertHasErrors('contactEmail')
+        ->assertSeeHtmlInOrder(['data-test="form-errors"', 'href="#customer-contactEmail"', 'id="customer-contactEmail"'])
+        ->set('contactEmail', 'maria@example.test')
+        ->call('save')
+        ->assertHasErrors('contactRoles')
+        ->assertSeeHtmlInOrder(['href="#customer-contactRoles"', 'id="customer-contactRoles"'])
+        ->assertSet('contactFirstName', 'Maria');
+
+    expect(Account::query()->count())->toBe(0);
+});
+
 test('a household is created with its primary contact and named after them', function () {
     Location::factory()->create();
 

@@ -69,7 +69,7 @@ return new #[Title('Handoff review')] class extends Component {
     @endif
     <div>
         <flux:heading :level="$accountId === null ? 1 : 2" size="lg">{{ __('Handoff from :name', ['name' => $project->handoff?->completed_by_name ?? $project->salesperson_name ?? __('Sales')]) }}</flux:heading>
-        <flux:text>{{ $project->account->display_name }} · {{ $project->title }} · {{ $project->location->name }}</flux:text>
+        <flux:text>{{ $project->customerAndJobNumber() }} · {{ $project->title }} · {{ $project->location->name }}</flux:text>
     </div>
     @if ($project->awaiting_deposit)
         <flux:callout icon="clock">
@@ -108,6 +108,6 @@ return new #[Title('Handoff review')] class extends Component {
         @endif
     @endcan
     @if ($accountId !== null && Auth::user()->can('completeHandoff', $project))
-        <flux:link :href="route('projects.handoff', $project)" wire:navigate>{{ __('Change the answers') }}</flux:link>
+        <flux:link :href="route('projects.handoff', ['project' => $project, ...$queueContext])" wire:navigate>{{ __('Change the answers') }}</flux:link>
     @endif
 </section>

@@ -87,6 +87,8 @@ return new #[Title('Finance performance')] class extends PerformanceBoard {
 <section class="mx-auto flex w-full max-w-5xl flex-col gap-6" data-test="finance-performance">
     @php
         $board = $this->board;
+        $branch = count($this->shownLocationIds) === 1 ? $this->locations->find($this->shownLocationIds[0]) : null;
+        $scope = $branch?->name ?? __('All my finance locations');
         $completed = $board->completed();
         $cash = $board->cashCollected();
         $aging = $board->aging();
@@ -100,7 +102,7 @@ return new #[Title('Finance performance')] class extends PerformanceBoard {
             <flux:heading size="xl" level="1">{{ __('Finance performance') }}</flux:heading>
             <flux:subheading>{{ __('The month\'s revenue, margin and cash, what is owed now, and each Location\'s profit and loss from QuickBooks.') }}</flux:subheading>
         </div>
-        <flux:button :href="route('finance.receivables', ['location' => $locationId ?? 'all'])" wire:navigate>{{ __('Review receivables') }}</flux:button>
+        <flux:button :href="route('finance.receivables', ['location' => $branch?->id ?? 'all'])" wire:navigate>{{ __('Review receivables') }}</flux:button>
     </div>
 
     <div class="flex flex-wrap items-end gap-4" data-test="performance-filters">
@@ -228,21 +230,23 @@ return new #[Title('Finance performance')] class extends PerformanceBoard {
                 <flux:heading size="lg" level="2">{{ __('Owed now') }}</flux:heading>
                 <span class="font-nav text-2xl font-bold tabular-nums text-ink">{{ Money::format($aging['total']) }}</span>
             </div>
-            <dl class="grid grid-cols-3 gap-3 text-sm">
+            <flux:text size="sm">{{ __(':scope · Final balances only. Late from day 7, with Collections from day 30. Receivables also includes deposits.', ['scope' => $scope]) }}</flux:text>
+            <dl class="grid gap-3 text-sm md:grid-cols-3">
                 <div><dt class="text-zinc-500">{{ __('Not due yet') }}</dt><dd class="font-semibold tabular-nums text-ink" data-test="aging-not-due">{{ Money::format($aging['notDue']) }}</dd></div>
                 <div><dt class="text-zinc-500">{{ __('Late') }}</dt><dd class="font-semibold tabular-nums {{ $aging['late'] > 0 ? 'text-rose-700' : 'text-ink' }}" data-test="aging-late">{{ Money::format($aging['late']) }}</dd></div>
                 <div><dt class="text-zinc-500">{{ __('With Collections') }}</dt><dd class="font-semibold tabular-nums {{ $aging['collections'] > 0 ? 'text-rose-700' : 'text-ink' }}" data-test="aging-collections">{{ Money::format($aging['collections']) }}</dd></div>
             </dl>
-            <flux:link :href="route('finance.receivables', ['location' => $locationId ?? 'all'])" wire:navigate class="text-sm">{{ trans_choice('{1} 1 job on Receivables|[0,*] :count jobs on Receivables', $aging['jobs']) }}</flux:link>
+            <flux:link :href="route('finance.receivables', ['location' => $branch?->id ?? 'all'])" wire:navigate class="text-sm">{{ trans_choice('{1} 1 job on Receivables|[0,*] :count jobs on Receivables', $aging['jobs']) }}</flux:link>
         </div>
 
         <div class="flex flex-col gap-3 rounded-xl border border-zinc-200 bg-card p-5" data-test="board-waiting">
             <flux:heading size="lg" level="2">{{ __('Waiting on Finance') }}</flux:heading>
+            <flux:text size="sm">{{ __(':scope · Jobs awaiting reconciliation or close today, across all months.', ['scope' => $scope]) }}</flux:text>
             <dl class="grid grid-cols-2 gap-3 text-sm">
                 <div><dt class="text-zinc-500">{{ __('To reconcile') }}</dt><dd class="font-nav text-2xl font-bold tabular-nums text-ink" data-test="waiting-reconcile">{{ $waiting['toReconcile'] }}</dd></div>
                 <div><dt class="text-zinc-500">{{ __('Approved, to close') }}</dt><dd class="font-nav text-2xl font-bold tabular-nums text-ink" data-test="waiting-close">{{ $waiting['toClose'] }}</dd></div>
             </dl>
-            <flux:link :href="route('finance.job-costing')" wire:navigate class="text-sm">{{ __('Job Costing') }}</flux:link>
+            <flux:link :href="route('finance.job-costing', ['location' => $branch?->id])" wire:navigate class="text-sm">{{ __('Job Costing') }}</flux:link>
         </div>
     </div>
 

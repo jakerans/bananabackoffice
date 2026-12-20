@@ -185,10 +185,18 @@ final readonly class JobJourneyStep
     private function completion(string $pm): array
     {
         $steps = ProjectCompletionStep::query()->where('project_id', $this->job->id)->pluck('kind');
+        if ($steps->contains(ProjectCompletionStep::KIND_INSPECTION) && $steps->contains(ProjectCompletionStep::KIND_WALKTHROUGH)) {
+            $repair = PunchItem::query()->where('project_id', $this->job->id)->whereNull('done_on')->orderBy('id')->first(['id']);
+            if ($repair !== null) {
+                return $this->step('completion', __('Finish the open punch list'), $pm,
+                    __('Verify each remaining repair before customer signoff.'),
+                    $this->journey('completion', 'punch-item-'.$repair->id, 'managePreProduction'));
+            }
+        }
+
         [$action, $anchor] = match (true) {
             ! $steps->contains(ProjectCompletionStep::KIND_INSPECTION) => [__('Record the internal inspection'), 'completion-inspection'],
             ! $steps->contains(ProjectCompletionStep::KIND_WALKTHROUGH) => [__('Walk through the job with the homeowner'), 'completion-walkthrough'],
-            PunchItem::query()->where('project_id', $this->job->id)->whereNull('done_on')->exists() => [__('Finish the open punch list'), 'completion-walkthrough'],
             default => [__('Record customer signoff'), 'completion-signoff'],
         };
 

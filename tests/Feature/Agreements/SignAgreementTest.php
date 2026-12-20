@@ -144,6 +144,15 @@ test('the signed agreement shows what was signed, the wording and the signature,
         ->assertDontSee('A NEWER AGREEMENT')
         ->assertSee('data-test="print-agreement"', false);
 
+    $job = $agreement->proposal->project;
+    $document = route('leads.agreement', [$this->lead, $agreement]);
+    $this->get(route('customers.journey', ['account' => $job->account_id, 'project' => $job->id]))
+        ->assertOk()->assertSee('Job #'.$job->id)
+        ->assertSeeHtml('data-test="journey-agreement"')->assertSee($document)
+        ->assertSee('#discovery')->assertSee('#estimates')->assertSee('#contact-attempts');
+    $this->get(route('leads.show', $this->lead))->assertOk()
+        ->assertSeeHtml('data-test="lead-shortcuts"')->assertSee($document);
+
     // The Project's people may read it from the Project.
     $this->actingAs($this->sam)->get(route('projects.show', $agreement->proposal->project))->assertOk()
         ->assertSee(route('leads.agreement', [$this->lead, $agreement]), false)

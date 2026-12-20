@@ -3,7 +3,7 @@
 ])
 
 {{-- One tap, and required. The page it sits on holds "projectSizeId". --}}
-<fieldset class="flex flex-col gap-2" data-test="lead-project-size">
+<fieldset {{ $attributes->class('flex flex-col gap-2') }} data-test="lead-project-size">
     <legend class="text-sm font-medium text-ink">
         {{ __('Project size') }}
         <span class="font-normal text-zinc-500">&middot; {{ __('required') }}</span>

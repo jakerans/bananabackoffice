@@ -2,9 +2,11 @@
 
 use App\Enums\Permission;
 use App\Livewire\PerformanceBoard;
+use App\Models\Location;
 use App\Support\Money;
 use App\Support\Performance\ExecutiveBoard;
 use App\Support\Performance\MarketingRow;
+use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
 
@@ -26,6 +28,15 @@ return new #[Title('Executive Board')] class extends PerformanceBoard {
         return Permission::CompanyOverviewAccess;
     }
 
+    /** @return list<int> */
+    #[Computed]
+    public function financeLocations(): array
+    {
+        $viewer = Auth::user();
+
+        return array_values($this->locations->filter(fn (Location $location): bool => $viewer->hasPermissionAt(Permission::FinanceAccess, $location))->modelKeys());
+    }
+
     #[Computed]
     public function board(): ExecutiveBoard
     {
@@ -36,6 +47,9 @@ return new #[Title('Executive Board')] class extends PerformanceBoard {
 <section class="mx-auto flex w-full max-w-6xl flex-col gap-6" data-test="executive-board">
     @php
         $columns = $this->board->columns();
+        $canOpenFinance = fn (?int $id): bool => $id === null
+            ? Auth::user()->hasPermissionAcrossAllLocations(Permission::FinanceAccess)
+            : in_array($id, $this->financeLocations, true);
         $leaders = $this->board->leaders();
         $percent = fn (?float $value): string => $value === null ? '—' : rtrim(rtrim(number_format($value, 1), '0'), '.').'%';
         $paceWords = [ExecutiveBoard::ON_PACE => __('On pace'), ExecutiveBoard::BEHIND => __('Behind'), ExecutiveBoard::NO_TARGET => __('No target')];
@@ -58,19 +72,23 @@ return new #[Title('Executive Board')] class extends PerformanceBoard {
     </div>
 
     <div class="rounded-xl border border-zinc-200 bg-card p-5" data-test="executive-kpis">
-        <div class="overflow-x-auto">
+        <p class="mb-3 text-sm text-zinc-700" id="executive-period">
+            {{ __('Revenue, margin and cash use :month. Late balances and jobs at risk reflect today.', ['month' => $this->chosenMonthWords()]) }}
+        </p>
+        <p class="mb-2 text-sm text-zinc-700 sm:hidden">{{ __('Scroll across to compare locations.') }}</p>
+        <div class="overflow-x-auto" role="region" aria-label="{{ __('Location comparison') }}" aria-describedby="executive-period" tabindex="0">
             <table class="w-full min-w-[40rem] text-sm">
                 <thead>
                     <tr class="border-b border-zinc-200 text-left text-zinc-500">
-                        <th class="py-2 pe-4 font-medium">{{ $this->chosenMonthWords() }}</th>
+                        <th scope="col" class="py-2 pe-4 font-medium">{{ $this->chosenMonthWords() }}</th>
                         @foreach ($columns as $column)
-                            <th wire:key="executive-head-{{ $loop->index }}" class="py-2 pe-4 text-right font-semibold {{ $loop->last && count($columns) > 1 ? 'text-ink' : 'text-zinc-700' }}">{{ __($column['name']) }}</th>
+                            <th scope="col" wire:key="executive-head-{{ $loop->index }}" class="py-2 pe-4 text-right font-semibold {{ $loop->last && count($columns) > 1 ? 'text-ink' : 'text-zinc-700' }}">{{ __($column['name']) }}</th>
                         @endforeach
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-zinc-100 tabular-nums">
                     <tr data-test="executive-sold">
-                        <td class="py-2 pe-4"><flux:link :href="route('sales.performance')" wire:navigate>{{ __('Sold revenue') }}</flux:link></td>
+                        <td class="py-2 pe-4"><flux:link :href="route('sales.performance', ['month' => $this->chosenMonth])" wire:navigate>{{ __('Sold revenue') }}</flux:link></td>
                         @foreach ($columns as $column)
                             <td wire:key="executive-sold-{{ $loop->index }}" class="py-2 pe-4 text-right">
                                 <span class="block font-semibold text-ink">{{ Money::format($column['sold']) }}</span>
@@ -91,7 +109,7 @@ return new #[Title('Executive Board')] class extends PerformanceBoard {
                         </tr>
                     @endforeach
                     <tr data-test="executive-completed">
-                        <td class="py-2 pe-4"><flux:link :href="route('production.performance')" wire:navigate>{{ __('Completed revenue') }}</flux:link></td>
+                        <td class="py-2 pe-4"><flux:link :href="route('production.performance', ['month' => $this->chosenMonth])" wire:navigate>{{ __('Completed revenue') }}</flux:link></td>
                         @foreach ($columns as $column)
                             <td wire:key="executive-completed-{{ $loop->index }}" class="py-2 pe-4 text-right font-semibold text-ink">{{ Money::format($column['completed']) }}</td>
                         @endforeach
@@ -104,6 +122,9 @@ return new #[Title('Executive Board')] class extends PerformanceBoard {
                             @endphp
                             <td wire:key="executive-margin-{{ $loop->index }}" class="py-2 pe-4 text-right">
                                 <span class="block font-semibold {{ $belowTarget ? 'text-rose-700' : 'text-ink' }}">{{ $percent($column['marginPercent']) }}</span>
+                                @if ($belowTarget)
+                                    <span class="block text-xs font-semibold text-rose-700">{{ __('Below target') }}</span>
+                                @endif
                                 @if ($column['targetMargin'] !== null)
                                     <span class="block text-xs text-zinc-500">{{ __('target :percent%', ['percent' => $column['targetMargin']]) }}</span>
                                 @endif
@@ -122,19 +143,35 @@ return new #[Title('Executive Board')] class extends PerformanceBoard {
                         @endforeach
                     </tr>
                     <tr data-test="executive-cash">
-                        <td class="py-2 pe-4"><flux:link :href="route('finance.performance')" wire:navigate>{{ __('Cash collected') }}</flux:link></td>
+                        <td class="py-2 pe-4">{{ __('Cash collected') }}</td>
                         @foreach ($columns as $column)
-                            <td wire:key="executive-cash-{{ $loop->index }}" class="py-2 pe-4 text-right font-semibold text-ink">{{ Money::format($column['cash']) }}</td>
+                            <td wire:key="executive-cash-{{ $loop->index }}" class="py-2 pe-4 text-right font-semibold text-ink">
+                                @if ($canOpenFinance($column['locationId']))
+                                    <flux:link :href="route('finance.performance', ['location' => $column['locationId'], 'month' => $this->chosenMonth])" wire:navigate>
+                                        <span class="sr-only">{{ __('Finance performance for :location', ['location' => $column['name']]) }}</span>
+                                        {{ Money::format($column['cash']) }}
+                                    </flux:link>
+                                @else
+                                    {{ Money::format($column['cash']) }}
+                                @endif
+                            </td>
                         @endforeach
                     </tr>
                     <tr data-test="executive-late">
-                        <td class="py-2 pe-4">{{ __('Balances late / with Collections, now') }}</td>
+                        <td class="py-2 pe-4">{{ __('Balances late / with Collections, now') }}<span class="block text-xs text-zinc-700">{{ __('Jobs 7–29 days / 30+ days from final invoice') }}</span></td>
                         @foreach ($columns as $column)
-                            <td wire:key="executive-late-{{ $loop->index }}" class="py-2 pe-4 text-right font-semibold {{ $column['late'] + $column['collections'] > 0 ? 'text-rose-700' : 'text-ink' }}">{{ $column['late'] }} / {{ $column['collections'] }}</td>
+                            <td wire:key="executive-late-{{ $loop->index }}" class="py-2 pe-4 text-right font-semibold {{ $column['late'] + $column['collections'] > 0 ? 'text-rose-700' : 'text-ink' }}">
+                                {{ $column['late'] }} / {{ $column['collections'] }}
+                                @if ($column['late'] + $column['collections'] > 0 && $canOpenFinance($column['locationId']))
+                                    <flux:link class="block" :href="route('finance.receivables', ['location' => $column['locationId'] ?? 'all'])" wire:navigate>
+                                        {{ __('Review balances') }}<span class="sr-only"> {{ $column['name'] }}</span>
+                                    </flux:link>
+                                @endif
+                            </td>
                         @endforeach
                     </tr>
                     <tr data-test="executive-leads">
-                        <td class="py-2 pe-4"><flux:link :href="route('marketing.performance')" wire:navigate>{{ __('Leads, cost per lead') }}</flux:link></td>
+                        <td class="py-2 pe-4"><flux:link :href="route('marketing.performance', ['month' => $this->chosenMonth])" wire:navigate>{{ __('Leads, cost per lead') }}</flux:link></td>
                         @foreach ($columns as $column)
                             <td wire:key="executive-leads-{{ $loop->index }}" class="py-2 pe-4 text-right">
                                 <span class="block font-semibold text-ink">{{ $column['leads'] }}</span>
@@ -145,7 +182,15 @@ return new #[Title('Executive Board')] class extends PerformanceBoard {
                     <tr data-test="executive-at-risk">
                         <td class="py-2 pe-4">{{ __('Jobs at risk, now') }}</td>
                         @foreach ($columns as $column)
-                            <td wire:key="executive-risk-{{ $loop->index }}" class="py-2 pe-4 text-right font-semibold {{ $column['atRisk'] > 0 ? 'text-rose-700' : 'text-ink' }}">{{ $column['atRisk'] }}</td>
+                            <td wire:key="executive-risk-{{ $loop->index }}" class="py-2 pe-4 text-right font-semibold {{ $column['atRisk'] > 0 ? 'text-rose-700' : 'text-ink' }}">
+                                @if ($column['atRisk'] > 0)
+                                    <flux:link :href="route('production.performance', ['location' => $column['locationId'], 'month' => $this->chosenMonth]).'#jobs-at-risk'" wire:navigate>
+                                        {{ trans_choice('Review :count job|Review :count jobs', $column['atRisk']) }}<span class="sr-only"> {{ $column['name'] }}</span>
+                                    </flux:link>
+                                @else
+                                    0
+                                @endif
+                            </td>
                         @endforeach
                     </tr>
                 </tbody>

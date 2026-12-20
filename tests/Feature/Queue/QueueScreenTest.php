@@ -3,6 +3,7 @@
 use App\Actions\Leads\DisqualifyLead;
 use App\Actions\Queue\SkipHeldLead;
 use App\Enums\CadenceState;
+use App\Enums\CallQueue;
 use App\Enums\LeadStatus;
 use App\Enums\QueueSkipReason;
 use App\Enums\Role;
@@ -254,6 +255,23 @@ test('a second session cannot obtain the same lead', function () {
     }
 
     expect($seen)->toHaveCount(6);
+});
+
+test('the suggested call tracks the first due queue without hiding any other choice', function () {
+    $agent = setterAt($this->lakeview);
+    $page = queuePage($agent)->assertDontSee('Recommended next');
+    foreach ([
+        'rehash' => CallQueue::Rehash,
+        'cancelled' => CallQueue::CancelledAppointments,
+        'main' => CallQueue::Main,
+    ] as $key => $queue) {
+        dueLead($this->lakeview, ['queue' => $queue]);
+        $page->call('refreshQueue')
+            ->assertSeeHtml('data-test="recommended-'.$key.'"')
+            ->assertDontSee('Nothing is due for you right now.')
+            ->assertSeeInOrder(['Next lead', 'Next cancelled appointment', 'Next rehash']);
+        expect(substr_count($page->html(), 'id="queue-recommended"'))->toBe(1);
+    }
 });
 
 test('with nothing due the page says so and says when calling hours open', function () {

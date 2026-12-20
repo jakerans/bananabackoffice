@@ -150,23 +150,16 @@ return new class extends Component {
     @endif
 
     @if ($scope === 'mine')
-        <flux:modal name="attention-dismiss" class="w-full max-w-md">
-            <form wire:submit="dismiss" class="flex flex-col gap-5">
-                <div>
-                    <flux:heading size="lg">{{ __('Dismiss this?') }}</flux:heading>
-                    <flux:subheading>{{ __('It leaves your list until it clears and happens again. Saying why helps tune the rules.') }}</flux:subheading>
-                </div>
-
-                <flux:textarea wire:model="dismissReason" rows="2" :label="__('Why (optional)')" data-test="attention-dismiss-reason" />
-
-                <div class="flex justify-end gap-2">
-                    <flux:modal.close>
-                        <flux:button type="button" variant="ghost" autofocus>{{ __('Cancel') }}</flux:button>
-                    </flux:modal.close>
-
-                    <flux:button type="submit" variant="primary" data-test="save-attention-dismiss">{{ __('Dismiss') }}</flux:button>
-                </div>
-            </form>
-        </flux:modal>
+        <x-confirmation-modal
+            name="attention-dismiss"
+            :title="__('Dismiss this?')"
+            :description="__('It leaves your list until it clears and happens again. Saying why helps tune the rules.')"
+            action="dismiss"
+            :confirm-label="__('Dismiss')"
+            confirm-variant="primary"
+            confirm-test="save-attention-dismiss"
+        >
+            <flux:textarea wire:model="dismissReason" rows="2" :label="__('Why (optional)')" data-test="attention-dismiss-reason" />
+        </x-confirmation-modal>
     @endif
 </div>

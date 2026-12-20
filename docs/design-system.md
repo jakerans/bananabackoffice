@@ -127,6 +127,17 @@ Status: **Approved** (2026-10-04).
     `window.confirm`, `alert` or `prompt`. Browser- and operating-system-owned
     permission prompts are not application UI and are never bypassed.
 
+16. **Make the next step clear** (2026-12-19). Keep one primary action
+    among alternatives and label recommendations in words. Show exceptions
+    before routine work. A zero total is meaningful even when someone still
+    needs to approve a payment. Keep the job number beside actions on a
+    shared household and the period beside reporting figures.
+17. **Keep keyboard focus visible.** On an unsuccessful intake submission
+    focus the linked summary and retain matching field errors and entered
+    values. A lookup should leave focus where the user placed it. Let long
+    action labels wrap. At narrow widths keep the full accessible names of
+    compact controls. Give wide grids their own focusable scroll region.
+
 ## Assets noted on inspection
 
 - `docs/reference/brand/01`–`06` are the public **Banana Painting** logos (PNG only).

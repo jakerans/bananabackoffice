@@ -358,6 +358,10 @@ return new #[Title('Customer')] class extends Component {
     </header>
 
     @if ($choices > 1)
+        @if ($lead !== null || $job !== null)
+            <details wire:key="switch-work-{{ $job?->id ?? 'lead-'.$lead->id }}" class="group">
+                <summary class="cursor-pointer py-2 text-sm font-semibold text-wall-teal underline underline-offset-2">{{ __('Switch inquiry or job (:count)', ['count' => $choices]) }}</summary>
+        @endif
         <nav aria-labelledby="customer-work-heading" data-test="customer-work-switcher" class="space-y-3 rounded-xl border border-zinc-200 bg-card p-4 sm:p-5">
             <flux:heading level="2" id="customer-work-heading">{{ $lead === null && $job === null ? __('Choose an inquiry or job') : __('Inquiries and jobs') }}</flux:heading>
             @foreach ($this->workGroups as $group => $items)
@@ -398,12 +402,19 @@ return new #[Title('Customer')] class extends Component {
                 @if ($group === 'previous')</details>@else</section>@endif
             @endforeach
         </nav>
+        @if ($lead !== null || $job !== null)
+            </details>
+        @endif
     @endif
 
     @if ($lead !== null || $job !== null)
-        <div class="rounded-xl border border-zinc-200 bg-card p-4 sm:p-5" data-test="selected-customer-work">
+        <div class="rounded-xl border border-zinc-200 bg-card p-4 wrap-anywhere sm:p-5" data-test="selected-customer-work">
+            <p class="mb-1 text-sm font-semibold text-wall-teal tabular-nums" data-test="selected-work-number">
+                {{ $job === null ? __('Inquiry #:number', ['number' => $lead->id]) : __('Job #:number', ['number' => $job->id]) }}
+                @if ($current !== null) · {{ __($this::STAGES[$current]) }} @endif
+            </p>
             <div class="flex flex-wrap items-baseline justify-between gap-2">
-                <flux:heading level="2">{{ $job?->title ?? $lead?->primaryService()?->name ?? __('Inquiry #:number', ['number' => $lead?->id]) }}</flux:heading>
+                <flux:heading level="2">{{ $job?->title ?? $lead?->primaryService()?->name ?? __('Service inquiry') }}</flux:heading>
                 <flux:text size="sm">{{ $job?->location->name ?? $lead?->location?->name ?? __('Unrouted') }} @if ($property = $job?->property ?? $lead?->property) · {{ $property->summary() }} @endif</flux:text>
             </div>
             @if ($visit !== null)
@@ -430,6 +441,16 @@ return new #[Title('Customer')] class extends Component {
                 </section>
             @else
                 <p data-test="journey-previous-work" class="mt-3 text-sm text-zinc-700">{{ __('Previous work') }} · {{ $job === null ? __(($visit?->state ?? $lead->status)->label()) : ($job->isCancelled() ? __('Cancelled sale') : __('Financially closed')) }} · {{ __('No next step') }}</p>
+            @endif
+            @if ($lead !== null)
+                <nav aria-label="{{ __('Inquiry records') }}" class="mt-3 flex flex-wrap gap-x-5 text-sm font-semibold text-wall-teal">
+                    <a class="py-2 underline underline-offset-2" href="{{ in_array($viewing, ['lead', 'appointment'], true) ? '#discovery' : route('customers.journey', [...$context, 'stage' => 'lead']).'#discovery' }}">{{ __('Discovery') }}</a>
+                    <a class="py-2 underline underline-offset-2" href="{{ $viewing === 'estimate' ? '#estimates' : route('customers.journey', [...$context, 'stage' => 'estimate']).'#estimates' }}">{{ __('Estimates') }}</a>
+                    @if ($job?->proposal->agreement !== null)
+                        <a class="py-2 underline underline-offset-2" href="{{ route('leads.agreement', [$lead, $job->proposal->agreement]) }}" wire:navigate data-test="journey-agreement">{{ __('Signed agreement') }}</a>
+                    @endif
+                    <a class="py-2 underline underline-offset-2" href="{{ route('leads.show', $lead) }}#contact-attempts">{{ __('Contact history') }}</a>
+                </nav>
             @endif
             <nav aria-label="{{ __('Job stages') }}" class="mt-4">
                 <ol class="flex flex-col sm:flex-row">
@@ -489,7 +510,7 @@ return new #[Title('Customer')] class extends Component {
             @if ($job->handoff !== null && (Auth::user()->hasPermissionAt(Permission::ProductionAccess, $job->location) || Auth::user()->cannot('completeHandoff', $job)))
                 <livewire:pages::projects.handoff-review :project="$job" :account-id="$account->id" :queue-context="$queueContext" :key="'handoff-review-'.$job->id" />
             @elseif (Auth::user()->can('completeHandoff', $job))
-                <livewire:pages::projects.handoff :project="$job" :journey-account-id="$account->id" :key="'journey-handoff-'.$job->id" />
+                <livewire:pages::projects.handoff :project="$job" :queue-context="$queueContext" :journey-account-id="$account->id" :key="'journey-handoff-'.$job->id" />
             @else
                 <div class="flex flex-col items-start gap-3 rounded-xl border border-zinc-200 bg-card p-5">
                     <flux:heading level="2">{{ __('Sales handoff') }}</flux:heading>

@@ -32,6 +32,24 @@ test('security settings page can be rendered', function () {
     $response->assertSee('Enable 2FA');
 });
 
+test('cancelling passkey removal keeps the selected passkey until it is confirmed', function () {
+    $user = User::factory()->create();
+    $passkey = $user->passkeys()->create(['name' => 'Office laptop', 'credential_id' => fake()->uuid(), 'credential' => []]);
+
+    $page = Livewire::actingAs($user)->test('pages::settings.security')
+        ->call('confirmDelete', $passkey->id)
+        ->assertSet('showDeleteModal', true)
+        ->assertSeeHtml('wire:close="closeDeleteModal"')
+        ->assertSeeHtml('wire:model.self="showDeleteModal"')
+        ->assertSee('You will no longer be able to use the passkey')
+        ->call('closeDeleteModal')
+        ->assertSet('deletingPasskeyId', null);
+
+    expect($user->passkeys()->sole()->is($passkey))->toBeTrue();
+    $page->call('confirmDelete', $passkey->id)->call('deletePasskey')->assertSet('showDeleteModal', false);
+    expect($user->passkeys()->exists())->toBeFalse();
+});
+
 test('security settings page requires password confirmation when enabled', function () {
     $user = User::factory()->create();
 

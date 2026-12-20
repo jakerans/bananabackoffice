@@ -1,21 +1,22 @@
 @inject('impersonation', \App\Support\Access\Impersonation::class)
 
-<flux:dropdown position="bottom" align="end">
+<flux:dropdown position="bottom" align="end" class="shrink-0">
     <flux:profile
         :initials="auth()->user()->initials()"
+        :aria-label="__('Account menu for :name', ['name' => auth()->user()->name])"
         class="max-sm:[&>div:last-child]:hidden"
         data-test="user-menu-button"
     />
 
-    <flux:menu>
+    <flux:menu class="w-72 max-w-[calc(100vw-1rem)]">
         <div class="flex items-center gap-2 px-1 py-1.5 text-start text-sm">
             <flux:avatar
                 :name="auth()->user()->name"
                 :initials="auth()->user()->initials()"
             />
-            <div class="grid flex-1 text-start text-sm leading-tight">
-                <flux:heading class="truncate">{{ auth()->user()->name }}</flux:heading>
-                <flux:text class="truncate">{{ auth()->user()->email }}</flux:text>
+            <div class="grid min-w-0 flex-1 text-start text-sm leading-tight wrap-anywhere">
+                <flux:heading>{{ auth()->user()->name }}</flux:heading>
+                <flux:text>{{ auth()->user()->email }}</flux:text>
             </div>
         </div>
         <flux:menu.separator />

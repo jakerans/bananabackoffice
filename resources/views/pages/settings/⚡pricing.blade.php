@@ -29,6 +29,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
@@ -45,6 +46,9 @@ return new #[Title('Pricing Settings')] class extends Component {
     /** The book shown: "default", or a Location's id. */
     #[Url(except: 'default')]
     public string $book = 'default';
+
+    #[Locked]
+    public ?int $pendingCustomizationLocationId = null;
 
     #[Url(except: 'rates')]
     public string $tab = 'rates';
@@ -203,9 +207,24 @@ return new #[Title('Pricing Settings')] class extends Component {
         return $this->priceBook?->paints()->get() ?? new Collection;
     }
 
+    public function openCustomize(): void
+    {
+        $this->authorize(Permission::ManagePricing);
+        abort_unless($this->location !== null && $this->usesDefault, 404);
+        $this->pendingCustomizationLocationId = $this->location->id;
+        $this->resetValidation('book');
+        Flux::modal('customize-price-book')->show();
+    }
+
     public function customize(CustomizePriceBook $customizePriceBook): void
     {
-        abort_if($this->location === null, 404);
+        $this->authorize(Permission::ManagePricing);
+        abort_if($this->pendingCustomizationLocationId === null, 404);
+
+        if ($this->location === null || $this->location->id !== $this->pendingCustomizationLocationId) {
+            Flux::modal('customize-price-book')->close();
+            throw ValidationException::withMessages(['book' => __('The selected location changed. Review its price book before customizing.')]);
+        }
 
         try {
             $customizePriceBook->handle($this->location, $this->user());
@@ -215,6 +234,7 @@ return new #[Title('Pricing Settings')] class extends Component {
             throw $refused;
         }
 
+        $this->pendingCustomizationLocationId = null;
         $this->forget();
         Flux::modal('customize-price-book')->close();
         Flux::toast(variant: 'success', text: __(':location now has its own price book, copied from the default.', ['location' => $this->location->name]));
@@ -627,9 +647,7 @@ return new #[Title('Pricing Settings')] class extends Component {
                 <flux:callout.text>{{ __('Its estimates are priced with the default. Customize it to give it prices of its own; changes to the default then no longer reach it.') }}</flux:callout.text>
                 @if ($this->canManage)
                     <x-slot name="actions">
-                        <flux:modal.trigger name="customize-price-book">
-                            <flux:button size="sm" data-test="customize-price-book">{{ __('Customize for this Location') }}</flux:button>
-                        </flux:modal.trigger>
+                        <flux:button size="sm" wire:click="openCustomize" data-test="customize-price-book">{{ __('Customize for this Location') }}</flux:button>
                     </x-slot>
                 @endif
             </flux:callout>
@@ -944,20 +962,15 @@ return new #[Title('Pricing Settings')] class extends Component {
         @endif
     @endif
 
-    <flux:modal name="customize-price-book" class="w-full max-w-md">
-        <div class="flex flex-col gap-6">
-            <div>
-                <flux:heading size="lg">{{ __('Customize for :location?', ['location' => $this->location?->name]) }}</flux:heading>
-                <flux:text class="mt-2">{{ __('The default price book is copied for this Location. From then on its prices are changed here, and changes to the default no longer reach it.') }}</flux:text>
-            </div>
-            <div class="flex justify-end gap-2">
-                <flux:modal.close>
-                    <flux:button variant="ghost" autofocus>{{ __('Cancel') }}</flux:button>
-                </flux:modal.close>
-                <flux:button variant="primary" wire:click="customize" data-test="confirm-customize">{{ __('Customize') }}</flux:button>
-            </div>
-        </div>
-    </flux:modal>
+    <x-confirmation-modal
+        name="customize-price-book"
+        :title="__('Customize for :location?', ['location' => $this->location?->name])"
+        :description="__('The default price book is copied for this Location. From then on its prices are changed here, and changes to the default no longer reach it.')"
+        action="customize"
+        :confirm-label="__('Customize')"
+        confirm-variant="primary"
+        confirm-test="confirm-customize"
+    />
 
     <flux:modal name="production-rate" class="w-full max-w-2xl">
         <form wire:submit="saveRate" class="flex flex-col gap-5">

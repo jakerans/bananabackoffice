@@ -34,6 +34,9 @@ return new #[Title('New customer')] class extends Component {
     #[Locked]
     public string $submissionKey = '';
 
+    #[Locked]
+    public int $saveAttempt = 0;
+
     /**
      * Mount the component.
      */
@@ -64,6 +67,8 @@ return new #[Title('New customer')] class extends Component {
     public function save(CreateAccount $createAccount): void
     {
         $this->authorize('create', Account::class);
+
+        $this->saveAttempt++;
 
         $this->validate([
             'type' => ['required', Rule::enum(AccountType::class)],
@@ -125,9 +130,11 @@ return new #[Title('New customer')] class extends Component {
         </flux:subheading>
     </div>
 
-    <form wire:submit="save" class="flex flex-col gap-6">
+    <form wire:submit="save" novalidate class="flex flex-col gap-6">
+        <x-form-errors prefix="customer" :attempt="$saveAttempt" />
+
         <div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5">
-            <fieldset class="flex flex-col gap-2" data-test="customer-type-choice">
+            <fieldset class="flex flex-col gap-2" id="customer-type" tabindex="-1" data-test="customer-type-choice">
                 <legend class="text-sm font-medium text-ink">{{ __('Kind of customer') }}</legend>
 
                 <div class="grid gap-2 sm:grid-cols-2">
@@ -148,7 +155,7 @@ return new #[Title('New customer')] class extends Component {
             </fieldset>
 
             @if ($type === AccountType::Commercial->value)
-                <flux:input wire:model="businessName" :label="__('Business name')" type="text" autocomplete="off" data-test="business-name" />
+                <flux:input wire:model="businessName" id="customer-businessName" :label="__('Business name')" type="text" autocomplete="off" data-test="business-name" />
             @endif
         </div>
 
@@ -161,24 +168,24 @@ return new #[Title('New customer')] class extends Component {
                     @if ($type === AccountType::Commercial->value)
                         {{ __('Optional. Leave every field empty to add the people later.') }}
                     @else
-                        {{ __('Required. One person: add a spouse or anyone else afterwards.') }}
+                        {{ __('Enter a first or last name and choose a role. You can add more people later.') }}
                     @endif
                 </flux:subheading>
             </div>
 
             <div class="grid gap-3 sm:grid-cols-2">
-                <flux:input wire:model="contactFirstName" :label="__('First name')" type="text" autocomplete="off" />
-                <flux:input wire:model="contactLastName" :label="__('Last name')" type="text" autocomplete="off" />
+                <flux:input wire:model="contactFirstName" id="customer-contactFirstName" :label="__('First name')" type="text" autocomplete="off" />
+                <flux:input wire:model="contactLastName" id="customer-contactLastName" :label="__('Last name')" type="text" autocomplete="off" />
             </div>
 
             <div class="grid gap-3 sm:grid-cols-2">
-                <flux:input wire:model="contactPhone" :label="__('Phone')" type="tel" autocomplete="off" />
-                <flux:input wire:model="contactAlternatePhone" :label="__('Alternate phone')" type="tel" autocomplete="off" />
+                <flux:input wire:model="contactPhone" id="customer-contactPhone" :label="__('Phone')" type="tel" autocomplete="off" />
+                <flux:input wire:model="contactAlternatePhone" id="customer-contactAlternatePhone" :label="__('Alternate phone')" type="tel" autocomplete="off" />
             </div>
 
-            <flux:input wire:model="contactEmail" :label="__('Email')" type="email" autocomplete="off" />
+            <flux:input wire:model="contactEmail" id="customer-contactEmail" :label="__('Email')" type="email" autocomplete="off" />
 
-            <fieldset class="flex flex-col gap-2" data-test="contact-roles">
+            <fieldset class="flex flex-col gap-2" id="customer-contactRoles" tabindex="-1" data-test="contact-roles">
                 <legend class="text-sm font-medium text-ink">
                     {{ __('What they are to this customer') }}
                     <span class="font-normal text-zinc-500">&middot; {{ __('choose every one that is true') }}</span>
@@ -196,7 +203,7 @@ return new #[Title('New customer')] class extends Component {
 
         <div class="flex justify-end gap-2">
             <flux:button :href="route('customers')" wire:navigate variant="ghost">{{ __('Cancel') }}</flux:button>
-            <flux:button type="submit" variant="primary" data-test="save-customer">{{ __('Create customer') }}</flux:button>
+            <flux:button type="submit" variant="primary" wire:loading.attr="disabled" data-test="save-customer">{{ __('Create customer') }}</flux:button>
         </div>
     </form>
 </section>

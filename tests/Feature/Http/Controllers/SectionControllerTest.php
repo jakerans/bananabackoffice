@@ -124,6 +124,26 @@ test('the sidebar has no overview item', function () {
         ->assertDontSee('Overview');
 });
 
+test('header controls keep their full accessible names with multiple locations and roles', function () {
+    $selected = Location::factory()->create(['name' => 'Harbor Heights and North Riverside Residential Services']);
+    $other = Location::factory()->create();
+    $staff = User::factory()->withRoleAt(Role::SalesConsultant, $selected)
+        ->withRoleAt(Role::CallCenterAgent, $other)->create(['name' => 'Jordan Sample']);
+
+    $response = $this->actingAs($staff)
+        ->withSession([CurrentLocation::SESSION_KEY => $selected->id])
+        ->get(route('dashboard'));
+
+    $document = HTMLDocument::createFromString($response->getContent(), LIBXML_NOERROR);
+    $header = $document->querySelector('header');
+    expect($header->querySelector('[data-test="location-switcher"]')->getAttribute('aria-label'))->toBe('Switch location, currently '.$selected->name);
+    expect($header->querySelector('[data-test="user-menu-button"]')->getAttribute('aria-label'))->toBe('Account menu for Jordan Sample');
+    expect($header->querySelector('[data-test="notification-bell-button"]')->getAttribute('aria-label'))->toBe('Notices');
+    expect(trim($header->querySelector('[aria-controls="mobile-navigation"]')->textContent))->toBe('Menu');
+    expect($document->querySelector('a[href="#main-content"]'))->not->toBeNull();
+    expect($document->querySelector('main#main-content[tabindex="-1"]'))->not->toBeNull();
+});
+
 test('the desktop sidebar and the mobile menu link directly to centers and identify the current page', function () {
     Location::factory()->create();
 

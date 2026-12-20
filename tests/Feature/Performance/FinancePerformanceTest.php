@@ -61,6 +61,14 @@ test('what is owed is split by age: not due yet, late, and with Collections', fu
     expect(FinanceBoard::for([$this->lakeview->id], '2026-11')->aging())->toBe(['notDue' => 100000, 'late' => 100000, 'collections' => 100000, 'total' => 300000, 'jobs' => 3]);
 });
 
+test('monthly Finance exceptions open the current work lists at the selected location', function () {
+    Location::factory()->create();
+    $location = ['location' => $this->lakeview->id];
+    $this->actingAs($this->finley)->get(route('finance.performance', [...$location, 'month' => '2026-10']))
+        ->assertOk()->assertSee('October 2026')->assertSee('Lakeview · Final balances only.')
+        ->assertSee(route('finance.receivables', $location))->assertSee(route('finance.job-costing', $location));
+});
+
 test('Finance > Performance shows the board; variable pay owed only to those who manage pay', function () {
     invoicedOn($this, '2026-11-18');
     app(ManagePay::class)->adjust($this->sam, 'add', '250', null, 'Spiff.', $this->finley);

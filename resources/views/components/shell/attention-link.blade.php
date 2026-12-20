@@ -14,8 +14,9 @@
 @endphp
 
 @if ($attentionCount > 0)
-    <a href="{{ route('dashboard') }}#needs-attention" wire:navigate class="hidden items-center sm:flex gap-1 rounded-md px-2 py-1 text-sm font-semibold text-white hover:bg-white/10" title="{{ __('Needs your attention') }}" data-test="attention-count">
+    <a href="{{ route('dashboard') }}#needs-attention" wire:navigate class="hidden min-h-10 shrink-0 items-center gap-1 rounded-md px-2 py-1 text-sm font-semibold text-white hover:bg-white/10 sm:flex" title="{{ __('Needs your attention') }}" data-test="attention-count">
         <flux:icon.flag variant="micro" />
+        <span class="sr-only">{{ __('Needs your attention') }}</span>
         <span class="tabular-nums">{{ $attentionCount }}</span>
     </a>
 @endif

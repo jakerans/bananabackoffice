@@ -130,6 +130,22 @@ test('a piece of work is removed from one room, or from every room that has it',
         ->assertDontSeeHtml('data-test="remove-everywhere"');
 });
 
+test('removing work everywhere refuses to delete any room when the set has changed since review', function () {
+    $add = app(SaveEstimateSurface::class);
+    $work = ['production_rate_id' => $this->ceiling->id, 'coats' => '2'];
+    $bedroomCeiling = $add->handle($this->estimate, $this->bedroom, null, $work, $this->sam);
+    $page = estimateBuilder()->call('confirmRemove', 'surface', $bedroomCeiling->id)
+        ->assertSet('removingElsewhere', 1)
+        ->set('removeEverywhere', true);
+    $add->handle($this->estimate, $this->kitchen, null, $work, $this->manager);
+
+    $page->call('remove')
+        ->assertHasErrors('option')
+        ->assertSee('The work in these rooms changed.');
+
+    expect(roomsWithCeiling())->toBe(['Bedroom', 'Hall', 'Kitchen']);
+});
+
 test('rooms and line items marked as closets are taken out of an option and put back in one go', function () {
     app(SaveEstimateSurface::class)->handle($this->estimate, $this->bedroom, null, ['production_rate_id' => $this->walls->id, 'coats' => '2'], $this->sam);
     app(SaveEstimateSurface::class)->handle($this->estimate, $this->kitchen, null, ['production_rate_id' => $this->walls->id, 'coats' => '2'], $this->sam);
