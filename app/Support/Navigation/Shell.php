@@ -3,6 +3,7 @@
 namespace App\Support\Navigation;
 
 use App\Models\Appointment;
+use App\Models\Estimate;
 use App\Models\Lead;
 use App\Models\Location;
 use App\Models\Project;
@@ -10,6 +11,7 @@ use App\Models\User;
 use App\Support\Access\CurrentLocation;
 use App\Support\Access\LocationContext;
 use App\Support\Projects\ProjectQueueReturn;
+use App\Support\Sales\VisitContext;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 
@@ -160,7 +162,10 @@ class Shell
             $selection = $record instanceof Project ? ['project' => $record->id] : ['lead' => $record->id];
             if ($this->request->routeIs('leads.estimate')) {
                 $selection['stage'] = 'estimate';
-                $selection['appointment'] = $this->request->integer('appointment') ?: null;
+                $estimate = $this->request->route('estimate');
+                $selection['appointment'] = $record instanceof Lead && $estimate instanceof Estimate
+                    ? VisitContext::fromEstimateQuery($record, $estimate)
+                    : ($this->request->integer('appointment') ?: null);
             } elseif (($visit = $this->request->route('appointment')) instanceof Appointment) {
                 $selection['stage'] = 'appointment';
                 $selection['appointment'] = $visit->id;

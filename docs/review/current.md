@@ -32,8 +32,16 @@ Banana's desktop and tablet screens led to a Details shortcut on narrow
 screens and a measured bedroom test. Chrome checked 320, 390, 768 and 1280
 pixels with synthetic data. The same quote returned to $1,009 after adding
 and removing $290 of doors. Crew work showed three hours and 1.92 gallons,
-rounded to two gallons for ordering. Separate feature tests exercise
-signing, stale edits, saved totals, crew handoff and simulated QuickBooks.
+rounded to two gallons for ordering. All 196 focused tests passed, including
+signing, stale edits, saved totals, navigation back to the appointment,
+crew handoff and simulated QuickBooks. The pricing engine and rebuild
+checks each matched all eight private PaintScout reference estimates to
+the cent. These reference files stay outside Git.
+
+A second blind review of the walkthroughs rated creation, making work
+optional and reversing the choice equal. It favored Banana for follow-up
+and handoff because those checks were demonstrated. PaintScout persistence
+was not tested against the live account.
 
 **Walkthrough.** Use synthetic records in an isolated environment with
 external delivery disabled. Give a PaintScout rep the bedroom job first,
