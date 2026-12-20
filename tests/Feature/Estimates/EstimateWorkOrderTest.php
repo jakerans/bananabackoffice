@@ -63,8 +63,8 @@ test('notes reject stale edits, unrelated fields and staff from another location
         ->and(fn () => $notes->handle($this->estimate, 'product_description', str_repeat('a', 501), null, $this->rep))
         ->toThrow(ValidationException::class);
     expect($this->estimate->refresh()->crew_note)->toBe('Mask the trim')
-        ->and(AuditEvent::query()->where('action', AuditAction::LeadEstimateNoteChanged)->sole()->after())
-        ->toBe(['estimate' => $this->estimate->id, 'field' => 'crew_note', 'characters' => 13]);
+        ->and(collect(AuditEvent::query()->where('action', AuditAction::LeadEstimateNoteChanged)->sole()->after())->sortKeys()->all())
+        ->toBe(['characters' => 13, 'estimate' => $this->estimate->id, 'field' => 'crew_note']);
 
     Livewire::actingAs($this->rep)->test('pages::leads.estimate', ['lead' => $this->lead, 'estimate' => $this->estimate])
         ->call('editEstimateNote', 'hourly_rate_cents')->assertNotFound();
