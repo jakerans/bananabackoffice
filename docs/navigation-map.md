@@ -8,6 +8,17 @@ and MySQL 8.4 CI, and was merged into `main` on 2026-10-07.
 
 ## Canonical target and compatibility migration
 
+**Staff paths after Quality Phase 3, 2026-12-19.** The earlier maps below
+record how navigation evolved. For the current workflows use these paths.
+
+| Start | Next step and return path |
+| --- | --- |
+| Marketing → Contact Center → Call Queue | Choose the suggested **Next lead**, **Next cancelled appointment** or **Next rehash**, in that order when due. All three keep separate counts and controls. An empty queue has no suggestion. |
+| Sales → Calendar | Open the oldest pending visit or expand the remaining list. A customer link retains the selected work. Use the current stage to reach discovery, estimates, history or the signed agreement where available. |
+| Home → My work today | Resume a handoff or open the relevant job and crew package. Use **My work today** to return. From Production jobs or Production schedule the return path keeps the permitted location and, for the schedule, the week. |
+| Finance → Cash Management → Receivables | Open the numbered invoice or pending decision. The return link retains the location filter and section pages. Billing and margin can each remain open on Home until complete. **Check invoice email** leads to the [authorized review](permission-model.md#checking-an-uncertain-invoice-email-2026-12-18). |
+| Company → Executive Board | Check the location and reporting period. Current exceptions have their own labels. Follow the location link only where access permits. |
+
 **Production and Finance, 2026-12-11.** From Home, open the selected
 customer job to **Review scope from estimate**. Set its crew payout,
 resolve any location roster issue and return to the package to assign the

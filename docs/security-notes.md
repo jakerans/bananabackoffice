@@ -351,33 +351,33 @@ another location has dealt with. Staff are told so without being shown who.
   `tests/` that refuses to run outside the testing environment. It is not an
   application command or route.
 
-### Open: must be handled before real staff use the systemThese are not blocking for development, but they must be closed before Backoffice
-is used with real accounts on a server.
+### Security and recovery controls reviewed 2026-12-19
 
-**Two-factor sign-in: settled and built (decision 193, step 30a).**
-Required for Owner, Leadership and Finance; see permission-model.md,
-"Two-factor sign-in". `php artisan backoffice:production-check` reports
-whether a server enforces it.
+**Two-factor sign-in.** The default requires it for Owner, Leadership and
+Finance. Decision 221 made it optional on production. A password alone can
+therefore protect a privileged account. The production check continues to
+flag that risk. Verify each environment separately against the
+[permission model](permission-model.md#two-factor-sign-in-step-30a-decision-193).
 
-**Database backups run on staging, but a restore has never been performed.**
-Staging is backed up daily (keep 7) to a dedicated private DigitalOcean Spaces
-bucket, with failure notifications, and a successful backup has been verified
-(2026-10-05). Forge restores a backup directly over the database it came from and
-cannot restore into a separate one, so Forge Restore was deliberately not run
-against the active staging database. A full Forge restore drill is required before
-production holds meaningful real data: done deliberately when staging can safely be
-overwritten or rebuilt, with a fresh backup taken immediately beforehand and a
-written recovery procedure. Production also needs its own backup configuration.
-See roadmap.md, "Backups".
+**Database backups.** Decision 216 ended daily staging backups. Treat
+staging as unbacked and use fictitious records. Production's hourly backup
+schedule and 720-backup retention were observed on December 18. Decision
+217 deferred the restore drill. Successful backups alone leave recovery
+unproved. See the [recovery procedure](recovery-procedure.md) for monitoring,
+escalation and the isolated rehearsal requiring Jacob's approval.
 
-**File storage is set up in Wasabi (decision 156) and connected on staging
-(step 16a); nothing stores real files yet.** Two private buckets in `us-east-1`,
-`backoffice-staging` and `banana-backoffice`, with versioning on, each
-reachable only by its own API-only user. The keys are in Jacob's password
-manager and nowhere else; they go into each server's environment
-(`FILES_ACCESS_KEY_ID`, `FILES_SECRET_ACCESS_KEY`) and never into the
-repository. Before production stores real files, check that no other key in
-the Wasabi account can reach these buckets.
+**QuickBooks.** The application retains minimal operation receipts with
+identifiers, hashes, timestamps and outcomes. Keep customer data, email
+contents, provider responses and credentials out of incident reports.
+Preserve receipts and invoice references across upgrades and recovery.
+Use the [invoice review rules](permission-model.md#checking-an-uncertain-invoice-email-2026-12-18)
+for an interrupted send. A recorded send cannot establish inbox delivery.
+
+**Private file storage (decision 156, step 16a).** The design uses two
+versioned private buckets in `us-east-1`, `backoffice-staging` and
+`banana-backoffice`. Each application key should reach only its own bucket.
+Keep keys in Jacob's password manager and each server's environment.
+Verify effective key scope and versioning before relying on recovery.
 
 **Database backups do NOT cover uploaded files.**
 A database backup contains the database only. Uploaded files live in the
@@ -393,9 +393,11 @@ bucket, and their backup is the bucket's versioning (step 16a):
   days, until the bucket's own lifecycle rule ("permanently delete
   noncurrent versions", 30 days) deletes it. That rule is set by Jacob in
   Wasabi, on Backoffice's two buckets only.
-- Before production stores real files: the restore drill below passes on
-  production too, and the lifecycle rule is on both buckets. Replication to a
-  second region is decided then (decision 157, question 8).
+- Check lifecycle rules and key scope on both buckets. Decision 195 covers
+  a second-region copy for production. The purge uses separate delete-only
+  credentials for the copy when configured. Verify that configuration,
+  deletion and recovery independently. A successful staging file check
+  cannot establish production recovery.
 
 **Restoring a file.** The bucket keeps an earlier version of every deleted
 file for 30 days. To bring one back:
@@ -421,12 +423,13 @@ back whole and deletes it again. **Passed on staging on 2026-10-15:**
 Jacob set the staging key, deployed, ran the check against
 `backoffice-staging`, restored the test file in the Wasabi console by
 deleting its delete marker, and the second run confirmed it whole. Run it
-again on production before production stores real files.
+again only under Jacob's approved recovery plan. The command writes to
+storage. It is unsuitable for routine health monitoring.
 
-**The application uses the server's main database account.**
-On staging the application connects to MySQL as the server's general `forge`
-account, which can also reach the other database on that server. Production should
-use an account of its own that can reach only the Backoffice database.
+**Database account scope needs verification.** The original staging review
+found a shared MySQL account with access to another database. Verify current
+grants separately on each server. Production should use an account limited
+to its own Backoffice database.
 
 **Session invalidation depends on database sessions.**
 Ending a deactivated person's sessions works by deleting their rows from the
@@ -588,6 +591,8 @@ branch daily at 11:23 UTC. Composer checks all advisories. npm reports all
 and fails at high or critical. [Dependabot](../.github/dependabot.yml)
 checks Composer, npm and GitHub Actions weekly. The implementation engineer
 reviews results weekly and flags urgent exposure to Jacob immediately.
-Record any exception with evidence, an owner and an expiry. Verify required
-check settings, scheduled execution, delivery of a test finding to the
-designated reviewer and the deployed audit before closing Q03.
+Record any exception with evidence, an owner and an expiry. A
+[scheduled run on December 19](https://github.com/jakerans/bananabackoffice/actions/runs/50507828420)
+completed successfully on `07e99e5`. Both lockfile scans reported zero
+findings. Verify required check settings, delivery of a test finding to
+the designated reviewer and the deployed audit before closing Q03.

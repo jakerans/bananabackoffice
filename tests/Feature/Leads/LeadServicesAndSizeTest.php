@@ -182,6 +182,7 @@ test('a lead cannot be saved without a service, and none is chosen for you', fun
         ->test('pages::leads.create')
         ->assertSet('serviceIds', [])
         ->assertSet('primaryServiceId', null)
+        ->assertSeeHtml('type="radio" name="primaryServiceId"')
         ->set('name', 'Maria Lopez')
         ->set('channelId', phoneCallId())
         ->set('projectSizeId', projectSizeId())

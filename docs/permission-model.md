@@ -7,9 +7,9 @@ role grant or widening of scope still needs an approved implementation slice.
 code (`settings.contact_center.manage` and, by decision 74, `leads.work_queue`).
 Step 4b (merged) is the queue permission's first use: the queue
 engine's one eligibility rule reads it. Step 4c (merged) makes it
-open the Call Queue page: its one route and its one navigation item.** The rest of slice 4
-is set out under "Slice 4" at the end of this document and must not be described
-as implemented until its step is merged.
+open the Call Queue page: its one route and its one navigation item.** See
+"Slice 4" below for the original rules. The Phase 3 suggestion on Call Queue
+changes neither calling hours nor who can take a lead.
 
 ## The idea in plain English
 
@@ -32,6 +32,9 @@ comes with the Sales exception. Normal first-send routing is unchanged.
 Reviewers check QuickBooks and either confirm the original send or verify
 it never went out before retrying the same recipient. Record the actor,
 invoice, attempt and decision. Recheck authorization on confirmation.
+If the company or recipient no longer matches the receipt, or the signing
+key has changed, leave the retry blocked and escalate to Finance. QuickBooks
+can confirm a send without proving that the recipient saw the email.
 
 ## The building blocks
 
@@ -129,6 +132,14 @@ decided by that location against the person's grants, whatever the selector says
 Accounts, Contacts and Properties have no location; access to them follows the
 Leads and Projects they are connected to (see "Checkpoint B" below). Lists are
 always limited to what the person's grants allow, in every view.
+
+**Record and queue links, 2026-12-19.** Sharing a customer across locations
+does not expose another location's jobs, notes or files. A saved notice,
+board exception or return link cannot grant access. Receivables has its
+own location filter. **All my finance locations** includes only places where the
+viewer currently has Finance access. An unauthorized location contributes
+no results. Losing the last Finance grant blocks the next request. See the
+[quality plan](quality-plan.md) for the Q06 access checks.
 
 ## Implemented Center and Settings permissions
 
@@ -245,20 +256,22 @@ cannot differ only by capital letters.
 
 ### Two-factor sign-in (step 30a, decision 193)
 
-- **Required for Owner, Leadership and Finance,** held anywhere; offered to
-  every other role. Someone who must use it and has not set it up is sent to
+- **When enforcement is on**, Owner, Leadership and Finance require two
+  factors wherever those roles are held. Everyone else can opt in.
+  Someone who must use it and has not set it up is sent to
   Settings > Security before anything else, and cannot switch it off once set.
 - **A passkey does not replace it.** A passkey signs in on its own, but a
   password sign-in always asks for the code.
-- **While an Owner is viewing Backoffice as someone,** that person is not
-  asked: the Owner signed in with two factors, and that person's sign-in
-  details are closed during impersonation.
+- **During Owner impersonation** the person being viewed is exempt from
+  the setup prompt. Their sign-in details are closed during impersonation.
 - **Lost phone and recovery codes:** `php artisan backoffice:two-factor-reset
   <email>` on the server switches it off, with a reason kept in the Audit Log;
   the person sets it up again at their next sign-in.
-- Switched on unless `AUTH_REQUIRE_TWO_FACTOR=false`, which a developer's own
-  computer and the tests use. Production has it switched off since
-  2026-11-10, by Jacob's choice (decision 221).
+- The example environment enables enforcement. Tests disable it by
+  default. Decision 221 records Jacob's production exception on 2026-11-10
+  (`AUTH_REQUIRE_TWO_FACTOR=false`). Staging has its own setting. Verify
+  each environment separately. The production check flags disabled
+  enforcement even when intentional.
 
 ## Owner impersonation
 

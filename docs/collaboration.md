@@ -50,8 +50,8 @@ merge/staging confirmation requirements; all testing and review requirements sta
 
 **Quality work, 2026-12-18.** Jacob approved phase-level review for the
 [quality plan](quality-plan.md) and authorized Phase 1 (Q01–Q05).
-On 2026-12-19 he authorized Phase 2 (Q06–Q09), then Phase 3 (Q10–Q12)
-under the same rules. Within
+On 2026-12-19 he authorized Phase 2 (Q06–Q09), Phase 3 (Q10–Q12)
+and Phase 4 (Q13–Q14) under the same rules. Within
 an approved phase, work may proceed in parallel without a review stop after
 each lettered step. Verify each change, integrate the phase, run the full
 checks below and report at its boundary. Stop for unresolved decisions that

@@ -2,8 +2,10 @@
 
 use App\Enums\AuditAction;
 use App\Enums\ContactRole;
+use App\Enums\LeadStatus;
 use App\Enums\Role;
 use App\Models\Account;
+use App\Models\Appointment;
 use App\Models\AuditEvent;
 use App\Models\Contact;
 use App\Models\Lead;
@@ -59,6 +61,51 @@ test('a customer\'s page offers a new lead, which starts from what is already kn
     $this->get(route('customers.journey', $this->account))
         ->assertOk()->assertSee('Start a new inquiry')
         ->assertSeeHtml(route('leads.create', ['customer' => $this->account->id]));
+});
+
+test('a setter finds a returning household from Home and books the new inquiry without changing the earlier lead', function () {
+    $this->travelTo('2026-10-07 14:00:00');
+    $setter = User::factory()->withRoleAt(Role::CallCenterAgent, $this->lakeview)->create();
+    $original = Lead::query()->sole();
+
+    $this->actingAs($setter)->get(route('dashboard'))->assertOk()->assertSeeHtml(route('customers', ['intake' => 1]));
+    Livewire::actingAs($setter)->withQueryParams(['intake' => 1])->test('pages::customers.index')
+        ->set('search', 'Maria Lopez')
+        ->assertSeeHtml(route('customers.journey', $this->account));
+    $this->get(route('customers.journey', $this->account))->assertOk()
+        ->assertSeeHtml(route('leads.create', ['customer' => $this->account->id]));
+
+    $form = newLeadFormFor($setter, $this->account)
+        ->set('projectSizeId', projectSizeId())
+        ->set('serviceIds', oneService())
+        ->set('channelId', LeadChannel::query()->where('name', 'Phone Call')->sole()->id)
+        ->call('save')->assertHasNoErrors();
+
+    $lead = Lead::query()->whereKeyNot($original->id)->sole();
+    $journey = route('customers.journey', ['account' => $this->account, 'lead' => $lead->id, 'stage' => 'lead']);
+    $form->assertRedirect($journey);
+    $this->get($journey)->assertOk()->assertSeeHtml('href="'.route('leads.show', $lead).'"');
+    Livewire::actingAs($setter)->test('pages::leads.show', ['lead' => $lead])
+        ->call('startWorking')->call('openQualify')->call('qualify')->assertHasNoErrors();
+    appointmentCard($setter, $lead->refresh())
+        ->call('openBook')->assertSet('salespersonId', $this->consultant->id)
+        ->set('appointmentDate', '2026-10-08')->set('appointmentTime', '15:00')
+        ->call('book')->assertHasNoErrors()->assertSee($this->consultant->name);
+
+    $visit = Appointment::query()->sole();
+    expect($visit->lead_id)->toBe($lead->id)
+        ->and($visit->location_id)->toBe($this->lakeview->id)
+        ->and($visit->property_id)->toBe($this->home->id)
+        ->and($visit->salesperson_id)->toBe($this->consultant->id)
+        ->and($visit->booked_by)->toBe($setter->id)
+        ->and($visit->starts_at->utc()->format('Y-m-d H:i'))->toBe('2026-10-08 19:00')
+        ->and($lead->refresh()->status)->toBe(LeadStatus::AppointmentBooked)
+        ->and($lead->assigned_user_id)->toBe($this->consultant->id)
+        ->and($lead->account->is($this->account))->toBeTrue()
+        ->and($lead->contact->is($this->maria))->toBeTrue()
+        ->and($lead->property->is($this->home))->toBeTrue()
+        ->and(Account::query()->count())->toBe(1)
+        ->and($original->fresh()->status)->toBe($original->status);
 });
 
 test('the lead is recorded as usual and is linked to the customer, person and property as it is saved', function () {

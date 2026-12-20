@@ -2246,6 +2246,10 @@ residential workflow. Its discovery section is therefore not a blocker.
 
 25. CURRENT IMPLEMENTATION IMPLICATIONS
 
+Historical snapshot at the B7 review. Use [the roadmap](roadmap.md) for
+current implementation status and [the quality plan](quality-plan.md)
+for acceptance evidence. The original review sequence follows.
+
 Current state:
 - B1–B6 merged
 - B7 built on continuation branch but not finally owner-approved/merged

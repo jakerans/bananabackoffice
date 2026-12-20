@@ -5183,6 +5183,13 @@ appointment**, then **Next rehash**. If nothing is due show no recommendation.
 Keep separate counts and controls for each queue (decisions 98 and 117).
 The suggestion does not change assignment, calling hours or who may act.
 
+## Quality Phase 4 verification (2026-12-19)
+
+Jacob authorized Q13–Q14. The review includes staff trials, device and
+accessibility testing, operational rehearsal and a scorecard. Record unavailable
+evidence as open. Jacob retains the release and recovery decisions. There
+is no authorization here for live sends, restores or a production deployment.
+
 ## Future decisions already constrained by the brief
 
 - Estimates hold any number of named, ordered options. No fixed tiers.

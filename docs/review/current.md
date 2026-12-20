@@ -5,10 +5,59 @@ No secrets or customer information belong here.
 
 **Updated:** 2026-12-19
 
-**State:** production is deployed (2026-11-03) and first use goes ahead now;
-the restore drill waits until later (decision 217). The plan:
-[../slice-30-production-readiness-plan.md](../slice-30-production-readiness-plan.md),
-"Step 30c: the plan", 30c-5.
+## Quality review — Phase 4
+
+**Release recommendation — hold.** Jacob authorized Q13–Q14. This review
+covers the tested changes. It leaves employee acceptance, the independent
+checks and release open. Production remains on `ec3070731c`. Decision 217
+deferred the restore drill. No production change, recovery operation or
+real invoice send was performed.
+
+**What changed.** The shared forms now have darker boundaries, visible
+selection marks, grouped primary services and address feedback. The mobile
+menu retains keyboard focus. Three automated checks render real page
+responses offline. Three additional role tests follow a returning customer
+through booking, a manager to an overdue job and an Owner to an approved
+adjustment. Existing Node and Chrome tools run the layout checks with
+synthetic inputs and external submissions disabled. No package, permission,
+database or accounting rule changed.
+
+**Local checks.** The frontend build, Pint and level 7 PHPStan passed.
+`composer test` passed all 4,154 tests with 22,459 assertions on SQLite,
+including all three rendered-page checks. No test was skipped locally.
+
+**Results.** See the [13 scores](../quality-plan.md#phase-4-scorecard) and
+[operating evidence](../quality-plan.md#q14-operating-evidence). The
+15-person simulation met the proposed warm target. First requests with
+empty caches remain slow. The clean setup and 122-to-133 SQLite exercise
+both passed. Eight signed-out staging requests went to login. Staging's
+health command failed as expected for a missing backup observation.
+The production backup inventory is current at the recorded check. Restoring
+it remains unproved.
+
+**Review using synthetic records and disconnected providers.**
+
+1. At 320 pixels use Tab to open Menu, cycle forward and back, close with
+   Escape, and verify focus returns. At 390 × 844 save an empty New lead.
+   Follow all four errors. Choose two services, use arrow keys to switch
+   the primary service, then try forced colors and text zoom. Confirm
+   selection is still clear. Switch from address lookup to manual entry
+   and check that focus lands on Street address. With a screen reader
+   listen for a count, selection and a failed lookup.
+2. Repeat the [Phase 3 walkthrough](#quality-review--phase-3) with the
+   actual field phones and signing tablets, portrait and landscape.
+   For the timed trials give only the [six goals](../quality-plan.md#q13--run-employee-trials-and-browser-regression-checks)
+   and use the [trial sheet](../quality-plan.md#q13-trial-sheet). There are
+   no measured employee results yet.
+3. Have a second operator follow the [isolated exercise](../recovery-procedure.md#second-operator-exercise).
+   Verify monitoring delivery, the provider sandbox and independent access
+   review. Agree recovery limits, destination and operator with Jacob
+   before a separate drill. Reconcile the full production release gap
+   before deciding on rollout.
+
+**Decisions outstanding.** Confirm trial staffing and devices, assign the
+independent reviewer and recovery operator, then review the evidence by
+category. Keep release approval separate.
 
 ## Quality review — Phase 3
 
@@ -72,7 +121,7 @@ comparison. Do not send an invoice or agreement to a real recipient.
    follow a board exception and check period, location and permitted links.
    Refresh the second job and verify its data is unchanged.
 
-**Decision still needed.** Phase 4 begins with Q13 employee trials and
+**Follow-up.** Phase 4 covers Q13 employee trials and
 device checks. The release decision stays separate. Earlier open evidence
 including the restore drill, provider sandbox and independent review carries
 forward.
