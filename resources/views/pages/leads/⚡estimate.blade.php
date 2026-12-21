@@ -894,7 +894,12 @@ return new #[Title('Estimate')] class extends Component {
         $editable = $this->editable;
         $customer = $estimate->lead->displayName() ?? __('Lead #:id', ['id' => $leadId]);
         $title = $this->option->name === 'Option 1' ? $customer : $this->option->name;
-        $status = $estimate->proposal?->result->label() ?? __('Draft');
+        $status = $this->documentStatus;
+        $statusColor = match ($status) {
+            __('Sent') => 'bg-amber-400',
+            __('Viewed') => 'bg-slate-700',
+            default => 'bg-zinc-400',
+        };
         $preview = route('leads.estimate.present', [$leadId, $estimateId, 'appointment' => $visitId]);
         $tabs = ['estimate' => __('Estimate'), 'work-order' => __('Work Order'), 'archived' => __('Archived'), 'notes' => __('Notes')];
         $shortType = $estimate->estimate_type === \App\Enums\EstimateType::ResidentialInterior ? __('Interior') : __('Exterior');
@@ -908,7 +913,7 @@ return new #[Title('Estimate')] class extends Component {
                 @else
                     {{ $title }}
                 @endif
-                <span class="hidden size-2.5 rounded-full bg-zinc-400 lg:block" title="{{ $status }}"></span>
+                <span class="hidden size-2.5 rounded-full {{ $statusColor }} lg:block" title="{{ $status }}"></span>
             </h1>
             <p class="mt-2 text-sm font-normal text-slate-500 lg:hidden">{{ $status }} · {{ $shortType }} {{ $tabs[$tab] ?? __('Estimate') }}</p>
         </div>
@@ -1028,7 +1033,7 @@ return new #[Title('Estimate')] class extends Component {
                 <details open class="rounded-lg border border-slate-200 bg-white p-4">
                     <summary class="cursor-pointer font-semibold text-slate-800">{{ __('Details') }}</summary>
                     <dl class="mt-3 grid grid-cols-[32%_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5 text-sm">
-                        <dt>{{ __('Status') }}</dt><dd><span class="size-2.5 rounded-full bg-zinc-400"></span>{{ $status }}</dd>
+                        <dt>{{ __('Status') }}</dt><dd><span class="size-2.5 rounded-full {{ $statusColor }}"></span>{{ $status }}</dd>
                         <dt>{{ __('Type') }}</dt><dd><flux:icon.home variant="micro" />{{ $shortType }}</dd>
                         @include('partials.estimate-template-field')
                         <dt>{{ __('Presentation') }}</dt>

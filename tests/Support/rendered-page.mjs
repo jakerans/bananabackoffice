@@ -39,7 +39,7 @@ async function check(frame, scenario, fixtures) {
     await doc.fonts.ready
     assert(win.Livewire && win.Flux, 'missing page scripts')
     assert(doc.documentElement.scrollWidth <= Number(frame.width), 'page overflow')
-    if (['crew', 'activity', 'estimate', 'room', 'customer', 'create', 'send', 'media', 'template', 'preview'].includes(scenario)) {
+    if (['crew', 'activity', 'estimate', 'room', 'quantity', 'customer', 'create', 'send', 'media', 'template', 'preview'].includes(scenario)) {
         win.requestAnimationFrame = callback => win.setTimeout(() => callback(win.performance.now()), 16)
     }
     if (scenario === 'activity') {
@@ -75,7 +75,7 @@ async function check(frame, scenario, fixtures) {
         await until(() => control('editing-crew_note')?.contains(doc.activeElement), 'inline crew editor did not focus')
         return
     }
-    if (['estimate', 'room', 'customer', 'create', 'send', 'media', 'template', 'preview'].includes(scenario)) {
+    if (['estimate', 'room', 'quantity', 'customer', 'create', 'send', 'media', 'template', 'preview'].includes(scenario)) {
         win.fetch = async (_, options) => {
             const component = JSON.parse(options.body).components[0]
             const action = component.updates.estimateType === 'residential_interior' ? { method: 'interior' } : component.calls[0]
@@ -95,6 +95,14 @@ async function check(frame, scenario, fixtures) {
             assert(dialog.scrollWidth <= dialog.clientWidth, 'creation window clipped')
         } else if (scenario === 'customer') {
             assert(!control('back-to-estimate') && !control('finish-presentation'), 'staff controls in customer view')
+            const sections = control('customer-sections')
+            assert(Boolean(visible(sections)) === (Number(frame.width) >= 1350), 'wrong customer navigation')
+            if (visible(sections)) {
+                sections.querySelector('[href="#estimate-terms"]').click()
+                await until(() => sections.querySelector('[aria-current]')?.hash === '#estimate-terms', 'terms did not become current')
+                sections.querySelector('[href="#estimate"]').click()
+                await until(() => sections.querySelector('[aria-current]')?.hash === '#estimate', 'estimate did not become current')
+            }
             find('[data-test^="accept-"]').click()
             await until(() => visible(control('signature-pad')), 'accept did not open the agreement')
             assert(visible(control('signer-agrees')) && visible(control('sign-agreement')), 'missing agreement controls')
@@ -143,6 +151,22 @@ async function check(frame, scenario, fixtures) {
             await until(() => visible(control('confirm-save-estimate-template')), 'template window did not open')
             const dialog = find('dialog[open]')
             assert(dialog.innerText.includes('Edit Template') && dialog.innerText.includes('Label') && dialog.innerText.includes('Estimate Types') && dialog.scrollWidth <= dialog.clientWidth, 'template form clipped')
+        } else if (scenario === 'quantity') {
+            find('[data-test^="open-area-"]').click()
+            await until(() => visible(control('room-add-option')), 'missing optional substrate')
+            control('room-add-option').click()
+            await until(() => visible(control('surface-all-rates')), 'missing rate picker')
+            control('surface-all-rates').click()
+            const rate = () => control('surface-rate').querySelector('button')
+            await until(() => visible(rate()), 'no door rate')
+            rate().click()
+            await until(() => visible(control('rate-quantity')), 'quantity not shown')
+            await until(() => doc.activeElement === control('rate-quantity'), 'quantity not focused')
+            control('rate-quantity').value = '2'
+            control('rate-quantity').dispatchEvent(new win.Event('input', { bubbles: true }))
+            control('rate-done').click()
+            await until(() => visible(control('room-overview')) && control('room-overview').innerText.includes('Door rate'), 'doors not staged')
+            assert(control('room-overview').innerText.includes('$1,009.00'), 'option changed the base price')
         } else if (scenario === 'room') {
             find('[data-test^="open-area-"]').click()
             await until(() => visible(control('room-overview')), 'room window did not open')
@@ -329,7 +353,8 @@ async function check(frame, scenario, fixtures) {
 const root = realpathSync(tmpdir())
 const folder = mkdtempSync(join(root, 'backoffice-page-'))
 try {
-    const frames = [320, 390, 768, 1280].map(width =>
+    const widths = scenario === 'customer' ? [320, 390, 768, 1280, 1440] : [320, 390, 768, 1280]
+    const frames = widths.map(width =>
         '<iframe style="position:fixed;inset:0;border:none" width="' + width + '" height="844" srcdoc="' + page.replaceAll('&', '&amp;').replaceAll('"', '&quot;') + '"></iframe>')
     const data = JSON.stringify(fixtures).replaceAll('<', '\\u003c')
     const script = 'window.onload = async () => { try { for (const frame of document.querySelectorAll("iframe")) ' +

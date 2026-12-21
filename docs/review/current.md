@@ -120,32 +120,38 @@ they hesitate. Then check these paths on desktop and tablet.
 
 ### Evidence and open checks
 
-The desktop review includes 45 pairs of actual PaintScout v2 captures and
+The desktop review includes over 50 pairs of actual PaintScout v2 captures and
 Chrome renders of Banana's Laravel test pages with recorded Livewire
-responses at 1440 × 1100. PaintScout used an archived test draft. Banana
-used an editable test estimate. Additional Banana screens show the
-two-room template result, formatting, file audiences and delivery through
-an in-memory mailer. A synthetic customer request selected the doors,
-submitted a test signature for $1,299, and verified the invitation could
-not be reused. The resulting work order includes the doors. Banana sent
-no live email and recorded no live signature. Jacob approved a separate
-PaintScout test draft, template and single email to his inbox to compare
-the recipient view without signing. No production data, mail links or reference
-captures are part of the repository. The available reference template
-contained descriptive lines.
-The customer path follows PaintScout's published [options flow](https://www.paintscout.com/guides/post/the-power-of-offering-options)
-and [online signature flow](https://www.paintscout.com/painting-estimates).
-The exact recipient screen and a no-training trial with an experienced rep
+responses at 1440 × 1100. The first comparison uses an archived PaintScout
+test draft and an editable Banana estimate. The second uses a synthetic
+Bedroom and Hall template saved and reapplied in PaintScout with Jacob's
+approval. One test email went to Jacob from PaintScout with SMS and
+follow-ups off. The link was opened, the doors tried and removed and the
+staff status checked. The test estimate is Viewed. No one signed it.
+The review excludes the private email URL. No captures are in the repository.
+
+PaintScout listed rooms at $894 and $656. The draft initially totaled
+$1,550. Applying the template changed the displayed total to $1,459.24.
+The recipient saw $1,459.24 on first open, $1,822 after adding the doors,
+$1,550 after removing them and $1,459.24 after reload. Banana keeps
+the quoted base at $1,550 and shows $1,822 with the $272 doors. It keeps
+its existing whole-hour pricing and separates optional work from crew scope.
+PaintScout showed 4.5 hours of work and a separate options panel. Banana
+showed five hours. An isolated Banana signature for $1,822 added the
+doors to the work order and invalidated the invitation.
+PaintScout acceptance and a no-training trial with an experienced rep
 remain unverified.
 
 Chrome checks at 320, 390, 768 and 1280 px cover the workspace, room
 description reset, template picker, save dialog, options, Terms, work
 order, inline notes, upload picker, message formatting, placeholders,
-returning from Preview and opening the agreement. The screenshot review led to changes in picker sizing,
+returning from Preview and opening the agreement. At 1440 px the customer
+can also navigate directly between Estimate and Terms. The screenshot review led to changes in picker sizing,
 room focus, option navigation, inline notes, settings, calculation
 controls and the preview drawer. A guest request test adds $290 to $1,009, signs for $1,299 and blocks replay.
-Email tests used fakes and an in-memory transport. No live delivery, merge
-or deployment.
+Banana email tests used fakes and an in-memory transport. No live Banana
+delivery, merge or deployment. Sent and Viewed describe delivery of the
+current version and do not advance a sale or appointment.
 
 Banana limits sending to the lead address, with 20 MB total customer
 attachments. Attachments already delivered by email cannot be revoked.

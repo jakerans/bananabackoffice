@@ -2,10 +2,13 @@
 @use('App\Support\Pricing\EstimateText')
 <!doctype html>
 <html lang="en">
-<body style="margin:0;padding:20px 10px;background:#f7f8fa;font:15px/1.5 Arial,sans-serif;color:#2e3b51">
-<div style="margin:0 auto;max-width:680px;background:white;border:1px solid #d5d9df;border-radius:10px;padding:20px">
+<body style="margin:0;padding:20px 10px;background:#fafafa;font:15px/1.5 Arial,sans-serif;color:#2e3b51">
+<div style="margin:0 auto 28px;text-align:center">
+    <img src="{{ asset('images/banana-painting-horizontal.png') }}" alt="{{ __('Banana Painting') }}" width="284" style="max-width:80%;height:auto">
+</div>
+<div style="margin:0 auto;max-width:450px;background:white;border:1px solid #d5d9df;border-top:7px solid #ffdb00;border-bottom:7px solid #ffdb00;padding:32px 4%">
     <div style="white-space:pre-line">{{ EstimateText::html($introduction) }}</div>
-    <p style="margin:24px 0"><a style="display:inline-block;background:#0969ed;padding:12px 20px;color:white;text-decoration:none;border-radius:6px;font-weight:bold" href="{{ $link }}">{{ __('View Estimate') }}</a></p>
+    <p style="margin:32px 0;padding-bottom:30px;border-bottom:1px solid #d5d9df"><a style="display:block;text-align:center;background:#ffdb00;padding:11px 16px;color:#111;text-decoration:none;border-radius:3px;font-weight:bold" href="{{ $link }}">{{ __('View Estimate') }}</a></p>
     <p style="color:#546174;font-size:13px">{{ __('Use this private link to review your options and terms. It expires in 30 days or when the estimate changes. Please do not forward it.') }}</p>
     <div style="margin-top:24px;border-top:4px solid #ffd21f;padding:16px 0">
         <strong>{{ $company }}</strong>

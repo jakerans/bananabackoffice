@@ -10,7 +10,7 @@
     $visit = $customerView ? null : \App\Support\Sales\VisitContext::reportable($estimate->lead, $visitId, auth()->user());
 @endphp
 
-<div class="quote-preview max-[1350px]:flex max-[1350px]:h-dvh max-[1350px]:flex-col bg-white wrap-anywhere">
+<div @class(['quote-preview max-[1350px]:flex max-[1350px]:h-dvh max-[1350px]:flex-col bg-white wrap-anywhere', 'quote-recipient' => $customerView])>
     <header class="sticky top-0 z-20 border-b border-slate-200 bg-white">
         <div class="mx-auto flex min-h-[60px] max-w-[994px] items-center gap-2 px-3 py-2 lg:min-h-[74px] lg:px-5">
             <flux:modal.trigger name="preview-navigation">
@@ -28,6 +28,13 @@
                         wire:click="{{ $customerView ? 'reviewAgreement' : 'saveSelection(true)' }}" wire:loading.attr="disabled" data-test="accept-{{ $option->id }}">
                     <flux:icon.check variant="micro" class="hidden sm:block" /> {{ __('Accept Estimate') }}
                 </button>
+            @endif
+            @if ($customerView)
+                <flux:modal.trigger name="preview-navigation">
+                    <button type="button" class="hidden items-center gap-2 px-2 py-3 text-base hover:underline min-[1350px]:inline-flex">
+                        {{ __('More') }} <flux:icon.chevron-down variant="micro" />
+                    </button>
+                </flux:modal.trigger>
             @endif
         </div>
         @if ($entry['stale'] || $errors->any())
@@ -51,7 +58,16 @@
         </nav>
     </flux:modal>
 
-    <div class="mx-auto w-full max-w-[994px] px-3 pt-14 pb-24 max-[1350px]:min-h-0 max-[1350px]:flex-1 max-[1350px]:overflow-y-auto max-[1350px]:pb-6 sm:px-4 lg:px-5 lg:pt-[50px]">
+    @if ($customerView)
+        <nav class="recipient-sections" aria-label="{{ __('Estimate sections') }}" data-test="customer-sections"
+            x-data="{ terms: location.hash === '#estimate-terms' }" x-on:hashchange.window="terms = location.hash === '#estimate-terms' || location.hash.startsWith('#agreement-section-')">
+            <a href="#estimate" x-on:click.prevent="window.location.hash = $el.hash" x-bind:aria-current="terms ? null : 'location'">{{ __('Estimate') }}</a>
+            @if ($this->wording)
+                <a href="#estimate-terms" x-on:click.prevent="window.location.hash = $el.hash" x-bind:aria-current="terms ? 'location' : null">{{ __('Terms') }}</a>
+            @endif
+        </nav>
+    @endif
+    <div class="preview-content mx-auto w-full max-w-[994px] px-3 pt-14 pb-24 max-[1350px]:min-h-0 max-[1350px]:flex-1 max-[1350px]:overflow-y-auto max-[1350px]:pb-6 sm:px-4 lg:px-5 lg:pt-[50px]">
         <main class="flex min-w-0 flex-col gap-2 lg:gap-4">
             @if ($customerView && ! $this->canSign)
                 <p class="rounded-lg bg-slate-50 p-4 text-sm" role="status">{{ __('You can review options here. Reply to your estimator to confirm the final price before signing.') }}</p>

@@ -210,3 +210,16 @@
     border-radius: 4px;
 }
 .quote-customer [data-test="sign-agreement"]:hover { background: #0058d2; }
+.recipient-sections { display: none; }
+.quote-recipient { min-height: 100dvh; background: var(--quote-backdrop); }
+.quote-recipient #estimate-terms { background: white; border-radius: 8px; }
+@media (min-width: 1350px) {
+    .quote-recipient > header > div:first-child { max-width: none; min-height: 66px; padding-inline: 24px; gap: 16px; }
+    .quote-recipient [data-test="preview-menu"] { display: none; }
+    .quote-recipient [role="status"] { display: flex; align-items: center; gap: 12px; font-size: 18px; }
+    .recipient-sections { position: fixed; top: 82px; left: calc(50% - 570px); display: grid; width: 170px; font-size: 16px; }
+    .recipient-sections a { padding: 10px 16px; color: var(--quote-muted); border-radius: 6px; }
+    .recipient-sections a:hover { background: var(--quote-pale); }
+    .recipient-sections a[aria-current] { color: var(--quote-ink); font-weight: 600; }
+    .quote-recipient .preview-content { margin-inline: calc(50% - 390px) 0; padding-top: 16px; }
+}

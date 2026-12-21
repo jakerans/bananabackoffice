@@ -15,6 +15,7 @@ use App\Models\EstimateTemplate;
 use App\Models\Location;
 use App\Models\PriceBook;
 use App\Models\ProductionRate;
+use App\Models\RateCategory;
 use App\Models\User;
 use App\Support\Access\CurrentLocation;
 use App\Support\Pricing\PaintSnapshot;
@@ -125,7 +126,10 @@ test('the estimating workspace opens the optional item chooser and a homeowner c
     $lead = bookableLead($location);
     bookAppointment($lead, $rep, $manager);
     $book = PriceBook::factory()->create();
-    ProductionRate::factory()->create(['price_book_id' => $book->id]);
+    $doors = ProductionRate::factory()->create([
+        'price_book_id' => $book->id, 'measure' => RateMeasure::Count, 'name' => 'Door rate',
+        'rate_category_id' => RateCategory::factory()->create(['price_book_id' => $book->id])->id,
+    ]);
     EstimateTemplate::factory()->create([
         'location_id' => $location->id, 'price_book_id' => $book->id, 'created_by' => $rep->id,
         'name' => 'Bedrooms and hallway',
@@ -179,6 +183,12 @@ test('the estimating workspace opens the optional item chooser and a homeowner c
     $editRoomDetails = sendLivewireAction(json_decode($editArea['components'][0]['snapshot'], true), 'editRoomDetails')->assertOk()->json();
     $this->flushHeaders();
     checkRenderedPage($this->chrome, 'room', $html, compact('editArea', 'editRoomDetails'));
+
+    $addRoomSurface = sendLivewireAction(json_decode($editArea['components'][0]['snapshot'], true), 'addRoomSurface', [true])->assertOk()->json();
+    $selectSurfaceRate = sendLivewireAction(json_decode($addRoomSurface['components'][0]['snapshot'], true), 'selectSurfaceRate', [$doors->id])->assertOk()->json();
+    $stageRoomSurface = sendLivewireAction(json_decode($selectSurfaceRate['components'][0]['snapshot'], true), 'stageRoomSurface', [], ['surfaceForm.quantity' => '2'])->assertOk()->json();
+    $this->flushHeaders();
+    checkRenderedPage($this->chrome, 'quantity', $html, compact('editArea', 'addRoomSurface', 'selectSurfaceRate', 'stageRoomSurface'));
 
     $notes = $this->get(route('leads.estimate', [$lead, $estimate, 'view' => 'notes']))->assertOk()->getContent();
     checkRenderedPage($this->chrome, 'notes', $notes);

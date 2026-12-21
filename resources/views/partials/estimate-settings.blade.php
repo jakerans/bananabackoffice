@@ -49,7 +49,7 @@
                             <span>{{ $this->option->estimate_template_id ? __('Applied') : __('None') }}</span>
                         @endif
                     </div>
-                    <div><span>{{ __('Status') }}</span><span class="estimate-setting-value"><span class="size-2.5 rounded-full bg-zinc-400"></span>{{ $status }}</span></div>
+                    <div><span>{{ __('Status') }}</span><span class="estimate-setting-value"><span class="size-2.5 rounded-full {{ $statusColor }}"></span>{{ $status }}</span></div>
                     <div>
                         <span>{{ __('Estimate Name') }}</span>
                         @if ($editable)

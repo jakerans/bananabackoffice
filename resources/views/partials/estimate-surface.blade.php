@@ -28,7 +28,7 @@
         'rates' => $group->rates->map(function ($rate) use ($rateUnit) {
             $value = Decimal::plain($rate->values()[$rate->uses_coats ? $rate->default_coats - 1 : 0] ?? null);
 
-            return ['id' => $rate->id, 'name' => $rate->name, 'value' => $value === null ? '' : $value.' '.$rateUnit($rate)];
+            return ['id' => $rate->id, 'name' => $rate->name, 'counted' => $rate->measure === RateMeasure::Count, 'value' => $value === null ? '' : $value.' '.$rateUnit($rate)];
         }),
     ]);
 @endphp
@@ -42,7 +42,7 @@
         matches(text) { return text.toLowerCase().includes(this.query.trim().toLowerCase()) },
         get categories() { return this.groups.filter(g => this.matches(g.name) || g.rates.some(r => this.matches(r.name))) },
         get rates() {
-            if (this.page !== 'rates') return []
+            if (!['rates', 'quantity'].includes(this.page)) return []
             return (this.group?.rates ?? this.groups.flatMap(g => g.rates)).filter(r => this.matches(r.name + ' ' + r.value))
         },
         browse(group = null) {
@@ -62,21 +62,29 @@
         },
         back() {
             this.query = ''
-            if (this.page === 'rates') this.step = 'categories'
+            if (this.page === 'quantity') this.step = 'rates'
+            else if (this.page === 'rates') this.step = 'categories'
             else if (this.changing) this.step = 'details'
             else this.surfaceDialog.close()
         },
-        async selectRate(id) {
+        async selectRate(rate) {
             if (this.selecting) return
             const dialog = this.surfaceDialog
             this.selecting = true
             try {
-                if (this.$wire.surfaceForm.production_rate_id != id) await this.$wire.selectSurfaceRate(id)
+                if (this.$wire.surfaceForm.production_rate_id != rate.id) await this.$wire.selectSurfaceRate(rate.id)
             } finally {
                 this.selecting = false
             }
             if (!dialog.open || !this.$wire.surfaceForm.production_rate_id) return
             this.query = ''
+            if (rate.counted && this.$wire.stagingSurface && this.$wire.roomIndex === null) {
+                this.step = 'quantity'
+                this.$nextTick(() => requestAnimationFrame(() => {
+                    if (dialog.open && this.page === 'quantity') dialog.querySelector('[data-test=rate-quantity]').focus()
+                }))
+                return
+            }
             this.step = 'details'
             this.$nextTick(() => {
                 dialog.querySelector('.substrate-fields').scrollTop = 0
@@ -96,7 +104,7 @@
             </flux:modal.close>
         </header>
         <div class="px-4 pt-6 pb-10">
-            <div class="mb-[17px] flex items-center gap-4">
+            <div x-show="page !== 'quantity'" class="mb-[17px] flex items-center gap-4">
                 <label class="relative min-w-0 flex-1">
                     <flux:icon.magnifying-glass class="absolute top-2 left-2 size-5" />
                     <input type="search" x-model="query" data-test="surface-search" class="substrate-control ps-[45px]!"
@@ -104,6 +112,16 @@
                         aria-label="{{ __('Search surface categories and rates') }}">
                 </label>
                 <button type="button" class="substrate-outline" x-on:click="browse()" data-test="surface-all-rates">{{ __('All Rates') }}</button>
+            </div>
+            <div x-show="page === 'quantity'" class="mb-5" x-cloak>
+                <label class="substrate-field">
+                    {{ __('Quantity') }}
+                    <input class="substrate-control" data-test="rate-quantity" inputmode="decimal"
+                        wire:model="surfaceForm.quantity" x-on:keydown.enter.prevent="$refs.done.click()">
+                </label>
+                @if ($errors->has('surfaceForm.*'))
+                    <div role="alert" class="text-sm text-red-700">{{ $errors->first('surfaceForm.*') }}</div>
+                @endif
             </div>
             <div x-show="page === 'categories'" data-test="surface-category">
                 <h3 class="mb-2">{{ __('Substrate Category') }}</h3>
@@ -114,11 +132,12 @@
                 </div>
                 <p x-show="!categories.length">{{ $groups->isEmpty() ? __('No rates are available for this estimate type.') : __('No matching rates.') }}</p>
             </div>
-            <div x-show="page === 'rates'" data-test="surface-rate">
+            <div x-show="page === 'rates' || page === 'quantity'" data-test="surface-rate">
                 <h3 class="mb-2">{{ __('Rate') }}</h3>
                 <div class="grid items-start gap-2 sm:grid-cols-2">
                     <template x-for="rate in rates" x-bind:key="rate.id">
-                        <button type="button" class="quote-choice" x-on:click="selectRate(rate.id)" x-bind:disabled="selecting">
+                        <button type="button" class="quote-choice" x-on:click="selectRate(rate)" x-bind:disabled="selecting"
+                            x-bind:aria-pressed="page === 'quantity' && $wire.surfaceForm.production_rate_id == rate.id">
                             <span><span x-text="rate.name"></span><span class="block text-(--quote-muted)" x-text="rate.value"></span></span>
                         </button>
                     </template>
@@ -132,6 +151,8 @@
         </div>
         <div class="quote-footer">
             <button type="button" class="px-3 py-2" x-on:click="back()" data-test="surface-picker-back">{{ __('Back') }}</button>
+            <button type="button" x-show="page === 'quantity'" x-ref="done" x-cloak x-bind:disabled="selecting"
+                wire:click="stageRoomSurface" wire:loading.attr="disabled" class="substrate-confirm" data-test="rate-done">{{ __('Done') }}</button>
         </div>
     </div>
 

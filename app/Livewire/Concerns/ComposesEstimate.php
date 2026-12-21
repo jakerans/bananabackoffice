@@ -17,9 +17,12 @@ use Livewire\Attributes\Locked;
 /**
  * @property-read Estimate $estimate
  * @property-read EstimateOption $option
+ * @property-read Collection<int, EstimateEmail> $emailHistory
  */
 trait ComposesEstimate
 {
+    private const int EMAIL_HISTORY_LIMIT = 5;
+
     /** @var array{version: string, address: string, option: int, id: string}|null */
     #[Locked]
     public ?array $emailReview = null;
@@ -32,7 +35,27 @@ trait ComposesEstimate
     #[Computed]
     public function emailHistory(): Collection
     {
-        return EstimateEmail::query()->with('sender')->where('estimate_id', $this->estimate->id)->latest('id')->limit(5)->get();
+        return EstimateEmail::query()->with('sender')->where('estimate_id', $this->estimate->id)->latest('id')->limit(self::EMAIL_HISTORY_LIMIT)->get();
+    }
+
+    /** Only show delivery status for the current version of an unpresented estimate. */
+    #[Computed]
+    public function documentStatus(): string
+    {
+        if ($this->estimate->proposal !== null) {
+            return $this->estimate->proposal->result->label();
+        }
+
+        $sent = $this->emailHistory->first(fn (EstimateEmail $email): bool => $email->outcome === AgreementEmailOutcome::Sent);
+        if (! $sent && $this->emailHistory->count() === self::EMAIL_HISTORY_LIMIT) {
+            $sent = EstimateEmail::query()->where('estimate_id', $this->estimate->id)
+                ->where('outcome', AgreementEmailOutcome::Sent)->latest('id')->first();
+        }
+        if (! $sent || $sent->version !== EmailEstimate::version($this->estimate, $this->option)) {
+            return __('Draft');
+        }
+
+        return $sent->opened_at ? __('Viewed') : __('Sent');
     }
 
     /** @return array<string, string> */
@@ -82,7 +105,7 @@ trait ComposesEstimate
         $result = $send->handle($this->estimate, $review['option'], $review['version'],
             $this->estimateSubject, $this->estimateMessage, $this->user());
 
-        unset($this->emailHistory);
+        unset($this->emailHistory, $this->documentStatus);
         if ($result->outcome !== AgreementEmailOutcome::Sent) {
             $this->addError('delivery', $result->status());
 

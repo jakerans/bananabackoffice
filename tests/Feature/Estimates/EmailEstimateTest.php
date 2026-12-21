@@ -178,12 +178,18 @@ test('an emailed link lets a guest try options and sign the reviewed amount once
 
 test('the emailed view never makes a booked visit run or lets a guest skip review', function () {
     $delivery = ($this->send)();
+    ($this->page)()->assertSet('documentStatus', 'Sent');
+    auth()->logout();
     $response = $this->get($delivery->customerUrl())->assertOk()->assertDontSee('Accept Estimate');
     $snapshot = Utils::extractAttributeDataFromHtml($response->getContent(), 'wire:snapshot');
     sendLivewireAction($snapshot, 'reviewAgreement')->assertForbidden();
     sendLivewireAction($snapshot, 'sign', [[]])->assertForbidden();
     expect($this->params['lead']->standingAppointment())->not->toBeNull()
         ->and(Agreement::count())->toBe(0);
+    $this->flushHeaders();
+    ($this->page)()->assertSet('documentStatus', 'Viewed');
+    $this->doors->forceFill(['scope_status' => 'added'])->save();
+    ($this->page)()->assertSet('documentStatus', 'Draft');
 });
 
 test('an unsigned, replaced or expired invitation cannot expose the estimate', function () {

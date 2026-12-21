@@ -42,7 +42,7 @@
         <div class="sm:text-end">
             <h2 class="text-lg font-medium">{{ __('Estimate') }}</h2>
             <p class="mt-1 text-slate-500">{{ __('ID :id', ['id' => $estimate->id]) }}</p>
-            <span class="mt-2 inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs"><span class="size-1.5 rounded-full bg-slate-400"></span>{{ $status }}</span>
+            <span class="mt-2 inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs"><span class="size-1.5 rounded-full {{ $statusColor }}"></span>{{ $status }}</span>
         </div>
     </header>
     <dl class="quote-contact">
