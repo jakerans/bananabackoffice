@@ -62,7 +62,8 @@ trait SwapsEstimateProducts
     public function chooseSwapSource(int $index, string $value): void
     {
         $this->authorize('update', $this->estimate);
-        abort_unless($this->swapReview !== null && array_key_exists($index, $this->swapSources), 404);
+        abort_unless($this->swapReview !== null && array_key_exists($index, $this->swapSources)
+            && array_key_exists($index, $this->swapReplacements), 404);
         $id = $value === '' ? null : (int) $value;
         abort_if($id !== null && ! isset($this->swapReview['sources'][$id]), 404);
         if ($id !== null && in_array($id, $this->swapSources, true) && $this->swapSources[$index] !== $id) {
