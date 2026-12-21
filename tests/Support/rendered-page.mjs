@@ -119,6 +119,25 @@ async function check(frame, scenario, fixtures) {
             await until(() => visible(control('line-item-template')), 'missing line templates')
             control('line-item-template').querySelector('button').click()
             await until(() => visible(control('line-item-name')), 'missing new line form')
+            control('line-item-cost').click()
+            await until(() => visible(control('line-item-hours')), 'missing hours')
+            const hours = control('line-item-hours')
+            hours.value = '1'
+            hours.dispatchEvent(new win.Event('input', { bubbles: true }))
+            await until(() => control('line-item-total').innerText === '50.00', 'hourly price did not update')
+            assert(control('line-item-price-preview').innerText === '$50.00', 'line heading lost the hourly price')
+            control('line-mode-quantity').click()
+            for (const [name, value] of [['quantity', '2'], ['price-each', '14.25']]) {
+                const field = control('line-item-' + name)
+                field.value = value
+                field.dispatchEvent(new win.Event('input', { bubbles: true }))
+            }
+            await until(() => control('line-item-price-preview').innerText === '$29.00', 'quantity did not round up')
+            control('line-mode-price').click()
+            const price = control('line-item-price')
+            price.value = '10'
+            price.dispatchEvent(new win.Event('input', { bubbles: true }))
+            await until(() => control('line-item-price-preview').innerText === '$10.00', 'custom price did not replace quantity')
             control('line-item-notes').click()
             await until(() => find('#line-item-notes [contenteditable]') === doc.activeElement, 'crew note did not focus')
             control('line-item-media').click()

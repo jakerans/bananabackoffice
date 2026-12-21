@@ -4,16 +4,16 @@
         query: '',
         cost: false, notes: false,
         get showPicker() { return this.choosing ?? !($wire.lineItemForm.id || $wire.lineItemForm.line_item_template_id) },
-        get linePrice() {
-            const item = $wire.lineItemForm
+        linePrice(item, defaultRate, currency = false) {
             const hourly = item.pricing === 'hours'
-            const units = (hourly ? item.hours : item.quantity)?.trim()
-            const rate = hourly ? item.hourly_rate?.trim() || $refs.rate.placeholder : item.price_each?.trim()
+            const fixed = item.pricing === 'price'
+            const units = fixed ? '1' : (hourly ? item.hours : item.quantity)?.trim()
+            const rate = fixed ? item.price?.trim() : hourly ? item.hourly_rate?.trim() || defaultRate : item.price_each?.trim()
             if (!/^(?:\d{1,6}(?:\.\d{1,2})?|\.\d{1,2})$/.test(units)
                 || !/^\$?(?:\d{1,9}|[1-9]\d{0,2}(?:,\d{3}){1,2})(?:\.\d{1,2})?$/.test(rate)) return ''
             const dollars = Number(rate.replace(/[$,]/g, ''))
             if ((hourly && !dollars) || dollars > 10000000) return ''
-            return Math.ceil(Number(units) * dollars).toLocaleString('en-US', { minimumFractionDigits: 2 })
+            return (currency ? '$' : '') + Math.ceil(Number(units) * dollars).toLocaleString('en-US', { minimumFractionDigits: 2 })
         }
     }"
     x-on:close="choosing = null; query = ''; cost = notes = false; if ($wire.lineContext) $wire.cancelLineItem()">
@@ -28,7 +28,15 @@
     <form wire:submit="saveLineItem" x-bind:hidden="showPicker" x-bind:class="{ 'quote-wide': !showPicker }" x-cloak
         x-effect="if (!showPicker && !notes && !cost) $nextTick(() => $refs.lineName.focus()); else if (showPicker) cost = notes = false"
         data-test="line-item-details">
-        <h2 class="quote-heading flex min-h-[73px]! items-center">{{ $lineItemForm['id'] === null ? __('Add Line Item') : __('Edit Line Item') }}</h2>
+        <h2 class="quote-heading flex min-h-[73px]! flex-wrap items-center justify-between gap-2">
+            {{ $lineItemForm['id'] === null ? __('Add Line Item') : __('Edit Line Item') }}
+            <span class="text-end text-lg" x-show="cost" x-cloak>
+                <span class="block" data-test="line-item-price-preview"
+                    x-text="linePrice($wire.lineItemForm, '{{ $this->estimate->hourly_rate_cents / 100 }}', true)"></span>
+                <small class="font-normal" x-show="$wire.lineItemForm.pricing === 'hours' && $wire.lineItemForm.hours"
+                    x-text="$wire.lineItemForm.hours + ' hr'"></small>
+            </span>
+        </h2>
         <div class="quote-content">
             <label class="block text-xs font-medium">
                 {{ __('Name') }}
@@ -77,7 +85,7 @@
                     </div>
                     <div x-show="$wire.lineItemForm.pricing === 'hours'">
                         <label>{{ __('Hourly Rate ($/HR)') }}
-                            <input wire:model="lineItemForm.hourly_rate" inputmode="decimal" x-ref="rate" data-test="line-item-rate"
+                            <input wire:model="lineItemForm.hourly_rate" inputmode="decimal" data-test="line-item-rate"
                                 placeholder="{{ \App\Support\Pricing\Decimal::plain(number_format($this->estimate->hourly_rate_cents / 100, 2, '.', '')) }}"
                                 class="placeholder:text-(--quote-ink) read-only:bg-slate-50" @readonly(! $this->rateEditable)>
                         </label>
@@ -92,7 +100,8 @@
                     </div>
                     <label x-show="$wire.lineItemForm.pricing !== 'price'">{{ __('Price ($)') }}
                         <output class="mt-1.5 block min-h-[38px] rounded border border-(--quote-border) bg-[#e8ebef] px-2 py-1.5 text-base font-normal tabular-nums wrap-anywhere"
-                            title="{{ __('Line item prices round up to the next whole dollar.') }}" data-test="line-item-total" x-text="linePrice"></output>
+                            title="{{ __('Line item prices round up to the next whole dollar.') }}" data-test="line-item-total"
+                            x-text="linePrice($wire.lineItemForm, '{{ $this->estimate->hourly_rate_cents / 100 }}')"></output>
                     </label>
                     <div x-show="$wire.lineItemForm.pricing === 'quantity'" class="sm:mt-3">
                         <label>{{ __('Hours Each') }}<input wire:model="lineItemForm.hours_each" inputmode="decimal" data-test="line-item-hours-each"></label>

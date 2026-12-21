@@ -19,6 +19,10 @@ could discard new choices or put archived work back into totals.
 
 ### What changed
 
+The line item header and price preview update as the rep enters hours,
+quantity or a custom amount. Hourly pricing uses the estimate rate when
+the override is empty. Browser checks cover all three modes.
+
 The estimate opens in a document workspace with a right Details panel.
 On a tablet, a document menu replaces the tabs. Reps can edit rooms in a
 single window and use separate Estimate and Options tables. Changes stay
@@ -157,7 +161,7 @@ they hesitate. Then check these paths on desktop and tablet.
 
 ### Evidence and open checks
 
-The desktop review includes 67 pairs of actual PaintScout v2 captures and
+The desktop review includes 71 pairs of actual PaintScout v2 captures and
 Chrome renders of Banana's Laravel test pages with recorded Livewire
 responses at 1440 × 1100. The first comparison uses an archived PaintScout
 test draft and an editable Banana estimate. The second uses a synthetic
@@ -203,6 +207,21 @@ the agreement wording, template safeguards, file limits, staff access and
 the sold-job requirement for billing. Exact parity and unaided use remain
 unverified. No new live messages or account changes were required for the
 latest review.
+
+### Decision needed for the separate line Materials table
+
+In PaintScout, one hour at $196 plus half a gallon at $187 showed
+$290. A second half gallon at $219 changed the header to $399, while
+the individual rows showed $94 and $110. The unrounded paint costs
+are $93.50 and $109.50. Switching to Custom and entering $100 left
+$399 in the PaintScout header. This was an unsaved test. We did not change
+the stored estimate to verify how the final invoice rounds.
+
+Should the new line Materials table round the combined cost as the
+PaintScout header did ($399), or sum the displayed whole-dollar costs
+as Banana does on substrates ($400)? The separate table is pending this
+decision. Line uploads, notes and the existing pricing modes work
+independently of it.
 
 ## Quality review — Phase 4
 
