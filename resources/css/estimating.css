@@ -88,6 +88,32 @@
 .quote-box > header.quote-included { background: var(--quote-ink); color: white; }
 .quote-add { width: 100%; min-height: 48px; display: flex; align-items: center; justify-content: center; border-radius: 10px; gap: 4px; border: 1px dashed var(--quote-border); color: var(--quote-blue); margin-top: 4px; font-size: 15px; font-weight: 500; }
 .quote-add:hover { background: #f1f7ff; border-color: var(--quote-blue); }
+.quote-selection {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 40;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: clamp(6px, 2vw, 32px);
+    min-height: 60px;
+    padding: 6px 12px calc(6px + env(safe-area-inset-bottom));
+    color: white;
+    background: var(--quote-blue);
+    font-weight: 500;
+}
+.quote-selection button {
+    display: flex;
+    align-items: center;
+    flex: none;
+    gap: 8px;
+    padding: 12px clamp(6px, 1.2vw, 18px);
+    border-radius: 5px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.quote-selection button:is(:hover, :focus-visible) { background: #0556c8; outline-offset: -2px; }
+.estimate-shell #main-content:has(input[wire\:model="selectedWork"]:checked) { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
 .quote-sum { max-width: 360px; padding: 6px; margin: 20px 0 36px auto; border: 1px solid var(--quote-border); border-radius: 14px; box-shadow: 0 10px 20px #2e3b510c; font-variant-numeric: tabular-nums; }
 .quote-sum > div { display: flex; justify-content: space-between; gap: 16px; padding: 12px 14px; align-items: center; }
 .quote-sum > div:last-child { margin-top: 10px; background: var(--quote-pale); border-radius: 9px; font-weight: 500; }

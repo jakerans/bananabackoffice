@@ -71,6 +71,10 @@ body:has(dialog[open]:is([data-modal="estimate-surface"], [data-modal="estimate-
 output.substrate-control { overflow: hidden; white-space: nowrap; }
 .substrate-check { display: flex; align-items: center; align-self: end; gap: 12px; min-height: 40px; font-size: 16px; }
 .substrate-check input { width: 18px; height: 18px; accent-color: var(--quote-blue); }
+.substrate-formula { display: flex; flex-wrap: wrap; align-items: start; justify-content: center; gap: 12px; font-size: 16px; line-height: 1.5; }
+.substrate-formula > div { color: var(--quote-blue); }
+.substrate-formula b { display: block; margin-bottom: 4px; padding-inline: 16px; border-radius: 20px; color: white; background: var(--quote-blue); font-weight: 500; }
+.substrate-formula > div:last-child b { background: #dce1e9; color: var(--quote-ink); }
 @media (forced-colors: none) {
     .substrate-check input:not(:checked) { appearance: none; border-radius: 2px; background: #c4ccd9; }
     .substrate-check input:focus-visible { outline: 2px solid var(--quote-blue); outline-offset: 2px; }

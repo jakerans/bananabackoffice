@@ -92,12 +92,30 @@
             @endif
         </div>
         @if ($editable)
-            <div x-cloak x-show="$wire.selectedWork.length" class="sticky top-1 z-10 lg:top-[106px] flex flex-wrap items-center gap-2 rounded-lg bg-slate-100 p-2">
-                <span class="me-auto px-2"><span x-text="$wire.selectedWork.length"></span> {{ __('selected') }}</span>
-                @foreach (['included' => __('Move to Estimate'), 'optional' => __('Make Option'), 'added' => __('Move to Added Options'), 'archived' => __('Archive')] as $action => $label)
-                    <flux:button size="sm" wire:key="bulk-{{ $action }}" wire:click="moveWork('{{ $action }}')">{{ $label }}</flux:button>
-                @endforeach
-                <flux:button variant="ghost" size="sm" x-on:click="$wire.selectedWork = []">{{ __('Clear') }}</flux:button>
+            @php($optionalKeys = collect($sections['optional'])->collapse()->map(fn ($row) => $row['part']->scopeKey())->values()->all())
+            <div x-cloak x-show="$wire.selectedWork.length" class="quote-selection" role="group" aria-label="{{ __('Selected work') }}" data-test="selection-bar"
+                wire:key="selection-bar-{{ md5(implode(',', $optionalKeys)) }}"
+                x-data="{
+                    options: @js($optionalKeys),
+                    get onlyOptions() { return this.$wire.selectedWork.every(key => this.options.includes(key)) },
+                    removeSelected() {
+                        const [kind, id] = this.$wire.selectedWork[0].split(':')
+                        this.$wire.confirmRemove(kind === 'item' ? 'line-item' : kind, Number(id))
+                    }
+                }">
+                <span class="shrink-0" aria-live="polite">
+                    <span x-text="$wire.selectedWork.length"></span>
+                    <span x-text="$wire.selectedWork.length === 1 ? @js(__('Item')) : @js(__('Items'))"></span><br>{{ __('selected') }}
+                </span>
+                <div class="flex min-w-0 gap-1 overflow-x-auto">
+                    <button type="button" x-show="$wire.selectedWork.length === 1" x-on:click="$wire.duplicateWork($wire.selectedWork[0])"><flux:icon.document-duplicate variant="micro" />{{ __('Copy') }}</button>
+                    <button type="button" wire:click="moveWork('included')"><flux:icon.plus variant="micro" />{{ __('Move to Estimate') }}</button>
+                    <button type="button" wire:click="moveWork('optional')" x-show="!onlyOptions"><flux:icon.plus variant="micro" />{{ __('Make Option') }}</button>
+                    <button type="button" wire:click="moveWork('added')"><flux:icon.plus variant="micro" />{{ __('Move to Added Options') }}</button>
+                    <button type="button" wire:click="moveWork('archived')"><flux:icon.archive-box variant="micro" />{{ __('Archive') }}</button>
+                    <button type="button" x-show="$wire.selectedWork.length === 1" x-on:click="removeSelected"><flux:icon.trash variant="micro" />{{ __('Delete') }}</button>
+                </div>
+                <button type="button" x-on:click="$wire.selectedWork = []" data-test="deselect-work">{{ __('Deselect All') }}</button>
             </div>
         @endif
         <section class="quote-box" data-test="included-work">
@@ -157,7 +175,7 @@
             </div>
         </section>
         @if ($editable)
-            <button type="button" wire:click="chooseItem(true)" x-on:click="optionsVisible = true" class="quote-add" data-test="add-option">
+            <button type="button" wire:click="chooseItem(true)" x-show="optionsVisible || @js(empty($sections['optional']))" x-on:click="optionsVisible = true" class="quote-add" data-test="add-option">
                 <flux:icon.plus variant="mini" />{{ __('Add Option') }}
             </button>
         @endif

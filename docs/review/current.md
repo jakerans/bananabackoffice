@@ -107,9 +107,11 @@ they hesitate. Then check these paths on desktop and tablet.
     Open Add Notes, enter distinct Client Note and Crew Note text and
     confirm. Check that Cancel drops the edits and Done keeps them.
     Select all options and verify included work remains unselected.
-    Hide and Show collapse and restore the editor rows without changing
-    the customer scope. Show Formula separates the calculated labor
-    cost from paint and shows the combined amount.
+    Verify the blue bar at the bottom offers actions for the selected
+    work. Deselect All clears the checkboxes. Hide and Show collapse and
+    restore both the rows and Add Option without changing customer scope.
+    Show Formula labels the quantity, rate and labor and separates paint
+    from the labor total.
 12. Choose Line Item → Custom Item → Hours/Cost. Test the three pricing
     modes and Hidden On Work Order. Check the customer price, crew hours
     and Production scope. Add Crew Note on the work order, type and click
@@ -118,15 +120,17 @@ they hesitate. Then check these paths on desktop and tablet.
 
 ### Evidence and open checks
 
-The desktop review has 42 pairs of actual PaintScout v2 captures and
+The desktop review includes 45 pairs of actual PaintScout v2 captures and
 Chrome renders of Banana's Laravel test pages with recorded Livewire
 responses at 1440 × 1100. PaintScout used an archived test draft. Banana
 used an editable test estimate. Additional Banana screens show the
 two-room template result, formatting, file audiences and delivery through
 an in-memory mailer. A synthetic customer request selected the doors,
 submitted a test signature for $1,299, and verified the invitation could
-not be reused. The resulting work order includes the doors. No live quote
-was saved, signed or sent. No production data, mail links or reference
+not be reused. The resulting work order includes the doors. Banana sent
+no live email and recorded no live signature. Jacob approved a separate
+PaintScout test draft, template and single email to his inbox to compare
+the recipient view without signing. No production data, mail links or reference
 captures are part of the repository. The available reference template
 contained descriptive lines.
 The customer path follows PaintScout's published [options flow](https://www.paintscout.com/guides/post/the-power-of-offering-options)

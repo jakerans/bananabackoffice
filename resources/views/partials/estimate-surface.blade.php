@@ -217,19 +217,32 @@
                             <input type="checkbox" x-model="formula" data-test="surface-formula"> {{ __('Show Formula') }}
                         </label>
                     </div>
-                    <div x-show="formula" x-cloak class="mt-4 rounded bg-(--quote-backdrop) p-3" data-test="surface-calculation">
+                    <div x-show="formula" x-cloak class="mt-6 text-center" data-test="surface-calculation">
                         @if (! $preview)
                             {{ __('Enter a valid quantity and hours to see the calculation.') }}
                         @elseif ($unitPrice)
                             {{ EstimateWorkOrder::quantity($preview->amount) }} × {{ '$'.$value }} = {{ Money::format($preview->totalCents(), true) }}
                         @else
-                            @if ($workRate->calculation !== RateCalculation::FixedHours && (float) $value > 0)
-                                {{ EstimateWorkOrder::quantity($preview->amount) }} {{ $counted || $workRate->calculation === RateCalculation::HoursPerUnit ? '×' : '÷' }} {{ $value }}
-                                {{ __('rounded up to') }} {{ $preview->hours }} {{ __('hr') }}<br>
-                            @endif
-                            ({{ $preview->hours }} + {{ $preview->prepHours }}) {{ __('hr') }} × {{ Money::format($hourly, true) }} = {{ Money::format($preview->workCents, true) }}
+                            <div class="substrate-formula">
+                                <span>(</span>
+                                @if ($workRate->calculation !== RateCalculation::FixedHours && (float) $value > 0)
+                                    <div><b>{{ EstimateWorkOrder::quantity($preview->amount) }}</b>{{ __('Room') }}<br>({{ $counted ? __('items') : $workRate->measure->unit() }})</div>
+                                    <span>{{ $counted || $workRate->calculation === RateCalculation::HoursPerUnit ? '×' : '÷' }}</span>
+                                    <div><b>{{ $value }}</b>{{ __('Rate') }}<br>({{ $rateUnit($workRate) }})</div>
+                                    <span title="{{ __('Rounded up to the next whole hour') }}">=</span>
+                                @endif
+                                <div><b>{{ $preview->hours }}</b>{{ __('Labor') }}<br>{{ __('(hr)') }}</div>
+                                @if ($preview->prepHours)
+                                    <span>+</span>
+                                    <div><b>{{ $preview->prepHours }}</b>{{ __('Prep') }}<br>{{ __('(hr)') }}</div>
+                                @endif
+                                <span>)</span><span>×</span>
+                                <div><b>{{ number_format($hourly / 100, 2) }}</b>{{ __('Hourly') }}<br>{{ __('($/hr)') }}</div>
+                                <span>=</span>
+                                <div><b>{{ number_format($preview->workCents / 100, 2) }}</b></div>
+                            </div>
                             @if ($preview->materialsCents)
-                                <br>{{ __('With products') }} {{ Money::format($preview->workCents, true) }} + {{ Money::format($preview->materialsCents, true) }} = {{ Money::format($preview->totalCents(), true) }}
+                                <p class="mt-2 text-xs text-slate-600">{{ __('With products') }} {{ Money::format($preview->workCents, true) }} + {{ Money::format($preview->materialsCents, true) }} = {{ Money::format($preview->totalCents(), true) }}</p>
                             @endif
                         @endif
                     </div>

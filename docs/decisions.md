@@ -5262,6 +5262,12 @@ post-signature experience still need a controlled comparison. This visual
 review does not authorize external email, signatures or a production
 deployment.
 
+Jacob subsequently authorized a clearly labelled synthetic two-room
+estimate and template for the ABQ PaintScout test contact and one test
+email to his own inbox for comparison. Keep SMS and follow-ups off.
+Stop before accepting or signing. This does not change Banana's delivery
+permissions.
+
 ## Future decisions already constrained by the brief
 
 - New estimates have one base scope and any number of selectable extras.
