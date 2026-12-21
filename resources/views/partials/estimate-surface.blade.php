@@ -211,7 +211,7 @@
                     <div class="substrate-grid mt-[18px]">
                         <label class="substrate-field col-span-2">
                             {{ __('Calculated Price ($)') }}
-                            <output class="substrate-control" data-test="surface-price">{{ $preview ? number_format($preview->totalCents() / 100, 2) : '—' }}</output>
+                            <output class="substrate-control" data-test="surface-price">{{ $preview ? number_format($preview->workCents / 100, 2) : '—' }}</output>
                         </label>
                         <label class="substrate-check col-span-2">
                             <input type="checkbox" x-model="formula" data-test="surface-formula"> {{ __('Show Formula') }}
@@ -227,7 +227,10 @@
                                 {{ EstimateWorkOrder::quantity($preview->amount) }} {{ $counted || $workRate->calculation === RateCalculation::HoursPerUnit ? '×' : '÷' }} {{ $value }}
                                 {{ __('rounded up to') }} {{ $preview->hours }} {{ __('hr') }}<br>
                             @endif
-                            ({{ $preview->hours }} + {{ $preview->prepHours }}) {{ __('hr') }} × {{ Money::format($hourly, true) }} + {{ Money::format($preview->materialsCents, true) }} = {{ Money::format($preview->totalCents(), true) }}
+                            ({{ $preview->hours }} + {{ $preview->prepHours }}) {{ __('hr') }} × {{ Money::format($hourly, true) }} = {{ Money::format($preview->workCents, true) }}
+                            @if ($preview->materialsCents)
+                                <br>{{ __('With products') }} {{ Money::format($preview->workCents, true) }} + {{ Money::format($preview->materialsCents, true) }} = {{ Money::format($preview->totalCents(), true) }}
+                            @endif
                         @endif
                     </div>
                     <flux:error name="surfaceForm.production_rate_id" />

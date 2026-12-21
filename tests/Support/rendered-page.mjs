@@ -181,6 +181,16 @@ async function check(frame, scenario, fixtures) {
                 details.click()
                 await until(() => !visible(find('#estimate-details')), 'details did not close')
             }
+            const optional = find('[data-test="estimate-extras"] input[value]')
+            control('select-optional').click()
+            await until(() => optional.checked, 'selecting all options failed')
+            assert(!control('select-included').checked, 'selecting options also selected included work')
+            control('select-optional').click()
+            await until(() => !optional.checked, 'clearing options failed')
+            control('toggle-options').click()
+            await until(() => !visible(optional), 'options did not collapse')
+            control('toggle-options').click()
+            await until(() => visible(optional), 'options did not reopen')
             control('add-option').click()
             await until(() => visible(control('add-area')) && visible(control('add-line-item')), 'missing option chooser')
             assert(find('dialog[open]').innerText.includes('Create Area or Line Item') &&

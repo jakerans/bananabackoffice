@@ -40,7 +40,9 @@ test('substrate previews use draft measurements and retain the saved price after
     $this->page->call('selectSurfaceRate', $this->walls->id)
         ->call('editRoomSurface', 0)
         ->set('surfaceForm.prep_hours', '0.5')
-        ->assertHasNoErrors();
+        ->assertHasNoErrors()
+        ->assertSeeHtml('data-test="surface-price">225.00</output>')
+        ->assertSee('With products $225.00 + $50.00 = $275.00');
 
     $preview = $this->page->get('surfacePreview');
     expect($preview->amount)->toBe(320.0)

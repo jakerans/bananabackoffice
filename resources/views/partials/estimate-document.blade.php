@@ -59,7 +59,7 @@
             <dd class="mt-2 font-medium">{{ $address ?: '—' }}</dd>
         </div>
     </dl>
-    <div class="lg:p-5 lg:pb-9" x-data="{ prices: true }">
+    <div class="lg:p-5 lg:pb-9" x-data="{ prices: true, optionsVisible: true }">
         @if ($this->option->description)
             <div class="estimate-prose">{{ \App\Support\Pricing\EstimateText::html($this->option->description) }}</div>
         @endif
@@ -92,7 +92,7 @@
             @endif
         </div>
         @if ($editable)
-            <div x-cloak x-show="$wire.selectedWork.length" class="sticky top-1 z-10 flex flex-wrap items-center gap-2 rounded-lg bg-slate-100 p-2">
+            <div x-cloak x-show="$wire.selectedWork.length" class="sticky top-1 z-10 lg:top-[106px] flex flex-wrap items-center gap-2 rounded-lg bg-slate-100 p-2">
                 <span class="me-auto px-2"><span x-text="$wire.selectedWork.length"></span> {{ __('selected') }}</span>
                 @foreach (['included' => __('Move to Estimate'), 'optional' => __('Make Option'), 'added' => __('Move to Added Options'), 'archived' => __('Archive')] as $action => $label)
                     <flux:button size="sm" wire:key="bulk-{{ $action }}" wire:click="moveWork('{{ $action }}')">{{ $label }}</flux:button>
@@ -101,15 +101,8 @@
             </div>
         @endif
         <section class="quote-box" data-test="included-work">
-            @php($includedKeys = collect($sections['included'])->collapse()->map(fn ($row) => $row['part']->scopeKey())->values()->all())
             <header class="quote-included flex items-center gap-2">
-                @if ($editable)
-                    <input type="checkbox" class="size-4 rounded accent-blue-600" aria-label="{{ __('Select all included work') }}" data-test="select-included"
-                        x-data="{ keys: @js($includedKeys) }" wire:key="included-{{ md5(implode(',', $includedKeys)) }}"
-                        x-bind:disabled="!keys.length"
-                        x-bind:checked="keys.length > 0 && keys.every(key => $wire.selectedWork.includes(key))"
-                        x-on:change="$wire.selectedWork = $event.target.checked ? [...new Set([...$wire.selectedWork, ...keys])] : $wire.selectedWork.filter(key => !keys.includes(key))">
-                @endif
+                @include('partials.estimate-select-work', ['section' => 'included'])
                 <h3>{{ __('Item') }}</h3>
                 <button type="button" class="ms-auto inline-flex items-center gap-1" x-on:click="prices = !prices" data-test="toggle-prices">
                     <flux:icon.eye-slash variant="micro" x-show="prices" />
@@ -143,15 +136,28 @@
             @endif
             <div><dt>{{ __('Total') }}</dt><dd>{{ Money::format($priced->totalCents, showCents: true) }}</dd></div>
         </dl>
-        <section class="quote-box" data-test="estimate-extras">
-            <header>
-                <h3>{{ __('Options') }}</h3>
-                <p class="mt-1 text-slate-600">{{ __('Your customer can add these to the estimate. They’re outside the total until added.') }}</p>
+        <section class="quote-box overflow-hidden bg-(--quote-backdrop)!" data-test="estimate-extras">
+            <header class="flex items-center gap-2">
+                @include('partials.estimate-select-work', ['section' => 'optional'])
+                <div class="min-w-0">
+                    <h3>{{ __('Options') }}</h3>
+                    <p class="text-slate-600">{{ __('Your customer can add these to the estimate. They’re not in the total until added.') }}</p>
+                </div>
+                @if ($sections['optional'])
+                    <button type="button" class="ms-auto inline-flex shrink-0 items-center gap-1 py-2" data-test="toggle-options"
+                        x-on:click="optionsVisible = !optionsVisible" x-bind:aria-expanded="optionsVisible" aria-controls="estimate-option-rows">
+                        <flux:icon.eye-slash variant="micro" x-show="optionsVisible" />
+                        <flux:icon.eye variant="micro" x-show="!optionsVisible" x-cloak />
+                        <span x-text="optionsVisible ? @js(__('Hide')) : @js(__('Show'))">{{ __('Hide') }}</span>
+                    </button>
+                @endif
             </header>
-            @include('partials.estimate-items', ['section' => 'optional'])
+            <div id="estimate-option-rows" x-show="optionsVisible">
+                @include('partials.estimate-items', ['section' => 'optional'])
+            </div>
         </section>
         @if ($editable)
-            <button type="button" wire:click="chooseItem(true)" class="quote-add" data-test="add-option">
+            <button type="button" wire:click="chooseItem(true)" x-on:click="optionsVisible = true" class="quote-add" data-test="add-option">
                 <flux:icon.plus variant="mini" />{{ __('Add Option') }}
             </button>
         @endif
