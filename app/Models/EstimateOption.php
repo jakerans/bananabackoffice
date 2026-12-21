@@ -67,7 +67,22 @@ class EstimateOption extends Model
             $this->estimate->location->deposit_percent,
             $this->estimate->discounts->map->getAttributes(),
             EstimateMedia::version($this),
-            array_map(fn (Model $row): array => $row->getAttributes(), $this->scopeRows()),
+            array_map(function (Model $row): array {
+                $attributes = $row->getAttributes();
+                // Keep existing emailed versions stable for newly introduced defaults.
+                if ($row instanceof EstimateLineItem && empty($attributes['hidden_on_work_order'])) {
+                    unset($attributes['hidden_on_work_order']);
+                }
+                if ($row instanceof EstimateArea) {
+                    foreach (['client_note', 'crew_note'] as $note) {
+                        if (! isset($attributes[$note])) {
+                            unset($attributes[$note]);
+                        }
+                    }
+                }
+
+                return $attributes;
+            }, $this->scopeRows()),
         ], JSON_THROW_ON_ERROR));
     }
 

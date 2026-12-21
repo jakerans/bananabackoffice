@@ -12,7 +12,7 @@ use App\Support\Pricing\PricedEstimate;
  * decisions so an omitted room never contributes materials or hours.
  *
  * @phpstan-type Row array{label: string, rate: ?string, product: ?string, gallons: float, hours: float, prep: float, coats: ?int, detail: ?string}
- * @phpstan-type Card array{title: string, dimensions: ?string, rows: list<Row>}
+ * @phpstan-type Card array{description?: ?string, title: string, dimensions: ?string, rows: list<Row>}
  */
 final readonly class EstimateWorkOrder
 {
@@ -33,6 +33,7 @@ final readonly class EstimateWorkOrder
     public static function fromPricing(PricedEstimate $priced): self
     {
         $areas = $substrates = $products = $dimensions = [];
+        $hours = 0.0;
 
         foreach ($priced->areas as $area) {
             $room = $area->input;
@@ -45,6 +46,7 @@ final readonly class EstimateWorkOrder
                     continue;
                 }
 
+                $hours += $surface->hours + $surface->prepHours;
                 $paint = $surface->input->paint;
                 if ($paint !== null && $surface->gallons > 0) {
                     $products[$paint->name] = ($products[$paint->name] ?? 0) + $surface->gallons;
@@ -82,6 +84,7 @@ final readonly class EstimateWorkOrder
             if ($rows !== []) {
                 $areas[] = [
                     'title' => $room->name,
+                    'description' => $room->description,
                     'dimensions' => implode(' × ', array_map(fn (string $value): string => Decimal::plain($value).'′', $sides)),
                     'rows' => $rows,
                 ];
@@ -89,10 +92,11 @@ final readonly class EstimateWorkOrder
         }
 
         foreach ($priced->lineItems as $item) {
-            if (! $item->isCounted) {
+            if (! $item->isCounted || $item->input->hiddenOnWorkOrder) {
                 continue;
             }
 
+            $hours += $item->hours;
             $quantity = Decimal::plain($item->input->quantity);
             $areas[] = ['title' => $item->input->name, 'dimensions' => null, 'rows' => [[
                 'label' => $quantity === null ? __('Line item') : __('Quantity × :number', ['number' => $quantity]),
@@ -106,7 +110,7 @@ final readonly class EstimateWorkOrder
             ]]];
         }
 
-        return new self($areas, array_values($substrates), $products, $dimensions, $priced->hours + $priced->prepHours);
+        return new self($areas, array_values($substrates), $products, $dimensions, $hours);
     }
 
     public static function quantity(float $value): string

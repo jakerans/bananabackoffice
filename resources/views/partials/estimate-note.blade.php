@@ -5,13 +5,36 @@
     $saved = $this->estimate->getAttribute($field);
 @endphp
 
-<div wire:key="estimate-note-{{ $field }}" class="relative min-w-0 space-y-2">
+<div wire:key="estimate-note-{{ $field }}" @class(['relative min-w-0', 'space-y-4 pb-4' => $noteField === $field, 'space-y-2' => $noteField !== $field])>
     <h3 class="flex items-center gap-2 text-[15px] font-medium">
         <flux:icon :name="$icon" variant="micro" class="text-slate-700" />
         {{ $label }}
     </h3>
-    @if ($this->editable)
-        <button type="button" wire:click="editEstimateNote('{{ $field }}')" @class(['group flex items-start gap-1 rounded-md py-1 text-left text-slate-500 hover:bg-slate-50 hover:text-blue-700', 'absolute end-0 top-0' => ($hasProducts ?? false) && blank($saved), 'w-full' => ! ($hasProducts ?? false) || filled($saved)]) aria-label="{{ filled($saved) ? __('Edit :label', ['label' => $label]) : $placeholder }}">
+    @if ($this->editable && $noteField === $field)
+        <div wire:key="work-note-editor-{{ $field }}" data-test="editing-{{ $field }}"
+            x-data="{
+                saving: false,
+                async save() {
+                    if (this.saving || this.$wire.noteField !== '{{ $field }}') return
+                    this.saving = true
+                    try { await this.$wire.saveEstimateNote('{{ $field }}') } finally { this.saving = false }
+                }
+            }"
+            x-init="$nextTick(() => $el.querySelector('[contenteditable]')?.focus())"
+            x-on:focusout="if ($event.relatedTarget && !$el.contains($event.relatedTarget)) save()"
+            x-on:click.outside="save()"
+            x-on:keydown.ctrl.enter.prevent="save()"
+            x-on:keydown.meta.enter.prevent="save()"
+            x-on:keydown.escape.stop.prevent="$wire.cancelWorkOrderNote('{{ $field }}')"
+            class="[&_.estimate-prose]:min-h-[87px]!">
+            <x-estimate-rich-text wire:model="noteText" :label="$label" :hide-label="true" :initial="$noteText" />
+            <div class="mt-2 flex justify-end gap-2" x-cloak x-show="$wire.noteText !== ($wire.originalNote ?? '')">
+                <flux:button type="button" size="sm" variant="ghost" wire:click="cancelWorkOrderNote('{{ $field }}')" x-bind:disabled="saving">{{ __('Cancel') }}</flux:button>
+                <flux:button type="button" size="sm" variant="primary" x-on:click="save()" x-bind:disabled="saving">{{ __('Save') }}</flux:button>
+            </div>
+        </div>
+    @elseif ($this->editable)
+        <button type="button" data-test="edit-{{ $field }}" wire:click="editEstimateNote('{{ $field }}')" @class(['group flex items-start gap-1 rounded-md py-1 text-left text-slate-500 hover:bg-slate-50 hover:text-blue-700', 'absolute end-0 top-0' => ($hasProducts ?? false) && blank($saved), 'w-full' => ! ($hasProducts ?? false) || filled($saved)]) aria-label="{{ filled($saved) ? __('Edit :label', ['label' => $label]) : $placeholder }}">
             @if (filled($saved))
                 <span class="estimate-prose min-w-0 flex-1">{{ \App\Support\Pricing\EstimateText::html($saved, links: false) }}</span>
                 <flux:icon.pencil-square variant="micro" class="text-slate-400 group-hover:text-blue-700" />
@@ -21,19 +44,6 @@
                 <flux:icon.plus variant="micro" />{{ $placeholder }}
             @endif
         </button>
-        <flux:modal name="estimate-note-{{ $field }}" class="w-full md:max-w-lg">
-            @if ($noteField === $field)
-                <form wire:submit="saveEstimateNote" class="space-y-5">
-                    <flux:heading size="lg">{{ $label }}</flux:heading>
-                    <flux:text>{{ $field === 'internal_notes' ? __('Only staff with estimate access see this note.') : __('Production reviews these instructions for the crew. Homeowners do not see them.') }}</flux:text>
-                    <x-estimate-rich-text wire:model="noteText" :label="$label" />
-                    <div class="flex justify-end gap-2">
-                        <flux:modal.close><flux:button type="button">{{ __('Cancel') }}</flux:button></flux:modal.close>
-                        <flux:button type="submit" variant="primary">{{ __('Save') }}</flux:button>
-                    </div>
-                </form>
-            @endif
-        </flux:modal>
     @else
         <div class="estimate-prose">{{ \App\Support\Pricing\EstimateText::html($saved ?? '—') }}</div>
     @endif

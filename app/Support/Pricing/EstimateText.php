@@ -76,8 +76,14 @@ final class EstimateText
         return $value === null ? null : self::plain($value);
     }
 
-    public static function withLabel(string $label, ?string $description): string
+    public static function withLabel(string $label, ?string $description, ?string $clientNote = null): string
     {
+        if (filled($clientNote)) {
+            $parts = array_filter([e($label), self::html($description)->toHtml(), self::html($clientNote)->toHtml()], filled(...));
+
+            return self::PREFIX.implode('<br>', $parts);
+        }
+
         if (str_starts_with((string) $description, self::PREFIX)) {
             return self::PREFIX.($label === '' ? '' : e($label).'<br>').self::render((string) $description);
         }

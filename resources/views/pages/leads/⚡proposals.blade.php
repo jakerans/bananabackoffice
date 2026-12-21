@@ -721,12 +721,12 @@ return new class extends Component {
 
                 <flux:modal name="new-estimate" class="quote-dialog">
                     <h2 class="quote-heading">{{ __('Create New Estimate') }}</h2>
-                    <div class="quote-content space-y-4">
+                    <div class="quote-content space-y-4 px-6! pb-10!">
                         @if ($estimateType !== '')
                             @php([$quotes, $starters] = collect($this->estimateTemplates)->partition(fn ($template, $key) => str_starts_with($key, 'estimate:')))
                             <div wire:key="estimate-templates-{{ $estimateType }}" data-test="estimate-templates">
                                 <h3 class="mb-5">{{ __('Estimate Template') }}</h3>
-                                <div class="quote-choices">
+                                <div class="quote-choices gap-3!">
                                     <button type="button" wire:click="start" wire:loading.attr="disabled" data-test="empty-quote" class="quote-choice">{{ __('Empty Quote') }}</button>
                                     @foreach ($quotes as $key => $template)
                                         <button type="button" wire:click="start('{{ $key }}')" wire:key="starter-{{ $key }}" wire:loading.attr="disabled"
@@ -737,7 +737,7 @@ return new class extends Component {
                         @endif
                         <div wire:key="estimate-types-{{ $estimateType }}" data-test="estimate-type">
                             <h3>{{ __('Estimate Type') }}</h3>
-                            <p class="mt-1 mb-3 text-[#546378]">{{ __('Rates, Line Items, and Areas are filtered by estimate type') }}</p>
+                            <p class="mb-2 text-[#546378]">{{ __('Rates, Line Items, and Areas are filtered by estimate type') }}</p>
                             <div class="quote-choices">
                                 @foreach (Estimate::offeredTypes() as $type)
                                     @continue($estimateType !== '' && $estimateType !== $type->value)

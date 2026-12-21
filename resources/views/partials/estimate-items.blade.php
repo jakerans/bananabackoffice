@@ -13,6 +13,7 @@
             $part = $row['part'];
             $room = $row['area'];
             $kind = $part instanceof EstimateArea ? 'area' : ($part instanceof EstimateLineItem ? 'line-item' : 'surface');
+            $openRoom = $kind === 'surface' && ! $bySubstrate;
             $summary = collect($row['surfaces'])->map(fn ($value) => $value['part']->rateSnapshot()->customerName())->implode(' · ');
         @endphp
         <div class="border-b border-slate-200 last:border-b-0" wire:key="work-{{ $section }}-{{ (int) $bySubstrate }}-{{ $part->scopeKey() }}" x-data="{ expanded: false }" data-test="{{ $kind }}-{{ $part->id }}">
@@ -22,7 +23,11 @@
                 @endif
                 <button type="button" class="min-w-0 flex-1 py-1 text-start text-[15px] hover:text-blue-700" data-test="open-{{ $kind }}-{{ $part->id }}"
                     @if ($editable && $section !== 'archived')
-                        wire:click="{{ match ($kind) { 'area' => 'editArea', 'surface' => 'editSurface', default => 'editLineItem' } }}({{ $part->id }})"
+                        @if ($openRoom)
+                            wire:click="editArea({{ $room->id }}, {{ $part->id }})"
+                        @else
+                            wire:click="{{ match ($kind) { 'area' => 'editArea', 'surface' => 'editSurface', default => 'editLineItem' } }}({{ $part->id }})"
+                        @endif
                     @else
                         x-on:click="expanded = !expanded" x-bind:aria-expanded="expanded"
                     @endif>

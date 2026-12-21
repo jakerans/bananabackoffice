@@ -62,7 +62,7 @@ class RepriceEstimate
             $surfaces = EstimateSurface::query()->whereHas('area.option', fn ($query) => $query->where('estimate_id', $estimate->id))->with(['productionRate', 'paintProduct'])->get();
 
             foreach ($surfaces as $surface) {
-                $rate = $this->match($rates, $surface->productionRate, $surface->rateSnapshot()->name);
+                $rate = $this->match($rates, $surface->productionRate, $surface->rate['name']);
                 $paint = $surface->paint === null ? null : $this->match($paints, $surface->paintProduct, (string) data_get($surface->paint, 'name'));
 
                 if ($rate === null || ($surface->paint !== null && $paint === null)) {
@@ -74,7 +74,7 @@ class RepriceEstimate
                 $snapshot = RateSnapshot::fromProductionRate($rate);
                 $attributes = [
                     'production_rate_id' => $rate->id,
-                    'rate' => $snapshot->toArray(),
+                    'rate' => $snapshot->toArray() + array_intersect_key($surface->rate, ['details' => true]),
                     'paint_product_id' => $paint?->id,
                     'paint' => $paint === null ? null : PaintSnapshot::fromPaintProduct($paint)->toArray(),
                     'coats' => $snapshot->coatsFor($surface->coats),

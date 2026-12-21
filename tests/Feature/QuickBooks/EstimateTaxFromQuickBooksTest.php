@@ -28,6 +28,7 @@ use App\Enums\Role;
 use App\Models\Agreement;
 use App\Models\AgreementWording;
 use App\Models\AuditEvent;
+use App\Models\Discount;
 use App\Models\Estimate;
 use App\Models\EstimateOption;
 use App\Models\Location;
@@ -529,6 +530,22 @@ test('on the estimate, the tax is fetched by itself once something is priced, an
     $page->call('fetchTax')->assertHasErrors('quickBooksTax');
 
     expect((float) $estimate->refresh()->tax_percent)->toBe(8.1875);
+});
+
+test('checking tax from Calculations keeps unsaved discounts until the salesperson saves them', function () {
+    $estimate = pricedEstimate();
+    $discount = Discount::factory()->create(['price_book_id' => $estimate->price_book_id]);
+    $page = Livewire::actingAs($this->sam)->test('pages::leads.estimate', ['lead' => $this->lead, 'estimate' => $estimate])
+        ->call('openCalculations')->set('discountIds', [(string) $discount->id])
+        ->call('refreshCalculationTax')->assertHasNoErrors()->assertSet('discountIds', [(string) $discount->id]);
+
+    expect($estimate->refresh()->taxIsFromQuickBooks())->toBeTrue()
+        ->and($estimate->discounts()->where('discount_id', $discount->id)->exists())->toBeFalse();
+
+    $page->call('saveCalculations')->assertHasNoErrors();
+
+    expect($estimate->refresh()->taxIsFromQuickBooks())->toBeTrue()
+        ->and($estimate->discounts()->where('discount_id', $discount->id)->exists())->toBeTrue();
 });
 
 test('a Location without QuickBooks keeps the tax list on its estimates', function () {

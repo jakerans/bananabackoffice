@@ -28,5 +28,6 @@ final readonly class LineItemInput
         public ?string $hoursEach = null,
         public ?int $priceEachCents = null,
         public bool $isArchived = false,
+        public bool $hiddenOnWorkOrder = false,
     ) {}
 }

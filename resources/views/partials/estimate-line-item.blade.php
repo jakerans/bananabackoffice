@@ -1,64 +1,113 @@
-@use('App\Support\Money')
-
-<flux:modal name="estimate-line-item" class="quote-dialog" x-bind:class="{ 'quote-wide': !showPicker }"
+<flux:modal name="estimate-line-item" class="quote-dialog"
     x-data="{
         choosing: null,
         query: '',
-        get showPicker() { return this.choosing ?? !($wire.lineItemForm.id || $wire.lineItemForm.line_item_template_id) }
+        cost: false,
+        get showPicker() { return this.choosing ?? !($wire.lineItemForm.id || $wire.lineItemForm.line_item_template_id) },
+        get linePrice() {
+            const item = $wire.lineItemForm
+            const hourly = item.pricing === 'hours'
+            const units = (hourly ? item.hours : item.quantity)?.trim()
+            const rate = hourly ? item.hourly_rate?.trim() || $refs.rate.placeholder : item.price_each?.trim()
+            if (!/^(?:\d{1,6}(?:\.\d{1,2})?|\.\d{1,2})$/.test(units)
+                || !/^\$?(?:\d{1,9}|[1-9]\d{0,2}(?:,\d{3}){1,2})(?:\.\d{1,2})?$/.test(rate)) return ''
+            const dollars = Number(rate.replace(/[$,]/g, ''))
+            if ((hourly && !dollars) || dollars > 10000000) return ''
+            return Math.ceil(Number(units) * dollars).toLocaleString('en-US', { minimumFractionDigits: 2 })
+        }
     }"
-    x-on:close="choosing = null; query = ''">
+    x-on:close="choosing = null; query = ''; cost = false">
     @include('partials.estimate-template-picker', [
-        'heading' => $addingOption ? __('Create Line Item Option') : __('Create Line Item'),
+        'heading' => __('Create Line Item'),
         'templates' => $this->lineItemTemplates,
         'custom' => __('Custom Item'),
         'binding' => 'lineItemForm.line_item_template_id',
         'test' => 'line-item-template',
     ])
 
-    <form wire:submit="saveLineItem" x-show="!showPicker" x-cloak class="quote-content flex flex-col gap-4">
-        <flux:heading size="lg">{{ $lineItemForm['id'] === null ? __('Add Line Item') : __('Edit Line Item') }}</flux:heading>
-        <flux:input wire:model="lineItemForm.name" :label="__('Name')" data-test="line-item-name" />
-        <flux:error name="lineItemForm.line_item_template_id" />
-        <x-estimate-rich-text wire:model="lineItemForm.description" :label="__('Description')" />
-
-        <details open class="group rounded-lg border border-slate-200 dark:border-zinc-700">
-            <summary class="flex cursor-pointer list-none items-center justify-between gap-2 p-3 text-sm font-semibold">
-                {{ __('Hours/Cost') }}
-                <flux:icon.chevron-down variant="mini" class="group-open:rotate-180" />
-            </summary>
-            <div class="space-y-4 border-t border-slate-200 p-3 dark:border-zinc-700">
-                <flux:radio.group wire:model.live="lineItemForm.pricing" :label="__('Calculate Price By')" variant="segmented">
-                    <flux:radio value="hours" :label="__('Hourly Rate')" />
-                    <flux:radio value="quantity" :label="__('Quantity')" />
-                    <flux:radio value="price" :label="__('Custom')" />
-                </flux:radio.group>
-                <div wire:key="line-item-pricing-{{ $lineItemForm['pricing'] }}" class="grid gap-3 sm:grid-flow-col sm:auto-cols-fr">
-                    @if ($lineItemForm['pricing'] === 'hours')
-                        <flux:input wire:model="lineItemForm.hours" :label="__('Hours')" inputmode="decimal" data-test="line-item-hours" />
-                        <flux:input wire:model="lineItemForm.hourly_rate" :label="__('Hourly Rate ($)')" inputmode="decimal" :placeholder="Money::format($this->estimate->hourly_rate_cents)" :disabled="! $this->rateEditable" />
-                    @elseif ($lineItemForm['pricing'] === 'price')
-                        <flux:input wire:model="lineItemForm.price" :label="__('Price ($)')" inputmode="decimal" data-test="line-item-price" />
-                    @else
-                        <flux:input wire:model="lineItemForm.quantity" :label="__('Quantity')" inputmode="decimal" data-test="line-item-quantity" />
-                        <flux:input wire:model="lineItemForm.hours_each" :label="__('Hours Each')" inputmode="decimal" />
-                        <flux:input wire:model="lineItemForm.price_each" :label="__('Price Each ($)')" inputmode="decimal" data-test="line-item-price-each" />
-                    @endif
-                </div>
-                <flux:text size="sm">{{ __('Line item prices round up to the next whole dollar.') }}</flux:text>
+    <form wire:submit="saveLineItem" x-bind:hidden="showPicker" x-bind:class="{ 'quote-wide': !showPicker }" x-cloak
+        x-effect="if (!showPicker) $nextTick(() => $refs.lineName.focus()); else cost = false"
+        x-on:submit="cost = true" data-test="line-item-details">
+        <h2 class="quote-heading flex min-h-[73px]! items-center">{{ $lineItemForm['id'] === null ? __('Add Line Item') : __('Edit Line Item') }}</h2>
+        <div class="quote-content">
+            <label class="block text-xs font-medium">
+                {{ __('Name') }}
+                <input wire:model="lineItemForm.name" x-ref="lineName" maxlength="200" data-test="line-item-name"
+                    class="mt-1 block h-[38px] w-full rounded border border-(--quote-border) px-2 text-base font-normal focus:outline-2 focus:outline-[#0969ed]" />
+            </label>
+            <flux:error name="lineItemForm.name" />
+            <flux:error name="lineItemForm.line_item_template_id" />
+            <x-estimate-rich-text wire:model="lineItemForm.description" :label="__('Description')" class="mt-4 [&_.estimate-prose]:min-h-[87px]!" />
+            <div class="mt-3 mb-6 flex flex-wrap gap-x-6 gap-y-3">
+                <flux:checkbox wire:model="lineItemForm.hidden_on_work_order" :label="__('Hidden on Work Order')" data-test="line-item-hidden" />
+                <flux:checkbox wire:model="lineItemForm.is_closet" :label="__('This is a closet')" data-test="line-item-is-closet" />
             </div>
-        </details>
-        @foreach (['hours' => ['hours', 'hourly_rate'], 'price' => ['price'], 'quantity' => ['quantity', 'hours_each', 'price_each']] as $mode => $fields)
-            @if ($lineItemForm['pricing'] !== $mode)
-                @foreach ($fields as $field)
-                    <flux:error name="lineItemForm.{{ $field }}" />
-                @endforeach
-            @endif
-        @endforeach
-        <flux:checkbox wire:model="lineItemForm.is_closet" :label="__('This is a closet')" data-test="line-item-is-closet" />
 
-        <div class="flex items-center justify-between gap-2 border-t border-slate-200 pt-4 dark:border-zinc-700">
+            <section id="line-item-pricing" x-show="cost" x-cloak class="border-t border-slate-200 pt-4 pb-4">
+                <fieldset>
+                    <legend class="mb-2 text-sm font-medium">{{ __('Calculate Price By') }}</legend>
+                    <div class="flex flex-wrap gap-x-4 gap-y-2">
+                        @foreach (['hours' => 'Hourly Rate', 'quantity' => 'Quantity', 'price' => 'Custom'] as $mode => $label)
+                            <label wire:key="line-mode-{{ $mode }}" class="flex cursor-pointer items-center gap-2.5 text-base">
+                                <input type="radio" name="line-pricing" wire:model="lineItemForm.pricing" value="{{ $mode }}" class="size-5 accent-[#0969ed]" data-test="line-mode-{{ $mode }}">
+                                {{ __($label) }}
+                            </label>
+                        @endforeach
+                    </div>
+                    <flux:error name="lineItemForm.pricing" />
+                </fieldset>
+                <div class="mt-6 grid gap-3 text-xs font-medium sm:grid-cols-[25%_10%_29%_10%_26%] sm:gap-0 [&_input]:mt-1.5 [&_input]:block [&_input]:h-[38px] [&_input]:w-full [&_input]:rounded [&_input]:border [&_input]:border-(--quote-border) [&_input]:px-2 [&_input]:text-base [&_input]:font-normal [&_input]:focus:outline-[#0969ed]">
+                    <div x-show="$wire.lineItemForm.pricing === 'hours'">
+                        <label>{{ __('Hours') }}<input wire:model="lineItemForm.hours" inputmode="decimal" data-test="line-item-hours"></label>
+                        <flux:error name="lineItemForm.hours" />
+                    </div>
+                    <div x-show="$wire.lineItemForm.pricing === 'quantity'">
+                        <label>{{ __('Quantity') }}<input wire:model="lineItemForm.quantity" inputmode="decimal" data-test="line-item-quantity"></label>
+                        <flux:error name="lineItemForm.quantity" />
+                    </div>
+                    <div x-show="$wire.lineItemForm.pricing !== 'price'" aria-hidden="true" class="relative mt-[25px] hidden h-8 items-center justify-center text-sm before:absolute before:w-full before:border-t before:border-current sm:flex">
+                        <span class="z-10 grid size-8 place-items-center rounded-full bg-slate-200">×</span>
+                    </div>
+                    <div x-show="$wire.lineItemForm.pricing === 'hours'">
+                        <label>{{ __('Hourly Rate ($/HR)') }}
+                            <input wire:model="lineItemForm.hourly_rate" inputmode="decimal" x-ref="rate" data-test="line-item-rate"
+                                placeholder="{{ \App\Support\Pricing\Decimal::plain(number_format($this->estimate->hourly_rate_cents / 100, 2, '.', '')) }}"
+                                class="placeholder:text-(--quote-ink) read-only:bg-slate-50" @readonly(! $this->rateEditable)>
+                        </label>
+                        <flux:error name="lineItemForm.hourly_rate" />
+                    </div>
+                    <div x-show="$wire.lineItemForm.pricing === 'quantity'">
+                        <label>{{ __('Price Each ($)') }}<input wire:model="lineItemForm.price_each" inputmode="decimal" data-test="line-item-price-each"></label>
+                        <flux:error name="lineItemForm.price_each" />
+                    </div>
+                    <div x-show="$wire.lineItemForm.pricing !== 'price'" aria-hidden="true" class="relative mt-[25px] hidden h-8 items-center justify-center text-sm before:absolute before:w-full before:border-t before:border-current sm:flex">
+                        <span class="z-10 grid size-8 place-items-center rounded-full bg-slate-200">=</span>
+                    </div>
+                    <label x-show="$wire.lineItemForm.pricing !== 'price'">{{ __('Price ($)') }}
+                        <output class="mt-1.5 block min-h-[38px] rounded border border-(--quote-border) bg-[#e8ebef] px-2 py-1.5 text-base font-normal tabular-nums wrap-anywhere"
+                            title="{{ __('Line item prices round up to the next whole dollar.') }}" data-test="line-item-total" x-text="linePrice"></output>
+                    </label>
+                    <div x-show="$wire.lineItemForm.pricing === 'quantity'" class="sm:mt-3">
+                        <label>{{ __('Hours Each') }}<input wire:model="lineItemForm.hours_each" inputmode="decimal" data-test="line-item-hours-each"></label>
+                        <flux:error name="lineItemForm.hours_each" />
+                    </div>
+                    <div x-show="$wire.lineItemForm.pricing === 'price'">
+                        <label>{{ __('Price ($)') }}<input wire:model="lineItemForm.price" inputmode="decimal" data-test="line-item-price"></label>
+                        <flux:error name="lineItemForm.price" />
+                        <p class="mt-1 font-normal text-slate-500">{{ __('Line item prices round up to the next whole dollar.') }}</p>
+                    </div>
+                </div>
+            </section>
+        </div>
+        <div class="flex min-h-14 items-center justify-center border-t border-slate-200 px-4 sm:w-full sm:justify-start sm:ps-[8.8%]">
+            <button type="button" data-test="line-item-cost" x-on:click="cost = !cost" x-bind:aria-expanded="cost" aria-controls="line-item-pricing"
+                class="inline-flex min-h-10 items-center gap-2 rounded px-3 text-base font-medium text-[#546378] hover:bg-slate-100 aria-expanded:bg-[#f7f8fa]">
+                <flux:icon.calculator variant="micro" /> {{ __('Hours/Cost') }}
+            </button>
+        </div>
+        <div class="quote-footer">
             <flux:button type="button" variant="ghost" icon="chevron-left" x-on:click="choosing = true">{{ __('Back') }}</flux:button>
-            <flux:button type="submit" variant="primary" data-test="save-line-item">{{ __('Confirm') }}</flux:button>
+            <flux:button type="submit" variant="primary" class="min-h-[42px]! min-w-[94px]! rounded! text-base!" data-test="save-line-item">{{ __('Confirm') }}</flux:button>
         </div>
     </form>
 </flux:modal>

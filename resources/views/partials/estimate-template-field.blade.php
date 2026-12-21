@@ -3,8 +3,8 @@
     <dt>{{ __('Template') }}</dt>
     <dd class="min-w-0">
         <flux:dropdown position="bottom" align="start" class="w-full">
-            <flux:button type="button" size="sm" icon:trailing="chevron-down" class="w-full justify-between!" data-test="estimate-template">
-                <span class="truncate">{{ $currentTemplate?->name ?? __('Select a Template') }}</span>
+            <flux:button type="button" size="sm" icon="document-duplicate" variant="ghost" class="w-full justify-start! ps-0! text-sm! font-normal!" data-test="estimate-template">
+                <span class="truncate">{{ $currentTemplate?->name ?? __('Select template') }}</span>
             </flux:button>
             <flux:menu class="max-h-80 max-w-72 overflow-y-auto">
                 @foreach ($this->savedEstimateTemplates as $template)

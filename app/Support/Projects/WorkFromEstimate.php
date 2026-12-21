@@ -63,6 +63,7 @@ final readonly class WorkFromEstimate
         $order = $priced === null ? null : EstimateWorkOrder::fromPricing($priced);
         $hours = $order->hours ?? 0.0;
         $estimate = $option->estimate ?? $project->proposal->estimate;
+        $crewNote = self::crewNotes($estimate, $option);
         $products = [];
         foreach ($order->products ?? [] as $name => $gallons) {
             $products[] = __(':product · :amount gal', ['product' => $name, 'amount' => ceil($gallons)]);
@@ -70,28 +71,52 @@ final readonly class WorkFromEstimate
 
         return new self(
             $signed['option']['name'] ?? $option->name ?? $project->proposal->name,
-            self::crewScope($project, $estimate),
+            self::scope($project, $estimate, $crewNote),
             $hours,
             self::USUAL_CREW,
             $hours > 0 ? self::daysFor($hours, self::USUAL_CREW) : null,
-            EstimateText::nullablePlain($estimate?->crew_note),
+            $crewNote,
             EstimateText::nullablePlain($estimate?->product_description),
             $products,
         );
     }
 
+    private static function crewNotes(?Estimate $estimate, ?EstimateOption $option): ?string
+    {
+        $notes = [EstimateText::nullablePlain($estimate?->crew_note)];
+        foreach ($option?->includedAreas() ?? [] as $area) {
+            if (filled($area->crew_note)) {
+                $notes[] = $area->name."\n".EstimateText::plain($area->crew_note);
+            }
+            foreach ($area->surfaces->filter->isIncluded() as $surface) {
+                if ($instructions = $surface->crewInstructions()) {
+                    $notes[] = $area->name.' · '.$surface->rateSnapshot()->name."\n".EstimateText::plain($instructions);
+                }
+            }
+        }
+
+        return implode("\n", array_filter($notes, filled(...))) ?: null;
+    }
+
     public static function crewScope(Project $project, ?Estimate $estimate = null): string
+    {
+        $estimate ??= $project->proposal->estimate;
+        $option = $estimate?->options->firstWhere('id', $project->proposal->estimate_option_id);
+
+        return self::scope($project, $estimate, self::crewNotes($estimate, $option));
+    }
+
+    private static function scope(Project $project, ?Estimate $estimate, ?string $crewNote): string
     {
         $signed = $project->proposal->agreement->details ?? [];
         $handoff = $project->handoff;
         $sales = $handoff === null ? [] : HandoffReview::salesNotes($handoff, $signed);
-        $estimate ??= $project->proposal->estimate;
         $lines = [
-            $signed === [] && $handoff === null ? HandoffDraft::for($project)['includedScope'] : HandoffDraft::signedScope($signed),
+            $signed === [] && $handoff === null ? HandoffDraft::for($project, workOrder: true)['includedScope'] : HandoffDraft::signedScope($signed, workOrder: true),
             $sales['included_scope'] ?? null,
         ];
         foreach ([
-            __('Crew note') => [EstimateText::nullablePlain($estimate?->crew_note)],
+            __('Crew note') => [$crewNote],
             __('Products') => [EstimateText::nullablePlain($estimate?->product_description)],
             __('Preparation and protection') => [$signed['scope']['preparation'] ?? null, $sales['condition_prep'] ?? null],
             __('Excluded work') => [$signed['scope']['exclusions'] ?? null, $sales['exclusions'] ?? null],

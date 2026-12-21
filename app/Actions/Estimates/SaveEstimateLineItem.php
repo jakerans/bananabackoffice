@@ -30,7 +30,7 @@ class SaveEstimateLineItem
     public function __construct(private ChangeEstimate $changeEstimate) {}
 
     /**
-     * @param  array{scope_status?: string, line_item_template_id?: int|string|null, name?: string, description?: string|null, pricing?: string, hours?: string|null, price?: string|null, hourly_rate?: string|null, quantity?: string|null, hours_each?: string|null, price_each?: string|null}  $input
+     * @param  array{scope_status?: string, line_item_template_id?: int|string|null, name?: string, description?: string|null, pricing?: string, hours?: string|null, price?: string|null, hourly_rate?: string|null, quantity?: string|null, hours_each?: string|null, price_each?: string|null, is_closet?: bool, hidden_on_work_order?: bool}  $input
      *
      * @throws AuthorizationException
      * @throws ValidationException
@@ -52,13 +52,14 @@ class SaveEstimateLineItem
                 'name' => ['required', 'string', 'max:200'],
                 'description' => EstimateText::rules(60000),
                 'pricing' => ['required', Rule::enum(LineItemPricing::class)],
-                'hours' => ['nullable', ...ChangeEstimate::MEASUREMENT_RULES],
-                'price' => ['nullable', 'string', 'max:20'],
-                'hourly_rate' => ['nullable', 'string', 'max:20'],
-                'quantity' => ['nullable', ...ChangeEstimate::MEASUREMENT_RULES],
-                'hours_each' => ['nullable', ...ChangeEstimate::MEASUREMENT_RULES],
-                'price_each' => ['nullable', 'string', 'max:20'],
+                'hours' => ['exclude_unless:pricing,hours', 'nullable', ...ChangeEstimate::MEASUREMENT_RULES],
+                'price' => ['exclude_unless:pricing,price', 'nullable', 'string', 'max:20'],
+                'hourly_rate' => ['exclude_unless:pricing,hours', 'nullable', 'string', 'max:20'],
+                'quantity' => ['exclude_unless:pricing,quantity', 'nullable', ...ChangeEstimate::MEASUREMENT_RULES],
+                'hours_each' => ['exclude_unless:pricing,quantity', 'nullable', ...ChangeEstimate::MEASUREMENT_RULES],
+                'price_each' => ['exclude_unless:pricing,quantity', 'nullable', 'string', 'max:20'],
                 'is_closet' => ['nullable', 'boolean'],
+                'hidden_on_work_order' => ['sometimes', 'boolean'],
             ], attributes: ['line_item_template_id' => 'line item', 'hourly_rate' => 'hourly rate', 'hours_each' => 'hours each', 'price_each' => 'price each'])->validate();
 
             $pricing = LineItemPricing::from($values['pricing']);
@@ -93,6 +94,7 @@ class SaveEstimateLineItem
                 'description' => EstimateText::optional($values['description'] ?? null),
                 'pricing' => $pricing,
                 'is_closet' => (bool) ($values['is_closet'] ?? $item->is_closet ?? false),
+                'hidden_on_work_order' => (bool) ($values['hidden_on_work_order'] ?? $item->hidden_on_work_order ?? false),
                 'sort_order' => $item->exists ? $item->sort_order : (int) EstimateLineItem::query()->where('estimate_option_id', $option->id)->max('sort_order') + 1,
             ])->save();
 

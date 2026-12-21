@@ -40,7 +40,7 @@
         @endif
     </header>
 
-    <flux:modal name="preview-navigation" flyout position="left" :closable="false" class="w-[280px] min-w-0! max-w-[90vw] p-3!" aria-label="{{ __('Estimate navigation') }}">
+    <flux:modal name="preview-navigation" flyout position="left" :closable="false" class="quote-navigation w-[280px] min-w-0! max-w-[90vw] p-3!" aria-label="{{ __('Estimate navigation') }}">
         <nav data-test="preview-navigation" aria-label="{{ __('Estimate navigation') }}"
              x-data="{ terms: window.location.hash.startsWith('#estimate-terms') || window.location.hash.startsWith('#agreement-section-') }"
              x-on:hashchange.window="terms = window.location.hash.startsWith('#estimate-terms') || window.location.hash.startsWith('#agreement-section-')">
@@ -156,7 +156,9 @@
                                         <span aria-hidden="true" class="hidden lg:inline">$</span>
                                     @endif
                                 </h2>
-                                @if ($status === 'optional')
+                                @if ($status === 'added')
+                                    <p class="text-sm text-slate-600">{{ __('These options have been added to your total.') }}</p>
+                                @elseif ($status === 'optional')
                                     <p class="text-sm text-slate-600">{{ $editable ? __('Not included in your total. Add any you’d like and your total updates.') : __('These options are outside the total.') }}</p>
                                 @endif
                             </header>

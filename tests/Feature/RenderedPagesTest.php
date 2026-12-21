@@ -158,9 +158,10 @@ test('the estimating workspace opens the optional item chooser and a homeowner c
     AgreementWording::factory()->create();
     $this->travelTo('2026-10-08 19:30:00');
     $html = $this->actingAs($rep)->get(route('leads.estimate', [$lead, $estimate]))->assertOk()->getContent();
-    checkRenderedPage($this->chrome, 'estimate', $html, [
-        'chooseItem' => renderedUpdate($this, $html, 'pages::leads.estimate', 'chooseItem', [true]),
-    ]);
+    $chooseItem = renderedUpdate($this, $html, 'pages::leads.estimate', 'chooseItem', [true]);
+    $newArea = sendLivewireAction(json_decode($chooseItem['components'][0]['snapshot'], true), 'newArea', [true])->assertOk()->json();
+    $this->flushHeaders();
+    checkRenderedPage($this->chrome, 'estimate', $html, compact('chooseItem', 'newArea'));
 
     checkRenderedPage($this->chrome, 'send', $html, [
         'openEstimateEmail' => renderedUpdate($this, $html, 'pages::leads.estimate', 'openEstimateEmail'),
@@ -183,7 +184,10 @@ test('the estimating workspace opens the optional item chooser and a homeowner c
     checkRenderedPage($this->chrome, 'notes', $notes);
 
     $crew = $this->get(route('leads.estimate', [$lead, $estimate, 'view' => 'work-order']))->assertOk()->getContent();
-    checkRenderedPage($this->chrome, 'crew', $crew);
+    checkRenderedPage($this->chrome, 'crew', $crew, [
+        'editEstimateNote' => renderedUpdate($this, $crew, 'pages::leads.estimate', 'editEstimateNote', ['crew_note']),
+    ]);
+    $this->flushHeaders();
 
     $preview = $this->get(route('leads.estimate.present', [$lead, $estimate]))->assertOk()->getContent();
     $add = renderedUpdate($this, $preview, 'pages::leads.estimate-present', 'chooseExtra', [$extra->scopeKey(), true]);

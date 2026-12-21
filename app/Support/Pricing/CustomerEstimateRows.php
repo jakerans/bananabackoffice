@@ -29,7 +29,7 @@ final class CustomerEstimateRows
                 if ($area->scope_status === 'included' && $surface->scope_status !== 'included') {
                     $rows[$surface->scope_status][] = [
                         'key' => $surface->scopeKey(), 'title' => $area->name,
-                        'description' => $hasBaseWork ? $label : EstimateText::withLabel($label, $area->description),
+                        'description' => $hasBaseWork ? $label : EstimateText::withLabel($label, $area->description, $area->client_note),
                         'cents' => $amount,
                     ];
 
@@ -43,7 +43,7 @@ final class CustomerEstimateRows
             if ($description !== [] || $area->surfaces->isEmpty()) {
                 $rows[$area->scope_status][] = [
                     'key' => $area->scopeKey(), 'title' => $area->name,
-                    'description' => EstimateText::withLabel(implode(', ', $description), $area->description),
+                    'description' => EstimateText::withLabel(implode(', ', $description), $area->description, $area->client_note),
                     'cents' => $cents,
                 ];
             }

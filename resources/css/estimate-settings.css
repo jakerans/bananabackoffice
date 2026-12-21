@@ -1,0 +1,91 @@
+.estimate-dialog-button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-height: 52px;
+    padding: 12px 16px;
+    background: white;
+    border: 1px solid var(--quote-border);
+    border-radius: 10px;
+    font-weight: 500;
+}
+.estimate-dialog-button:hover { color: var(--quote-blue); }
+.quote-dialog.estimate-settings, .quote-dialog.estimate-calculations {
+    width: min(728px, calc(100% - 32px));
+    height: min(900px, calc(100dvh - 64px));
+    border-radius: 12px;
+    overflow: hidden;
+}
+.quote-dialog:is(.estimate-settings, .estimate-calculations) > form {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    height: 100%;
+}
+.estimate-settings-body, .estimate-calculations-body { overflow-y: auto; overscroll-behavior: contain; }
+.estimate-settings-body { background: var(--quote-backdrop); padding: 20px; }
+.estimate-settings-body nav button, .estimate-setting-value {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 28px;
+    padding: 2px 12px;
+    font-size: 13px;
+    border-radius: 999px;
+    border: 1px solid #dce1e7;
+    background: white;
+}
+.estimate-settings-body nav button:last-child { width: 28px; padding: 0; }
+.estimate-settings-body nav button[aria-pressed="true"] { background: var(--quote-ink); border-color: var(--quote-ink); color: white; }
+.estimate-settings-body h3 { margin: 26px 16px 6px; font-size: 13px; color: var(--quote-muted); }
+.estimate-setting-group { padding-inline: 16px; background: white; border: 1px solid var(--quote-border); border-radius: 12px; }
+.estimate-setting-group:not([data-test="estimate-deposit"]) > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 65px;
+    padding-block: 12px;
+}
+.estimate-setting-group > div + div { border-top: 1px solid var(--quote-border); }
+.estimate-setting-value { border-radius: 9px; min-height: 32px; max-width: min(100%, 240px); }
+.estimate-setting-group button:hover, .estimate-settings-body nav button:hover { border-color: var(--quote-blue); }
+.estimate-settings-body:has(> section:not([style*="display: none"])) .estimate-settings-empty { display: none; }
+:is(.estimate-settings, .estimate-calculations) .quote-footer button[type="submit"] { background: var(--quote-blue); color: white; border-radius: 4px; font-weight: 600; padding-inline: 16px; height: 42px; }
+:is(.estimate-settings, .estimate-calculations) .quote-footer button[type="submit"]:hover { background: #0759c6; }
+.quote-dialog.estimate-calculations {
+    width: min(400px, calc(100% - 16px));
+    margin: 102px 8px 8px auto;
+    height: calc(100dvh - 110px);
+    max-height: none;
+}
+.estimate-calculations .quote-heading { font-size: 18px; padding-block: 16px; border: 0; }
+.estimate-calculations-body { padding: 2px 16px 16px; font-variant-numeric: tabular-nums; }
+.estimate-rate, .estimate-calculations-body summary {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    color: #637187;
+    min-height: 48px;
+}
+.estimate-rate { justify-content: space-between; border-bottom: 1px solid #dce1e7; margin-bottom: 12px; }
+.estimate-rate input { width: 68px; background: var(--quote-backdrop); padding: 4px 10px; text-align: right; color: var(--quote-ink); border-radius: 5px; }
+.estimate-calculations-body summary { cursor: pointer; }
+.estimate-calculations-body summary::-webkit-details-marker { display: none; }
+.estimate-calculations-body summary strong { margin-left: auto; color: var(--quote-ink); font-weight: 500; }
+.estimate-calculations-body summary::after { content: '›'; margin-right: 4px; }
+.estimate-calculations-body details[open] summary::after { transform: rotate(90deg); }
+.estimate-calculations-body dl { display: grid; grid-template-columns: 1fr auto; gap: 6px; font-size: 13px; padding-block: 4px 12px; }
+.estimate-calculations-body dd { text-align: right; }
+.estimate-calculated-total { border-top: 1px solid #dce1e7; margin-top: 12px; padding-top: 4px; }
+.estimate-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 4px 0 20px; }
+.estimate-stats > div { font-size: 13px; padding: 8px 12px; border-radius: 5px; background: var(--quote-pale); color: var(--quote-muted); }
+.estimate-stats strong { display: block; font-weight: 500; color: var(--quote-ink); font-size: 15px; }
+.estimate-calculations .quote-footer { padding-block: 9px; }
+.estimate-calculations .quote-footer button[type="submit"] { height: 32px; }
+@media (max-height: 660px), (max-width: 640px) {
+    .quote-dialog.estimate-settings, .quote-dialog.estimate-calculations { margin: 8px auto; height: calc(100dvh - 16px); max-height: none; }
+    .estimate-settings-body { padding: 12px; }
+}

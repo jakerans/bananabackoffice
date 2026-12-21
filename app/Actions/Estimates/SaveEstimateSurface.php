@@ -11,6 +11,7 @@ use App\Models\PaintProduct;
 use App\Models\ProductionRate;
 use App\Models\User;
 use App\Support\Pricing\Decimal;
+use App\Support\Pricing\EstimateText;
 use App\Support\Pricing\PaintSnapshot;
 use App\Support\Pricing\RateSnapshot;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -33,7 +34,7 @@ class SaveEstimateSurface
     public function __construct(private ChangeEstimate $changeEstimate) {}
 
     /**
-     * @param  array{scope_status?: string, production_rate_id?: int|string|null, coats?: int|string|null, quantity?: string|null, paint_product_id?: int|string|null, prep_hours?: string|null}  $input
+     * @param  array{scope_status?: string, production_rate_id?: int|string|null, coats?: int|string|null, quantity?: string|null, paint_product_id?: int|string|null, prep_hours?: string|null, details?: array<string, mixed>}  $input
      *
      * @throws AuthorizationException
      * @throws ValidationException
@@ -64,11 +65,32 @@ class SaveEstimateSurface
             'quantity' => ['nullable', ...ChangeEstimate::MEASUREMENT_RULES],
             'paint_product_id' => ['nullable', 'integer'],
             'prep_hours' => ['nullable', ...ChangeEstimate::MEASUREMENT_RULES],
+            'details' => ['sometimes', 'array:internal_label,client_label,color,crew_note'],
+            'details.internal_label' => ['nullable', 'string', 'max:255'],
+            'details.client_label' => ['nullable', 'string', 'max:255'],
+            'details.color' => ['nullable', 'string', 'max:150'],
+            'details.crew_note' => EstimateText::rules(500),
         ], attributes: ['production_rate_id' => 'rate', 'paint_product_id' => 'paint', 'prep_hours' => 'prep hours'])->validate();
 
         $rate = $this->rate($estimate, (int) $values['production_rate_id'], $surface);
         $paint = filled($values['paint_product_id'] ?? null) ? $this->paint($estimate, (int) $values['paint_product_id'], $surface) : null;
-        $snapshot = $surface !== null && $surface->production_rate_id === $rate->id ? $surface->rateSnapshot() : RateSnapshot::fromProductionRate($rate);
+        $saved = $surface !== null && $surface->production_rate_id === $rate->id ? $surface->rate : RateSnapshot::fromProductionRate($rate)->toArray();
+        $snapshot = RateSnapshot::fromArray($saved);
+        if (isset($values['details'])) {
+            $details = $values['details'];
+            $internal = trim($details['internal_label'] ?? '');
+            $client = trim($details['client_label'] ?? '');
+            $overrides = array_filter([
+                'internal_label' => $internal === $snapshot->name ? null : $internal,
+                'client_label' => $client === $snapshot->customerLabel ? null : $client,
+                'color' => $paint && $snapshot->calculation !== RateCalculation::PricePerUnit ? trim($details['color'] ?? '') : null,
+                'crew_note' => EstimateText::optional($details['crew_note'] ?? null),
+            ], filled(...));
+            unset($saved['details']);
+            if ($overrides !== []) {
+                $saved['details'] = $overrides;
+            }
+        }
         $quantity = Decimal::normalize($values['quantity'] ?? null);
 
         if ($snapshot->measure === RateMeasure::Count && ($quantity === null || (float) $quantity <= 0)) {
@@ -84,7 +106,7 @@ class SaveEstimateSurface
             'scope_status' => $surface->exists ? $surface->scope_status : ($values['scope_status'] ?? 'included'),
             'estimate_area_id' => $area->id,
             'production_rate_id' => $rate->id,
-            'rate' => $snapshot->toArray(),
+            'rate' => $saved,
             'paint_product_id' => $paint?->id,
             'paint' => match (true) {
                 $paint === null, $snapshot->calculation === RateCalculation::PricePerUnit => null,

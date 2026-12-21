@@ -7,10 +7,22 @@
 @endphp
 
 @if ($tab === 'archived')
-    <div class="space-y-4 p-5 sm:p-8">
-        <h2 class="text-lg font-semibold">{{ __('Archived') }}</h2>
+    <div class="p-4">
+        <header class="flex flex-wrap justify-between gap-2 border-b border-slate-200 pb-5 pt-2">
+            <div>
+                <h2 class="text-lg font-medium">{{ __('Archived') }}</h2>
+                <p class="text-slate-500">{{ __('These items won’t show anywhere except here.') }}</p>
+            </div>
+            <flux:dropdown align="end" position="bottom">
+                <flux:button size="sm" icon="cube" icon:trailing="chevron-down">{{ $bySubstrate ? __('Substrate View') : __('Area View') }}</flux:button>
+                <flux:menu>
+                    <flux:menu.item wire:click="$set('bySubstrate', false)">{{ __('Area View') }}</flux:menu.item>
+                    <flux:menu.item wire:click="$set('bySubstrate', true)">{{ __('Substrate View') }}</flux:menu.item>
+                </flux:menu>
+            </flux:dropdown>
+        </header>
         @if (empty($sections['archived']))
-            <p class="text-slate-500">{{ __('No archived work on this estimate.') }}</p>
+            <p class="py-6 text-center text-slate-500">{{ __('There are no archived items on this estimate.') }}<br>{{ __('To archive an item, choose Archive from its actions menu.') }}</p>
         @else
             @include('partials.estimate-items', ['section' => 'archived'])
         @endif
@@ -114,11 +126,11 @@
         @endif
         @if ($sections['added'])
             <section class="quote-box mt-6" data-test="added-options">
-                <header><h3>{{ __('Options Added') }}</h3></header>
+                <header><h3>{{ __('Options Added') }}</h3><p>{{ __('These options have been added to your total.') }}</p></header>
                 @include('partials.estimate-items', ['section' => 'added'])
             </section>
         @endif
-        <dl class="quote-sum" aria-live="polite">
+        <dl class="quote-sum" x-show="showTotal" aria-live="polite">
             <div><dt>{{ __('Subtotal') }}</dt><dd>{{ Money::format($priced->subtotalCents - $added, showCents: true) }}</dd></div>
             @if ($sections['added'])
                 <div><dt>{{ __('Options Added') }}</dt><dd>{{ Money::format($added, showCents: true) }}</dd></div>
@@ -134,7 +146,7 @@
         <section class="quote-box" data-test="estimate-extras">
             <header>
                 <h3>{{ __('Options') }}</h3>
-                <p class="mt-1 text-slate-600">{{ __('Not included in your total. Add any you’d like and your total updates.') }}</p>
+                <p class="mt-1 text-slate-600">{{ __('Your customer can add these to the estimate. They’re outside the total until added.') }}</p>
             </header>
             @include('partials.estimate-items', ['section' => 'optional'])
         </section>

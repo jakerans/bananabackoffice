@@ -7,9 +7,10 @@
     'error' => null,
     'confirmVariant' => 'danger',
     'confirmTest' => 'confirmation-submit',
+    'estimateDialog' => false,
 ])
 
-<flux:modal :name="$name" class="w-full min-w-0 max-w-lg max-sm:w-[calc(100%-2rem)] max-sm:p-4" {{ $attributes }}>
+<flux:modal :name="$name" :class="$estimateDialog ? 'quote-dialog quote-confirmation' : 'w-full min-w-0 max-w-lg max-sm:w-[calc(100%-2rem)] max-sm:p-4'" {{ $attributes }}>
     <form wire:submit="{{ $action }}" class="flex flex-col gap-5 wrap-anywhere"
         x-data x-id="['confirmation-title', 'confirmation-description']"
         x-init="

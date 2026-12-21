@@ -25,7 +25,7 @@ class AgreementDetails
     public function __construct(private EstimatePricing $estimatePricing) {}
 
     /**
-     * @return array{customer: string|null, property: string|null, location: string, estimate_type: string, scope: array<string, string>, option: array{name: string, description: string|null}, areas: list<string>, area_work: list<string>, line_items: list<array{name: string, description: string|null}>, discounts: list<array{name: string, cents: int}>, tax_cents: int, total_cents: int, price_before_tax_cents: int, deposit_percent: int|null, deposit_cents: int}
+     * @return array{customer: string|null, property: string|null, location: string, estimate_type: string, scope: array<string, string>, option: array{name: string, description: string|null}, areas: list<string>, area_work: list<string>, line_items: list<array{name: string, description: string|null, hidden_on_work_order?: bool}>, discounts: list<array{name: string, cents: int}>, tax_cents: int, total_cents: int, price_before_tax_cents: int, deposit_percent: int|null, deposit_cents: int}
      */
     public function for(Lead $lead, Estimate $estimate, EstimateOption $option, ?string $property): array
     {
@@ -44,7 +44,11 @@ class AgreementDetails
             'areas' => array_values($areas->pluck('name')->all()),
             'area_work' => array_values($areas->map(fn (EstimateArea $area): string => $area->includedWork(forHomeowner: true))->all()),
             'line_items' => array_values($option->lineItems->filter(fn (EstimateLineItem $item, int $index): bool => $priced->lineItems[$index]->isCounted)
-                ->map(fn (EstimateLineItem $item): array => ['name' => $item->name, 'description' => EstimateText::nullablePlain($item->description)])->all()),
+                ->map(fn (EstimateLineItem $item): array => [
+                    'name' => $item->name,
+                    'description' => EstimateText::nullablePlain($item->description),
+                    ...($item->hidden_on_work_order ? ['hidden_on_work_order' => true] : []),
+                ])->all()),
             'discounts' => array_values(array_map(
                 fn (array $discount): array => ['name' => $discount['discount']->name, 'cents' => $discount['cents']],
                 array_filter($priced->discounts, fn (array $discount): bool => $discount['cents'] > 0),

@@ -1,6 +1,6 @@
-<div x-show="showPicker" x-cloak>
+<div x-bind:hidden="!showPicker" x-cloak>
     <h2 class="quote-heading">{{ $heading }}</h2>
-    <div class="quote-content space-y-4" data-test="{{ $test }}">
+    <div class="quote-content space-y-4 pt-5! pb-8!" data-test="{{ $test }}">
         <div class="flex flex-wrap items-center gap-3">
             <div class="min-w-40 flex-1">
                 <flux:input type="search" x-model="query" icon="magnifying-glass"
@@ -11,6 +11,12 @@
                 class="inline-flex min-h-10 items-center gap-2 rounded border border-[#0969ed] px-4 text-sm font-medium text-[#0969ed] hover:bg-blue-50 disabled:opacity-50"
                 x-on:click="
                     if ($wire.{{ $binding }}) await $wire.$set('{{ $binding }}', '')
+                    @if ($test === 'area-template')
+                        const form = $wire.areaForm
+                        if (form.shape === 'room' && !form.width && !form.length && !form.height) {
+                            Object.assign(form, {width: '12', length: '15', height: '8'})
+                        }
+                    @endif
                     if ($el.closest('dialog')?.open) { choosing = false; query = '' }
                 ">
                 <flux:icon.plus variant="mini" /> {{ $custom }}
@@ -37,8 +43,5 @@
                 @endif
             </div>
         </div>
-    </div>
-    <div class="quote-footer">
-        <flux:modal.close><flux:button type="button" variant="ghost">{{ __('Cancel') }}</flux:button></flux:modal.close>
     </div>
 </div>

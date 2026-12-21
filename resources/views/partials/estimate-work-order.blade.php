@@ -27,7 +27,23 @@
     <div class="grid divide-y divide-slate-200 border-b border-slate-200 lg:grid-cols-2 lg:divide-x lg:divide-y-0">
         <div class="min-w-0 space-y-3 lg:space-y-7 p-4 lg:p-7">
             @include('partials.estimate-note', ['field' => 'crew_note', 'placeholder' => __('Add Crew Note'), 'icon' => 'clipboard-document-list'])
-            <div x-show="products" class="space-y-3">
+            @foreach ($this->option->includedAreas() as $area)
+                @if (filled($area->crew_note))
+                    <section wire:key="crew-note-{{ $area->id }}">
+                        <h3 class="font-medium">{{ $area->name }}</h3>
+                        <div class="estimate-prose mt-1">{{ \App\Support\Pricing\EstimateText::html($area->crew_note) }}</div>
+                    </section>
+                @endif
+                @foreach ($area->surfaces->filter->isIncluded() as $surface)
+                    @if ($instructions = $surface->crewInstructions())
+                        <section wire:key="crew-instructions-{{ $surface->id }}">
+                            <h3 class="font-medium">{{ $area->name }} · {{ $surface->rateSnapshot()->name }}</h3>
+                            <div class="estimate-prose mt-1 whitespace-pre-line">{{ \App\Support\Pricing\EstimateText::html($instructions) }}</div>
+                        </section>
+                    @endif
+                @endforeach
+            @endforeach
+            <div x-show="products || $wire.noteField === 'product_description'" class="space-y-3">
                 @include('partials.estimate-note', ['field' => 'product_description', 'placeholder' => __('Add Product Description'), 'icon' => 'paint-brush', 'hasProducts' => $work->products !== []])
                 @foreach ($work->products as $product => $gallons)
                     <div wire:key="estimate-product-{{ $loop->index }}" class="leading-tight">
@@ -140,6 +156,9 @@
                                         </div>
                                     </div>
                                 @endforeach
+                                @if (filled($card['description'] ?? null))
+                                    <div class="estimate-prose px-4 py-3">{{ \App\Support\Pricing\EstimateText::html($card['description'], links: false) }}</div>
+                                @endif
                             </div>
                         </article>
                     @empty

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Pricing\EstimateText;
 use App\Support\Pricing\PaintSnapshot;
 use App\Support\Pricing\RateSnapshot;
 use App\Support\Pricing\SurfaceInput;
@@ -23,7 +24,7 @@ use Illuminate\Support\Str;
  * @property int $estimate_area_id
  * @property int|null $production_rate_id The rate it was copied from.
  * @property int|null $paint_product_id The paint it was copied from.
- * @property array<string, mixed> $rate See RateSnapshot::toArray().
+ * @property array<string, mixed> $rate RateSnapshot::toArray() plus optional substrate details.
  * @property array<string, mixed>|null $paint See PaintSnapshot::toArray().
  * @property int $coats
  * @property string $quantity
@@ -67,7 +68,34 @@ class EstimateSurface extends Model
 
     public function rateSnapshot(): RateSnapshot
     {
-        return RateSnapshot::fromArray($this->rate);
+        $details = $this->rate['details'] ?? [];
+
+        return RateSnapshot::fromArray([
+            'name' => $details['internal_label'] ?? $this->rate['name'],
+            'customer_label' => $details['client_label'] ?? $this->rate['customer_label'] ?? null,
+        ] + $this->rate);
+    }
+
+    /** @return array{internal_label: string, client_label: string, color: string, crew_note: string} */
+    public function editorDetails(): array
+    {
+        $rate = $this->rateSnapshot();
+
+        return [
+            'internal_label' => $rate->name,
+            'client_label' => (string) $rate->customerLabel,
+            'color' => $this->rate['details']['color'] ?? '',
+            'crew_note' => $this->rate['details']['crew_note'] ?? '',
+        ];
+    }
+
+    /** Only included work contributes these private instructions to the work order. */
+    public function crewInstructions(): ?string
+    {
+        $details = $this->rate['details'] ?? [];
+        $color = $this->paint !== null && filled($details['color'] ?? null) ? __('Color: :color', ['color' => $details['color']]) : '';
+
+        return EstimateText::withLabel($color, $details['crew_note'] ?? null) ?: null;
     }
 
     public function homeownerLabel(): string

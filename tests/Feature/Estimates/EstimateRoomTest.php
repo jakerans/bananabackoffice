@@ -60,6 +60,11 @@ test('a rep can create an area and optional counted substrate in one audited sav
     $this->page->call('commitRoom')->assertHasNoErrors();
 
     $room = $this->option->areas()->sole();
+    $doors = $room->surfaces->sole('scope_status', 'optional');
+    $this->page->call('editArea', $room->id, $doors->id)->assertSeeHtml('data-test="room-summary">Doors</div>')
+        ->assertSet('roomDetails.description', 'Protect the floor')
+        ->call('cancelRoom')->assertSet('roomFocus', null)
+        ->call('editArea', $room->id, $doors->id + 10000)->assertForbidden();
     expect($room->description)->toBe('Protect the floor')
         ->and($room->surfaces->pluck('scope_status')->all())->toBe(['included', 'optional'])
         ->and($this->option->fresh()->total_cents)->toBe(40000)

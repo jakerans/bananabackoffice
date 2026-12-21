@@ -9,7 +9,8 @@ No secrets or customer information belong here.
 
 Jacob extended the [PaintScout comparison](../decisions.md#paintscout-estimate-delivery-and-signing-2026-12-21)
 to formatted descriptions, attachments, sending and customer acceptance on
-`checkpoint-paintscout-estimating`. This update adds delivery history. The prior
+`checkpoint-paintscout-estimating`. This pass adds room notes and work order
+visibility migrations. The prior
 migration archives pre-launch drafts and Pending estimates. It preserves
 settled records and signed agreements. Back up before migrating. A rollback
 could discard new choices or put archived work back into totals.
@@ -38,6 +39,14 @@ eligible estimates on their own devices. Signing saves the choices, sale
 and agreement together. It requires a Run visit and confirmed tax where
 connected. An online signature never closes an appointment. The signed
 copy follows the existing customer email rules.
+
+Room notes separate customer text from crew instructions. Substrates have
+separate internal and customer labels, product color, crew instructions and
+a live price preview. Work Order visibility for a line item has no effect
+on the customer price. Hidden items stay out of the crew hours, crew
+instructions and Production scope. Sales settings, tax and price changes
+still use the existing policies and actions. Show Total is a temporary
+display preference.
 
 ### Review walkthrough
 
@@ -93,12 +102,26 @@ they hesitate. Then check these paths on desktop and tablet.
    signature to the agreement. Reopening the same link should fail. Also try a
     replaced or expired link and verify the recovery message.
 
+11. From Options, open the door row. Confirm that the heading shows
+    doors, both tables are present and the included price is unchanged.
+    Open Add Notes, enter distinct Client Note and Crew Note text and
+    confirm. Check that Cancel drops the edits and Done keeps them.
+12. Choose Line Item → Custom Item → Hours/Cost. Test the three pricing
+    modes and Hidden On Work Order. Check the customer price, crew hours
+    and Production scope. Add Crew Note on the work order, type and click
+    outside. Reopen and check Escape. Open Settings and Calculations from
+    the editor. Verify permitted changes, Cancel and totals.
+
 ### Evidence and open checks
 
-The comparison used the signed-in PaintScout editor, template picker,
-Preview/Accept, Work Order, text tools, Add File and Send Estimate. No
-live quote was saved or sent. The reference template inspected contained
-descriptive lines. Multi-room testing used synthetic Banana records.
+The desktop review pairs actual PaintScout v2 captures with Chrome
+renders of Banana's Laravel test pages and recorded Livewire responses
+at 1440 × 1100. The PaintScout reference was a synthetic archived draft.
+The Banana comparison used an editable test estimate. Production data,
+test mail links and reference captures are not part of the repository.
+No live quote was saved, signed or sent. The available reference template
+contained descriptive lines. The priced multi-room regression uses
+synthetic Banana records.
 The customer path follows PaintScout's published [options flow](https://www.paintscout.com/guides/post/the-power-of-offering-options)
 and [online signature flow](https://www.paintscout.com/painting-estimates).
 The exact recipient screen and a no-training trial with an experienced rep
@@ -107,10 +130,9 @@ remain unverified.
 Chrome checks at 320, 390, 768 and 1280 px cover the workspace, room
 description reset, template picker, save dialog, options, Terms, work
 order, inline notes, upload picker, message formatting, placeholders,
-returning from Preview and opening the agreement. Independent review of
-desktop and tablet captures led to changes to the Send menu, title,
-backdrop, spacing and upload feedback. The focused suites passed 214 tests.
-A guest request test adds $290 to $1,009, signs for $1,299 and blocks replay.
+returning from Preview and opening the agreement. The screenshot review led to changes in picker sizing,
+room focus, option navigation, inline notes, settings, calculation
+controls and the preview drawer. A guest request test adds $290 to $1,009, signs for $1,299 and blocks replay.
 Email tests used fakes and an in-memory transport. No live delivery, merge
 or deployment.
 
@@ -121,8 +143,10 @@ up to 30 days. A changed version or successful resend invalidates them.
 First open in Activity can include an email scanner. A changed selection
 on a QuickBooks-connected quote requires the rep to confirm tax and resend.
 SMS, automated follow-ups and CompanyCam await providers and operating
-rules. Production delivery, beta features and exact visual parity remain
-outside the evidence from these checks.
+rules. The lead entry point, navigation, pricing permissions, agreement
+layout, template safeguards, product swap, line attachments, advanced
+substrate controls, multiple products per substrate and some actions in
+the Send menu still differ. Exact parity and unaided use remain unverified.
 
 ## Quality review — Phase 4
 

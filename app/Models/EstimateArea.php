@@ -23,6 +23,8 @@ use Illuminate\Support\Carbon;
  * @property int|null $area_template_id
  * @property string $name
  * @property string|null $description
+ * @property string|null $client_note
+ * @property string|null $crew_note
  * @property AreaShape $shape
  * @property string $width
  * @property string $length
@@ -57,7 +59,11 @@ class EstimateArea extends Model
 
         $work = $surfaces->isEmpty() ? $this->name : $this->name.': '.$surfaces->implode(', ');
 
-        return filled($this->description) ? $work.' — '.EstimateText::plain($this->description) : $work;
+        if (filled($this->description)) {
+            $work .= ' — '.EstimateText::plain($this->description);
+        }
+
+        return filled($this->client_note) ? $work."\n".EstimateText::plain($this->client_note) : $work;
     }
 
     /**
@@ -86,6 +92,7 @@ class EstimateArea extends Model
             isOptional: $leftOut,
             isArchived: $this->scope_status === 'archived',
             name: $this->name,
+            description: $this->description,
             shape: $this->shape,
             width: $this->width,
             length: $this->length,

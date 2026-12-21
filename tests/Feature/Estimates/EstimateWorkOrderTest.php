@@ -53,7 +53,7 @@ test('the two work order views count only included work, including prep and chos
 });
 
 test('crew dimensions count each room once per measurement and display the substrate and rate separately', function () {
-    $room = EstimateArea::factory()->for($this->option, 'option')->create(['name' => 'Kitchen']);
+    $room = EstimateArea::factory()->for($this->option, 'option')->create(['name' => 'Kitchen', 'description' => 'Cover the cabinets.']);
     $secondRoom = EstimateArea::factory()->for($this->option, 'option')->create(['name' => 'Office']);
     $walls = EstimateSurface::factory()->for($room, 'area')->create();
     $walls->forceFill(['rate' => [...$walls->rate, 'name' => 'Walls roll', 'customer_label' => 'Paint walls']])->save();
@@ -67,7 +67,7 @@ test('crew dimensions count each room once per measurement and display the subst
         ->and($work->areas[0]['rows'][0]['rate'])->toBe('Walls roll');
 
     Livewire::actingAs($this->rep)->test('pages::leads.estimate', ['lead' => $this->lead, 'estimate' => $this->estimate])
-        ->set('tab', 'work-order')->assertSeeInOrder(['Dimensions', 'Walls', '832 sq ft', 'Kitchen', 'Paint walls', 'Walls roll']);
+        ->set('tab', 'work-order')->assertSeeInOrder(['Dimensions', 'Walls', '832 sq ft', 'Kitchen', 'Paint walls', 'Walls roll', 'Cover the cabinets.']);
 });
 
 test('notes reject stale edits, unrelated fields and staff from another location', function () {
@@ -138,4 +138,40 @@ test('crew instructions go to Production review while internal notes stay privat
         ->assertSee('Mask the trim')
         ->assertSee('Use the labeled cans')
         ->assertDontSee('Private follow-up plan');
+});
+
+test('inline work order notes save before a field or tab switch and late blur events cannot save another draft', function () {
+    $page = Livewire::actingAs($this->rep)->test('pages::leads.estimate', ['lead' => $this->lead, 'estimate' => $this->estimate])
+        ->set('tab', 'work-order')
+        ->call('editEstimateNote', 'crew_note')->assertSeeHtml('data-test="editing-crew_note"')
+        ->assertSeeHtml('data-test="rich-noteText"')->assertNotDispatched('modal-show')
+        ->set('noteText', 'Protect the piano')
+        ->call('editEstimateNote', 'product_description')->assertHasNoErrors()
+        ->assertSeeHtml('data-test="editing-product_description"')
+        ->set('noteText', 'Primer and finish')
+        ->call('saveEstimateNote', 'crew_note')
+        ->assertSet('noteField', 'product_description')->assertSet('noteText', 'Primer and finish');
+
+    expect($this->estimate->refresh()->crew_note)->toBe('Protect the piano')
+        ->and($this->estimate->product_description)->toBeNull();
+
+    $page->set('tab', 'notes')->assertHasNoErrors()->assertSet('noteField', 'internal_notes')
+        ->set('noteText', 'Private draft')->call('saveEstimateNote', 'product_description')
+        ->assertSet('noteText', 'Private draft');
+    expect($this->estimate->refresh()->product_description)->toBe('Primer and finish')
+        ->and($this->estimate->internal_notes)->toBeNull();
+});
+
+test('invalid inline edits stay visible until corrected or cancelled', function () {
+    $page = Livewire::actingAs($this->rep)->test('pages::leads.estimate', ['lead' => $this->lead, 'estimate' => $this->estimate])
+        ->set('tab', 'work-order')->call('editEstimateNote', 'crew_note')
+        ->set('noteText', str_repeat('a', 501))
+        ->set('tab', 'notes')->assertHasErrors('noteText')
+        ->assertSet('tab', 'work-order')->assertSet('noteField', 'crew_note')
+        ->call('cancelWorkOrderNote', 'crew_note')->assertHasNoErrors()->assertSet('noteField', '');
+    expect($this->estimate->refresh()->crew_note)->toBeNull();
+
+    $page->call('editEstimateNote', 'crew_note')->set('noteText', 'Cover the sofa')
+        ->call('saveEstimateNote', 'crew_note')->assertHasNoErrors()->assertSet('noteField', '');
+    expect($this->estimate->refresh()->crew_note)->toBe('Cover the sofa');
 });

@@ -23,7 +23,7 @@ class HandoffDraft
      *
      * @return array{includedScope: string, customerPriorities: string, exclusions: string, conditionPrep: string}
      */
-    public static function for(Project $project): array
+    public static function for(Project $project, bool $workOrder = false): array
     {
         $optionId = $project->proposal->estimate_option_id;
         $option = $optionId === null ? null : EstimateOption::query()->with(['areas.surfaces', 'lineItems'])->find($optionId);
@@ -31,7 +31,7 @@ class HandoffDraft
 
         $agreement = $project->proposal->agreement;
         $signed = $agreement?->details['scope'] ?? [];
-        $included = $agreement === null ? self::scope($option) : self::signedScope($agreement->details, $option);
+        $included = $agreement === null ? self::scope($option, $workOrder) : self::signedScope($agreement->details, $option, $workOrder);
 
         return [
             'includedScope' => self::shortAnswer($included),
@@ -42,7 +42,7 @@ class HandoffDraft
     }
 
     /** @param array<string, mixed> $details The signed choice, rooms and counted items as shown to the homeowner. */
-    public static function signedScope(array $details, ?EstimateOption $option = null): string
+    public static function signedScope(array $details, ?EstimateOption $option = null, bool $workOrder = false): string
     {
         $lines = array_filter([$details['option']['name'] ?? null, $details['option']['description'] ?? null], filled(...));
         $areas = isset($details['area_work']) ? null : $option?->includedAreas();
@@ -53,6 +53,9 @@ class HandoffDraft
         }
 
         foreach ($details['line_items'] ?? [] as $item) {
+            if ($workOrder && ($item['hidden_on_work_order'] ?? false)) {
+                continue;
+            }
             $lines[] = filled($item['description'] ?? null) ? $item['name'].': '.$item['description'] : $item['name'];
         }
 
@@ -62,14 +65,15 @@ class HandoffDraft
     /**
      * "Bedroom: Walls (2 coats), Doors", one room to a line, then the line items.
      */
-    private static function scope(?EstimateOption $option): string
+    private static function scope(?EstimateOption $option, bool $workOrder): string
     {
         if ($option === null) {
             return '';
         }
 
         $lines = $option->includedAreas()->map(fn (EstimateArea $area): string => $area->includedWork());
-        $items = $option->lineItems->filter(fn (EstimateLineItem $item): bool => $item->isIncluded() && ! ($option->closets_out && $item->is_closet));
+        $items = $option->lineItems->filter(fn (EstimateLineItem $item): bool => $item->isIncluded()
+            && ! ($option->closets_out && $item->is_closet) && ! ($workOrder && $item->hidden_on_work_order));
 
         if ($items->isNotEmpty()) {
             $lines->push(__('Also: :items', ['items' => $items->map(fn (EstimateLineItem $item): string => $item->name)->implode('; ')]));

@@ -5250,6 +5250,18 @@ confirm tax and resend. Preserve the existing sale, project, accounting,
 audit and agreement-copy processes. Keep the customer email switch and
 test-recipient restrictions. No live delivery or deployment was requested.
 
+## PaintScout workflow comparisons (2026-12-21)
+
+Jacob requested actual side-by-side screenshots at each step and another
+round of fixes against PaintScout v2. Keep reference captures local to
+the review and separate from tracked product code. Compare equivalent
+synthetic work, distinguish different account settings and preserve
+Banana's permissions, audit history, price book and sending restrictions.
+Identify flows without a live reference explicitly. The recipient and
+post-signature experience still need a controlled comparison. This visual
+review does not authorize external email, signatures or a production
+deployment.
+
 ## Future decisions already constrained by the brief
 
 - New estimates have one base scope and any number of selectable extras.

@@ -15,12 +15,21 @@
         <p class="text-center text-xs text-slate-500">{{ $roomId === null ? __('Choose Add Area to keep file changes. Cancel discards them.') : __('Choose Done to keep file changes. Cancel discards them.') }}</p>
     @endif
     @if ($this->editable)
-        <div class="flex justify-center">
+        <div @class(['flex flex-wrap justify-center', '-mx-4 -mb-4 gap-3 border-t border-slate-200 py-1.5 text-base font-medium text-(--quote-muted)' => $forRoom])>
             <button type="button" wire:click="openEstimateMedia({{ $forRoom ? 'true' : 'false' }})"
-                class="inline-flex min-h-[42px] min-w-[135px] items-center justify-center gap-2 rounded border border-slate-300 bg-white px-4 text-sm font-medium text-[#0969ed] hover:bg-blue-50"
+                @class(['inline-flex min-h-[42px] items-center justify-center gap-2 rounded hover:bg-blue-50',
+                    'px-3' => $forRoom,
+                    'min-w-[135px] border border-slate-300 bg-white px-4 text-sm font-medium text-[#0969ed]' => ! $forRoom])
                 data-test="{{ $forRoom ? 'room-add-media' : 'add-media' }}">
-                <flux:icon.plus variant="mini" /> {{ __('Add Media') }}
+                <flux:icon :name="$forRoom ? 'photo' : 'plus'" :variant="$forRoom ? 'micro' : 'mini'" /> {{ __('Add Media') }}
             </button>
+            @if ($forRoom)
+                <button type="button" wire:click="editRoomNotes" data-test="room-add-notes"
+                    class="inline-flex min-h-[42px] items-center justify-center gap-2 rounded px-3 hover:bg-blue-50">
+                    <flux:icon.document-text variant="micro" />
+                    {{ array_filter($roomDetails['notes'] ?? [], filled(...)) ? __('Edit Notes') : __('Add Notes') }}
+                </button>
+            @endif
         </div>
     @endif
 </div>

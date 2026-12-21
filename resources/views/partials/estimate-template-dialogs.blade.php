@@ -1,11 +1,11 @@
 @if ($this->editable)
     @php($updating = ($templateReview['mode'] ?? null) === 'save' && $templateReview['selection'] !== null)
-    <x-confirmation-modal
+    <x-confirmation-modal :estimate-dialog="true"
         name="save-estimate-template"
-        :title="__('Save as Template')"
+        :title="__('Edit Template')"
         :description="__('Share areas, measurements, products, options and line items with your location. Remove customer details from names and descriptions first. Notes and customer records stay private.')"
         action="saveEstimateTemplate"
-        :confirm-label="$updating ? __('Update Template') : __('Save Template')"
+        :confirm-label="$updating ? __('Update Template') : __('Confirm')"
         confirm-variant="primary"
         confirm-test="confirm-save-estimate-template"
         error="template"
@@ -22,8 +22,9 @@
                 </flux:select>
             @endif
             <div wire:key="template-name-{{ $templateReview['selection'] ?? 'new' }}">
-                <flux:input wire:model="templateName" :label="__('Template Name')" maxlength="150" required />
+                <flux:input wire:model="templateName" :label="__('Label')" maxlength="150" required />
             </div>
+            <flux:input :label="__('Estimate Types')" :value="$shortType" readonly />
             @php($descriptions = $this->option->areas->concat($this->option->lineItems)->filter(fn ($row) => $row->scope_status !== 'archived' && filled($row->description)))
             @if ($descriptions->isNotEmpty())
                 <fieldset class="space-y-2">
@@ -41,12 +42,12 @@
         @endif
     </x-confirmation-modal>
 
-    <x-confirmation-modal
+    <x-confirmation-modal :estimate-dialog="true"
         name="apply-estimate-template"
-        :title="__('Change Template')"
+        :title="__('Are you sure?')"
         :description="__('Changing the template of this estimate will replace all items (Areas & Line Items).')"
         action="applyEstimateTemplate"
-        :confirm-label="__('Change Template')"
+        :confirm-label="__('Yes, I’m Sure')"
         confirm-test="confirm-apply-estimate-template"
         error="template"
         x-on:close="if ($wire.templateReview) $wire.closeTemplateReview()"

@@ -112,7 +112,7 @@ class SaveEstimateTemplate
             if ($item->scope_status === 'archived') {
                 continue;
             }
-            $items[] = $item->only(['line_item_template_id', 'name', 'is_closet', 'pricing',
+            $items[] = $item->only(['line_item_template_id', 'name', 'is_closet', 'hidden_on_work_order', 'pricing',
                 'hours', 'price_cents', 'quantity', 'hours_each', 'price_each_cents'])
                 + ['scope_status' => $this->status($item->scope_status),
                     'description' => in_array($item->scopeKey(), $descriptions, true) ? $item->description : null];

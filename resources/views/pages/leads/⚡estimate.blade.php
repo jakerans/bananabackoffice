@@ -52,6 +52,7 @@ use Livewire\Component;
 /** The estimate, optional work and crew draft share one priced scope. */
 return new #[Title('Estimate')] class extends Component {
     use \App\Livewire\Concerns\ComposesEstimate;
+    use \App\Livewire\Concerns\EditsEstimateCalculations;
     use \App\Livewire\Concerns\ManagesEstimateMedia;
     use \App\Livewire\Concerns\ManagesEstimateTemplates;
     use \App\Livewire\Concerns\PreparesEstimateWorkOrder;
@@ -77,7 +78,7 @@ return new #[Title('Estimate')] class extends Component {
 
     private const array NO_SURFACE = ['id' => null, 'area_id' => null, 'category_id' => '', 'production_rate_id' => '', 'coats' => '1', 'quantity' => '', 'paint_product_id' => '', 'prep_hours' => '', 'also_area_ids' => []];
 
-    private const array NO_LINE_ITEM = ['id' => null, 'line_item_template_id' => '', 'name' => '', 'description' => '', 'pricing' => 'hours', 'hours' => '', 'price' => '', 'hourly_rate' => '', 'quantity' => '', 'hours_each' => '', 'price_each' => '', 'is_closet' => false];
+    private const array NO_LINE_ITEM = ['id' => null, 'line_item_template_id' => '', 'name' => '', 'description' => '', 'pricing' => 'hours', 'hours' => '', 'price' => '', 'hourly_rate' => '', 'quantity' => '', 'hours_each' => '', 'price_each' => '', 'is_closet' => false, 'hidden_on_work_order' => false];
 
     #[Locked]
     public int $leadId;
@@ -394,7 +395,7 @@ return new #[Title('Estimate')] class extends Component {
         Flux::modal('estimate-area')->show();
     }
 
-    public function editArea(int $areaId): void
+    public function editArea(int $areaId, ?int $surfaceId = null): void
     {
         $this->addingOption = false;
         $area = $this->area($areaId);
@@ -411,6 +412,10 @@ return new #[Title('Estimate')] class extends Component {
             'is_closet' => $area->is_closet,
         ];
         $this->beginRoomDraft($area);
+        if ($surfaceId !== null) {
+            abort_unless(in_array($surfaceId, array_column($this->roomRows, 'origin'), true), 403);
+            $this->roomFocus = $surfaceId;
+        }
         Flux::modal('estimate-room')->show();
     }
 
@@ -489,6 +494,7 @@ return new #[Title('Estimate')] class extends Component {
             'quantity' => Decimal::plain($surface->quantity),
             'paint_product_id' => (string) $surface->paint_product_id,
             'prep_hours' => (string) Decimal::plain($surface->prep_hours),
+            'details' => $surface->editorDetails(),
         ];
         Flux::modal('estimate-surface')->show();
     }
@@ -606,6 +612,7 @@ return new #[Title('Estimate')] class extends Component {
             'hours_each' => (string) Decimal::plain($item->hours_each),
             'price_each' => $item->price_each_cents === null ? '' : number_format($item->price_each_cents / 100, 2, '.', ''),
             'is_closet' => $item->is_closet,
+            'hidden_on_work_order' => $item->hidden_on_work_order,
         ];
         Flux::modal('estimate-line-item')->show();
     }
@@ -880,7 +887,7 @@ return new #[Title('Estimate')] class extends Component {
     }
 }; ?>
 
-<div x-data="{ details: window.matchMedia('(min-width: 80rem)').matches }" class="quote-workspace min-w-0 [overflow-wrap:anywhere]" data-test="estimate-page">
+<div x-data="{ showTotal: true, details: window.matchMedia('(min-width: 80rem)').matches }" class="quote-workspace min-w-0 [overflow-wrap:anywhere]" data-test="estimate-page">
     @php
         $estimate = $this->estimate;
         $priced = $this->priced;
@@ -928,9 +935,11 @@ return new #[Title('Estimate')] class extends Component {
                             @endif
                             <flux:menu.item icon="pencil-square" wire:click="editOption">{{ __('Estimate name and description') }}</flux:menu.item>
                             <flux:menu.item wire:click="editPresentation">{{ __('Prepare presentation') }}</flux:menu.item>
+                            <flux:menu.separator />
                             <flux:menu.item icon="document-duplicate" wire:click="openSaveEstimateTemplate" data-test="template-action">{{ __('Save as Template') }}</flux:menu.item>
                             <flux:menu.item wire:click="openReprice" data-test="reprice">{{ __('Reprice with today\'s prices') }}</flux:menu.item>
-                            <flux:menu.item icon="cog-6-tooth" x-on:click="details = true; $refs.settings.open = true; $nextTick(() => $refs.settings.scrollIntoView({ block: 'center' }))">{{ __('Settings') }}</flux:menu.item>
+                            <flux:menu.separator />
+                            <flux:menu.item icon="cog-6-tooth" wire:click="openEstimateSettings">{{ __('Settings') }}</flux:menu.item>
                         </flux:menu>
                     </flux:dropdown>
                 @endif
@@ -994,7 +1003,7 @@ return new #[Title('Estimate')] class extends Component {
                                 <button type="button" class="inline-flex items-center gap-1" wire:click="chooseItem" aria-label="{{ __('Add') }}">
                                     <flux:icon.plus variant="micro" /><span class="lg:hidden">{{ __('Add') }}</span>
                                 </button>
-                                <button type="button" class="hidden lg:block" x-on:click="details = true; $refs.settings.open = true; $nextTick(() => $refs.settings.scrollIntoView({ block: 'center' }))" aria-label="{{ __('Estimate settings') }}"><flux:icon.cog-6-tooth variant="micro" /></button>
+                                <button type="button" class="hidden lg:block" data-test="settings-button" wire:click="openEstimateSettings" aria-label="{{ __('Estimate settings') }}"><flux:icon.cog-6-tooth variant="micro" /></button>
                             </div>
                         @endif
                     </div>
@@ -1038,15 +1047,7 @@ return new #[Title('Estimate')] class extends Component {
                     <summary class="cursor-pointer font-semibold">{{ __('Activity') }}</summary>
                     @include('partials.estimate-activity')
                 </details>
-                <details class="rounded-lg border border-slate-200 bg-white p-4">
-                    <summary class="cursor-pointer font-semibold">{{ __('Calculations') }}</summary>
-                    <div class="mt-3 text-xs text-slate-500">{{ $estimate->priceBook?->label() ?? __('No price book') }} · {{ __('prices from :date', ['date' => $estimate->priced_at->timezone(config('app.display_timezone'))->format('M j, Y g:i a')]) }}</div>
-                    @include('partials.estimate-calculations')
-                </details>
-                <details x-ref="settings" class="rounded-lg border border-slate-200 bg-white p-4" @if ($errors->any()) open @endif>
-                    <summary class="cursor-pointer font-semibold">{{ __('Estimate settings') }}</summary>
-                    @include('partials.estimate-settings')
-                </details>
+                @include('partials.estimate-dialog-buttons')
                 <details class="rounded-lg border border-slate-200 bg-white p-4 md:col-span-2 xl:col-span-1">
                     <summary class="cursor-pointer font-semibold">{{ __('Discovery') }}</summary>
                     <livewire:pages::leads.discovery :lead="$estimate->lead" :key="'discovery-'.$estimate->lead_id" />
@@ -1054,6 +1055,7 @@ return new #[Title('Estimate')] class extends Component {
             </aside>
         </div>
     </div>
+    @include('partials.estimate-settings')
     @if ($editable)
         @include('partials.estimate-send')
         @include('partials.estimate-media-dialogs')
@@ -1099,9 +1101,9 @@ return new #[Title('Estimate')] class extends Component {
         </flux:modal>
 
         <flux:modal name="estimate-add-item" class="quote-dialog">
-            <h2 class="quote-heading">{{ $addingOption ? __('Add Option') : __('Create Area or Line Item') }}</h2>
-            <div class="quote-content">
-                <p class="mb-3">{{ __('Item Type') }}</p>
+            <h2 class="quote-heading">{{ __('Create Area or Line Item') }}</h2>
+            <div class="quote-content pt-6! pb-10!">
+                <p class="mb-2">{{ __('Item Type') }}</p>
                 <div class="quote-choices">
                     <button type="button" class="quote-choice" wire:click="newArea({{ $addingOption ? 'true' : 'false' }})" data-test="add-area">{{ __('Area') }}</button>
                     <button type="button" class="quote-choice" wire:click="newLineItem({{ $addingOption ? 'true' : 'false' }})" data-test="add-line-item">{{ __('Line Item') }}</button>

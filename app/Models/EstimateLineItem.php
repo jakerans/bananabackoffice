@@ -28,6 +28,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $hours_each
  * @property int|null $price_each_cents
  * @property bool $is_closet A closet priced as one item (slice 40b).
+ * @property bool $hidden_on_work_order
  * @property int $sort_order
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -65,6 +66,7 @@ class EstimateLineItem extends Model
             'price_each_cents' => 'integer',
             'sort_order' => 'integer',
             'is_closet' => 'boolean',
+            'hidden_on_work_order' => 'boolean',
         ];
     }
 
@@ -74,9 +76,9 @@ class EstimateLineItem extends Model
     public function toInput(bool $leftOut = false): LineItemInput
     {
         return match ($this->pricing) {
-            LineItemPricing::Hours => new LineItemInput($this->name, hours: $this->hours ?? '0', hourlyRateCents: $this->hourly_rate_cents, isOptional: $leftOut, isArchived: $this->scope_status === 'archived'),
-            LineItemPricing::Price => new LineItemInput($this->name, hours: $this->hours, priceCents: $this->price_cents ?? 0, isOptional: $leftOut, isArchived: $this->scope_status === 'archived'),
-            LineItemPricing::Quantity => new LineItemInput($this->name, quantity: $this->quantity ?? '0', hoursEach: $this->hours_each ?? '0', priceEachCents: $this->price_each_cents ?? 0, isOptional: $leftOut, isArchived: $this->scope_status === 'archived'),
+            LineItemPricing::Hours => new LineItemInput($this->name, hours: $this->hours ?? '0', hourlyRateCents: $this->hourly_rate_cents, isOptional: $leftOut, isArchived: $this->scope_status === 'archived', hiddenOnWorkOrder: $this->hidden_on_work_order ?? false),
+            LineItemPricing::Price => new LineItemInput($this->name, hours: $this->hours, priceCents: $this->price_cents ?? 0, isOptional: $leftOut, isArchived: $this->scope_status === 'archived', hiddenOnWorkOrder: $this->hidden_on_work_order ?? false),
+            LineItemPricing::Quantity => new LineItemInput($this->name, quantity: $this->quantity ?? '0', hoursEach: $this->hours_each ?? '0', priceEachCents: $this->price_each_cents ?? 0, isOptional: $leftOut, isArchived: $this->scope_status === 'archived', hiddenOnWorkOrder: $this->hidden_on_work_order ?? false),
         };
     }
 

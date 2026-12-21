@@ -70,6 +70,9 @@ async function check(frame, scenario, fixtures) {
         assert(control('work-order-hours').innerText.trim() === '3 hrs', 'expected three hours')
         order.querySelector('[aria-label="Show total hours"]').click()
         await until(() => !visible(control('work-order-hours')), 'hours did not hide')
+        win.fetch = async () => win.Response.json(fixtures.editEstimateNote)
+        control('edit-crew_note').click()
+        await until(() => control('editing-crew_note')?.contains(doc.activeElement), 'inline crew editor did not focus')
         return
     }
     if (['estimate', 'room', 'customer', 'create', 'send', 'media', 'template', 'preview'].includes(scenario)) {
@@ -139,7 +142,7 @@ async function check(frame, scenario, fixtures) {
             control('template-action').click()
             await until(() => visible(control('confirm-save-estimate-template')), 'template window did not open')
             const dialog = find('dialog[open]')
-            assert(dialog.innerText.includes('Template Name') && dialog.scrollWidth <= dialog.clientWidth, 'template form clipped')
+            assert(dialog.innerText.includes('Edit Template') && dialog.innerText.includes('Label') && dialog.innerText.includes('Estimate Types') && dialog.scrollWidth <= dialog.clientWidth, 'template form clipped')
         } else if (scenario === 'room') {
             find('[data-test^="open-area-"]').click()
             await until(() => visible(control('room-overview')), 'room window did not open')
@@ -180,7 +183,16 @@ async function check(frame, scenario, fixtures) {
             }
             control('add-option').click()
             await until(() => visible(control('add-area')) && visible(control('add-line-item')), 'missing option chooser')
-            assert(find('dialog[open]').innerText.includes('Add Option'), 'opening a regular item instead of an option')
+            assert(find('dialog[open]').innerText.includes('Create Area or Line Item') &&
+                control('add-area').getAttribute('wire:click') === 'newArea(true)' &&
+                control('add-line-item').getAttribute('wire:click') === 'newLineItem(true)', 'opening a regular item instead of an option')
+            control('add-area').click()
+            await until(() => visible(control('area-template')), 'area templates did not open')
+            control('area-template').querySelector('button').click()
+            await until(() => visible(control('area-name')), 'custom area did not open')
+            assert(['width', 'length', 'height'].map(field => control('area-' + field).value).join(',') === '12,15,8', 'wrong starting dimensions')
+            await until(() => doc.activeElement === control('area-name'), 'area name did not focus')
+            if (Number(frame.width) >= 1280) assert(control('area-name').closest('dialog').offsetWidth >= 1200, 'area details too narrow')
         } else {
             control('preview-menu').click()
             await until(() => visible(control('preview-navigation')), 'missing navigation drawer')

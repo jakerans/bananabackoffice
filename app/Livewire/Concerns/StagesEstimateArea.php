@@ -14,6 +14,7 @@ use App\Models\ProductionRate;
 use App\Support\Pricing\Decimal;
 use App\Support\Pricing\EstimateInput;
 use App\Support\Pricing\PricedArea;
+use App\Support\Pricing\PricedSurface;
 use App\Support\Pricing\PricingEngine;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
@@ -23,6 +24,7 @@ use Livewire\Attributes\Locked;
 
 /**
  * @property-read PricedArea $roomPrice
+ * @property-read PricedSurface|null $surfacePreview
  * @property-read string $roomSummary
  * @property-read Estimate $estimate
  * @property-read EstimateOption $option
@@ -39,11 +41,17 @@ trait StagesEstimateArea
     public ?int $roomId = null;
 
     #[Locked]
+    public ?int $roomFocus = null;
+
+    #[Locked]
     public string $roomStatus = 'included';
 
     /** @var array<string, mixed> */
     #[Locked]
     public array $roomDetails = [];
+
+    /** @var array<string, mixed> */
+    public array $roomNotes = ['client_note' => '', 'crew_note' => ''];
 
     /** @var list<Row> */
     #[Locked]
@@ -72,7 +80,10 @@ trait StagesEstimateArea
 
         if ($area) {
             $this->roomId = $area->id;
-            $this->roomDetails = $this->areaForm + ['scope_status' => $this->roomStatus];
+            $this->roomDetails = $this->areaForm + [
+                'scope_status' => $this->roomStatus,
+                'notes' => $area->only(['client_note', 'crew_note']),
+            ];
             foreach ($area->surfaces as $surface) {
                 if ($surface->scope_status !== 'archived') {
                     $this->roomRows[] = ['origin' => $surface->id, 'attributes' => $surface->getAttributes(), 'input' => null];
@@ -90,7 +101,7 @@ trait StagesEstimateArea
     {
         $this->detachRoomSurface();
         $this->resetMediaEditor();
-        $this->reset('roomMedia', 'roomVersion', 'roomStatus', 'roomId', 'roomDetails', 'roomRows', 'removingRoomRow');
+        $this->reset('roomNotes', 'roomMedia', 'roomVersion', 'roomStatus', 'roomId', 'roomFocus', 'roomDetails', 'roomRows', 'removingRoomRow');
     }
 
     public function cancelRoom(): void
@@ -115,7 +126,7 @@ trait StagesEstimateArea
     public function editRoomDetails(): void
     {
         $this->authorizeRoom();
-        $this->areaForm = $this->roomDetails;
+        $this->areaForm = array_diff_key($this->roomDetails, ['notes' => true]);
         if (blank($this->areaForm['description'] ?? null)) {
             $this->areaForm['description'] = $this->roomSummary;
         }
@@ -137,7 +148,7 @@ trait StagesEstimateArea
             $input['scope_status'] = $this->roomStatus;
             $room = $this->roomId === null ? null : $this->area($this->roomId);
             $areas->prepare($this->estimate, $this->option, $room, $input);
-            $this->roomDetails = $input;
+            $this->roomDetails = $input + ['notes' => $this->roomDetails['notes'] ?? []];
         });
 
         Flux::modal('estimate-area')->close();
@@ -145,6 +156,25 @@ trait StagesEstimateArea
             Flux::modal('estimate-room')->show();
             $this->addRoomSurface();
         }
+    }
+
+    public function editRoomNotes(): void
+    {
+        $this->authorizeRoom();
+        $this->resetValidation();
+        $this->roomNotes = $this->roomDetails['notes'] + ['client_note' => '', 'crew_note' => ''];
+        Flux::modal('estimate-room')->close();
+        Flux::modal('estimate-room-notes')->show();
+    }
+
+    public function stageRoomNotes(): void
+    {
+        $this->authorizeRoom();
+        $this->asForm('roomNotes', function (): void {
+            $this->roomDetails['notes'] = SaveEstimateRoom::notes($this->roomNotes);
+        });
+
+        Flux::modal('estimate-room-notes')->close();
     }
 
     private function authorizeRoom(): void
@@ -194,8 +224,38 @@ trait StagesEstimateArea
             'quantity' => Decimal::plain($surface->quantity),
             'paint_product_id' => (string) $surface->paint_product_id,
             'prep_hours' => (string) Decimal::plain($surface->prep_hours),
+            'details' => $surface->editorDetails(),
         ];
         Flux::modal('estimate-surface')->show();
+    }
+
+    /** Price the draft with the same saved rate, paint and measurements as Confirm. */
+    #[Computed]
+    public function surfacePreview(): ?PricedSurface
+    {
+        if (! $this->chosenRate) {
+            return null;
+        }
+
+        $areaId = $this->stagingSurface ? $this->roomId : ($this->surfaceForm['area_id'] ?? null);
+        $area = $this->option->areas->firstWhere('id', (int) $areaId);
+        $origin = $this->stagingSurface
+            ? ($this->roomRows[$this->roomIndex]['origin'] ?? null)
+            : ($this->surfaceForm['id'] ?? null);
+        $surface = $origin === null ? null : $area?->surfaces->firstWhere('id', (int) $origin);
+        if ((! $this->stagingSurface && ! $area) || ($origin !== null && ! $surface)) {
+            return null;
+        }
+
+        $draft = $this->stagingSurface ? (new EstimateArea)->forceFill($this->roomDetails) : clone $area;
+        try {
+            $work = app(SaveEstimateSurface::class)->prepare($this->estimate, $draft, $surface ? clone $surface : null, $this->surfaceForm);
+        } catch (ValidationException) {
+            return null;
+        }
+        $draft->setRelation('surfaces', new Collection([$work]));
+
+        return app(PricingEngine::class)->price(new EstimateInput($this->estimate->hourly_rate_cents, [$draft->toInput()]))->areas[0]->surfaces[0];
     }
 
     public function selectSurfaceRate(int $id): void
@@ -205,6 +265,13 @@ trait StagesEstimateArea
         $this->surfaceForm['production_rate_id'] = (string) $id;
         unset($this->chosenRate);
         $this->updatedSurfaceFormProductionRateId();
+        $this->surfaceForm['category_id'] = (string) $this->chosenRate?->rate_category_id;
+        $this->surfaceForm['details'] = [
+            'internal_label' => (string) $this->chosenRate?->name,
+            'client_label' => (string) $this->chosenRate?->customer_label,
+            'color' => '',
+            'crew_note' => '',
+        ];
         if ($this->stagingSurface && $this->roomIndex === null && $this->chosenRate?->measure !== RateMeasure::Count) {
             $this->stageRoomSurface();
         }
@@ -220,7 +287,7 @@ trait StagesEstimateArea
             $origin = $this->roomRows[$index]['origin'] ?? null;
             $source = $origin === null ? null : $this->surface($origin);
             $area = (new EstimateArea)->forceFill($this->roomDetails);
-            $input = array_intersect_key($this->surfaceForm, array_flip(['production_rate_id', 'coats', 'quantity', 'paint_product_id', 'prep_hours']));
+            $input = array_intersect_key($this->surfaceForm, array_flip(['production_rate_id', 'coats', 'quantity', 'paint_product_id', 'prep_hours', 'details']));
             $input['scope_status'] = $this->roomSurfaceStatus;
             $prepared = app(SaveEstimateSurface::class)->prepare($this->estimate, $area, $source, $input);
             $prepared->scope_status = $this->roomSurfaceStatus;

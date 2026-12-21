@@ -1,0 +1,114 @@
+/* The room stays mounted so Back can restore the draft, focus and scroll position. */
+body:has(dialog[open]:is([data-modal="estimate-surface"], [data-modal="estimate-area"], [data-modal="estimate-room-notes"], [data-modal="estimate-media"])) dialog[open][data-modal="estimate-room"] {
+    visibility: hidden;
+    &::backdrop { background: transparent; }
+}
+.estimate-substrate .quote-choice {
+    padding-block: 16px;
+    font-weight: 400;
+    line-height: 1.4;
+}
+.estimate-substrate .quote-footer {
+    position: sticky;
+    bottom: 0;
+    background: white;
+    height: 70px;
+    font-size: 16px;
+    font-weight: 500;
+}
+.estimate-substrate button:not(:disabled) { cursor: pointer; }
+.estimate-substrate button:disabled { opacity: .6; }
+.substrate-outline, .substrate-confirm {
+    padding: 8px 15px;
+    font-weight: 500;
+    font-size: 16px;
+    border-radius: 4px;
+    border: 1px solid var(--quote-blue);
+}
+.substrate-outline { color: var(--quote-blue); min-width: 144px; height: 44px; }
+.substrate-outline:hover { background: var(--quote-pale); }
+.substrate-confirm { background: var(--quote-blue); color: white; height: 42px; }
+.substrate-confirm:hover { filter: brightness(.95); }
+.substrate-details {
+    display: grid;
+    grid-template-rows: auto minmax(0,1fr) auto auto;
+    height: min(1004px, calc(100dvh - 96px));
+}
+.substrate-details > .quote-heading { padding: 8px 16px; min-height: 45px; }
+.substrate-fields {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+    padding-inline: 16px;
+    scroll-padding-bottom: 12px;
+    scrollbar-width: thin;
+}
+.substrate-fields > section { padding: 16px 0; }
+.substrate-fields > section:first-child { padding-bottom: 29px; }
+.substrate-fields > section:nth-child(2) { padding-bottom: 24px; }
+.substrate-fields > section + section { border-top: 1px solid var(--quote-border); }
+.substrate-fields > section > h3 { font-size: 16px; line-height: 22px; font-weight: 500; margin-bottom: 8px; }
+.substrate-grid { display: grid; gap: 16px 24px; grid-template-columns: repeat(4,minmax(0,1fr)); }
+.substrate-field, .substrate-note h4 { display: block; min-width: 0; font-size: 12px; font-weight: 500; line-height: 17px; }
+.substrate-control {
+    color: var(--quote-ink);
+    display: block;
+    width: 100%;
+    height: 38px;
+    padding: 7px 8px;
+    border-radius: 4px;
+    border: 1px solid var(--quote-border);
+    background: white;
+    font-size: 16px;
+    line-height: 22px;
+    font-weight: 400;
+    text-overflow: ellipsis;
+}
+.substrate-field .substrate-control { margin-top: 5px; }
+.substrate-control:focus { outline: 2px solid var(--quote-blue); outline-offset: 1px; }
+.substrate-control::placeholder { color: #a8b3c3; }
+.substrate-control:disabled { background: var(--quote-backdrop); }
+output.substrate-control { overflow: hidden; white-space: nowrap; }
+.substrate-check { display: flex; align-items: center; align-self: end; gap: 12px; min-height: 40px; font-size: 16px; }
+.substrate-check input { width: 18px; height: 18px; accent-color: var(--quote-blue); }
+@media (forced-colors: none) {
+    .substrate-check input:not(:checked) { appearance: none; border-radius: 2px; background: #c4ccd9; }
+    .substrate-check input:focus-visible { outline: 2px solid var(--quote-blue); outline-offset: 2px; }
+}
+.substrate-product {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) 56px;
+    gap: 20px;
+    padding: 17px 0 0 44px;
+    margin-bottom: 24px;
+}
+.substrate-product .substrate-grid { column-gap: 18px; }
+.substrate-fields .quote-add { min-height: 44px; border-radius: 4px; }
+.substrate-note { border-bottom: 1px solid #e4e7ec; padding-bottom: 16px; margin-bottom: 16px; }
+.substrate-note .estimate-prose { padding: 8px; min-height: 80px; margin-top: 5px; background: var(--quote-backdrop); border-radius: 4px; }
+.substrate-fields .estimate-editor .estimate-prose { min-height: 86px; }
+.substrate-navigation {
+    display: grid;
+    grid-template-columns: repeat(4,minmax(0,1fr));
+    border-top: 1px solid #e2e5ea;
+    color: var(--quote-muted);
+    padding: 6px 16px;
+    min-height: 55px;
+}
+.substrate-navigation button { display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 500; font-size: 16px; border-radius: 4px; }
+.substrate-navigation button:is(:hover,:focus-visible) { background: var(--quote-backdrop); }
+@media (max-width: 40rem) {
+    .substrate-details { height: calc(100dvh - 32px); }
+}
+@media (max-width: 48rem) {
+    .substrate-grid { gap: 16px 12px; grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .substrate-product { padding-left: 0; gap: 8px; grid-template-columns: minmax(0,1fr) 36px; }
+    .substrate-navigation { padding-inline: 2px; }
+    .substrate-navigation button { flex-direction: column; font-size: 12px; gap: 4px; }
+    .substrate-outline { min-width: auto; padding-inline: 8px; font-size: 14px; }
+}
+@media (max-width: 28rem) {
+    .substrate-details > .quote-heading { font-size: 17px; }
+    .substrate-details > .quote-heading button { font-size: 14px; }
+    .substrate-grid > label { grid-column: span 2; }
+}

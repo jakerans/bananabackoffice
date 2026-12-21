@@ -8,8 +8,10 @@ use App\Models\Estimate;
 use App\Models\EstimateOption;
 use App\Models\EstimateSurface;
 use App\Models\User;
+use App\Support\Pricing\EstimateText;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -29,6 +31,23 @@ class SaveEstimateRoom
         private SaveEstimateSurface $surfaces,
         private RecordAuditEvent $audit,
     ) {}
+
+    /**
+     * @param  array<string, mixed>  $input
+     * @return array{client_note: ?string, crew_note: ?string}
+     */
+    public static function notes(array $input): array
+    {
+        $notes = Validator::make($input, [
+            'client_note' => EstimateText::rules(5000),
+            'crew_note' => EstimateText::rules(500),
+        ])->validate();
+
+        return [
+            'client_note' => EstimateText::optional($notes['client_note'] ?? null),
+            'crew_note' => EstimateText::optional($notes['crew_note'] ?? null),
+        ];
+    }
 
     /**
      * @param  array<string, mixed>  $details
@@ -52,6 +71,9 @@ class SaveEstimateRoom
 
             $originals = $area?->surfaces->keyBy('id');
             $area = $this->areas->prepare($locked, $current, $area, $details);
+            if (isset($details['notes'])) {
+                $area->forceFill(self::notes($details['notes']));
+            }
             $area->save();
 
             $work = [$area->scopeKey() => $area->scope_status];

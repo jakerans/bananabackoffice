@@ -1,81 +1,118 @@
 @use('App\Support\Money')
 @use('App\Actions\Estimates\ChangeEstimateDeposit')
 @use('App\Models\Estimate')
-@use('App\Support\Pricing\Decimal')
 
-<form wire:submit="saveDiscounts" class="flex flex-col gap-3 mt-4 border-t border-slate-200 pt-4" data-test="estimate-discounts">
-    <flux:heading level="3">{{ __('Discounts and tax') }}</flux:heading>
-    @forelse ($this->bookDiscounts as $discount)
-        <flux:checkbox wire:model="discountIds" :value="(string) $discount->id" :label="$discount->is_active ? $discount->name : __(':name (retired)', ['name' => $discount->name])" :disabled="! $editable" wire:key="discount-{{ $discount->id }}" />
-    @empty
-        <flux:text class="text-sm">{{ __('No named discounts in this price book.') }}</flux:text>
-    @endforelse
-    <flux:error name="discountIds" />
-    @if ($this->usesQuickBooksTax)
-        <div class="flex flex-col gap-2 rounded-lg bg-zinc-50 p-3" data-test="quickbooks-tax">
-            <div class="text-sm font-medium text-ink">{{ __('Tax') }}</div>
-            @if ($estimate->taxIsFromQuickBooks())
-                <flux:text class="text-sm" data-test="quickbooks-tax-rate">{{ $estimate->tax_percent === null ? __('QuickBooks charges no tax at this address.') : __(':percent%, worked out by QuickBooks from the job\'s address.', ['percent' => Decimal::plain($estimate->tax_percent)]) }}</flux:text>
-            @else
-                <flux:text class="text-sm">{{ __('QuickBooks works it out from the job\'s address, once something is priced.') }}</flux:text>
-            @endif
-            <flux:error name="quickBooksTax" />
-            @if ($editable)
-                <div>
-                    <flux:button type="button" size="sm" icon="arrow-path" wire:click="fetchTax" data-test="fetch-quickbooks-tax">{{ $estimate->taxIsFromQuickBooks() ? __('Check with QuickBooks again') : __('Get tax from QuickBooks') }}</flux:button>
+@php
+    $priceBeforeTax = $priced->subtotalCents - $priced->discountCents;
+    $depositNow = $estimate->depositCentsOn($priceBeforeTax);
+@endphp
+<flux:modal name="estimate-settings" class="quote-dialog estimate-settings" aria-label="{{ __('Estimate Settings') }}">
+    <form wire:submit="confirmEstimateSettings" data-test="estimate-settings"
+        x-data="{
+            section: 'general', query: '', searching: false,
+            matches(key, element) {
+                return this.query.trim() ? element.textContent.toLowerCase().includes(this.query.trim().toLowerCase()) : this.section === key
+            }
+        }"
+        x-on:estimate-settings-opened.window="section = 'general'; searching = false; query = ''">
+        <h2 class="quote-heading">{{ __('Estimate Settings') }}</h2>
+        <div class="estimate-settings-body">
+            <nav class="flex flex-wrap items-center gap-2" aria-label="{{ __('Estimate settings sections') }}">
+                @foreach (['general' => __('General'), 'presentations' => __('Presentations'), 'terms' => __('Terms'), 'advanced' => __('Advanced')] as $key => $label)
+                    <button type="button" x-bind:aria-pressed="section === '{{ $key }}' && !query.trim()" x-on:click="section = '{{ $key }}'; query = ''; searching = false">{{ $label }}</button>
+                @endforeach
+                <button type="button" class="ms-auto" aria-label="{{ __('Search settings') }}" x-bind:aria-pressed="searching"
+                    x-on:click="searching = !searching; query = ''; if (searching) $nextTick(() => $refs.search.focus())">
+                    <flux:icon.magnifying-glass variant="micro" />
+                </button>
+            </nav>
+            <input type="search" x-show="searching" x-model="query" x-ref="search" aria-label="{{ __('Search settings') }}" placeholder="{{ __('Search settings') }}" class="mt-3 w-full rounded-lg border border-slate-300 bg-white px-3 py-2">
+            <section x-show="matches('general', $el)">
+                <h3>{{ __('Estimate') }}</h3>
+                <div class="estimate-setting-group">
+                    <div><span>{{ __('Estimate Type') }}</span><span class="estimate-setting-value">{{ $shortType }}</span></div>
+                    <div>
+                        <span>{{ __('Estimate Template') }}</span>
+                        @if ($editable)
+                            <flux:dropdown position="bottom" align="end">
+                                <flux:button size="sm" type="button" icon:trailing="chevron-down">
+                                    <span class="max-w-44 truncate">{{ $this->savedEstimateTemplates->find($this->option->estimate_template_id)?->name ?? __('Select') }}</span>
+                                </flux:button>
+                                <flux:menu class="max-h-80 max-w-72 overflow-y-auto">
+                                    @foreach ($this->savedEstimateTemplates as $template)
+                                        <flux:menu.item wire:click="reviewEstimateTemplate('{{ $template->selection() }}')" wire:key="settings-template-{{ $template->selection() }}">{{ $template->name }}</flux:menu.item>
+                                    @endforeach
+                                    <flux:menu.item icon="plus" wire:click="openSaveEstimateTemplate">{{ __('Save as Template') }}</flux:menu.item>
+                                </flux:menu>
+                            </flux:dropdown>
+                        @else
+                            <span>{{ $this->option->estimate_template_id ? __('Applied') : __('None') }}</span>
+                        @endif
+                    </div>
+                    <div><span>{{ __('Status') }}</span><span class="estimate-setting-value"><span class="size-2.5 rounded-full bg-zinc-400"></span>{{ $status }}</span></div>
+                    <div>
+                        <span>{{ __('Estimate Name') }}</span>
+                        @if ($editable)
+                            <button type="button" class="estimate-setting-value" wire:click="editOption"><span class="truncate">{{ $title }}</span><flux:icon.pencil variant="micro" /></button>
+                        @else
+                            <span>{{ $title }}</span>
+                        @endif
+                    </div>
                 </div>
-            @endif
+            </section>
+            <section x-show="matches('presentations', $el)">
+                <h3>{{ __('Presentations') }}</h3>
+                <div class="estimate-setting-group">
+                    <div>
+                        <span>{{ __('Homeowner presentation') }}</span>
+                        @if ($editable)
+                            <button type="button" wire:click="editPresentation" class="estimate-setting-value">{{ $estimate->homeowner_presentation ? __('Custom') : __('Default') }} <flux:icon.pencil variant="micro" /></button>
+                        @else
+                            <span>{{ $estimate->homeowner_presentation ? __('Custom') : __('Default') }}</span>
+                        @endif
+                    </div>
+                </div>
+            </section>
+            <section x-show="matches('terms', $el)">
+                <h3>{{ __('Terms') }}</h3>
+                <div class="estimate-setting-group flex flex-col gap-3 py-4" data-test="estimate-deposit">
+                    @if ($errors->hasAny(['depositKind', 'depositValue']))
+                        <span x-init="section = 'terms'; query = ''"></span>
+                    @endif
+                    <flux:text class="text-xs" data-test="estimate-deposit-now">{{ __(':amount before tax.', ['amount' => Money::format($depositNow)]) }}</flux:text>
+                    <flux:select wire:model.live="depositKind" :label="__('Deposit')" :disabled="! $editable" data-test="deposit-kind">
+                        <flux:select.option :value="ChangeEstimateDeposit::POLICY">{{ __(':percent% (the usual here)', ['percent' => (int) $estimate->location->deposit_percent]) }}</flux:select.option>
+                        <flux:select.option :value="ChangeEstimateDeposit::PERCENT">{{ __('Another percent') }}</flux:select.option>
+                        <flux:select.option :value="ChangeEstimateDeposit::FLAT">{{ __('A flat amount') }}</flux:select.option>
+                        <flux:select.option :value="ChangeEstimateDeposit::NONE">{{ __('No deposit') }}</flux:select.option>
+                    </flux:select>
+                    @if ($depositKind === ChangeEstimateDeposit::PERCENT)
+                        <flux:input wire:model="depositValue" :label="__('Percent of the price before tax')" inputmode="numeric" :disabled="! $editable" data-test="deposit-value" />
+                    @elseif ($depositKind === ChangeEstimateDeposit::FLAT)
+                        <flux:input wire:model="depositValue" :label="__('Deposit ($)')" inputmode="decimal" :disabled="! $editable" data-test="deposit-value" />
+                    @endif
+                    <flux:error name="depositKind" />
+                    @if ($priceBeforeTax > 0 && $depositNow * 100 < $priceBeforeTax * Estimate::ADVANCE_DEPOSIT_PERCENT)
+                        <flux:text class="text-xs text-amber-700" data-test="deposit-no-advance">{{ __('No deposit, or one under :percent% of the price, pays no commission advance on this job.', ['percent' => Estimate::ADVANCE_DEPOSIT_PERCENT]) }}</flux:text>
+                    @endif
+                </div>
+            </section>
+            <section x-show="matches('advanced', $el)">
+                <h3>{{ __('Advanced') }}</h3>
+                <div class="estimate-setting-group">
+                    <div>
+                        <span>{{ $estimate->priceBook?->label() ?? __('No price book') }} · {{ __('prices from :date', ['date' => $estimate->priced_at->timezone(config('app.display_timezone'))->format('M j, Y g:i a')]) }}</span>
+                        @if ($editable)
+                            <button type="button" wire:click="openReprice" class="estimate-setting-value">{{ __('Reprice') }}</button>
+                        @endif
+                    </div>
+                </div>
+            </section>
+            <p class="estimate-settings-empty mt-6 text-center">{{ __('No matching settings.') }}</p>
         </div>
-    @else
-        <flux:select wire:model="taxRateId" :label="__('Tax')" :disabled="! $editable" data-test="tax-rate">
-            <flux:select.option value="">{{ __('No tax') }}</flux:select.option>
-            @foreach ($this->taxRates as $taxRate)
-                <flux:select.option :value="(string) $taxRate->id" wire:key="tax-{{ $taxRate->id }}">{{ $taxRate->name }} ({{ Decimal::plain($taxRate->percent) }}%){{ $taxRate->is_active ? '' : ' · '.__('retired') }}</flux:select.option>
-            @endforeach
-        </flux:select>
-        <flux:error name="taxRateId" />
-    @endif
-    @if ($editable)
-        <div class="flex justify-end">
-            <flux:button type="submit" size="sm" variant="primary" data-test="save-discounts">{{ __('Save') }}</flux:button>
-        </div>
-    @endif
-</form>
-
-@php($priceBeforeTax = $priced->subtotalCents - $priced->discountCents)
-@php($depositNow = $estimate->depositCentsOn($priceBeforeTax))
-<form wire:submit="saveDeposit" class="flex flex-col gap-3 mt-4 border-t border-slate-200 pt-4" data-test="estimate-deposit">
-    <flux:heading level="3">{{ __('Deposit') }}</flux:heading>
-    <flux:text class="text-xs" data-test="estimate-deposit-now">{{ __(':amount before tax.', ['amount' => Money::format($depositNow)]) }}</flux:text>
-    <flux:select wire:model.live="depositKind" :label="__('Deposit')" :disabled="! $editable" data-test="deposit-kind">
-        <flux:select.option :value="ChangeEstimateDeposit::POLICY">{{ __(':percent% (the usual here)', ['percent' => (int) $estimate->location->deposit_percent]) }}</flux:select.option>
-        <flux:select.option :value="ChangeEstimateDeposit::PERCENT">{{ __('Another percent') }}</flux:select.option>
-        <flux:select.option :value="ChangeEstimateDeposit::FLAT">{{ __('A flat amount') }}</flux:select.option>
-        <flux:select.option :value="ChangeEstimateDeposit::NONE">{{ __('No deposit') }}</flux:select.option>
-    </flux:select>
-    @if ($depositKind === ChangeEstimateDeposit::PERCENT)
-        <flux:input wire:model="depositValue" :label="__('Percent of the price before tax')" inputmode="numeric" :disabled="! $editable" data-test="deposit-value" />
-    @elseif ($depositKind === ChangeEstimateDeposit::FLAT)
-        <flux:input wire:model="depositValue" :label="__('Deposit ($)')" inputmode="decimal" :disabled="! $editable" data-test="deposit-value" />
-    @endif
-    <flux:error name="depositKind" />
-    @if ($priceBeforeTax > 0 && $depositNow * 100 < $priceBeforeTax * Estimate::ADVANCE_DEPOSIT_PERCENT)
-        <flux:text class="text-xs text-amber-700" data-test="deposit-no-advance">{{ __('No deposit, or one under :percent% of the price, pays no commission advance on this job.', ['percent' => Estimate::ADVANCE_DEPOSIT_PERCENT]) }}</flux:text>
-    @endif
-    @if ($editable)
-        <div class="flex justify-end">
-            <flux:button type="submit" size="sm" variant="primary" data-test="save-deposit">{{ __('Save') }}</flux:button>
-        </div>
-    @endif
-</form>
-
-<form wire:submit="saveHourlyRate" class="flex flex-col gap-3 mt-4 border-t border-slate-200 pt-4" data-test="estimate-hourly-rate">
-    <flux:input wire:model="hourlyRate" :label="__('Hourly rate ($)')" inputmode="decimal" :disabled="! $this->rateEditable" data-test="hourly-rate" />
-    @if ($this->rateEditable)
-        <div class="flex justify-end">
-            <flux:button type="submit" size="sm" data-test="save-hourly-rate">{{ __('Save') }}</flux:button>
-        </div>
-    @else
-        <flux:text class="text-xs">{{ __('A manager changes the hourly rate.') }}</flux:text>
-    @endif
-</form>
+        <footer class="quote-footer">
+            <button type="submit" class="ms-auto" data-test="confirm-settings">{{ __('Confirm') }}</button>
+        </footer>
+    </form>
+</flux:modal>
+@include('partials.estimate-calculations')
