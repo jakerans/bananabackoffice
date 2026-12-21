@@ -204,7 +204,11 @@ test('the estimating workspace opens the optional item chooser and a homeowner c
     $delivery = EstimateEmail::factory()->create([
         'sent_by' => $rep->id, 'estimate_id' => $estimate->id, 'to_address' => $lead->inquiry_email,
         'version' => EmailEstimate::version($estimate, $estimate->options->sole()),
+        'message' => ['subject' => 'Your interior estimate', 'body' => 'Please review the bedroom options.',
+            'total' => $option->total_cents, 'files' => []],
     ]);
+    $activity = $this->get(route('leads.estimate', [$lead, $estimate]))->assertOk()->getContent();
+    checkRenderedPage($this->chrome, 'activity', $activity);
     auth()->logout();
     $customer = $this->get($delivery->customerUrl())->assertOk()->getContent();
     checkRenderedPage($this->chrome, 'customer', $customer, [

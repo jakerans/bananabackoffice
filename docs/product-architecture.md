@@ -346,7 +346,10 @@ The editor sanitizes formatted text and converts it to plain text for
 agreement and production records. Private attachments have an explicit
 audience for staff, crew, customers or both crew and customers. Only shared
 customer files go into the email. The delivery record holds the recipient,
-sender, outcome, version and first open time. Signed page and file links
+sender, outcome, version and first open time. After a successful send an
+encrypted copy of the subject, formatted introduction, attachment names and
+total lets authorized sales staff review the message in Activity. The copy
+excludes the customer access URL. Signed page and file links
 check the current version and sender permission. A later successful send
 supersedes earlier links. Remote signing rechecks under lock and applies
 the selected extras and sale together without closing out a visit.

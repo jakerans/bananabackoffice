@@ -1,5 +1,5 @@
 /* Estimating shares Banana's navigation and uses the document workspace palette. */
-.estimate-shell, .quote-preview, .quote-dialog {
+.estimate-shell, .quote-preview, .quote-customer, .quote-dialog {
     --quote-ink: #2e3b51;
     --quote-blue: #0969ed;
     --quote-border: #d5d9df;
@@ -12,7 +12,7 @@
     color: var(--quote-ink);
     line-height: 1.4;
 }
-.estimate-shell, .quote-dialog {
+.estimate-shell, .quote-customer, .quote-dialog {
     --color-accent: var(--quote-blue);
     --color-accent-foreground: white;
     --color-accent-content: var(--quote-blue);
@@ -143,3 +143,22 @@
     .quote-dialog { width: calc(100vw - 16px); margin-top: 8px; max-height: calc(100dvh - 16px); }
     .quote-choice { padding: 12px; }
 }
+
+.quote-customer [data-test="agreement-summary"],
+.quote-customer [data-test="signing"] {
+    background: white;
+    border-radius: 8px;
+    border-color: var(--quote-border);
+}
+.quote-customer [data-test="signature-pad"] {
+    background: var(--quote-pale);
+    border: 1px solid var(--quote-border);
+    border-radius: 4px;
+}
+.quote-customer [data-test="sign-agreement"] {
+    width: 100%;
+    color: white;
+    background: var(--quote-blue);
+    border-radius: 4px;
+}
+.quote-customer [data-test="sign-agreement"]:hover { background: #0058d2; }

@@ -60,7 +60,7 @@ class EmailEstimate
             throw ValidationException::withMessages(['estimateMessage' => __('Write a message for the customer.')]);
         }
 
-        [$attempt, $mail] = DB::transaction(function () use ($estimate, $optionId, $version, $actor, $subject, $message): array {
+        [$attempt, $mail, $copy] = DB::transaction(function () use ($estimate, $optionId, $version, $actor, $subject, $message): array {
             $lead = Lead::query()->lockForUpdate()->findOrFail($estimate->lead_id);
             $locked = $lead->estimates()->lockForUpdate()->findOrFail($estimate->id);
             $locked->setRelation('lead', $lead);
@@ -111,10 +111,13 @@ class EmailEstimate
             if ($blocked) {
                 $this->record($attempt, $actor);
 
-                return [$attempt, null];
+                return [$attempt, null, null];
             }
 
-            return [$attempt, new CustomerEstimate($locked, $option, $priced, $actor, $subject, $message, $files, $attempt->customerUrl())];
+            return [$attempt, new CustomerEstimate($locked, $option, $priced, $actor, $subject, $message, $files, $attempt->customerUrl()), [
+                'subject' => $subject, 'body' => $message, 'total' => $priced->totalCents,
+                'files' => $files->pluck('original_name')->values()->all(),
+            ]];
         });
 
         if ($mail === null) {
@@ -131,8 +134,11 @@ class EmailEstimate
             $outcome = AgreementEmailOutcome::Failed;
         }
 
-        return DB::transaction(function () use ($attempt, $actor, $outcome): EstimateEmail {
-            $attempt->forceFill(['outcome' => $outcome])->save();
+        return DB::transaction(function () use ($attempt, $actor, $outcome, $copy): EstimateEmail {
+            $attempt->forceFill([
+                'outcome' => $outcome,
+                'message' => $outcome === AgreementEmailOutcome::Sent ? $copy : null,
+            ])->save();
             $this->record($attempt, $actor);
 
             return $attempt;

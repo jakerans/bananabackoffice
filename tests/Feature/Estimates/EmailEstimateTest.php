@@ -78,6 +78,10 @@ test('a reviewed send uses the customer mailer and includes only the quoted work
         ->and(EstimateEmail::sole()->outcome)->toBe(AgreementEmailOutcome::Sent)
         ->and(AuditEvent::where('action', AuditAction::LeadEstimateEmailed)->sole()->after()['outcome'])->toBe('sent');
 
+    ($this->page)()->assertSee('View Message')->assertSee('Room painting')->assertSeeHtml('<b>Your project</b>')->assertDontSee('unsafe()');
+    expect(EstimateEmail::sole()->message['files'])->toBe(['customer.pdf', 'both.pdf'])
+        ->and(EstimateEmail::sole()->getRawOriginal('message'))->not->toContain('Your project');
+
     $page->call('openEstimateEmail')->call('sendEstimate')->assertHasErrors('delivery');
     expect(EstimateEmail::count())->toBe(1);
 });
@@ -128,7 +132,8 @@ test('a transport failure is reported as an unsuccessful attempt and preserves t
     config(['mail.customers.mailer' => 'unconfigured-test-mailer']);
     ($this->page)()->call('openEstimateEmail')->set('estimateMessage', 'Please review.')->call('sendEstimate')
         ->assertHasErrors('delivery')->assertSet('estimateMessage', 'Please review.');
-    expect(EstimateEmail::sole()->outcome)->toBe(AgreementEmailOutcome::Failed);
+    expect(EstimateEmail::sole()->outcome)->toBe(AgreementEmailOutcome::Failed)
+        ->and(EstimateEmail::sole()->message)->toBeNull();
 });
 
 test('previewing from the composer cannot save a trial choice', function () {
@@ -166,6 +171,9 @@ test('an emailed link lets a guest try options and sign the reviewed amount once
     sendLivewireAction($signing, 'sign', [$signature])->assertStatus(410);
     $this->get($delivery->customerUrl())->assertStatus(410);
     $this->assertGuest();
+    $this->flushHeaders();
+    ($this->page)()->assertSee('Estimate was Accepted')->assertSee('Estimate was Viewed')
+        ->assertSee(route('leads.agreement', [$lead, Agreement::sole()]));
 });
 
 test('the emailed view never makes a booked visit run or lets a guest skip review', function () {

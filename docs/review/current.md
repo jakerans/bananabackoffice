@@ -85,10 +85,12 @@ they hesitate. Then check these paths on desktop and tablet.
 10. In an isolated test environment with a mail catcher and no live
     integrations, send to a synthetic lead. Open View Estimate in a private
     window. Try adding and removing doors and check Activity in the staff
-    window. For a Run visit with current terms and confirmed totals, use
+    window. Expand View Message and check the original subject, formatted
+   text, file names and total. For a Run visit with current terms and confirmed totals, use
     Accept Estimate. Review the deposit and terms, go Back and check the
     selection. Sign with a test name and verify the saved scope, project
-    and agreement. Reopening the same link should fail. Also try a
+    and agreement. From Activity check the acceptance time and follow the
+   signature to the agreement. Reopening the same link should fail. Also try a
     replaced or expired link and verify the recovery message.
 
 ### Evidence and open checks

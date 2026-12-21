@@ -32,7 +32,7 @@ trait ComposesEstimate
     #[Computed]
     public function emailHistory(): Collection
     {
-        return EstimateEmail::query()->where('estimate_id', $this->estimate->id)->latest('id')->limit(5)->get();
+        return EstimateEmail::query()->with('sender')->where('estimate_id', $this->estimate->id)->latest('id')->limit(5)->get();
     }
 
     /** @return array<string, string> */

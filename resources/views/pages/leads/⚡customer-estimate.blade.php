@@ -146,7 +146,7 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
     }
 }; ?>
 
-<div class="min-h-dvh bg-white" data-test="customer-estimate">
+<div class="quote-customer min-h-dvh bg-white" data-test="customer-estimate">
     @if ($accepted)
         <main class="mx-auto flex max-w-xl flex-col items-center gap-5 px-6 py-20 text-center" data-test="estimate-accepted">
             <flux:icon.check-circle class="size-14 text-teal-600" />
@@ -154,7 +154,7 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
             <p>{{ __('Thank you for choosing Banana Painting. Your signed agreement has been recorded.') }}</p>
         </main>
     @elseif ($signing)
-        <main class="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-6" wire:key="review">
+        <main class="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-6 wrap-anywhere" wire:key="review">
             <header class="flex items-center justify-between gap-2">
                 <flux:button wire:click="backToEstimate" variant="ghost" icon="arrow-left">{{ __('Back') }}</flux:button>
                 <h1 class="text-xl font-semibold">{{ __('Accept Estimate') }}</h1>
@@ -162,7 +162,7 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
             <x-agreement.summary :details="$this->details" />
             @if ($this->wording && $this->canSign)
                 <x-agreement.wording :wording="$this->wording" class="rounded-2xl border border-slate-200 p-5 sm:p-8" />
-                @include('partials.agreement-signature')
+                @include('partials.agreement-signature', ['online' => true])
             @else
                 <p role="alert">{{ __('Please contact your estimator to confirm the final price.') }}</p>
             @endif

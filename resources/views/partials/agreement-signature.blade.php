@@ -66,7 +66,11 @@
         },
     }"
 >
-    <flux:heading size="lg" level="2">{{ __('Sign to accept') }}</flux:heading>
+    @if ($online ?? false)
+        <h2 class="text-lg font-semibold">{{ __('Accept Estimate - :amount', ['amount' => \App\Support\Money::format($this->details['total_cents'], showCents: true)]) }}</h2>
+    @else
+        <flux:heading size="lg" level="2">{{ __('Sign to accept') }}</flux:heading>
+    @endif
 
     <flux:input wire:model="signerName" :label="__('Your full name')" autocomplete="off" class="max-w-md" data-test="signer-name" />
 
@@ -106,7 +110,7 @@
     <div class="flex flex-wrap justify-end gap-2">
         <flux:button variant="primary" class="h-auto! min-h-11 max-w-full whitespace-normal! py-2 text-center"
             x-on:click="$wire.sign(JSON.parse(JSON.stringify(lines)))" data-test="sign-agreement">
-            {{ __('Sign and accept :amount', ['amount' => \App\Support\Money::format($this->details['total_cents'], showCents: true)]) }}
+            {{ ($online ?? false) ? __('Accept Estimate') : __('Sign and accept :amount', ['amount' => \App\Support\Money::format($this->details['total_cents'], showCents: true)]) }}
         </flux:button>
     </div>
 </section>

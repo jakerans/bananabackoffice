@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\URL;
  * @property int|null $sent_by
  * @property string|null $to_address
  * @property AgreementEmailOutcome|null $outcome
+ * @property array{subject: string, body: string, total: int, files: list<string>}|null $message
  * @property string $version
  * @property CarbonInterface $created_at
  * @property CarbonInterface|null $opened_at
@@ -32,10 +33,12 @@ class EstimateEmail extends Model
     /** @use HasFactory<EstimateEmailFactory> */
     use HasFactory;
 
+    protected $hidden = ['message'];
+
     /** @return array<string, string> */
     protected function casts(): array
     {
-        return ['outcome' => AgreementEmailOutcome::class, 'opened_at' => 'datetime'];
+        return ['outcome' => AgreementEmailOutcome::class, 'opened_at' => 'datetime', 'message' => 'encrypted:array'];
     }
 
     /** @return BelongsTo<Estimate, $this> */

@@ -39,8 +39,19 @@ async function check(frame, scenario, fixtures) {
     await doc.fonts.ready
     assert(win.Livewire && win.Flux, 'missing page scripts')
     assert(doc.documentElement.scrollWidth <= Number(frame.width), 'page overflow')
-    if (['crew', 'estimate', 'room', 'customer', 'create', 'send', 'media', 'template', 'preview'].includes(scenario)) {
+    if (['crew', 'activity', 'estimate', 'room', 'customer', 'create', 'send', 'media', 'template', 'preview'].includes(scenario)) {
         win.requestAnimationFrame = callback => win.setTimeout(() => callback(win.performance.now()), 16)
+    }
+    if (scenario === 'activity') {
+        if (!visible(find('#estimate-details'))) {
+            control('toggle-details').click()
+        }
+        await until(() => visible(control('activity-message')), 'message missing from Activity')
+        const message = control('activity-message')
+        message.querySelector('summary').click()
+        assert(message.open && message.innerText.includes('Please review the bedroom options.'), 'message not expanded')
+        assert(message.scrollWidth <= message.clientWidth, 'sent message clipped')
+        return
     }
     if (scenario === 'notes') {
         const editor = control('rich-noteText')

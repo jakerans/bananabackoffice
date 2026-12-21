@@ -1036,24 +1036,7 @@ return new #[Title('Estimate')] class extends Component {
                 </details>
                 <details class="rounded-lg border border-slate-200 bg-white p-4" open>
                     <summary class="cursor-pointer font-semibold">{{ __('Activity') }}</summary>
-                    <ol class="mt-3 space-y-3 border-s border-slate-200 ps-4 text-sm">
-                        @foreach ($this->emailHistory as $attempt)
-                            <li wire:key="delivery-{{ $attempt->id }}">
-                                @if ($attempt->opened_at)
-                                    {{ __('Estimate opened') }}
-                                    <span class="block text-slate-500">{{ $attempt->opened_at->timezone(config('app.display_timezone'))->format('M j, Y g:i a') }}</span>
-                                @endif
-                                {{ $attempt->status() }}
-                                @if ($attempt->to_address)<br>{{ $attempt->to_address }}@endif
-                                <br><span class="text-slate-500">{{ $attempt->created_at->timezone(config('app.display_timezone'))->format('M j, Y g:i a') }}</span>
-                            </li>
-                        @endforeach
-                        @if ($estimate->proposal)
-                            <li>{{ __('Presented') }} <span class="text-slate-500">· {{ $status }}</span></li>
-                        @endif
-                        <li>{{ __('Last saved') }}<br><span class="text-slate-500">{{ $estimate->updated_at?->timezone(config('app.display_timezone'))->format('M j, Y g:i a') }}</span></li>
-                        <li>{{ __('Created by :name', ['name' => $estimate->created_by_name]) }}<br><span class="text-slate-500">{{ $estimate->created_at?->timezone(config('app.display_timezone'))->format('M j, Y') }}</span></li>
-                    </ol>
+                    @include('partials.estimate-activity')
                 </details>
                 <details class="rounded-lg border border-slate-200 bg-white p-4">
                     <summary class="cursor-pointer font-semibold">{{ __('Calculations') }}</summary>
