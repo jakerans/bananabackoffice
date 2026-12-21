@@ -892,7 +892,7 @@ return new #[Title('Estimate')] class extends Component {
                 @endif
                 <span class="hidden size-2.5 rounded-full bg-zinc-400 lg:block" title="{{ $status }}"></span>
             </h1>
-            <p class="mt-2 text-sm font-normal text-slate-500 lg:hidden">{{ $status }} · {{ $shortType }} {{ __('Estimate') }}</p>
+            <p class="mt-2 text-sm font-normal text-slate-500 lg:hidden">{{ $status }} · {{ $shortType }} {{ $tabs[$tab] ?? __('Estimate') }}</p>
         </div>
         <div class="quote-actions">
             @if ($editable)
@@ -968,6 +968,10 @@ return new #[Title('Estimate')] class extends Component {
                         </flux:dropdown>
                     </div>
                     <div class="ms-auto flex items-center gap-2">
+                        <button type="button" x-on:click="details = !details" x-bind:aria-expanded="details" aria-controls="estimate-details" aria-label="{{ __('Details') }}" data-test="toggle-details"
+                            class="quote-panel-toggle xl:absolute xl:end-0 xl:top-0">
+                            <flux:icon.view-columns variant="micro" /><span class="hidden sm:block xl:hidden">{{ __('Details') }}</span>
+                        </button>
                         @if ($editable)
                             <div class="quote-tools flex">
                                 <button type="button" class="inline-flex items-center gap-1" wire:click="chooseItem" aria-label="{{ __('Add') }}">
@@ -976,10 +980,6 @@ return new #[Title('Estimate')] class extends Component {
                                 <button type="button" class="hidden lg:block" x-on:click="details = true; $refs.settings.open = true; $nextTick(() => $refs.settings.scrollIntoView({ block: 'center' }))" aria-label="{{ __('Estimate settings') }}"><flux:icon.cog-6-tooth variant="micro" /></button>
                             </div>
                         @endif
-                        <button type="button" x-on:click="details = !details" x-bind:aria-expanded="details" aria-controls="estimate-details" aria-label="{{ __('Details') }}" data-test="toggle-details"
-                            class="quote-panel-toggle xl:absolute xl:end-0 xl:top-0">
-                            <flux:icon.view-columns variant="micro" /><span class="hidden sm:block xl:hidden">{{ __('Details') }}</span>
-                        </button>
                     </div>
                 </div>
 

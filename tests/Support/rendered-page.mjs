@@ -45,6 +45,9 @@ async function check(frame, scenario, fixtures) {
     if (scenario === 'crew') {
         const order = control('estimate-work-order')
         assert(visible(order) && visible(control('work-order-hours')), 'missing work order')
+        if (Number(frame.width) < 1024) {
+            assert(find('.quote-name').innerText.includes('Interior Work Order'), 'wrong document title')
+        }
         assert(!order.innerText.includes('Paint doors'), 'unselected work included')
         assert(order.innerText.includes('Bedroom') && order.innerText.includes('Estimated: 2 gal'), 'missing room or paint')
         assert(control('work-order-hours').innerText.trim() === '3 hrs', 'expected three hours')
@@ -92,6 +95,10 @@ async function check(frame, scenario, fixtures) {
             assert(dialog.offsetWidth <= Number(frame.width) && dialog.scrollWidth <= dialog.clientWidth, 'room window clipped')
         } else if (scenario === 'estimate') {
             assert(Boolean(visible(control('document-switcher'))) === (Number(frame.width) < 1024), 'wrong switcher')
+            if (Number(frame.width) < 1024) {
+                const add = find('.quote-tools button')
+                assert(visible(add) && add.getBoundingClientRect().left >= control('toggle-details').getBoundingClientRect().right, 'add button displaced')
+            }
             control('select-included').click()
             await until(() => visible(find('[data-test="included-work"] input[value]')) && find('[data-test="included-work"] input[value]').checked, 'select all failed')
             control('select-included').click()
@@ -117,6 +124,7 @@ async function check(frame, scenario, fixtures) {
             assert(win.location.hash === '#estimate-terms', 'terms were not selected')
             const link = control('agreement-toc').querySelector('a')
             link.scrollIntoView({ block: 'center' })
+            assert(find('.quote-preview header').getBoundingClientRect().top === 0, 'preview header scrolled away')
             assert(link.getBoundingClientRect().top > find('.quote-preview header').getBoundingClientRect().bottom &&
                 link.getBoundingClientRect().bottom < control('back-to-estimate').getBoundingClientRect().top, 'agreement link obstructed')
             control('items-optional').scrollIntoView({ block: 'center' })

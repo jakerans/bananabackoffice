@@ -41,7 +41,8 @@ they hesitate. Then check these paths on desktop and tablet.
 1. From a booked lead open Estimates → New Estimate → Interior → Empty
    Quote. Choose Add Area or Line Item → Area → Custom Area. Name the
    bedroom and enter 15 × 15 × 8 ft. Check 480 sq ft of walls. Choose
-   Next, the wall category, a rate and paint. Choose Done.
+   Next, the wall category and a rate. Open the added row to change the
+   default paint or coats, then choose Done.
 2. In the room's Options table add a door substrate. Check the hours and
    amounts, then Add Area. Add a hall and save it. Reopen a room, change
    dimensions and Cancel. Verify the original measurements. Try Area View
@@ -77,6 +78,10 @@ tablet, a collapsible cost breakdown and a shorter work order summary.
 Chrome checks at 320, 390, 768 and 1280 px exercise template selection,
 the save dialog, room totals, the agreement drawer and links, work order
 hours, and adding and removing $290 of doors from a $1,009 quote.
+All 98 focused tests passed. A comparison of the previous and current
+Banana captures favored the new screens for all three documents. A final
+tablet pass moved Add to the right and made the title follow the active
+document. Browser checks cover the placement and the sticky preview header.
 
 An unaided PaintScout rep trial and full pixel parity remain unverified.
 Banana retains staff navigation, automatic saving, Preview/Accept in the
