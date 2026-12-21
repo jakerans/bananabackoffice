@@ -51,7 +51,9 @@ use Livewire\Component;
 
 /** The estimate, optional work and crew draft share one priced scope. */
 return new #[Title('Estimate')] class extends Component {
+    use \App\Livewire\Concerns\ManagesEstimateTemplates;
     use \App\Livewire\Concerns\PreparesEstimateWorkOrder;
+    use \App\Livewire\Concerns\StagesEstimateArea;
     use \App\Livewire\Concerns\StartsFromEstimateTemplate;
     use \App\Livewire\Concerns\SwapsEstimateProducts;
 
@@ -69,7 +71,7 @@ return new #[Title('Estimate')] class extends Component {
     /** @var list<string> */
     public array $selectedWork = [];
 
-    private const array NO_AREA = ['id' => null, 'area_template_id' => '', 'name' => '', 'shape' => 'room', 'width' => '', 'length' => '', 'height' => '', 'is_closet' => false];
+    private const array NO_AREA = ['id' => null, 'area_template_id' => '', 'name' => '', 'description' => '', 'shape' => 'room', 'width' => '', 'length' => '', 'height' => '', 'is_closet' => false];
 
     private const array NO_SURFACE = ['id' => null, 'area_id' => null, 'category_id' => '', 'production_rate_id' => '', 'coats' => '1', 'quantity' => '', 'paint_product_id' => '', 'prep_hours' => '', 'also_area_ids' => []];
 
@@ -377,6 +379,7 @@ return new #[Title('Estimate')] class extends Component {
         $this->addingOption = $optional;
         $this->resetValidation();
         $this->areaForm = ['shape' => $this->defaultShape()->value] + self::NO_AREA;
+        $this->beginRoomDraft();
         Flux::modal('estimate-area')->show();
     }
 
@@ -389,13 +392,15 @@ return new #[Title('Estimate')] class extends Component {
             'id' => $area->id,
             'area_template_id' => (string) $area->area_template_id,
             'name' => $area->name,
+            'description' => $area->description ?? '',
             'shape' => $area->shape->value,
             'width' => Decimal::plain($area->width),
             'length' => Decimal::plain($area->length),
             'height' => Decimal::plain($area->height),
             'is_closet' => $area->is_closet,
         ];
-        Flux::modal('estimate-area')->show();
+        $this->beginRoomDraft($area);
+        Flux::modal('estimate-room')->show();
     }
 
     /**
@@ -448,6 +453,7 @@ return new #[Title('Estimate')] class extends Component {
 
     public function newSurface(int $areaId, bool $optional = false): void
     {
+        $this->detachRoomSurface();
         Flux::modal('estimate-add-item')->close();
         $this->addingOption = $optional;
         $this->resetValidation();
@@ -457,6 +463,7 @@ return new #[Title('Estimate')] class extends Component {
 
     public function editSurface(int $surfaceId): void
     {
+        $this->detachRoomSurface();
         $this->addingOption = false;
         $surface = $this->surface($surfaceId);
         $rate = $surface->productionRate;
@@ -862,7 +869,7 @@ return new #[Title('Estimate')] class extends Component {
     }
 }; ?>
 
-<div x-data="{ details: false }" class="min-w-0 text-sm text-slate-700 [overflow-wrap:anywhere]" data-test="estimate-page">
+<div x-data="{ details: window.matchMedia('(min-width: 80rem)').matches }" class="quote-workspace min-w-0 [overflow-wrap:anywhere]" data-test="estimate-page">
     @php
         $estimate = $this->estimate;
         $priced = $this->priced;
@@ -871,45 +878,51 @@ return new #[Title('Estimate')] class extends Component {
         $title = $this->option->name === 'Option 1' ? $customer : $this->option->name;
         $status = $estimate->proposal?->result->label() ?? __('Draft');
         $preview = route('leads.estimate.present', [$leadId, $estimateId, 'appointment' => $visitId]);
+        $tabs = ['estimate' => __('Estimate'), 'work-order' => __('Work Order'), 'archived' => __('Archived'), 'notes' => __('Notes')];
+        $shortType = $estimate->estimate_type === \App\Enums\EstimateType::ResidentialInterior ? __('Interior') : __('Exterior');
         $sections = \App\Support\Pricing\EstimateEditor::sections($this->option, $priced, $bySubstrate);
     @endphp
-    <header class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-3 sm:px-6">
-        <div class="flex flex-wrap items-center gap-2">
-            <h1 class="text-2xl font-semibold tracking-tight text-slate-800">{{ $title }}</h1>
-            @if ($editable)
-                <flux:button icon="pencil-square" size="xs" variant="ghost" wire:click="editOption" aria-label="{{ __('Edit name and description') }}" data-test="edit-option" />
-            @endif
+    <header class="quote-name flex flex-wrap items-center gap-2">
+        <div class="min-w-0">
+            <h1 class="flex items-center gap-2">
+                @if ($editable)
+                    <button type="button" class="text-start hover:text-blue-700" wire:click="editOption" aria-label="{{ __('Edit name and description') }}" data-test="edit-option">{{ $title }}</button>
+                @else
+                    {{ $title }}
+                @endif
+                <span class="hidden size-2.5 rounded-full bg-zinc-400 lg:block" title="{{ $status }}"></span>
+            </h1>
+            <p class="mt-2 text-sm font-normal text-slate-500 lg:hidden">{{ $status }} · {{ $shortType }} {{ __('Estimate') }}</p>
         </div>
-        <div class="flex flex-wrap items-center gap-2">
-            <button type="button" x-on:click="details = !details" x-bind:aria-expanded="details" aria-controls="estimate-details" data-test="toggle-details"
-                class="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-1.5 font-medium hover:bg-slate-50 xl:hidden">
-                {{ __('Details') }}<flux:icon.chevron-down variant="micro" x-bind:class="details && 'rotate-180'" />
-            </button>
+        <div class="quote-actions">
             @if ($editable)
-                <span class="text-xs text-slate-500" role="status">
-                    <span wire:loading.remove wire:dirty.remove>{{ __('Saved') }}</span>
-                    <span wire:loading style="display: none">{{ __('Working…') }}</span>
+                <span class="hidden items-center gap-1.5 rounded-md bg-slate-100 px-2 py-1.5 text-xs font-medium text-slate-600 lg:inline-flex" role="status">
+                    <flux:icon.check variant="micro" />
+                    <span wire:loading.remove>{{ __('Saved') }}</span>
+                    <span wire:loading style="display:none">{{ __('Working…') }}</span>
                 </span>
             @endif
-            @if ($priced->totalCents > 0 || $priced->optionalCents > 0 || ! $editable)
-                <flux:button size="sm" :href="$preview" wire:navigate data-test="present" class="bg-slate-800! text-white!">{{ __('Preview/Accept') }}</flux:button>
-            @endif
-            @if ($editable)
-                <flux:dropdown position="bottom" align="end">
-                    <flux:button size="sm" icon="ellipsis-horizontal" :aria-label="__('Estimate actions')" />
-                    <flux:menu>
-                        <flux:menu.item :href="$preview" wire:navigate>{{ __('Preview/Accept') }}</flux:menu.item>
-                        <flux:menu.item wire:click="editOption">{{ __('Estimate name and description') }}</flux:menu.item>
-                        <flux:menu.item wire:click="editPresentation">{{ __('Prepare presentation') }}</flux:menu.item>
-                        <flux:menu.item wire:click="openReprice" data-test="reprice">{{ __('Reprice with today\'s prices') }}</flux:menu.item>
-                    </flux:menu>
-                </flux:dropdown>
-            @endif
+            <div class="flex items-center">
+                <flux:button size="sm" :href="$preview" wire:navigate data-test="present">{{ __('Preview/Accept') }}</flux:button>
+                @if ($editable)
+                    <flux:dropdown position="bottom" align="end">
+                        <flux:button size="sm" icon="chevron-down" :aria-label="__('Estimate actions')" data-test="action-list" />
+                        <flux:menu>
+                            <flux:menu.item icon="eye" :href="$preview" wire:navigate>{{ __('Preview/Accept') }}</flux:menu.item>
+                            <flux:menu.item icon="pencil-square" wire:click="editOption">{{ __('Estimate name and description') }}</flux:menu.item>
+                            <flux:menu.item wire:click="editPresentation">{{ __('Prepare presentation') }}</flux:menu.item>
+                            <flux:menu.item icon="document-duplicate" wire:click="openSaveEstimateTemplate" data-test="template-action">{{ __('Save as Template') }}</flux:menu.item>
+                            <flux:menu.item wire:click="openReprice" data-test="reprice">{{ __('Reprice with today\'s prices') }}</flux:menu.item>
+                            <flux:menu.item icon="cog-6-tooth" x-on:click="details = true; $refs.settings.open = true; $nextTick(() => $refs.settings.scrollIntoView({ block: 'center' }))">{{ __('Settings') }}</flux:menu.item>
+                        </flux:menu>
+                    </flux:dropdown>
+                @endif
+            </div>
         </div>
     </header>
 
-    <div class="mx-auto max-w-[1520px] p-3 sm:p-5 xl:p-7">
-        <div class="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_17rem] 2xl:grid-cols-[minmax(0,1fr)_20rem]">
+    <div class="relative">
+        <div class="quote-layout" x-bind:class="{ 'with-details': details }">
             <div class="min-w-0 space-y-4">
                 {{-- Once sold or lost it is kept as it was (step 31e; decision 207). --}}
                 @if ($estimate->isSettled())
@@ -938,25 +951,40 @@ return new #[Title('Estimate')] class extends Component {
                         @endforeach
                     </div>
                 @endif
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                    <nav class="flex flex-wrap items-center gap-1.5" aria-label="{{ __('Estimate views') }}">
-                        @foreach (['estimate' => __('Estimate'), 'work-order' => __('Work Order'), 'archived' => __('Archived'), 'notes' => __('Notes')] as $value => $label)
-                            <button type="button" wire:key="editor-tab-{{ $value }}" wire:click="$set('tab', '{{ $value }}')" aria-pressed="{{ $tab === $value ? 'true' : 'false' }}"
-                                @class(['rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors', 'bg-slate-800 border-slate-800 text-white' => $tab === $value, 'bg-white border-slate-200 hover:bg-slate-100' => $tab !== $value])>
-                                {{ $label }}
-                            </button>
+                <div class="flex flex-wrap items-center justify-between gap-2 max-lg:px-2">
+                    <nav class="quote-tabs hidden items-center gap-1.5 lg:flex" aria-label="{{ __('Estimate views') }}">
+                        @foreach ($tabs as $value => $label)
+                            <button type="button" wire:key="editor-tab-{{ $value }}" wire:click="$set('tab', '{{ $value }}')" aria-pressed="{{ $tab === $value ? 'true' : 'false' }}">{{ $label }}</button>
                         @endforeach
                     </nav>
-                    @if ($editable)
-                        <flux:button.group>
-                            <flux:button icon="plus" size="sm" wire:click="chooseItem" :aria-label="__('Add')" />
-                            <flux:button icon="cog-6-tooth" size="sm" x-on:click="details = true; $refs.settings.open = true; $nextTick(() => $refs.settings.scrollIntoView({ block: 'center' }))" :aria-label="__('Estimate settings')" />
-                        </flux:button.group>
-                    @endif
+                    <div class="lg:hidden">
+                        <flux:dropdown position="bottom" align="start">
+                            <flux:button size="sm" class="rounded-full! bg-blue-50!" icon:trailing="chevron-down" data-test="document-switcher">{{ $tabs[$tab] ?? __('Estimate') }}</flux:button>
+                            <flux:menu>
+                                @foreach ($tabs as $value => $label)
+                                    <flux:menu.item wire:key="mobile-tab-{{ $value }}" wire:click="$set('tab', '{{ $value }}')">{{ $label }}</flux:menu.item>
+                                @endforeach
+                            </flux:menu>
+                        </flux:dropdown>
+                    </div>
+                    <div class="ms-auto flex items-center gap-2">
+                        @if ($editable)
+                            <div class="quote-tools flex">
+                                <button type="button" class="inline-flex items-center gap-1" wire:click="chooseItem" aria-label="{{ __('Add') }}">
+                                    <flux:icon.plus variant="micro" /><span class="lg:hidden">{{ __('Add') }}</span>
+                                </button>
+                                <button type="button" class="hidden lg:block" x-on:click="details = true; $refs.settings.open = true; $nextTick(() => $refs.settings.scrollIntoView({ block: 'center' }))" aria-label="{{ __('Estimate settings') }}"><flux:icon.cog-6-tooth variant="micro" /></button>
+                            </div>
+                        @endif
+                        <button type="button" x-on:click="details = !details" x-bind:aria-expanded="details" aria-controls="estimate-details" aria-label="{{ __('Details') }}" data-test="toggle-details"
+                            class="quote-panel-toggle xl:absolute xl:end-0 xl:top-0">
+                            <flux:icon.view-columns variant="micro" /><span class="hidden sm:block xl:hidden">{{ __('Details') }}</span>
+                        </button>
+                    </div>
                 </div>
 
                 <flux:error name="selection" />
-                <div class="min-w-0 rounded-xl border border-slate-200 bg-white shadow-xs" wire:key="document-{{ $tab }}-{{ $this->option->id }}">
+                <div class="quote-paper min-w-0" wire:key="document-{{ $tab }}-{{ $this->option->id }}">
                     @switch($tab)
                         @case('work-order')
                             @include('partials.estimate-work-order')
@@ -970,12 +998,13 @@ return new #[Title('Estimate')] class extends Component {
                 </div>
             </div>
 
-            <aside id="estimate-details" x-bind:class="{ 'max-xl:hidden': !details }" class="grid min-w-0 gap-3 max-xl:order-first md:grid-cols-2 xl:grid-cols-1" aria-label="{{ __('Estimate details') }}">
+            <aside id="estimate-details" x-cloak x-show="details" class="min-w-0" aria-label="{{ __('Estimate details') }}">
                 <details open class="rounded-lg border border-slate-200 bg-white p-4">
                     <summary class="cursor-pointer font-semibold text-slate-800">{{ __('Details') }}</summary>
-                    <dl class="mt-4 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-3 text-sm [&_dt]:text-slate-500">
-                        <dt>{{ __('Status') }}</dt><dd>{{ $status }}</dd>
-                        <dt>{{ __('Type') }}</dt><dd>{{ $estimate->estimate_type->label() }}</dd>
+                    <dl class="mt-3 grid grid-cols-[32%_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5 text-sm">
+                        <dt>{{ __('Status') }}</dt><dd><span class="size-2.5 rounded-full bg-zinc-400"></span>{{ $status }}</dd>
+                        <dt>{{ __('Type') }}</dt><dd><flux:icon.home variant="micro" />{{ $shortType }}</dd>
+                        @include('partials.estimate-template-field')
                         <dt>{{ __('Presentation') }}</dt>
                         <dd>
                             @if ($editable)
@@ -984,8 +1013,8 @@ return new #[Title('Estimate')] class extends Component {
                                 {{ $estimate->homeowner_presentation ? __('Custom') : __('Default') }}
                             @endif
                         </dd>
-                        <dt>{{ __('Estimator') }}</dt><dd>{{ $estimate->created_by_name }}</dd>
-                        <dt>{{ __('Contact') }}</dt><dd>{{ $customer }}</dd>
+                        <dt>{{ __('Estimator') }}</dt><dd><flux:icon.briefcase variant="micro" />{{ $estimate->created_by_name }}</dd>
+                        <dt>{{ __('Contact') }}</dt><dd><flux:icon.user variant="micro" />{{ $customer }}</dd>
                     </dl>
                 </details>
                 <details class="rounded-lg border border-slate-200 bg-white p-4" open>
@@ -1015,6 +1044,7 @@ return new #[Title('Estimate')] class extends Component {
         </div>
     </div>
     @if ($editable)
+        @include('partials.estimate-template-dialogs')
         <flux:modal name="homeowner-presentation" class="w-full max-w-xl">
             <form wire:submit="savePresentation" class="flex flex-col gap-5">
                 <div>
@@ -1056,12 +1086,14 @@ return new #[Title('Estimate')] class extends Component {
             </form>
         </flux:modal>
 
-        <flux:modal name="estimate-add-item" class="w-full max-w-lg">
-            <flux:heading size="lg">{{ $addingOption ? __('Add Option') : __('Create Area or Line Item') }}</flux:heading>
-            <flux:text class="mt-6">{{ __('Item Type') }}</flux:text>
-            <div class="mt-3 grid grid-cols-2 gap-3">
-                <button type="button" class="flex flex-col items-center gap-3 rounded-lg border border-slate-200 py-7 hover:bg-slate-50" wire:click="newArea({{ $addingOption ? 'true' : 'false' }})" data-test="add-area"><flux:icon.cube />{{ __('Area') }}</button>
-                <button type="button" class="flex flex-col items-center gap-3 rounded-lg border border-slate-200 py-7 hover:bg-slate-50" wire:click="newLineItem({{ $addingOption ? 'true' : 'false' }})" data-test="add-line-item"><flux:icon.bars-3 />{{ __('Line Item') }}</button>
+        <flux:modal name="estimate-add-item" class="quote-dialog">
+            <h2 class="quote-heading">{{ $addingOption ? __('Add Option') : __('Create Area or Line Item') }}</h2>
+            <div class="quote-content">
+                <p class="mb-3">{{ __('Item Type') }}</p>
+                <div class="quote-choices">
+                    <button type="button" class="quote-choice" wire:click="newArea({{ $addingOption ? 'true' : 'false' }})" data-test="add-area">{{ __('Area') }}</button>
+                    <button type="button" class="quote-choice" wire:click="newLineItem({{ $addingOption ? 'true' : 'false' }})" data-test="add-line-item">{{ __('Line Item') }}</button>
+                </div>
             </div>
         </flux:modal>
 

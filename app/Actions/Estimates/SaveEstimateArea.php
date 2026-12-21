@@ -23,7 +23,7 @@ class SaveEstimateArea
     public function __construct(private ChangeEstimate $changeEstimate) {}
 
     /**
-     * @param  array{scope_status?: string, area_template_id?: int|string|null, name?: string, shape?: string, width?: string, length?: string, height?: string}  $input
+     * @param  array{scope_status?: string, description?: string|null, area_template_id?: int|string|null, name?: string, shape?: string, width?: string, length?: string, height?: string}  $input
      *
      * @throws AuthorizationException
      * @throws ValidationException
@@ -37,34 +37,46 @@ class SaveEstimateArea
                 throw new AuthorizationException;
             }
 
-            $values = Validator::make($input, [
-                'scope_status' => ['sometimes', 'string', 'in:included,optional,added'],
-                // A retired area is offered no more; an area that already has it keeps it (step 35b).
-                'area_template_id' => ['nullable', Rule::exists('area_templates', 'id')->where('price_book_id', $estimate->price_book_id)
-                    ->where(fn ($query) => $query->where(fn ($offered) => $offered->where('is_active', true)->orWhere('id', $area?->area_template_id)))],
-                'name' => ['required', 'string', 'max:150'],
-                'shape' => ['required', Rule::enum(AreaShape::class)],
-                'width' => ['required', ...ChangeEstimate::MEASUREMENT_RULES],
-                'length' => ['required', ...ChangeEstimate::MEASUREMENT_RULES],
-                'height' => ['required', ...ChangeEstimate::MEASUREMENT_RULES],
-                'is_closet' => ['nullable', 'boolean'],
-            ], attributes: ['area_template_id' => 'area'])->validate();
+            $prepared = $this->prepare($estimate, $option, $area, $input);
+            $prepared->save();
 
-            $area ??= new EstimateArea;
-            $area->forceFill([
-                'scope_status' => $area->exists ? $area->scope_status : ($values['scope_status'] ?? 'included'),
-                'estimate_option_id' => $option->id,
-                'area_template_id' => filled($values['area_template_id'] ?? null) ? AreaTemplate::query()->findOrFail((int) $values['area_template_id'])->id : null,
-                'name' => trim($values['name']),
-                'shape' => AreaShape::from($values['shape']),
-                'width' => Decimal::normalize($values['width']),
-                'length' => Decimal::normalize($values['length']),
-                'height' => Decimal::normalize($values['height']),
-                'is_closet' => (bool) ($values['is_closet'] ?? $area->is_closet ?? false),
-                'sort_order' => $area->exists ? $area->sort_order : (int) EstimateArea::query()->where('estimate_option_id', $option->id)->max('sort_order') + 1,
-            ])->save();
-
-            return $area;
+            return $prepared;
         });
+    }
+
+    /** @param array<string, mixed> $input */
+    public function prepare(Estimate $estimate, EstimateOption $option, ?EstimateArea $area, array $input): EstimateArea
+    {
+        $values = Validator::make($input, [
+            'description' => ['nullable', 'string', 'max:5000'],
+            'scope_status' => ['sometimes', 'string', 'in:included,optional,added'],
+            // A retired area is offered no more; an area that already has it keeps it (step 35b).
+            'area_template_id' => ['nullable', Rule::exists('area_templates', 'id')->where('price_book_id', $estimate->price_book_id)
+                ->where(fn ($query) => $query->where(fn ($offered) => $offered->where('is_active', true)->orWhere('id', $area?->area_template_id)))],
+            'name' => ['required', 'string', 'max:150'],
+            'shape' => ['required', Rule::enum(AreaShape::class)],
+            'width' => ['required', ...ChangeEstimate::MEASUREMENT_RULES],
+            'length' => ['required', ...ChangeEstimate::MEASUREMENT_RULES],
+            'height' => ['required', ...ChangeEstimate::MEASUREMENT_RULES],
+            'is_closet' => ['nullable', 'boolean'],
+        ], attributes: ['area_template_id' => 'area'])->validate();
+
+        $area ??= new EstimateArea;
+        $description = array_key_exists('description', $values) ? $values['description'] : $area->description;
+        $area->forceFill([
+            'scope_status' => $area->exists ? $area->scope_status : ($values['scope_status'] ?? 'included'),
+            'estimate_option_id' => $option->id,
+            'area_template_id' => filled($values['area_template_id'] ?? null) ? AreaTemplate::query()->findOrFail((int) $values['area_template_id'])->id : null,
+            'description' => filled($description) ? trim($description) : null,
+            'name' => trim($values['name']),
+            'shape' => AreaShape::from($values['shape']),
+            'width' => Decimal::normalize($values['width']),
+            'length' => Decimal::normalize($values['length']),
+            'height' => Decimal::normalize($values['height']),
+            'is_closet' => (bool) ($values['is_closet'] ?? $area->is_closet ?? false),
+            'sort_order' => $area->exists ? $area->sort_order : (int) EstimateArea::query()->where('estimate_option_id', $option->id)->max('sort_order') + 1,
+        ]);
+
+        return $area;
     }
 }

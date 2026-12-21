@@ -328,6 +328,18 @@ iPad-first/tablet-responsive in-home selling flow:
 - deposit
 - after-action report
 
+Updated 2026-12-21. A reusable estimate template captures multiple areas,
+measurements, substrates, line items and extras. It belongs to a location,
+estimate type and price book. The creator can revise it. Reuse checks the
+revision and current catalog, applies current rates and product costs, and
+resets previously selected extras to optional. Fixed custom line amounts
+stay explicit. Reuse excludes customer records, appointment details,
+presentation, notes, discounts and prior approvals. Descriptions require
+explicit inclusion. Review names for private text before sharing.
+Replacing work archives the displaced scope after confirmation. Editing a
+room stages its rows together until the rep saves. A concurrent change
+blocks saving stale work.
+
 Do NOT create separate top-level Estimate and Proposal modules.
 
 Concepts remain distinct internally:

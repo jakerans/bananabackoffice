@@ -1,0 +1,269 @@
+<?php
+
+namespace App\Livewire\Concerns;
+
+use App\Actions\Estimates\SaveEstimateArea;
+use App\Actions\Estimates\SaveEstimateRoom;
+use App\Actions\Estimates\SaveEstimateSurface;
+use App\Enums\RateMeasure;
+use App\Models\Estimate;
+use App\Models\EstimateArea;
+use App\Models\EstimateOption;
+use App\Models\EstimateSurface;
+use App\Models\ProductionRate;
+use App\Support\Pricing\Decimal;
+use App\Support\Pricing\EstimateInput;
+use App\Support\Pricing\PricedArea;
+use App\Support\Pricing\PricingEngine;
+use Flux\Flux;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
+
+/**
+ * @property-read Estimate $estimate
+ * @property-read EstimateOption $option
+ * @property-read ProductionRate|null $chosenRate
+ *
+ * @phpstan-import-type Row from SaveEstimateRoom
+ */
+trait StagesEstimateArea
+{
+    #[Locked]
+    public ?string $roomVersion = null;
+
+    #[Locked]
+    public ?int $roomId = null;
+
+    #[Locked]
+    public string $roomStatus = 'included';
+
+    /** @var array<string, mixed> */
+    #[Locked]
+    public array $roomDetails = [];
+
+    /** @var list<Row> */
+    #[Locked]
+    public array $roomRows = [];
+
+    #[Locked]
+    public bool $stagingSurface = false;
+
+    #[Locked]
+    public ?int $roomIndex = null;
+
+    #[Locked]
+    public string $roomSurfaceStatus = 'included';
+
+    #[Locked]
+    public ?int $removingRoomRow = null;
+
+    private function beginRoomDraft(?EstimateArea $area = null): void
+    {
+        $this->authorize('update', $this->estimate);
+        abort_if($area && ($area->estimate_option_id !== $this->option->id || $area->scope_status === 'archived'), 403);
+        $this->resetRoomDraft();
+        $this->roomVersion = $this->option->scopeVersion();
+        $this->roomStatus = $area->scope_status ?? ($this->addingOption ? 'optional' : 'included');
+        $this->areaForm['description'] = (string) $area?->description;
+
+        if ($area) {
+            $this->roomId = $area->id;
+            $this->roomDetails = $this->areaForm + ['scope_status' => $this->roomStatus];
+            foreach ($area->surfaces as $surface) {
+                if ($surface->scope_status !== 'archived') {
+                    $this->roomRows[] = ['origin' => $surface->id, 'attributes' => $surface->getAttributes(), 'input' => null];
+                }
+            }
+        }
+    }
+
+    private function detachRoomSurface(): void
+    {
+        $this->reset('stagingSurface', 'roomIndex', 'roomSurfaceStatus');
+    }
+
+    private function resetRoomDraft(): void
+    {
+        $this->detachRoomSurface();
+        $this->reset('roomVersion', 'roomStatus', 'roomId', 'roomDetails', 'roomRows', 'removingRoomRow');
+    }
+
+    public function cancelRoom(): void
+    {
+        $this->resetRoomDraft();
+        $this->resetValidation();
+        Flux::modal('estimate-room')->close();
+    }
+
+    public function editRoomDetails(): void
+    {
+        $this->authorizeRoom();
+        $this->areaForm = $this->roomDetails;
+        $this->resetValidation();
+        Flux::modal('estimate-area')->show();
+    }
+
+    public function stageRoomDetails(SaveEstimateArea $areas): void
+    {
+        $this->authorize('update', $this->estimate);
+        abort_if($this->roomVersion === null, 403);
+        $first = $this->roomDetails === [];
+        $this->asForm('areaForm', function () use ($areas): void {
+            $input = array_intersect_key($this->areaForm, self::NO_AREA + ['description' => '']);
+            $input['id'] = $this->roomId;
+            $input['scope_status'] = $this->roomStatus;
+            $room = $this->roomId === null ? null : $this->area($this->roomId);
+            $areas->prepare($this->estimate, $this->option, $room, $input);
+            $this->roomDetails = $input;
+        });
+
+        Flux::modal('estimate-area')->close();
+        if ($first) {
+            Flux::modal('estimate-room')->show();
+            $this->addRoomSurface();
+        }
+    }
+
+    private function authorizeRoom(): void
+    {
+        $this->authorize('update', $this->estimate);
+        abort_if($this->roomVersion === null || $this->roomDetails === [], 403);
+    }
+
+    #[Computed]
+    public function roomPrice(): PricedArea
+    {
+        $room = (new EstimateArea)->forceFill($this->roomDetails);
+        $surfaces = new Collection;
+        foreach ($this->roomRows as $row) {
+            $surfaces->push((new EstimateSurface)->setRawAttributes($row['attributes']));
+        }
+        $room->setRelation('surfaces', $surfaces);
+
+        return app(PricingEngine::class)->price(new EstimateInput($this->estimate->hourly_rate_cents, [$room->toInput()]))->areas[0];
+    }
+
+    public function addRoomSurface(bool $optional = false): void
+    {
+        $this->authorizeRoom();
+        abort_if($optional && $this->roomStatus !== 'included', 403);
+        $this->resetValidation();
+        $this->stagingSurface = true;
+        $this->roomIndex = null;
+        $this->roomSurfaceStatus = $optional ? 'optional' : 'included';
+        $this->surfaceForm = ['area_id' => $this->roomId] + self::NO_SURFACE;
+        Flux::modal('estimate-surface')->show();
+    }
+
+    public function editRoomSurface(int $index): void
+    {
+        $surface = $this->roomSurface($index);
+        $this->resetValidation();
+        $this->stagingSurface = true;
+        $this->roomIndex = $index;
+        $this->roomSurfaceStatus = $surface->scope_status;
+        $this->surfaceForm = [
+            'id' => $surface->id,
+            'area_id' => $this->roomId,
+            'category_id' => (string) $surface->productionRate?->rate_category_id,
+            'production_rate_id' => (string) $surface->production_rate_id,
+            'coats' => (string) $surface->coats,
+            'quantity' => Decimal::plain($surface->quantity),
+            'paint_product_id' => (string) $surface->paint_product_id,
+            'prep_hours' => (string) Decimal::plain($surface->prep_hours),
+        ];
+        Flux::modal('estimate-surface')->show();
+    }
+
+    public function selectSurfaceRate(int $id): void
+    {
+        $this->authorize('update', $this->estimate);
+        $this->resetValidation();
+        $this->surfaceForm['production_rate_id'] = (string) $id;
+        unset($this->chosenRate);
+        $this->updatedSurfaceFormProductionRateId();
+        if ($this->stagingSurface && $this->roomIndex === null && $this->chosenRate?->measure !== RateMeasure::Count) {
+            $this->stageRoomSurface();
+        }
+    }
+
+    public function stageRoomSurface(): void
+    {
+        $this->authorizeRoom();
+        abort_unless($this->stagingSurface, 403);
+        $this->asForm('surfaceForm', function (): void {
+            $index = $this->roomIndex;
+            $original = $index === null ? null : $this->roomSurface($index);
+            $origin = $this->roomRows[$index]['origin'] ?? null;
+            $source = $origin === null ? null : $this->surface($origin);
+            $area = (new EstimateArea)->forceFill($this->roomDetails);
+            $input = array_intersect_key($this->surfaceForm, array_flip(['production_rate_id', 'coats', 'quantity', 'paint_product_id', 'prep_hours']));
+            $input['scope_status'] = $this->roomSurfaceStatus;
+            $prepared = app(SaveEstimateSurface::class)->prepare($this->estimate, $area, $source, $input);
+            $prepared->scope_status = $this->roomSurfaceStatus;
+            $attributes = $prepared->getAttributes();
+            if ($original?->id === null) {
+                unset($attributes['id']);
+            }
+            $this->roomRows[$index ?? count($this->roomRows)] = ['origin' => $origin, 'input' => $input, 'attributes' => $attributes];
+        });
+        $this->detachRoomSurface();
+        Flux::modal('estimate-surface')->close();
+    }
+
+    private function roomSurface(int $index): EstimateSurface
+    {
+        $this->authorizeRoom();
+        $attributes = $this->roomRows[$index]['attributes'] ?? abort(404);
+        abort_if(in_array($attributes['scope_status'], ['archived', 'deleted'], true), 404);
+
+        return (new EstimateSurface)->setRawAttributes($attributes);
+    }
+
+    public function moveRoomSurface(int $index, string $status): void
+    {
+        $this->roomSurface($index);
+        abort_unless(in_array($status, ['included', 'optional', 'archived'], true), 403);
+        abort_if($status === 'optional' && $this->roomStatus !== 'included', 403);
+        $this->roomRows[$index]['attributes']['scope_status'] = $status;
+    }
+
+    public function duplicateRoomSurface(int $index): void
+    {
+        $this->roomSurface($index);
+        $copy = $this->roomRows[$index];
+        unset($copy['attributes']['id']);
+        $this->roomRows[] = $copy;
+    }
+
+    public function confirmRoomRemoval(int $index): void
+    {
+        $this->roomSurface($index);
+        $this->removingRoomRow = $index;
+        Flux::modal('estimate-room-remove')->show();
+    }
+
+    public function deleteRoomSurface(): void
+    {
+        $index = $this->removingRoomRow ?? abort(403);
+        $this->roomSurface($index);
+        $this->roomRows[$index]['attributes']['scope_status'] = 'deleted';
+        $this->removingRoomRow = null;
+        Flux::modal('estimate-room-remove')->close();
+    }
+
+    public function commitRoom(SaveEstimateRoom $rooms): void
+    {
+        $this->authorizeRoom();
+        $this->resetValidation();
+        try {
+            $rooms->handle($this->estimate, $this->option, $this->roomDetails, $this->roomRows, (string) $this->roomVersion, $this->user());
+        } catch (ValidationException $exception) {
+            throw ValidationException::withMessages(['room' => $exception->validator->errors()->first()]);
+        }
+        $this->cancelRoom();
+        $this->changed();
+    }
+}

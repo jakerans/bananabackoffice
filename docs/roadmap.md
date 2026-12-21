@@ -2,10 +2,11 @@
 
 ## Where we are
 
-**Estimating (2026-12-20).** The [PaintScout v2 decision](decisions.md#paintscout-v2-estimating-direction-2026-12-19)
-covers estimate creation, selectable extras, homeowner preview and Work Order.
-The [review](review/current.md) includes a bedroom walkthrough for a PaintScout
-rep. The change remains on the estimating branch for review.
+**Estimating (2026-12-21).** The [PaintScout v2 decision](decisions.md#paintscout-v2-estimating-direction-2026-12-19)
+covers estimate creation, multi-room templates, selectable extras,
+homeowner preview and Work Order. The [review](review/current.md) includes
+a two-room walkthrough for a PaintScout rep. The change remains on the
+estimating branch for review.
 
 **Quality Phase 4 (2026-12-19).** Jacob authorized Q13–Q14. See the
 [scorecard](quality-plan.md#phase-4-scorecard), [trial instructions](quality-plan.md#q13-trial-sheet)

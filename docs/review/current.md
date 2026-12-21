@@ -3,73 +3,86 @@
 How this file is used: [../collaboration.md](../collaboration.md), "Review handoff".
 No secrets or customer information belong here.
 
-**Updated:** 2026-12-20
+**Updated** 2026-12-21
 
-## PaintScout v2 and Banana estimating — 2026-12-20
+## PaintScout v2 and Banana estimating
 
-Jacob [approved](../decisions.md#paintscout-v2-estimating-direction-2026-12-19)
-one estimate with extras. The branch is `checkpoint-paintscout-estimating`.
-A migration archives pre-launch drafts and pending estimates. It preserves
-their history, settled estimates and signed agreements. Once people have
-saved selections, dropping the new columns would lose those choices and
-could bring archived work back into totals. Keep a pre-migration backup and
-review newer changes before any rollback.
+Jacob [extended the estimating comparison](../decisions.md#paintscout-v2-room-editing-and-quote-templates-2026-12-21)
+to multi-room templates on `checkpoint-paintscout-estimating`. The prior
+migration archives pre-launch drafts and Pending estimates. It preserves
+settled records and signed agreements. Back up before migrating. A rollback
+could discard new choices or put archived work back into totals.
 
-**What to review.** Reps start with Interior or Exterior and an empty quote
-or a price-book entry. They can build, duplicate, archive and group work,
-swap products and offer individual substrates. Preview keeps trial choices
-out of Pending and QuickBooks. Save selection or proceed to signing to keep
-them. A changed scope invalidates the earlier tax check. A stale preview
-cannot overwrite a newer price. Work Order previews the saved scope. Crew
-notes and product instructions go to Production review. Internal notes
-stay private.
+### What changed
 
-**Evidence.** In the authenticated PaintScout account we opened an archived
-test draft, added doors in Preview/Accept, removed them and opened Work
-Order. No estimate was saved, signed or sent there. A blind comparison of
-the written workflows favored reversible selections. Independent review of
-Banana's desktop and tablet screens led to a Details shortcut on narrow
-screens and a measured bedroom test. Chrome checked 320, 390, 768 and 1280
-pixels with synthetic data. The same quote returned to $1,009 after adding
-and removing $290 of doors. Crew work showed three hours and 1.92 gallons,
-rounded to two gallons for ordering. All 196 focused tests passed, including
-signing, stale edits, saved totals, navigation back to the appointment,
-crew handoff and simulated QuickBooks. The pricing engine and rebuild
-checks each matched all eight private PaintScout reference estimates to
-the cent. These reference files stay outside Git.
+The estimate opens in a document workspace with a right Details panel.
+On a tablet, a document menu replaces the tabs. Reps can edit rooms in a
+single window and use separate Estimate and Options tables. Changes stay
+in the room until Save or Add Area. A saved template can start another
+estimate or replace the work in a draft. Templates are shared by location,
+price book and estimate type. Only the creator can update one. Current
+catalog rates and paint prices apply when reused. Previously selected
+extras start unselected. The rep reviews names and opts into descriptions
+before sharing. Customer records, agreements, notes and presentation text
+stay out of the template.
 
-A second blind review of the walkthroughs rated creation, making work
-optional and reversing the choice equal. It favored Banana for follow-up
-and handoff because those checks were demonstrated. PaintScout persistence
-was not tested against the live account.
+Trial options stay out of Pending and QuickBooks. Save selection or
+continue to signing to keep them. A change invalidates the old tax check.
+Work Order shows saved work. Crew notes and product instructions go to
+Production review. Internal notes stay private.
 
-**Walkthrough.** Use synthetic records in an isolated environment with
-external delivery disabled. Give a PaintScout rep the bedroom job first,
-without a tour. Record each control they have to hunt for. Then check the
-following on desktop and tablet.
+### Review walkthrough
 
-1. From the booked lead open Estimates → New Estimate → Interior → Empty
-   Quote. Choose Add Area or Line Item. Enter a bedroom and dimensions,
-   add walls and doors and alternate Area View and Substrate View.
-2. Open the doors menu → Make Option. Verify the doors leave the total.
-   Try Move to Estimate, then Make Option again. Check Add Option opens
-   the area and line item chooser. Find Details and Prepare presentation.
-3. Open Preview/Accept. Add the doors, check Options Added and the total,
-   then Remove. Find Terms. Exit Preview without saving a trial choice.
-   Open Work Order. Check walls only, hours, products and Add Crew Note.
-4. Return to Preview/Accept, add doors and Save selection. Reopen the
-   estimate and confirm the total and work order include them. On a
-   signing-eligible test visit check Accept Estimate, tax confirmation,
-   the agreement and Production handoff. Test a concurrent price edit
-   from another tab before signing and confirm the old review is refused.
+Use synthetic records with external delivery disabled. Ask a PaintScout
+rep to price a bedroom and hall, make doors optional, reuse both rooms
+and show a homeowner and crew the results. Give no tour. Record where
+they hesitate. Then check these paths on desktop and tablet.
 
-**Limits.** Banana retains its navigation, branding, pricing and signing
-checks. Templates start one area or line item. Room details expand in
-place. The presentation uses Banana's configured material and agreement.
-Work Order visibility switches affect the current view. Production still
-controls release to a crew. Full quote templates, beta tiers and live
-provider delivery were outside this exercise. A PaintScout rep's unaided
-trial and a matched screen comparison remain open. No deployment.
+1. From a booked lead open Estimates → New Estimate → Interior → Empty
+   Quote. Choose Add Area or Line Item → Area → Custom Area. Name the
+   bedroom and enter 15 × 15 × 8 ft. Check 480 sq ft of walls. Choose
+   Next, the wall category, a rate and paint. Choose Done.
+2. In the room's Options table add a door substrate. Check the hours and
+   amounts, then Add Area. Add a hall and save it. Reopen a room, change
+   dimensions and Cancel. Verify the original measurements. Try Area View
+   and Substrate View. Use the door menu to move it into the estimate and
+   Make Option again.
+3. Open the arrow next to Preview/Accept → Save as Template. Choose a
+   name, review any descriptions, and save. On another booked lead in
+   the same location choose New Estimate → Interior and that template.
+   Check both rooms, their order, current prices and unselected doors.
+   Verify the template is absent under Exterior.
+4. From Details → Template try replacing the work. Cancel first, then
+   confirm. Verify the prior work in Archived. In a second tab change
+   the scope while a room is open. The stale room must fail to save.
+5. In Preview/Accept try Add option, check Options Added and Remove, then
+   open the menu → Terms. Follow a section link and return to Estimate.
+   Exit Preview without saving. Work Order should exclude the doors.
+6. Add doors and Save selection. Reopen Work Order and check hours, products,
+   dimensions and Add Crew Note. Check Hide and Show. On a signing-eligible
+   test visit verify Accept Estimate, tax confirmation, the agreement and
+   the Production handoff.
+
+### Evidence and open checks
+
+The comparison used the signed-in PaintScout editor, template picker,
+Preview/Accept and Work Order. No quote was saved or sent there. The
+reference template inspected contained descriptive lines. The multi-room
+case used synthetic Banana records. No live template library was imported.
+
+At 1440 px the document starts at (213, 210). The document width and
+Details position were within two pixels of the measurements in PaintScout.
+Independent review of Banana captures led to a separate preview footer on
+tablet, a collapsible cost breakdown and a shorter work order summary.
+Chrome checks at 320, 390, 768 and 1280 px exercise template selection,
+the save dialog, room totals, the agreement drawer and links, work order
+hours, and adding and removing $290 of doors from a $1,009 quote.
+
+An unaided PaintScout rep trial and full pixel parity remain unverified.
+Banana retains staff navigation, automatic saving, Preview/Accept in the
+action bar, explicit selection saving, signing controls and Production
+release. Rich text and attachments, beta features and live outbound
+delivery were not replicated. No merge or deployment.
 
 ## Quality review — Phase 4
 

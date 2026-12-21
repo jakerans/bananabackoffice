@@ -3,6 +3,7 @@
 namespace App\Support\Projects;
 
 use App\Enums\AreaShape;
+use App\Enums\RateMeasure;
 use App\Support\Pricing\Decimal;
 use App\Support\Pricing\PricedEstimate;
 
@@ -10,7 +11,7 @@ use App\Support\Pricing\PricedEstimate;
  * Two views of the same included work. Use the pricing engine's inclusion
  * decisions so an omitted room never contributes materials or hours.
  *
- * @phpstan-type Row array{label: string, product: ?string, gallons: float, hours: float, prep: float, coats: ?int, detail: ?string}
+ * @phpstan-type Row array{label: string, rate: ?string, product: ?string, gallons: float, hours: float, prep: float, coats: ?int, detail: ?string}
  * @phpstan-type Card array{title: string, dimensions: ?string, rows: list<Row>}
  */
 final readonly class EstimateWorkOrder
@@ -19,24 +20,26 @@ final readonly class EstimateWorkOrder
      * @param  list<Card>  $areas
      * @param  list<Card>  $substrates
      * @param  array<string, float>  $products
+     * @param  array<string, float>  $dimensions
      */
     private function __construct(
         public array $areas,
         public array $substrates,
         public array $products,
+        public array $dimensions,
         public float $hours,
     ) {}
 
     public static function fromPricing(PricedEstimate $priced): self
     {
-        $areas = $substrates = $products = [];
+        $areas = $substrates = $products = $dimensions = [];
 
         foreach ($priced->areas as $area) {
             $room = $area->input;
-            $dimensions = $room->shape === AreaShape::Room
+            $sides = $room->shape === AreaShape::Room
                 ? [$room->width, $room->length, $room->height]
                 : [$room->length, $room->height];
-            $rows = [];
+            $rows = $measurements = [];
             foreach ($area->surfaces as $surface) {
                 if (! $surface->isCounted) {
                     continue;
@@ -48,6 +51,11 @@ final readonly class EstimateWorkOrder
                 }
 
                 $rate = $surface->input->rate;
+                $measure = $rate->measure;
+                if ($measure !== RateMeasure::Count) {
+                    $measurements[$measure->value] = $surface->amount;
+                }
+
                 $details = [
                     'detail' => self::quantity($surface->amount).' '.$rate->measure->unit(),
                     'product' => $paint?->name,
@@ -57,15 +65,24 @@ final readonly class EstimateWorkOrder
                     'coats' => $rate->usesCoats ? $surface->coats : null,
                 ];
 
-                $rows[] = ['label' => $rate->name, ...$details];
+                $rows[] = [
+                    'label' => $rate->customerName(),
+                    'rate' => $rate->customerName() === $rate->name ? null : $rate->name,
+                    ...$details,
+                ];
                 $substrates[$rate->name] ??= ['title' => $rate->name, 'dimensions' => null, 'rows' => []];
-                $substrates[$rate->name]['rows'][] = ['label' => $room->name, ...$details];
+                $substrates[$rate->name]['rows'][] = ['label' => $room->name, 'rate' => null, ...$details];
+            }
+
+            // Several rates can cover the same wall. Count each measurement once per area.
+            foreach ($measurements as $measure => $amount) {
+                $dimensions[$measure] = ($dimensions[$measure] ?? 0.0) + $amount;
             }
 
             if ($rows !== []) {
                 $areas[] = [
                     'title' => $room->name,
-                    'dimensions' => implode(' × ', array_map(fn (string $value): string => Decimal::plain($value).'′', $dimensions)),
+                    'dimensions' => implode(' × ', array_map(fn (string $value): string => Decimal::plain($value).'′', $sides)),
                     'rows' => $rows,
                 ];
             }
@@ -79,6 +96,7 @@ final readonly class EstimateWorkOrder
             $quantity = Decimal::plain($item->input->quantity);
             $areas[] = ['title' => $item->input->name, 'dimensions' => null, 'rows' => [[
                 'label' => $quantity === null ? __('Line item') : __('Quantity × :number', ['number' => $quantity]),
+                'rate' => null,
                 'product' => null,
                 'gallons' => 0.0,
                 'hours' => $item->hours,
@@ -88,7 +106,7 @@ final readonly class EstimateWorkOrder
             ]]];
         }
 
-        return new self($areas, array_values($substrates), $products, $priced->hours + $priced->prepHours);
+        return new self($areas, array_values($substrates), $products, $dimensions, $priced->hours + $priced->prepHours);
     }
 
     public static function quantity(float $value): string

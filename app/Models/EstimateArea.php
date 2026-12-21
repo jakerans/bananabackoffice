@@ -21,6 +21,7 @@ use Illuminate\Support\Carbon;
  * @property int $estimate_option_id
  * @property int|null $area_template_id
  * @property string $name
+ * @property string|null $description
  * @property AreaShape $shape
  * @property string $width
  * @property string $length
@@ -53,7 +54,9 @@ class EstimateArea extends Model
             ? $surface->homeownerLabel()
             : $surface->withCoats($surface->rateSnapshot()->customerName()));
 
-        return $surfaces->isEmpty() ? $this->name : $this->name.': '.$surfaces->implode(', ');
+        $work = $surfaces->isEmpty() ? $this->name : $this->name.': '.$surfaces->implode(', ');
+
+        return filled($this->description) ? $work.' — '.$this->description : $work;
     }
 
     /**

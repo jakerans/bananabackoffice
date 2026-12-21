@@ -5,16 +5,18 @@
     $saved = $this->estimate->getAttribute($field);
 @endphp
 
-<div wire:key="estimate-note-{{ $field }}" class="min-w-0 space-y-2">
-    <h3 class="flex items-center gap-2 font-medium text-slate-800">
-        <flux:icon :name="$icon" variant="micro" class="text-slate-500" />
+<div wire:key="estimate-note-{{ $field }}" class="relative min-w-0 space-y-2">
+    <h3 class="flex items-center gap-2 text-[15px] font-medium">
+        <flux:icon :name="$icon" variant="micro" class="text-slate-700" />
         {{ $label }}
     </h3>
     @if ($this->editable)
-        <button type="button" wire:click="editEstimateNote('{{ $field }}')" class="group flex min-h-10 w-full items-start gap-2 rounded-md p-1 text-left text-slate-600 hover:bg-slate-50 hover:text-blue-700" aria-label="{{ filled($saved) ? __('Edit :label', ['label' => $label]) : $placeholder }}">
+        <button type="button" wire:click="editEstimateNote('{{ $field }}')" @class(['group flex items-start gap-1 rounded-md py-1 text-left text-slate-500 hover:bg-slate-50 hover:text-blue-700', 'absolute end-0 top-0' => ($hasProducts ?? false) && blank($saved), 'w-full' => ! ($hasProducts ?? false) || filled($saved)]) aria-label="{{ filled($saved) ? __('Edit :label', ['label' => $label]) : $placeholder }}">
             @if (filled($saved))
                 <span class="min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere">{{ $saved }}</span>
                 <flux:icon.pencil-square variant="micro" class="text-slate-400 group-hover:text-blue-700" />
+            @elseif ($hasProducts ?? false)
+                <flux:icon.pencil-square variant="micro" /><span class="sr-only">{{ $placeholder }}</span>
             @else
                 <flux:icon.plus variant="micro" />{{ $placeholder }}
             @endif

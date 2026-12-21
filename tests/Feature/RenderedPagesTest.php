@@ -9,6 +9,7 @@ use App\Enums\Role;
 use App\Models\AgreementWording;
 use App\Models\EstimateArea;
 use App\Models\EstimateSurface;
+use App\Models\EstimateTemplate;
 use App\Models\Location;
 use App\Models\PriceBook;
 use App\Models\ProductionRate;
@@ -123,6 +124,23 @@ test('the estimating workspace opens the optional item chooser and a homeowner c
     bookAppointment($lead, $rep, $manager);
     $book = PriceBook::factory()->create();
     ProductionRate::factory()->create(['price_book_id' => $book->id]);
+    EstimateTemplate::factory()->create([
+        'location_id' => $location->id, 'price_book_id' => $book->id, 'created_by' => $rep->id,
+        'name' => 'Bedrooms and hallway',
+    ]);
+    $page = $this->actingAs($rep)->get(route('leads.show', $lead))->assertOk()->getContent();
+    $open = renderedUpdate($this, $page, 'pages::leads.proposals', 'openNewEstimate');
+    $interior = $this->postJson(route('default-livewire.update'), [
+        'components' => [[
+            'snapshot' => $open['components'][0]['snapshot'],
+            'updates' => ['estimateType' => EstimateType::ResidentialInterior->value],
+            'calls' => [],
+        ]],
+    ], ['X-Livewire' => 'true'])->assertOk()->json();
+    checkRenderedPage($this->chrome, 'create', $page, [
+        'openNewEstimate' => $open, 'interior' => $interior,
+    ]);
+
     $estimate = app(StartEstimate::class)->handle($lead->refresh(), EstimateType::ResidentialInterior->value, $rep);
     $option = $estimate->options->sole();
     $room = EstimateArea::factory()->for($option, 'option')->create(['name' => 'Bedroom', 'width' => '15', 'length' => '15']);
@@ -138,6 +156,14 @@ test('the estimating workspace opens the optional item chooser and a homeowner c
     $html = $this->actingAs($rep)->get(route('leads.estimate', [$lead, $estimate]))->assertOk()->getContent();
     checkRenderedPage($this->chrome, 'estimate', $html, [
         'chooseItem' => renderedUpdate($this, $html, 'pages::leads.estimate', 'chooseItem', [true]),
+    ]);
+
+    checkRenderedPage($this->chrome, 'template', $html, [
+        'openSaveEstimateTemplate' => renderedUpdate($this, $html, 'pages::leads.estimate', 'openSaveEstimateTemplate', []),
+    ]);
+
+    checkRenderedPage($this->chrome, 'room', $html, [
+        'editArea' => renderedUpdate($this, $html, 'pages::leads.estimate', 'editArea', [$room->id]),
     ]);
 
     $crew = $this->get(route('leads.estimate', [$lead, $estimate, 'view' => 'work-order']))->assertOk()->getContent();

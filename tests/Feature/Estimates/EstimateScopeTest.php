@@ -62,7 +62,7 @@ test('only explicitly saved selections update the pending price and invalidate t
 
 test('a whole area is offered together and excluded work stays out of the signature, colors, handoff and crew hours', function () {
     $room = app(SaveEstimateArea::class)->handle($this->estimate, $this->option, null, [
-        'name' => 'Porch', 'shape' => 'room', 'width' => '10', 'length' => '10', 'height' => '8', 'scope_status' => 'optional',
+        'name' => 'Porch', 'description' => 'Sand the rail caps.', 'shape' => 'room', 'width' => '10', 'length' => '10', 'height' => '8', 'scope_status' => 'optional',
     ], $this->rep);
     $rate = fn (string $name) => ProductionRate::factory()->create([
         'price_book_id' => $this->estimate->price_book_id, 'name' => $name, 'customer_label' => $name,
@@ -89,9 +89,9 @@ test('a whole area is offered together and excluded work stays out of the signat
     expect(fn () => $sign($version))->toThrow(ValidationException::class, 'The work or price changed.');
     $agreement = $sign($option->fresh()->scopeVersion());
     $project = $agreement->proposal->project;
-    expect($agreement->details['area_work'])->toBe(['Porch: Rails'])
+    expect($agreement->details['area_work'])->toBe(['Porch: Rails — Sand the rail caps.'])
         ->and($agreement->total_cents)->toBe(115900)
-        ->and(HandoffDraft::for($project)['includedScope'])->toContain('Porch: Rails')->not->toContain('Doors')
+        ->and(HandoffDraft::for($project)['includedScope'])->toContain('Porch: Rails — Sand the rail caps.')->not->toContain('Doors')
         ->and(ColorChoices::for($project)->areas)->toBe([['name' => 'Porch', 'surfaces' => ['Rails']]])
         ->and(WorkFromEstimate::for($project)->hours)->toBe(3.0);
 });

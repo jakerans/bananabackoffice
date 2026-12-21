@@ -39,27 +39,62 @@ async function check(frame, scenario, fixtures) {
     await doc.fonts.ready
     assert(win.Livewire && win.Flux, 'missing page scripts')
     assert(doc.documentElement.scrollWidth <= Number(frame.width), 'page overflow')
-    if (['crew', 'estimate', 'preview'].includes(scenario)) {
+    if (['crew', 'estimate', 'room', 'create', 'template', 'preview'].includes(scenario)) {
         win.requestAnimationFrame = callback => win.setTimeout(() => callback(win.performance.now()), 16)
     }
     if (scenario === 'crew') {
         const order = control('estimate-work-order')
         assert(visible(order) && visible(control('work-order-hours')), 'missing work order')
         assert(!order.innerText.includes('Paint doors'), 'unselected work included')
-        assert(order.innerText.includes('Bedroom') && order.innerText.includes('Estimated 2 gal'), 'missing room or paint')
+        assert(order.innerText.includes('Bedroom') && order.innerText.includes('Estimated: 2 gal'), 'missing room or paint')
         assert(control('work-order-hours').innerText.trim() === '3 hrs', 'expected three hours')
         order.querySelector('[aria-label="Show total hours"]').click()
         await until(() => !visible(control('work-order-hours')), 'hours did not hide')
         return
     }
-    if (scenario === 'estimate' || scenario === 'preview') {
+    if (['estimate', 'room', 'create', 'template', 'preview'].includes(scenario)) {
         win.fetch = async (_, options) => {
-            const action = JSON.parse(options.body).components[0].calls[0]
+            const component = JSON.parse(options.body).components[0]
+            const action = component.updates.estimateType === 'residential_interior' ? { method: 'interior' } : component.calls[0]
             const key = action.method === 'chooseExtra' && action.params[1] === false ? 'removeExtra' : action.method
             assert(Object.hasOwn(fixtures, key), 'unexpected estimate action')
             return win.Response.json(fixtures[key])
         }
-        if (scenario === 'estimate') {
+        if (scenario === 'create') {
+            control('start-estimate').click()
+            await until(() => visible(control('estimate-type')), 'estimate type missing')
+            const choices = control('estimate-type').querySelectorAll('button')
+            assert(choices[0].innerText.trim() === 'Interior' && choices[1].innerText.trim() === 'Exterior', 'wrong estimate types')
+            choices[0].click()
+            await until(() => visible(control('quote-template')), 'template missing')
+            assert(visible(control('empty-quote')) && control('quote-template').innerText.trim() === 'Bedrooms and hallway', 'wrong template choices')
+            const dialog = find('dialog[open]')
+            assert(dialog.scrollWidth <= dialog.clientWidth, 'creation window clipped')
+        } else if (scenario === 'template') {
+            control('action-list').click()
+            await until(() => visible(control('template-action')), 'missing template action')
+            control('template-action').click()
+            await until(() => visible(control('confirm-save-estimate-template')), 'template window did not open')
+            const dialog = find('dialog[open]')
+            assert(dialog.innerText.includes('Template Name') && dialog.scrollWidth <= dialog.clientWidth, 'template form clipped')
+        } else if (scenario === 'room') {
+            find('[data-test^="open-area-"]').click()
+            await until(() => visible(control('room-overview')), 'room window did not open')
+            assert(visible(control('room-add-option')) && visible(control('room-add-substrate')), 'missing substrate choices')
+            assert(control('room-overview').innerText.includes('$1,009.00'), 'room amount missing')
+            const dialog = find('dialog[open]')
+            if (Number(frame.width) <= 960) {
+                const details = dialog.querySelector('.room-breakdown')
+                assert(visible(details), 'breakdown missing')
+                details.querySelector('summary').click()
+                assert(details.innerText.includes('$900.00') && details.innerText.includes('$109.00'), 'wrong breakdown')
+            }
+            assert(dialog.offsetWidth <= Number(frame.width) && dialog.scrollWidth <= dialog.clientWidth, 'room window clipped')
+        } else if (scenario === 'estimate') {
+            assert(Boolean(visible(control('document-switcher'))) === (Number(frame.width) < 1024), 'wrong switcher')
+            control('select-included').click()
+            await until(() => visible(find('[data-test="included-work"] input[value]')) && find('[data-test="included-work"] input[value]').checked, 'select all failed')
+            control('select-included').click()
             assert(visible(control('present')) && visible(control('add-option')), 'missing estimate actions')
             if (Number(frame.width) < 1280) {
                 const details = control('toggle-details')
@@ -73,6 +108,18 @@ async function check(frame, scenario, fixtures) {
             await until(() => visible(control('add-area')) && visible(control('add-line-item')), 'missing option chooser')
             assert(find('dialog[open]').innerText.includes('Add Option'), 'opening a regular item instead of an option')
         } else {
+            control('preview-menu').click()
+            await until(() => visible(control('preview-navigation')), 'missing navigation drawer')
+            const terms = control('preview-navigation').querySelector('a[href="#estimate-terms"]')
+            assert(find(terms.hash), 'terms destination missing')
+            terms.click()
+            await until(() => !control('preview-navigation').closest('dialog').open, 'terms drawer still open')
+            assert(win.location.hash === '#estimate-terms', 'terms were not selected')
+            const link = control('agreement-toc').querySelector('a')
+            link.scrollIntoView({ block: 'center' })
+            assert(link.getBoundingClientRect().top > find('.quote-preview header').getBoundingClientRect().bottom &&
+                link.getBoundingClientRect().bottom < control('back-to-estimate').getBoundingClientRect().top, 'agreement link obstructed')
+            control('items-optional').scrollIntoView({ block: 'center' })
             assert(visible(control('items-optional')) && control('preview-total').innerText === '$1,009.00', 'incorrect base price')
             control('items-optional').querySelector('button').click()
             await until(() => control('preview-total').innerText === '$1,299.00', 'preview total not updated')

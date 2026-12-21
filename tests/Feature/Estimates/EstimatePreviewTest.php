@@ -62,6 +62,8 @@ test('optional surfaces and whole areas are priced once and only accepted custom
     ], $this->rep);
     $room = $area('Hall', 'included');
     $porch = $area('Porch', 'optional');
+    $porch->forceFill(['description' => 'Protect the railing & steps.'])->save();
+    $room->forceFill(['description' => 'Hall instructions'])->save();
     $rate = ProductionRate::factory()->create([
         'price_book_id' => $this->estimate->price_book_id, 'name' => 'Internal production rate', 'customer_label' => 'Paint trim',
         'measure' => RateMeasure::Count, 'calculation' => RateCalculation::HoursPerUnit,
@@ -77,6 +79,7 @@ test('optional surfaces and whole areas are priced once and only accepted custom
 
     Livewire::actingAs($this->rep)->test('pages::leads.estimate-present', $this->params)
         ->assertSeeInOrder(['$1,009', 'Options', 'Hall', 'Paint trim', '$100', 'Porch', '$150'])
+        ->assertSee('Protect the railing & steps.')->assertSee('Hall instructions')
         ->assertDontSee('Paint doors')->assertDontSee('Internal production rate')
         ->call('chooseExtra', $extra->scopeKey(), true)
         ->call('chooseExtra', $porch->scopeKey(), true)
@@ -85,13 +88,13 @@ test('optional surfaces and whole areas are priced once and only accepted custom
         ->call('saveSelection', true)->assertHasNoErrors();
 
     Livewire::actingAs($this->rep)->test('pages::leads.estimate-sign', $this->params + ['option' => $this->option->fresh()])
-        ->assertSee('Hall: Paint trim')->assertSee('$1,109')
+        ->assertSee('Hall: Paint trim — Hall instructions')->assertSee('$1,109')
         ->assertDontSee('Porch')->assertDontSee('Paint doors')->assertDontSee('Internal production rate')
         ->set('signerName', 'Pat Customer')->set('agreed', true)
         ->call('sign', [array_fill(0, 12, [0.5, 0.5])])->assertHasNoErrors();
     $agreement = Agreement::sole();
     expect($agreement->total_cents)->toBe(110900)
-        ->and($agreement->details['area_work'])->toBe(['Hall: Paint trim']);
+        ->and($agreement->details['area_work'])->toBe(['Hall: Paint trim — Hall instructions']);
 });
 
 test('starting acceptance saves the reviewed scope and signing refuses a subsequent edit', function () {

@@ -315,7 +315,7 @@ return new class extends Component {
         $book = PriceBook::forLocation($this->lead->location);
 
         return $book && $type && in_array($type, Estimate::offeredTypes(), true)
-            ? StartEstimate::templatesFor($book, $type)
+            ? StartEstimate::templatesFor($book, $type, $this->lead, Auth::user())
             : [];
     }
 
@@ -323,7 +323,7 @@ return new class extends Component {
     {
         $estimate = $startEstimate->handle($this->lead, $this->estimateType, Auth::user(), $this->journeyAppointmentId, $template);
 
-        if ($template !== null) {
+        if ($template !== null && ! str_starts_with($template, 'estimate:')) {
             session()->flash('estimate_starter_'.$estimate->id, $template);
         }
 
@@ -719,59 +719,56 @@ return new class extends Component {
             @can('create', [Estimate::class, $lead])
                 <flux:button type="button" wire:click="openNewEstimate" size="sm" :variant="$journeyAccountId !== null && $this->entries !== [] ? 'outline' : 'primary'" icon="plus" data-test="start-estimate">{{ __('New Estimate') }}</flux:button>
 
-                <flux:modal name="new-estimate" class="w-full md:max-w-lg">
-                    <div class="space-y-5">
-                        <flux:heading size="lg">{{ __('Create New Estimate') }}</flux:heading>
-                        @if ($estimateType === '')
-                            <div wire:key="estimate-types" class="space-y-3" data-test="estimate-type">
-                                <flux:heading>{{ __('Estimate Type') }}</flux:heading>
-                                <flux:text>{{ __('Rates, line items, and areas are filtered by estimate type.') }}</flux:text>
-                                <div class="grid grid-cols-2 gap-3">
-                                    @foreach (Estimate::offeredTypes() as $type)
-                                        @php($interior = $type === EstimateType::ResidentialInterior)
-                                        <button type="button" wire:click="$set('estimateType', '{{ $type->value }}')" wire:loading.attr="disabled"
-                                                class="flex min-h-28 flex-col items-center justify-center gap-3 rounded-lg border border-slate-200 text-sm font-semibold hover:border-slate-400 hover:bg-slate-50 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-700">
-                                            @if ($interior)
-                                                <flux:icon.squares-2x2 class="size-8" />
-                                            @else
-                                                <flux:icon.home class="size-8" />
-                                            @endif
-                                            {{ $interior ? __('Interior') : __('Exterior') }}
-                                        </button>
-                                    @endforeach
-                                </div>
-                            </div>
-                        @else
-                            <div wire:key="estimate-templates-{{ $estimateType }}" class="space-y-3" x-data="{ query: '' }" data-test="estimate-templates">
-                                <flux:heading>{{ __('Estimate Template') }}</flux:heading>
-                                @if (count($this->estimateTemplates) > 5)
-                                    <flux:input type="search" x-model="query" icon="magnifying-glass" :placeholder="__('Search')" :aria-label="__('Search templates')" />
-                                @endif
-                                <div class="max-h-[50dvh] divide-y divide-slate-200 overflow-y-auto rounded-lg border border-slate-200 text-sm dark:divide-zinc-700 dark:border-zinc-700">
-                                    <button type="button" wire:click="start" wire:loading.attr="disabled" data-test="empty-quote"
-                                            class="flex w-full items-center gap-2 p-3 text-left font-semibold hover:bg-slate-50 disabled:opacity-50 dark:hover:bg-zinc-700">
-                                        <flux:icon.plus variant="mini" /> {{ __('Empty Quote') }}
-                                    </button>
-                                    @foreach ($this->estimateTemplates as $key => $template)
+                <flux:modal name="new-estimate" class="quote-dialog">
+                    <h2 class="quote-heading">{{ __('Create New Estimate') }}</h2>
+                    <div class="quote-content space-y-4">
+                        @if ($estimateType !== '')
+                            @php([$quotes, $starters] = collect($this->estimateTemplates)->partition(fn ($template, $key) => str_starts_with($key, 'estimate:')))
+                            <div wire:key="estimate-templates-{{ $estimateType }}" data-test="estimate-templates">
+                                <h3 class="mb-5">{{ __('Estimate Template') }}</h3>
+                                <div class="quote-choices">
+                                    <button type="button" wire:click="start" wire:loading.attr="disabled" data-test="empty-quote" class="quote-choice">{{ __('Empty Quote') }}</button>
+                                    @foreach ($quotes as $key => $template)
                                         <button type="button" wire:click="start('{{ $key }}')" wire:key="starter-{{ $key }}" wire:loading.attr="disabled"
-                                                x-show="$el.textContent.toLowerCase().includes(query.trim().toLowerCase())"
-                                                class="flex w-full items-center gap-2 p-3 text-left hover:bg-slate-50 disabled:opacity-50 dark:hover:bg-zinc-700">
-                                            <span class="flex-1">{{ $template['name'] }}</span>
-                                            <span class="text-xs text-slate-500 dark:text-zinc-400">{{ $template['kind'] }}</span>
-                                            <flux:icon.chevron-right class="text-slate-400" variant="micro" />
-                                        </button>
+                                                class="quote-choice" data-test="quote-template">{{ $template['name'] }}</button>
                                     @endforeach
                                 </div>
                             </div>
                         @endif
-                        <flux:error name="estimateType" />
-                        <div class="flex justify-between">
-                            @if ($estimateType !== '')
-                                <flux:button type="button" wire:click="$set('estimateType', '')" icon="chevron-left" variant="ghost">{{ __('Back') }}</flux:button>
-                            @endif
-                            <flux:modal.close><flux:button type="button" class="ms-auto">{{ __('Cancel') }}</flux:button></flux:modal.close>
+                        <div wire:key="estimate-types-{{ $estimateType }}" data-test="estimate-type">
+                            <h3>{{ __('Estimate Type') }}</h3>
+                            <p class="mt-1 mb-3 text-[#546378]">{{ __('Rates, Line Items, and Areas are filtered by estimate type') }}</p>
+                            <div class="quote-choices">
+                                @foreach (Estimate::offeredTypes() as $type)
+                                    @continue($estimateType !== '' && $estimateType !== $type->value)
+                                    <button type="button" wire:click="$set('estimateType', '{{ $estimateType === '' ? $type->value : '' }}')" wire:loading.attr="disabled"
+                                            aria-pressed="{{ $estimateType === $type->value ? 'true' : 'false' }}" class="quote-choice">
+                                        {{ $type === EstimateType::ResidentialInterior ? __('Interior') : __('Exterior') }}
+                                    </button>
+                                @endforeach
+                            </div>
                         </div>
+                        @if ($estimateType !== '' && $starters->isNotEmpty())
+                            <details x-data="{ query: '' }">
+                                <summary class="cursor-pointer py-2 text-slate-600">{{ __('Start from an area or line item') }}</summary>
+                                <flux:input type="search" x-model="query" icon="magnifying-glass" :placeholder="__('Search')" :aria-label="__('Search templates')" />
+                                <div class="quote-choices mt-3 max-h-[35dvh] overflow-y-auto">
+                                    @foreach ($starters as $key => $template)
+                                        <button type="button" wire:click="start('{{ $key }}')" wire:key="starter-{{ $key }}" wire:loading.attr="disabled"
+                                                x-show="$el.textContent.toLowerCase().includes(query.trim().toLowerCase())" class="quote-choice">
+                                            {{ $template['name'] }} <span class="ms-auto text-xs text-slate-500">{{ $template['kind'] }}</span>
+                                        </button>
+                                    @endforeach
+                                </div>
+                            </details>
+                        @endif
+                        <flux:error name="estimateType" />
                     </div>
+                    @if ($estimateType !== '')
+                        <div class="quote-footer">
+                            <flux:button type="button" variant="ghost" wire:click="openNewEstimate">{{ __('Back') }}</flux:button>
+                        </div>
+                    @endif
                 </flux:modal>
             @endcan
         </div>

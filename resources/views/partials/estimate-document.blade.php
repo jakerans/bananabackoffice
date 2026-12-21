@@ -16,14 +16,14 @@
         @endif
     </div>
 @else
-    <header class="flex flex-wrap items-start justify-between gap-5 border-b border-slate-200 p-5 sm:p-10">
+    <header class="quote-paper-head hidden items-start justify-between gap-5 lg:flex">
         <div class="flex flex-wrap items-center gap-5">
-            <img class="h-14 w-auto max-w-36 object-contain" src="{{ asset('images/banana-painting-horizontal.png') }}" alt="{{ __('Banana Painting') }}">
+            <img class="h-24 w-24 object-contain" src="{{ asset('images/banana-painting-horizontal.png') }}" alt="{{ __('Banana Painting') }}">
             <div>
-                <div class="text-lg font-medium">{{ __('Banana Painting') }} · {{ $estimate->location->name }}</div>
+                <div class="text-lg font-medium">{{ __('Banana Painting') }} {{ $estimate->location->name }}</div>
                 <div class="mt-2 flex flex-wrap items-center gap-2 text-slate-500">
-                    {{ $estimate->estimate_type->label() }}
-                    <flux:icon.calendar-days variant="micro" class="ms-2" />{{ $estimate->created_at?->timezone(config('app.display_timezone'))->format('M j, Y') }}
+                    <flux:icon.map-pin variant="micro" />{{ $estimate->location->name }}
+                    <flux:icon.calendar-days variant="micro" class="ms-2" />{{ $estimate->created_at?->timezone(config('app.display_timezone'))->format('M j') }}
                 </div>
             </div>
         </div>
@@ -33,7 +33,11 @@
             <span class="mt-2 inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs"><span class="size-1.5 rounded-full bg-slate-400"></span>{{ $status }}</span>
         </div>
     </header>
-    <dl class="grid gap-5 border-b border-slate-200 p-5 sm:grid-cols-2 sm:px-10 sm:py-7">
+    <dl class="quote-contact">
+        <div class="justify-between lg:hidden">
+            <dt>{{ __('Estimate') }}</dt>
+            <dd class="flex flex-1 justify-between text-slate-500">{{ __('ID :id', ['id' => $estimate->id]) }} <span>{{ $estimate->created_at?->timezone(config('app.display_timezone'))->format('M j, Y') }}</span></dd>
+        </div>
         <div>
             <dt class="border-s-2 border-slate-300 ps-2 text-xs text-slate-500">{{ __('Prepared for') }}</dt>
             <dd class="mt-2 font-medium">{{ $customer }}</dd>
@@ -43,22 +47,31 @@
             <dd class="mt-2 font-medium">{{ $address ?: '—' }}</dd>
         </div>
     </dl>
-    <div class="space-y-4 p-3 sm:p-5" x-data="{ prices: true }">
+    <div class="lg:p-5 lg:pb-9" x-data="{ prices: true }">
         @if ($this->option->description)
             <p class="whitespace-pre-line">{{ $this->option->description }}</p>
         @endif
-        <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex flex-wrap gap-1">
+        <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <div class="lg:hidden">
+                <flux:dropdown align="start" position="bottom">
+                    <flux:button size="sm" icon="cube" icon:trailing="chevron-down" data-test="view-switcher">{{ $bySubstrate ? __('Substrate View') : __('Area View') }}</flux:button>
+                    <flux:menu>
+                        <flux:menu.item wire:click="$set('bySubstrate', false)">{{ __('Area View') }}</flux:menu.item>
+                        <flux:menu.item wire:click="$set('bySubstrate', true)">{{ __('Substrate View') }}</flux:menu.item>
+                    </flux:menu>
+                </flux:dropdown>
+            </div>
+            <div class="hidden flex-wrap gap-1 lg:flex">
                 @foreach ([0 => __('Area View'), 1 => __('Substrate View')] as $mode => $modeLabel)
                     <button type="button" wire:key="estimate-view-{{ $mode }}" wire:click="$set('bySubstrate', {{ $mode ? 'true' : 'false' }})"
                         aria-pressed="{{ $bySubstrate === (bool) $mode ? 'true' : 'false' }}"
-                        @class(['inline-flex items-center gap-2 rounded-lg border px-2 py-2 hover:bg-slate-50', 'border-slate-200 shadow-xs' => $bySubstrate === (bool) $mode, 'border-transparent' => $bySubstrate !== (bool) $mode])>
+                        @class(['inline-flex items-center gap-2 rounded-lg border px-2 py-1.5 hover:bg-slate-50', 'border-slate-200 shadow-xs' => $bySubstrate === (bool) $mode, 'border-transparent' => $bySubstrate !== (bool) $mode])>
                         <flux:icon :name="$mode ? 'squares-2x2' : 'cube'" variant="micro" />{{ $modeLabel }}
                     </button>
                 @endforeach
             </div>
             @if ($editable)
-                @include('partials.estimate-swap')
+                <div class="ms-auto">@include('partials.estimate-swap')</div>
             @endif
             @if ($editable && $this->closetCount > 0)
                 <button class="py-2 text-blue-700 hover:underline" wire:click="setClosetsOut({{ $this->option->closets_out ? 'false' : 'true' }})" data-test="toggle-closets">
@@ -75,51 +88,60 @@
                 <flux:button variant="ghost" size="sm" x-on:click="$wire.selectedWork = []">{{ __('Clear') }}</flux:button>
             </div>
         @endif
-        <section class="rounded-xl border border-slate-200" data-test="included-work">
-            <div class="flex items-center justify-between gap-2 rounded-t-xl bg-slate-700 px-4 py-3 font-medium text-white">
+        <section class="quote-box" data-test="included-work">
+            @php($includedKeys = collect($sections['included'])->collapse()->map(fn ($row) => $row['part']->scopeKey())->values()->all())
+            <header class="quote-included flex items-center gap-2">
+                @if ($editable)
+                    <input type="checkbox" class="size-4 rounded accent-blue-600" aria-label="{{ __('Select all included work') }}" data-test="select-included"
+                        x-data="{ keys: @js($includedKeys) }" wire:key="included-{{ md5(implode(',', $includedKeys)) }}"
+                        x-bind:disabled="!keys.length"
+                        x-bind:checked="keys.length > 0 && keys.every(key => $wire.selectedWork.includes(key))"
+                        x-on:change="$wire.selectedWork = $event.target.checked ? [...new Set([...$wire.selectedWork, ...keys])] : $wire.selectedWork.filter(key => !keys.includes(key))">
+                @endif
                 <h3>{{ __('Item') }}</h3>
-                <button type="button" class="inline-flex items-center gap-2 text-xs" x-on:click="prices = !prices">
-                    <flux:icon.eye-slash variant="micro" />
+                <button type="button" class="ms-auto inline-flex items-center gap-1" x-on:click="prices = !prices" data-test="toggle-prices">
+                    <flux:icon.eye-slash variant="micro" x-show="prices" />
+                    <flux:icon.eye variant="micro" x-show="!prices" x-cloak />
                     <span x-text="prices ? @js(__('Hide price')) : @js(__('Show price'))">{{ __('Hide price') }}</span>
                 </button>
-            </div>
+            </header>
             @include('partials.estimate-items', ['section' => 'included'])
-            @if ($editable)
-                <button type="button" wire:click="chooseItem" class="flex min-h-14 w-full items-center justify-center gap-2 rounded-b-xl border-t border-slate-200 font-medium text-blue-700 hover:bg-blue-50">
-                    <flux:icon.plus variant="mini" />{{ __('Add Area or Line Item') }}
-                </button>
-            @endif
         </section>
+        @if ($editable)
+            <button type="button" wire:click="chooseItem" class="quote-add" data-test="add-work">
+                <flux:icon.plus variant="mini" />{{ __('Add Area or Line Item') }}
+            </button>
+        @endif
         @if ($sections['added'])
-            <section class="rounded-xl border border-slate-200" data-test="added-options">
-                <h3 class="rounded-t-xl bg-slate-100 px-4 py-3 font-semibold">{{ __('Options Added') }}</h3>
+            <section class="quote-box mt-6" data-test="added-options">
+                <header><h3>{{ __('Options Added') }}</h3></header>
                 @include('partials.estimate-items', ['section' => 'added'])
             </section>
         @endif
-        <dl class="ms-auto grid max-w-sm grid-cols-[1fr_auto] gap-x-5 gap-y-2 px-4 py-3 text-end tabular-nums" aria-live="polite">
-            <dt>{{ __('Subtotal') }}</dt><dd>{{ Money::format($priced->subtotalCents - $added, showCents: true) }}</dd>
+        <dl class="quote-sum" aria-live="polite">
+            <div><dt>{{ __('Subtotal') }}</dt><dd>{{ Money::format($priced->subtotalCents - $added, showCents: true) }}</dd></div>
             @if ($sections['added'])
-                <dt>{{ __('Options Added') }}</dt><dd>{{ Money::format($added, showCents: true) }}</dd>
+                <div><dt>{{ __('Options Added') }}</dt><dd>{{ Money::format($added, showCents: true) }}</dd></div>
             @endif
             @foreach ($priced->discounts as $given)
-                <dt>{{ $given['discount']->name }}</dt><dd>−{{ Money::format($given['cents'], showCents: true) }}</dd>
+                <div><dt>{{ $given['discount']->name }}</dt><dd>−{{ Money::format($given['cents'], showCents: true) }}</dd></div>
             @endforeach
             @if ($estimate->tax_name)
-                <dt>{{ $estimate->tax_name }} ({{ Decimal::plain($estimate->tax_percent) }}%)</dt><dd>{{ Money::format($priced->taxCents, showCents: true) }}</dd>
+                <div><dt>{{ $estimate->tax_name }} ({{ Decimal::plain($estimate->tax_percent) }}%)</dt><dd>{{ Money::format($priced->taxCents, showCents: true) }}</dd></div>
             @endif
-            <dt class="text-lg font-semibold">{{ __('Total') }}</dt><dd class="text-lg font-semibold">{{ Money::format($priced->totalCents, showCents: true) }}</dd>
+            <div><dt>{{ __('Total') }}</dt><dd>{{ Money::format($priced->totalCents, showCents: true) }}</dd></div>
         </dl>
-        <section class="rounded-xl border border-slate-200" data-test="estimate-extras">
-            <div class="rounded-t-xl bg-slate-100 px-4 py-3">
-                <h3 class="font-semibold">{{ __('Options') }}</h3>
-                <p class="mt-1 text-xs text-slate-600">{{ __('Your customer can add these to the estimate. They’re not in the total until added.') }}</p>
-            </div>
+        <section class="quote-box" data-test="estimate-extras">
+            <header>
+                <h3>{{ __('Options') }}</h3>
+                <p class="mt-1 text-slate-600">{{ __('Not included in your total. Add any you’d like and your total updates.') }}</p>
+            </header>
             @include('partials.estimate-items', ['section' => 'optional'])
-            @if ($editable)
-                <button type="button" wire:click="chooseItem(true)" class="flex min-h-14 w-full items-center justify-center gap-2 rounded-b-xl border-t border-slate-200 font-medium text-blue-700 hover:bg-blue-50" data-test="add-option">
-                    <flux:icon.plus variant="mini" />{{ __('Add Option') }}
-                </button>
-            @endif
         </section>
+        @if ($editable)
+            <button type="button" wire:click="chooseItem(true)" class="quote-add" data-test="add-option">
+                <flux:icon.plus variant="mini" />{{ __('Add Option') }}
+            </button>
+        @endif
     </div>
 @endif

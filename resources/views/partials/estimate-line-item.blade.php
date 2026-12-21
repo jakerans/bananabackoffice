@@ -1,6 +1,6 @@
 @use('App\Support\Money')
 
-<flux:modal name="estimate-line-item" class="w-full max-w-xl"
+<flux:modal name="estimate-line-item" class="quote-dialog" x-bind:class="{ 'quote-wide': !showPicker }"
     x-data="{
         choosing: null,
         query: '',
@@ -15,7 +15,7 @@
         'test' => 'line-item-template',
     ])
 
-    <form wire:submit="saveLineItem" x-show="!showPicker" x-cloak class="flex flex-col gap-4">
+    <form wire:submit="saveLineItem" x-show="!showPicker" x-cloak class="quote-content flex flex-col gap-4">
         <flux:heading size="lg">{{ $lineItemForm['id'] === null ? __('Add Line Item') : __('Edit Line Item') }}</flux:heading>
         <flux:input wire:model="lineItemForm.name" :label="__('Name')" data-test="line-item-name" />
         <flux:error name="lineItemForm.line_item_template_id" />

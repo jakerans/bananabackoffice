@@ -5215,6 +5215,16 @@ accessibility testing, operational rehearsal and a scorecard. Record unavailable
 evidence as open. Jacob retains the release and recovery decisions. There
 is no authorization here for live sends, restores or a production deployment.
 
+## PaintScout v2 room editing and quote templates (2026-12-21)
+
+Jacob explicitly extended the comparison to multi-room templates. The
+target remains an unaided first visit for a PaintScout rep, including
+template selection, room and substrate editing, extras, Preview/Accept
+and Work Order. Use the current PaintScout interaction order and visual
+layout on desktop and tablet. Keep prior safeguards for prices, agreement
+history, saved choices and crew release. An unaided rep trial remains the
+acceptance check for the no-retraining goal.
+
 ## Future decisions already constrained by the brief
 
 - New estimates have one base scope and any number of selectable extras.

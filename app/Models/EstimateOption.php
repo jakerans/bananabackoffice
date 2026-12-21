@@ -17,6 +17,7 @@ use Illuminate\Validation\ValidationException;
  *
  * @property int $id
  * @property int $estimate_id
+ * @property int|null $estimate_template_id
  * @property string $name
  * @property string|null $description For the customer.
  * @property int $sort_order

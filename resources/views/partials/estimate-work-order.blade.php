@@ -1,64 +1,84 @@
 @use('App\Support\Projects\EstimateWorkOrder')
+@use('App\Enums\RateMeasure')
 
 @php
     $work = $this->draftWorkOrder;
     $job = $this->estimate;
 @endphp
 
-<section x-data="{ view: 'areas', products: true, hours: true, total: true }" data-test="estimate-work-order" class="text-sm text-slate-700 wrap-anywhere">
-    <header class="flex flex-wrap items-start justify-between gap-5 border-b border-slate-200 p-5 sm:p-10">
-        <div class="flex flex-wrap items-center gap-5">
-            <img src="{{ asset('images/banana-painting-horizontal.png') }}" alt="{{ __('Banana Painting') }}" class="h-14 w-auto max-w-36 object-contain">
-            <div>
-                <div class="text-lg font-medium">{{ __('Banana Painting') }} · {{ $job->location->name }}</div>
+<section x-data="{ view: 'areas', products: true, hours: true, total: true }" data-test="estimate-work-order" class="text-sm wrap-anywhere">
+    <header class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 p-5 sm:min-h-[140px] lg:min-h-[172px] lg:p-9">
+        <div class="flex flex-wrap items-start gap-6">
+            <img src="{{ asset('images/banana-painting-horizontal.png') }}" alt="{{ __('Banana Painting') }}" class="size-24 object-contain">
+            <div class="min-w-0 flex-1">
+                <div class="text-lg font-medium">{{ __('Banana Painting') }} {{ $job->location->name }}</div>
                 <div class="mt-2 flex flex-wrap items-center gap-2 text-slate-500">
-                    {{ $job->estimate_type->label() }}
-                    <flux:icon.calendar-days variant="micro" class="ms-2" />{{ $job->created_at?->timezone(config('app.display_timezone'))->format('M j, Y') }}
+                    <flux:icon.map-pin variant="micro" /> {{ $job->estimate_type->label() }}
+                    <flux:icon.calendar-days variant="micro" class="ms-2" />{{ $job->created_at?->timezone(config('app.display_timezone'))->format('M j') }}
                 </div>
             </div>
         </div>
         <div class="sm:text-right">
             <h2 class="text-lg font-medium">{{ __('Work Order') }}</h2>
-            <p class="mt-1 text-slate-500">{{ __('ID :id', ['id' => $job->id]) }}</p>
-            <span class="mt-2 inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs"><span class="size-1.5 rounded-full bg-slate-400"></span>{{ __('Draft for review') }}</span>
+            <p class="mt-2 text-xs text-slate-500">{{ __('ID :id', ['id' => $job->id]) }}</p>
         </div>
     </header>
 
-    <div class="grid divide-y divide-slate-200 border-b border-slate-200 md:grid-cols-2 md:divide-x md:divide-y-0">
-        <div class="min-w-0 space-y-5 p-5 sm:p-8">
+    <div class="grid divide-y divide-slate-200 border-b border-slate-200 lg:grid-cols-2 lg:divide-x lg:divide-y-0">
+        <div class="min-w-0 space-y-3 lg:space-y-7 p-4 lg:p-7">
             @include('partials.estimate-note', ['field' => 'crew_note', 'placeholder' => __('Add Crew Note'), 'icon' => 'clipboard-document-list'])
-            <div x-show="products" class="space-y-2">
-                @include('partials.estimate-note', ['field' => 'product_description', 'placeholder' => __('Add Product Description'), 'icon' => 'cube'])
+            <div x-show="products" class="space-y-3">
+                @include('partials.estimate-note', ['field' => 'product_description', 'placeholder' => __('Add Product Description'), 'icon' => 'paint-brush', 'hasProducts' => $work->products !== []])
                 @foreach ($work->products as $product => $gallons)
-                    <div wire:key="estimate-product-{{ $loop->index }}" class="flex flex-wrap justify-between gap-2">
-                        <span>{{ $product }}</span>
-                        <span class="text-slate-500">{{ __('Estimated :amount gal', ['amount' => ceil($gallons)]) }}</span>
+                    <div wire:key="estimate-product-{{ $loop->index }}" class="leading-tight">
+                        <div>{{ $product }}</div>
+                        <span>({{ __('Estimated: :amount gal', ['amount' => ceil($gallons)]) }})</span>
                     </div>
                 @endforeach
             </div>
         </div>
-        <div class="min-w-0 p-5 sm:p-8">
-            <div class="flex flex-wrap items-center gap-3 border-b border-slate-200 pb-5">
-                <span class="text-slate-500">{{ __('Total hours') }}</span>
-                <span x-show="total" class="text-lg font-semibold tabular-nums" data-test="work-order-hours">{{ EstimateWorkOrder::quantity($work->hours) }} <span class="text-sm font-normal text-slate-500">{{ __('hrs') }}</span></span>
-                <button type="button" class="ml-auto inline-flex items-center gap-1.5 rounded-md px-2 py-2 text-slate-600 hover:bg-slate-100" x-on:click="total = !total" x-bind:aria-pressed="total" aria-label="{{ __('Show total hours') }}">
+        <div class="min-w-0 p-4 lg:p-7">
+            <div class="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-2 lg:pb-6">
+                <span class="min-w-[96px] sm:min-w-[120px] text-slate-500">{{ __('Total hours') }}</span>
+                <span x-show="total" class="text-lg font-medium tabular-nums" data-test="work-order-hours">{{ EstimateWorkOrder::quantity($work->hours) }} <span class="text-sm font-normal text-slate-500">{{ __('hrs') }}</span></span>
+                <button type="button" class="ml-auto inline-flex items-center gap-1 rounded-md px-1 py-2 text-[13px] text-slate-600 hover:bg-slate-100" x-on:click="total = !total" x-bind:aria-pressed="total" aria-label="{{ __('Show total hours') }}">
                     <flux:icon.eye-slash variant="micro" x-show="total" /><flux:icon.eye variant="micro" x-show="!total" x-cloak />
                     <span x-text="total ? '{{ __('Hide') }}' : '{{ __('Show') }}'"></span>
                 </button>
             </div>
-            <dl class="grid grid-cols-[auto_1fr] gap-x-5 gap-y-4 pt-5">
+            <dl class="grid grid-cols-[96px_minmax(0,1fr)] sm:grid-cols-[120px_minmax(0,1fr)] gap-x-2 gap-y-2 lg:gap-y-4 pt-3 lg:pt-7">
                 <dt class="text-slate-500">{{ __('Sales Rep') }}</dt><dd>{{ $job->created_by_name }}</dd>
-                <dt class="text-slate-500">{{ __('Job Address') }}</dt><dd>{{ $job->proposal?->property?->address ?? $job->lead->property?->address ?? $job->lead->inquiry_address ?? '—' }}</dd>
-                <dt class="text-slate-500">{{ __('Contact') }}</dt><dd>{{ $customer }}</dd>
+                <dt class="text-slate-500">{{ __('Job Address') }}</dt><dd class="flex items-start gap-2"><flux:icon.map-pin variant="micro" class="mt-0.5 shrink-0" />{{ $job->proposal?->property?->address ?? $job->lead->property?->address ?? $job->lead->inquiry_address ?? '—' }}</dd>
+                <dt class="text-slate-500">{{ __('Contact') }}</dt><dd class="flex items-start gap-2"><flux:icon.user variant="micro" class="mt-0.5 shrink-0" />{{ $customer }}</dd>
             </dl>
+            @if ($work->dimensions !== [])
+                <dl class="mt-3 lg:mt-7 grid grid-cols-[96px_minmax(0,1fr)] sm:grid-cols-[120px_minmax(0,1fr)] gap-x-2 border-t border-slate-200 pt-3 lg:pt-7" data-test="work-order-dimensions">
+                    <dt class="text-slate-500">{{ __('Dimensions') }}</dt>
+                    <dd class="flex flex-wrap items-start gap-x-4 gap-y-2">
+                        @foreach ($work->dimensions as $measurement => $amount)
+                            @php($measure = RateMeasure::from($measurement))
+                            <span class="inline-flex flex-wrap items-center gap-1">
+                                <flux:icon.arrows-pointing-out variant="micro" class="me-1 text-slate-500" />
+                                <span class="text-slate-500">{{ match ($measure) {
+                                    RateMeasure::WallArea => __('Walls'),
+                                    RateMeasure::CeilingArea => __('Ceiling'),
+                                    RateMeasure::FloorArea => __('Floor'),
+                                    default => __('Linear'),
+                                } }}</span>
+                                {{ EstimateWorkOrder::quantity($amount) }} {{ $measure->unit() }}
+                            </span>
+                        @endforeach
+                    </dd>
+                </dl>
+            @endif
         </div>
     </div>
 
-    <div class="space-y-6 p-4 sm:p-6">
+    <div class="space-y-3 p-4 lg:space-y-6 lg:p-5">
         <div class="flex flex-wrap items-center justify-between gap-3">
-            <div class="flex flex-wrap gap-1" role="group" aria-label="{{ __('Work order view') }}">
+            <div class="flex flex-wrap gap-2" role="group" aria-label="{{ __('Work order view') }}">
                 @foreach (['all' => __('All'), 'areas' => __('Areas'), 'substrates' => __('Substrates')] as $key => $name)
-                    <button wire:key="crew-view-{{ $key }}" type="button" x-on:click="view = '{{ $key }}'" x-bind:aria-pressed="view === '{{ $key }}'" class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 px-3 py-2 hover:bg-slate-50 aria-pressed:bg-slate-100 aria-pressed:font-medium">
+                    <button wire:key="crew-view-{{ $key }}" type="button" x-on:click="view = '{{ $key }}'" x-bind:aria-pressed="view === '{{ $key }}'" class="inline-flex items-center gap-1.5 min-h-7 rounded-full border border-slate-300 px-3 hover:bg-slate-50 aria-pressed:bg-slate-100">
                         @if ($key === 'areas')
                             <flux:icon.cube variant="micro" />
                         @elseif ($key === 'substrates')
@@ -82,16 +102,16 @@
 
         @foreach (['areas' => __('Areas'), 'substrates' => __('Substrates')] as $key => $heading)
             <section wire:key="crew-{{ $key }}" x-show="view === 'all' || view === '{{ $key }}'" class="space-y-3" @if ($key === 'substrates') x-cloak @endif>
-                <h3 class="flex items-center gap-2 font-medium">
+                <h3 class="flex items-center gap-2 text-base font-medium">
                     <flux:icon :name="$key === 'areas' ? 'cube' : 'squares-2x2'" variant="micro" />{{ $heading }}
                 </h3>
                 <div class="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
                     @forelse ($work->{$key} as $card)
                         <article wire:key="crew-{{ $key }}-{{ $loop->index }}" x-data="{ compact: false, open: true }" x-bind:class="compact ? '' : 'lg:col-span-2'" class="min-w-0 overflow-hidden rounded-lg border border-slate-200">
-                            <div class="flex items-center gap-1 bg-slate-50 px-4 py-2">
-                                <button type="button" class="flex min-w-0 flex-1 items-center gap-2 py-2 text-left font-medium" x-on:click="open = !open" x-bind:aria-expanded="open">
-                                    <flux:icon.chevron-down variant="micro" x-bind:class="open ? '' : '-rotate-90'" />
-                                    <span>{{ $card['title'] }} <span class="font-normal text-slate-500">{{ $card['dimensions'] }}</span></span>
+                            <div class="flex items-center gap-1 bg-(--quote-pale) px-4 py-1">
+                                <button type="button" class="flex min-w-0 flex-1 items-center gap-2 py-2 text-left text-[15px] font-medium" x-on:click="open = !open" x-bind:aria-expanded="open">
+                                    <span>{{ $card['title'] }} @if ($card['dimensions'])<span class="text-sm font-normal text-slate-500">({{ str_replace(' × ', '×', $card['dimensions']) }})</span>@endif</span>
+                                    <flux:icon.chevron-down variant="micro" class="ms-auto" x-bind:class="open ? '' : '-rotate-90'" />
                                 </button>
                                 <button type="button" class="hidden rounded-md p-2 hover:bg-slate-200 lg:block" x-on:click="compact = !compact" x-bind:aria-pressed="compact" aria-label="{{ __('Half width for :name', ['name' => $card['title']]) }}">
                                     <flux:icon.view-columns variant="micro" />
@@ -99,14 +119,17 @@
                             </div>
                             <div x-show="open" class="divide-y divide-slate-100">
                                 @foreach ($card['rows'] as $row)
-                                    <div wire:key="crew-{{ $key }}-{{ $loop->parent->index }}-{{ $loop->index }}" class="flex flex-wrap justify-between gap-3 border-t border-slate-200 p-4">
+                                    <div wire:key="crew-{{ $key }}-{{ $loop->parent->index }}-{{ $loop->index }}" class="flex flex-wrap justify-between gap-3 border-t border-slate-200 p-4 text-[15px]">
                                         <div class="min-w-0 space-y-1">
-                                            <div class="font-medium">{{ $row['label'] }} <span class="font-normal text-slate-500">{{ $row['detail'] }}</span></div>
+                                            <div class="font-medium">{{ $row['label'] }} @if ($row['detail'])({{ $row['detail'] }})@endif</div>
+                                            @if ($row['rate'])
+                                                <p>{{ $row['rate'] }}</p>
+                                            @endif
                                             @if ($row['product'])
-                                                <p x-show="products">{{ $row['product'] }} · {{ EstimateWorkOrder::quantity($row['gallons']) }} {{ __('gal') }}</p>
+                                                <p x-show="products">{{ $row['product'] }} - {{ EstimateWorkOrder::quantity($row['gallons']) }} {{ __('gal') }}</p>
                                             @endif
                                             @if ($row['coats'])
-                                                <p class="text-slate-600">{{ __('Coats') }} · {{ $row['coats'] }}</p>
+                                                <p class="text-slate-600">{{ __('Coats') }}: {{ $row['coats'] }}</p>
                                             @endif
                                         </div>
                                         <div x-show="hours" class="tabular-nums">

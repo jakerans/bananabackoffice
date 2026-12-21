@@ -1,5 +1,5 @@
 @if ($this->editable)
-    <flux:button type="button" size="sm" icon="arrows-right-left" wire:click="openProductSwap"
+    <flux:button type="button" size="sm" variant="ghost" icon="arrows-right-left" wire:click="openProductSwap"
         :disabled="\App\Actions\Estimates\SwapEstimateProducts::sources($this->option) === []"
         data-test="swap-products">{{ __('Swap Products') }}</flux:button>
 

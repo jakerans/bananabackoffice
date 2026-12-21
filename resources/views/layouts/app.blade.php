@@ -12,7 +12,7 @@
     <head>
         @include('partials.head')
     </head>
-    <body class="min-h-screen bg-cream text-ink antialiased" x-data>
+    <body @class(['min-h-screen bg-cream text-ink antialiased', 'estimate-shell' => $estimating]) x-data="{ compact: false }" x-bind:class="{ 'nav-compact': compact }">
         <a href="#main-content" class="sr-only z-60 rounded-md bg-card px-4 py-3 font-bold text-ink focus:not-sr-only focus:fixed focus:start-2 focus:top-2">{{ __('Skip to content') }}</a>
         @include('partials.impersonation-banner')
 
@@ -20,11 +20,17 @@
             <div class="flex h-14 items-stretch">
                 <x-app-logo :href="route('dashboard')" wire:navigate class="justify-center bg-cream px-2 sm:px-4 lg:w-60" height="h-6 sm:h-9" />
 
+                @if ($estimating)
+                    <a href="{{ route('dashboard') }}" wire:navigate class="estimate-home flex items-center gap-2"><flux:icon.arrow-left variant="micro" />{{ __('Back to Dashboard') }}</a>
+                @endif
                 <div class="flex min-w-0 flex-1 items-center gap-1 px-2 sm:gap-2 sm:px-3 lg:gap-4 lg:px-6">
                     <flux:button variant="ghost" icon="bars-3" class="shrink-0 max-[23rem]:size-10! max-[23rem]:gap-0! max-[23rem]:px-0! lg:hidden!" x-on:click="$refs.mobileNav.showModal()" aria-haspopup="dialog" aria-controls="mobile-navigation">
                         <span class="max-[23rem]:sr-only">{{ __('Menu') }}</span>
                     </flux:button>
                     <div class="flex-1" aria-hidden="true"></div>
+                    @if ($estimating)
+                        <span class="hidden xl:block">{{ __('Viewing') }}</span>
+                    @endif
                     <x-shell.location-switcher :shell="$shell" />
                     <x-shell.attention-link />
                     <livewire:pages::notifications.bell />
@@ -55,11 +61,16 @@
             <aside class="hidden border-e border-zinc-200 bg-card lg:block print:hidden!">
                 <div class="sticky top-0 max-h-dvh overflow-y-auto overscroll-contain px-3 py-5">
                     <x-shell.navigation :$centers :$externalSurfaces :current="$currentDestination" :$shell />
+                    @if ($estimating)
+                        <button type="button" class="quote-collapse" x-on:click="compact = !compact" x-bind:aria-expanded="!compact" aria-label="{{ __('Toggle navigation') }}">
+                            <flux:icon.chevron-left x-bind:class="compact && 'rotate-180'" />
+                        </button>
+                    @endif
                 </div>
             </aside>
             <main id="main-content" tabindex="-1" data-table-scroll-label="{{ __('Scrollable table. Use the left and right arrow keys to see more columns.') }}" @class(['min-w-0 outline-none print:p-0', 'bg-slate-50' => $estimating, 'px-4 py-5 sm:px-6 lg:px-8 lg:py-6' => ! $estimating])>
                 @if ($estimating)
-                    <div class="bg-white px-4 pt-2 sm:px-6 [&_nav]:mx-0 [&_nav]:mb-0">
+                    <div class="quote-trail">
                         <x-shell.orientation :shell="$shell" :destination="$currentDestination" :page-title="(string) ($title ?? '')" />
                     </div>
                 @else

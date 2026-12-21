@@ -16,11 +16,15 @@ wins and this document is corrected.
 ## Estimating
 
 Follow the [PaintScout v2 decision](decisions.md#paintscout-v2-estimating-direction-2026-12-19)
-for the estimate workspace. Use a white document, slate section headings,
-tabular amounts with cents and Details on the right. At narrower widths
-put Details beside the estimate actions. Keep Banana's navigation for
-staff and use the painting logo in the customer document. Keep the total
-and acceptance action in view while the homeowner considers options.
+for the estimate workspace, including the
+[room and template update](decisions.md#paintscout-v2-room-editing-and-quote-templates-2026-12-21).
+Scope Inter, the navy rail, bright blue header, white action bar and
+document colors to estimating. Use tabular amounts with cents, a right
+Details column and separate Estimate and Options tables inside each area.
+At tablet widths use the document menu, a Details shortcut and a full-width
+total. Keep the painting logo, sticky preview total and yellow Accept
+Estimate action. Give preview controls a separate row on smaller screens
+so they leave agreement links clear.
 
 ## Color tokens (from the guide)
 

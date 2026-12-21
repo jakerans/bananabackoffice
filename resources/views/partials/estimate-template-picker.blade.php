@@ -1,27 +1,44 @@
-<div x-show="showPicker" x-cloak class="space-y-4">
-    <flux:heading size="lg">{{ $heading }}</flux:heading>
-    <flux:input type="search" x-model="query" icon="magnifying-glass" :placeholder="__('Search')" :aria-label="__('Search')" />
-    <div class="max-h-[50dvh] divide-y divide-slate-200 overflow-y-auto rounded-lg border border-slate-200 text-sm dark:divide-zinc-700 dark:border-zinc-700" data-test="{{ $test }}">
-        <button type="button" wire:loading.attr="disabled" class="flex w-full items-center gap-2 p-3 text-left font-semibold hover:bg-slate-50 dark:hover:bg-zinc-700"
+<div x-show="showPicker" x-cloak>
+    <h2 class="quote-heading">{{ $heading }}</h2>
+    <div class="quote-content space-y-4" data-test="{{ $test }}">
+        <div class="flex flex-wrap items-center gap-3">
+            <div class="min-w-40 flex-1">
+                <flux:input type="search" x-model="query" icon="magnifying-glass"
+                    :placeholder="$test === 'area-template' ? __('Search existing areas') : __('Search existing line items')"
+                    :aria-label="__('Search')" />
+            </div>
+            <button type="button" wire:loading.attr="disabled"
+                class="inline-flex min-h-10 items-center gap-2 rounded border border-[#0969ed] px-4 text-sm font-medium text-[#0969ed] hover:bg-blue-50 disabled:opacity-50"
                 x-on:click="
                     if ($wire.{{ $binding }}) await $wire.$set('{{ $binding }}', '')
                     if ($el.closest('dialog')?.open) { choosing = false; query = '' }
                 ">
-            <flux:icon.plus variant="mini" /> {{ $custom }}
-        </button>
-        @foreach ($templates as $template)
-            <button type="button" wire:key="{{ $test }}-{{ $template->id }}" wire:loading.attr="disabled"
-                    x-show="$el.textContent.toLowerCase().includes(query.trim().toLowerCase())"
-                    x-on:click="
-                        choosing = true
-                        await $wire.$set('{{ $binding }}', '{{ $template->id }}')
-                        if ($el.closest('dialog')?.open) { choosing = false; query = '' }
-                    "
-                    class="flex w-full items-center justify-between gap-2 p-3 text-left hover:bg-slate-50 disabled:opacity-50 dark:hover:bg-zinc-700">
-                {{ $template->name }}
-                <flux:icon.chevron-right class="text-slate-400" variant="micro" />
+                <flux:icon.plus variant="mini" /> {{ $custom }}
             </button>
-        @endforeach
+        </div>
+        <div>
+            <h3 class="mb-2 text-sm font-medium">{{ $test === 'area-template' ? __('Area') : __('Line Item') }}</h3>
+            <div class="grid gap-2 sm:grid-cols-2">
+                @forelse ($templates as $template)
+                    <button type="button" wire:key="{{ $test }}-{{ $template->id }}" wire:loading.attr="disabled"
+                        x-show="$el.textContent.toLowerCase().includes(query.trim().toLowerCase())"
+                        x-on:click="
+                            choosing = true
+                            await $wire.$set('{{ $binding }}', '{{ $template->id }}')
+                            if ($el.closest('dialog')?.open) { choosing = false; query = '' }
+                        " class="quote-choice">
+                        {{ $template->name }}
+                    </button>
+                @empty
+                    <p class="col-span-full py-3 text-sm text-slate-500">{{ __('No templates available.') }}</p>
+                @endforelse
+                @if ($templates->isNotEmpty())
+                    <p class="col-span-full py-3 text-sm text-slate-500" x-show="query.trim() && !Array.from($el.parentElement.querySelectorAll('button')).some(row => row.textContent.toLowerCase().includes(query.trim().toLowerCase()))">{{ __('No matches found.') }}</p>
+                @endif
+            </div>
+        </div>
     </div>
-    <flux:modal.close><flux:button type="button" variant="ghost">{{ __('Cancel') }}</flux:button></flux:modal.close>
+    <div class="quote-footer">
+        <flux:modal.close><flux:button type="button" variant="ghost">{{ __('Cancel') }}</flux:button></flux:modal.close>
+    </div>
 </div>

@@ -147,6 +147,7 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
             }
 
             $description = [];
+            $hasBaseWork = $area->surfaces->contains('scope_status', 'included');
             $cents = 0;
             foreach ($area->surfaces as $position => $surface) {
                 if ($surface->scope_status === 'archived') {
@@ -158,7 +159,8 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
                 if ($area->scope_status === 'included' && $surface->scope_status !== 'included') {
                     $rows[$surface->scope_status][] = [
                         'key' => $surface->scopeKey(), 'title' => $area->name,
-                        'description' => $label, 'cents' => $amount,
+                        'description' => $hasBaseWork ? $label : trim($label."\n".$area->description),
+                        'cents' => $amount,
                     ];
 
                     continue;
@@ -171,7 +173,8 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
             if ($description !== [] || $area->surfaces->isEmpty()) {
                 $rows[$area->scope_status][] = [
                     'key' => $area->scopeKey(), 'title' => $area->name,
-                    'description' => implode(', ', $description), 'cents' => $cents,
+                    'description' => trim(implode(', ', $description)."\n".$area->description),
+                    'cents' => $cents,
                 ];
             }
         }

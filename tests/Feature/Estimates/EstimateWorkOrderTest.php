@@ -44,11 +44,30 @@ test('the two work order views count only included work, including prep and chos
 
     expect($work->hours)->toBe(3.5)
         ->and($work->products)->toBe(['Sample paint' => 1.664])
+        ->and($work->dimensions)->toBe(['wall_area' => 416.0])
         ->and($work->areas)->toHaveCount(1)
         ->and($work->areas[0]['title'])->toBe('Bedroom')
         ->and($work->areas[0]['rows'])->toHaveCount(1)
         ->and($work->substrates)->toHaveCount(1)
         ->and($work->substrates[0]['rows'][0]['label'])->toBe('Bedroom');
+});
+
+test('crew dimensions count each room once per measurement and display the substrate and rate separately', function () {
+    $room = EstimateArea::factory()->for($this->option, 'option')->create(['name' => 'Kitchen']);
+    $secondRoom = EstimateArea::factory()->for($this->option, 'option')->create(['name' => 'Office']);
+    $walls = EstimateSurface::factory()->for($room, 'area')->create();
+    $walls->forceFill(['rate' => [...$walls->rate, 'name' => 'Walls roll', 'customer_label' => 'Paint walls']])->save();
+    EstimateSurface::factory()->for($room, 'area')->create(['scope_status' => 'added']);
+    EstimateSurface::factory()->for($secondRoom, 'area')->create();
+
+    $work = EstimateWorkOrder::fromPricing(app(EstimatePricing::class)->price($this->estimate, $this->option));
+
+    expect($work->dimensions)->toBe(['wall_area' => 832.0])
+        ->and($work->areas[0]['rows'][0]['label'])->toBe('Paint walls')
+        ->and($work->areas[0]['rows'][0]['rate'])->toBe('Walls roll');
+
+    Livewire::actingAs($this->rep)->test('pages::leads.estimate', ['lead' => $this->lead, 'estimate' => $this->estimate])
+        ->set('tab', 'work-order')->assertSeeInOrder(['Dimensions', 'Walls', '832 sq ft', 'Kitchen', 'Paint walls', 'Walls roll']);
 });
 
 test('notes reject stale edits, unrelated fields and staff from another location', function () {

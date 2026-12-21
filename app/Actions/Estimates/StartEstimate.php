@@ -9,6 +9,7 @@ use App\Models\Discount;
 use App\Models\Estimate;
 use App\Models\EstimateDiscount;
 use App\Models\EstimateOption;
+use App\Models\EstimateTemplate;
 use App\Models\Lead;
 use App\Models\PriceBook;
 use App\Models\ProductionRate;
@@ -32,16 +33,26 @@ use Illuminate\Validation\ValidationException;
  */
 class StartEstimate
 {
-    public function __construct(private RecordAuditEvent $recordAuditEvent) {}
+    public function __construct(private RecordAuditEvent $recordAuditEvent, private ApplyEstimateTemplate $applyTemplate) {}
 
     /**
-     * Only reusable price-book entries can seed a new quote.
+     * A company price book can serve many Locations. A saved quote template
+     * belongs to exactly one of them.
      *
      * @return array<string, array{kind: string, name: string}>
      */
-    public static function templatesFor(PriceBook $book, EstimateType $type): array
+    public static function templatesFor(PriceBook $book, EstimateType $type, Lead $lead, User $actor): array
     {
+        if (! Gate::forUser($actor)->allows('create', [Estimate::class, $lead])
+            || ($book->location_id !== null && $book->location_id !== $lead->location_id)) {
+            return [];
+        }
+
         $templates = [];
+        $saved = EstimateTemplate::forContext($lead->location_id, $book->id, $type)->orderBy('name')->get(['id', 'revision', 'name']);
+        foreach ($saved as $template) {
+            $templates[$template->selection()] = ['kind' => __('Estimate'), 'name' => $template->name];
+        }
 
         foreach ($book->areaTemplates()->where('is_active', true)->get(['id', 'name', 'estimate_types']) as $area) {
             if (in_array($type->value, $area->estimate_types, true)) {
@@ -72,18 +83,20 @@ class StartEstimate
             throw ValidationException::withMessages(['estimateType' => __('Choose Interior or Exterior.')]);
         }
 
-        $book = PriceBook::forLocation($lead->location);
+        return DB::transaction(function () use ($lead, $estimateType, $actor, $appointmentId, $template): Estimate {
+            $lead = Lead::query()->lockForUpdate()->findOrFail($lead->id);
+            Gate::forUser($actor)->authorize('create', [Estimate::class, $lead]);
+            $book = PriceBook::forLocation($lead->location);
 
-        if ($book === null || ! ProductionRate::query()->where('price_book_id', $book->id)->where('is_active', true)->exists()) {
-            throw ValidationException::withMessages(['estimateType' => __('There are no production rates to estimate with yet. Owner or Leadership sets them up in Settings > Pricing Settings.')]);
-        }
+            if ($book === null || ! ProductionRate::query()->where('price_book_id', $book->id)->where('is_active', true)->exists()) {
+                throw ValidationException::withMessages(['estimateType' => __('There are no production rates to estimate with yet. Owner or Leadership sets them up in Settings > Pricing Settings.')]);
+            }
 
-        return DB::transaction(function () use ($lead, $estimateType, $book, $actor, $appointmentId, $template): Estimate {
             if ($appointmentId !== null) {
                 VisitContext::assertVisit($lead, $appointmentId);
             }
 
-            if ($template !== null && ! isset(self::templatesFor($book, $estimateType)[$template])) {
+            if ($template !== null && ! isset(self::templatesFor($book, $estimateType, $lead, $actor)[$template])) {
                 throw ValidationException::withMessages(['estimateType' => __('This template is unavailable. Choose another template or start with an empty quote.')]);
             }
 
@@ -104,7 +117,8 @@ class StartEstimate
                 'created_by_name' => $actor->name,
             ])->save();
 
-            (new EstimateOption)->forceFill([
+            $option = new EstimateOption;
+            $option->forceFill([
                 'estimate_id' => $estimate->id,
                 'name' => __('Option 1'),
                 'sort_order' => 1,
@@ -140,6 +154,15 @@ class StartEstimate
                 ] + $starting,
                 location: $lead->location,
             );
+
+            if ($template !== null && str_starts_with($template, 'estimate:')) {
+                $option->refresh();
+                try {
+                    $this->applyTemplate->handle($estimate, $option->id, $option->scopeVersion(), $template, $actor);
+                } catch (ValidationException $exception) {
+                    throw ValidationException::withMessages(['estimateType' => $exception->getMessage()]);
+                }
+            }
 
             return $estimate;
         });

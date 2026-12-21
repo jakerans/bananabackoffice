@@ -47,48 +47,57 @@ class SaveEstimateSurface
                 throw new AuthorizationException;
             }
 
-            $values = Validator::make($input, [
-                'scope_status' => ['sometimes', 'string', 'in:included,optional,added'],
-                'production_rate_id' => ['required', 'integer'],
-                'coats' => ['nullable', 'integer', 'min:1', 'max:'.ProductionRate::VALUES],
-                'quantity' => ['nullable', ...ChangeEstimate::MEASUREMENT_RULES],
-                'paint_product_id' => ['nullable', 'integer'],
-                'prep_hours' => ['nullable', ...ChangeEstimate::MEASUREMENT_RULES],
-            ], attributes: ['production_rate_id' => 'rate', 'paint_product_id' => 'paint', 'prep_hours' => 'prep hours'])->validate();
+            $prepared = $this->prepare($estimate, $area->refresh(), $surface, $input);
+            $prepared->save();
 
-            $rate = $this->rate($estimate, (int) $values['production_rate_id'], $surface);
-            $paint = filled($values['paint_product_id'] ?? null) ? $this->paint($estimate, (int) $values['paint_product_id'], $surface) : null;
-            $snapshot = $surface !== null && $surface->production_rate_id === $rate->id ? $surface->rateSnapshot() : RateSnapshot::fromProductionRate($rate);
-            $quantity = Decimal::normalize($values['quantity'] ?? null);
-
-            if ($snapshot->measure === RateMeasure::Count && ($quantity === null || (float) $quantity <= 0)) {
-                throw ValidationException::withMessages(['quantity' => __('Say how many.')]);
-            }
-
-            if ($surface === null && ($values['scope_status'] ?? 'included') !== 'included' && $area->refresh()->scope_status !== 'included') {
-                throw ValidationException::withMessages(['scope_status' => __('Move the area back into the estimate before offering an individual surface.')]);
-            }
-
-            $surface ??= new EstimateSurface;
-            $surface->forceFill([
-                'scope_status' => $surface->exists ? $surface->scope_status : ($values['scope_status'] ?? 'included'),
-                'estimate_area_id' => $area->id,
-                'production_rate_id' => $rate->id,
-                'rate' => $snapshot->toArray(),
-                'paint_product_id' => $paint?->id,
-                'paint' => match (true) {
-                    $paint === null, $snapshot->calculation === RateCalculation::PricePerUnit => null,
-                    $surface->paint_product_id === $paint->id && $surface->paint !== null => $surface->paint,
-                    default => PaintSnapshot::fromPaintProduct($paint)->toArray(),
-                },
-                'coats' => $snapshot->coatsFor((int) ($values['coats'] ?? $rate->default_coats)),
-                'quantity' => $snapshot->measure === RateMeasure::Count ? $quantity : '1',
-                'prep_hours' => Decimal::normalize($values['prep_hours'] ?? null),
-                'sort_order' => $surface->exists ? $surface->sort_order : (int) EstimateSurface::query()->where('estimate_area_id', $area->id)->max('sort_order') + 1,
-            ])->save();
-
-            return $surface;
+            return $prepared;
         });
+    }
+
+    /** @param array<string, mixed> $input */
+    public function prepare(Estimate $estimate, EstimateArea $area, ?EstimateSurface $surface, array $input): EstimateSurface
+    {
+        $values = Validator::make($input, [
+            'scope_status' => ['sometimes', 'string', 'in:included,optional,added'],
+            'production_rate_id' => ['required', 'integer'],
+            'coats' => ['nullable', 'integer', 'min:1', 'max:'.ProductionRate::VALUES],
+            'quantity' => ['nullable', ...ChangeEstimate::MEASUREMENT_RULES],
+            'paint_product_id' => ['nullable', 'integer'],
+            'prep_hours' => ['nullable', ...ChangeEstimate::MEASUREMENT_RULES],
+        ], attributes: ['production_rate_id' => 'rate', 'paint_product_id' => 'paint', 'prep_hours' => 'prep hours'])->validate();
+
+        $rate = $this->rate($estimate, (int) $values['production_rate_id'], $surface);
+        $paint = filled($values['paint_product_id'] ?? null) ? $this->paint($estimate, (int) $values['paint_product_id'], $surface) : null;
+        $snapshot = $surface !== null && $surface->production_rate_id === $rate->id ? $surface->rateSnapshot() : RateSnapshot::fromProductionRate($rate);
+        $quantity = Decimal::normalize($values['quantity'] ?? null);
+
+        if ($snapshot->measure === RateMeasure::Count && ($quantity === null || (float) $quantity <= 0)) {
+            throw ValidationException::withMessages(['quantity' => __('Say how many.')]);
+        }
+
+        if ($surface === null && ($values['scope_status'] ?? 'included') !== 'included' && $area->scope_status !== 'included') {
+            throw ValidationException::withMessages(['scope_status' => __('Move the area back into the estimate before offering an individual surface.')]);
+        }
+
+        $surface ??= new EstimateSurface;
+        $surface->forceFill([
+            'scope_status' => $surface->exists ? $surface->scope_status : ($values['scope_status'] ?? 'included'),
+            'estimate_area_id' => $area->id,
+            'production_rate_id' => $rate->id,
+            'rate' => $snapshot->toArray(),
+            'paint_product_id' => $paint?->id,
+            'paint' => match (true) {
+                $paint === null, $snapshot->calculation === RateCalculation::PricePerUnit => null,
+                $surface->paint_product_id === $paint->id && $surface->paint !== null => $surface->paint,
+                default => PaintSnapshot::fromPaintProduct($paint)->toArray(),
+            },
+            'coats' => $snapshot->coatsFor((int) ($values['coats'] ?? $rate->default_coats)),
+            'quantity' => $snapshot->measure === RateMeasure::Count ? $quantity : '1',
+            'prep_hours' => Decimal::normalize($values['prep_hours'] ?? null),
+            'sort_order' => $surface->exists ? $surface->sort_order : (int) EstimateSurface::query()->where('estimate_area_id', $area->id)->max('sort_order') + 1,
+        ]);
+
+        return $surface;
     }
 
     /**

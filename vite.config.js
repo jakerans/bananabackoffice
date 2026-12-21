@@ -13,6 +13,9 @@ export default defineConfig({
             ],
             refresh: true,
             fonts: [
+                bunny('Inter', {
+                    weights: [400, 500, 600],
+                }),
                 bunny('Outfit', {
                     weights: [400, 500, 600],
                 }),
