@@ -13,6 +13,7 @@ use App\Models\EstimateEmail;
 use App\Models\EstimateSurface;
 use App\Models\EstimateTemplate;
 use App\Models\Location;
+use App\Models\PaintProduct;
 use App\Models\PriceBook;
 use App\Models\ProductionRate;
 use App\Models\RateCategory;
@@ -227,5 +228,34 @@ test('the estimating workspace opens the optional item chooser and a homeowner c
     $customer = $this->get($delivery->customerUrl())->assertOk()->getContent();
     checkRenderedPage($this->chrome, 'customer', $customer, [
         'reviewAgreement' => renderedUpdate($this, $customer, 'pages::leads.customer-estimate', 'reviewAgreement'),
+    ]);
+});
+
+test('a rep can review the affected work and add another product swap on a tablet', function () {
+    $this->travelTo('2026-10-07 14:00:00');
+    $location = Location::factory()->create(['name' => 'ABQ']);
+    $manager = User::factory()->withRoleAt(Role::LocationManager, $location)->create();
+    $rep = User::factory()->withRoleAt(Role::SalesConsultant, $location)->create();
+    $lead = bookableLead($location, attributes: ['inquiry_name' => 'Backoffice Test 06']);
+    bookAppointment($lead, $rep, $manager);
+    $book = PriceBook::factory()->create();
+    ProductionRate::factory()->create(['price_book_id' => $book->id]);
+    $estimate = app(StartEstimate::class)->handle($lead->refresh(), EstimateType::ResidentialInterior->value, $rep);
+    $room = EstimateArea::factory()->for($estimate->options->sole(), 'option')->create(['name' => 'Bedroom', 'width' => '12', 'length' => '12']);
+    foreach (['Interior Premium', 'Trim Enamel'] as $index => $name) {
+        $paint = PaintProduct::factory()->create(['price_book_id' => $book->id, 'name' => $name]);
+        EstimateSurface::factory()->for($room, 'area')->create([
+            'paint_product_id' => $paint->id, 'paint' => PaintSnapshot::fromPaintProduct($paint->refresh())->toArray(),
+            'scope_status' => $index === 0 ? 'included' : 'optional',
+            'rate' => (new RateSnapshot($index === 0 ? 'Paint Walls' : 'Paint Trim', RateMeasure::WallArea, RateCalculation::UnitsPerHour, ['160', null, null, null], true, hourlyRateCents: 30000))->toArray(),
+        ]);
+    }
+
+    $html = $this->actingAs($rep)->get(route('leads.estimate', [$lead, $estimate]))->assertOk()->getContent();
+    $open = renderedUpdate($this, $html, 'pages::leads.estimate', 'openProductSwap');
+    $choose = sendLivewireAction(json_decode($open['components'][0]['snapshot'], true), 'chooseSwapSource', [0, (string) $room->surfaces->firstOrFail()->paint_product_id])->assertOk()->json();
+    $add = sendLivewireAction(json_decode($choose['components'][0]['snapshot'], true), 'addProductSwap')->assertOk()->json();
+    checkRenderedPage($this->chrome, 'swap', $html, [
+        'openProductSwap' => $open, 'chooseSwapSource' => $choose, 'addProductSwap' => $add,
     ]);
 });

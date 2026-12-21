@@ -25,10 +25,12 @@ trait SwapsEstimateProducts
     #[Locked]
     public ?array $swapReview = null;
 
+    /** @var list<int|null> */
     #[Locked]
-    public ?int $swapSource = null;
+    public array $swapSources = [null];
 
-    public string $swapReplacement = '';
+    /** @var list<string> */
+    public array $swapReplacements = [''];
 
     public function openProductSwap(): void
     {
@@ -53,43 +55,72 @@ trait SwapsEstimateProducts
             'sources' => $sources,
             'products' => $products,
         ];
-        $this->swapSource = array_key_first($sources);
-        $this->swapReplacement = '';
+        $this->reset('swapSources', 'swapReplacements');
         Flux::modal('estimate-swap')->show();
     }
 
-    public function chooseSwapSource(int $productId): void
+    public function chooseSwapSource(int $index, string $value): void
     {
         $this->authorize('update', $this->estimate);
-        abort_unless(isset($this->swapReview['sources'][$productId]), 404);
+        abort_unless($this->swapReview !== null && array_key_exists($index, $this->swapSources), 404);
+        $id = $value === '' ? null : (int) $value;
+        abort_if($id !== null && ! isset($this->swapReview['sources'][$id]), 404);
+        if ($id !== null && in_array($id, $this->swapSources, true) && $this->swapSources[$index] !== $id) {
+            throw ValidationException::withMessages(['productSwap' => __('Select each original product only once.')]);
+        }
+
         $this->resetValidation();
-        $this->swapSource = $productId;
-        $this->swapReplacement = '';
+        $this->swapSources[$index] = $id;
+        $this->swapReplacements[$index] = '';
+    }
+
+    public function addProductSwap(): void
+    {
+        $this->authorize('update', $this->estimate);
+        abort_unless($this->swapReview !== null && count($this->swapSources) < count($this->swapReview['sources']), 404);
+        $this->swapSources[] = null;
+        $this->swapReplacements[] = '';
+    }
+
+    public function removeProductSwap(int $index): void
+    {
+        $this->authorize('update', $this->estimate);
+        abort_unless(count($this->swapSources) > 1 && array_key_exists($index, $this->swapSources), 404);
+        $this->resetValidation();
+        array_splice($this->swapSources, $index, 1);
+        array_splice($this->swapReplacements, $index, 1);
     }
 
     public function closeProductSwap(): void
     {
-        $this->reset('swapReview', 'swapSource', 'swapReplacement');
+        $this->reset('swapReview', 'swapSources', 'swapReplacements');
     }
 
     public function swapProducts(SwapEstimateProducts $swap): void
     {
         $this->authorize('update', $this->estimate);
         $review = $this->swapReview;
-        $sourceId = $this->swapSource;
-        if ($review === null || $sourceId === null || $review['option'] !== $this->option->id) {
+        if ($review === null || $review['option'] !== $this->option->id) {
             throw ValidationException::withMessages(['productSwap' => __('Open Swap Products again to review this estimate.')]);
         }
 
-        $replacement = $review['products'][$this->swapReplacement] ?? null;
-        if ($replacement === null || $sourceId === (int) $this->swapReplacement) {
-            throw ValidationException::withMessages(['swapReplacement' => __('Choose a different active product for this estimate.')]);
+        $this->resetValidation();
+        $swaps = [];
+        foreach ($this->swapSources as $index => $sourceId) {
+            $value = $this->swapReplacements[$index] ?? null;
+            $product = is_string($value) ? ($review['products'][$value] ?? null) : null;
+            if ($sourceId === null || $product === null || $sourceId === (int) $value) {
+                throw ValidationException::withMessages(['productSwap' => __('Choose a source and a different active replacement in every row.')]);
+            }
+
+            $swaps[$sourceId] = [
+                'replacement' => (int) $value,
+                'surfaces' => array_keys($review['sources'][$sourceId]['rows']),
+                'version' => $product['version'],
+            ];
         }
 
-        $count = $swap->handle(
-            $this->estimate, $review['option'], $sourceId, (int) $this->swapReplacement,
-            array_keys($review['sources'][$sourceId]['rows']), $review['version'], $replacement['version'], $this->user(),
-        );
+        $count = $swap->handle($this->estimate, $review['option'], $swaps, $review['version'], $this->user());
 
         $this->closeProductSwap();
         $this->changed();

@@ -6,41 +6,56 @@
     <x-confirmation-modal :estimate-dialog="true"
         name="estimate-swap"
         :title="__('Swap Products')"
-        :description="__('Replace one product across this estimate, including options. Archived work stays unchanged.')"
+        :description="__('Swap products across included work and options. Archived work stays unchanged.')"
         action="swapProducts"
         :confirm-label="__('Confirm')"
         confirm-variant="primary"
+        :confirm-disabled="in_array(null, $swapSources, true) || in_array('', $swapReplacements, true)"
         confirm-test="confirm-product-swap"
         error="productSwap"
         x-on:close="if ($wire.swapReview) $wire.closeProductSwap()"
     >
-        @if ($swapReview !== null && $swapSource !== null)
-            <flux:select :label="__('From Product')" wire:change="chooseSwapSource($event.target.value)" data-test="swap-source">
-                @foreach ($swapReview['sources'] as $id => $product)
-                    <option value="{{ $id }}" @selected($id === $swapSource)>{{ $product['name'] }}</option>
-                @endforeach
-            </flux:select>
-
-            <div wire:key="swap-target-{{ $swapSource }}" class="space-y-4">
-                <flux:select :label="__('To Product')" wire:model="swapReplacement" data-test="swap-replacement">
-                    <option value="">{{ __('Select a product') }}</option>
-                    @foreach ($swapReview['products'] as $id => $product)
-                        @if ($id !== $swapSource)
-                            <option value="{{ $id }}">{{ $product['label'] }}</option>
+        @if ($swapReview !== null)
+            <div class="space-y-2">
+                @foreach ($swapSources as $index => $sourceId)
+                    <div wire:key="swap-row-{{ $index }}-{{ $sourceId }}" class="space-y-2">
+                        <div class="grid grid-cols-1 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_1.75rem]">
+                            <flux:select :label="__('From Product')" wire:change="chooseSwapSource({{ $index }}, $event.target.value)" data-test="swap-source">
+                                <option value="">{{ __('Select a Product') }}</option>
+                                @foreach ($swapReview['sources'] as $id => $product)
+                                    <option value="{{ $id }}" @selected($id === $sourceId)
+                                        @disabled($id !== $sourceId && in_array($id, $swapSources, true))>{{ $product['name'] }}</option>
+                                @endforeach
+                            </flux:select>
+                            <flux:icon.arrow-right class="mb-3 hidden size-4 sm:block" />
+                            <flux:select :label="__('To Product')" wire:model.live="swapReplacements.{{ $index }}" :disabled="$sourceId === null" data-test="swap-replacement">
+                                <option value="">{{ __('Select a Product') }}</option>
+                                @foreach ($swapReview['products'] as $id => $product)
+                                    @if ($id !== $sourceId)
+                                        <option value="{{ $id }}">{{ $product['label'] }}</option>
+                                    @endif
+                                @endforeach
+                            </flux:select>
+                            @if (count($swapSources) > 1)
+                                <flux:button type="button" variant="ghost" icon="x-mark" :aria-label="__('Remove product swap :number', ['number' => $index + 1])"
+                                    wire:click="removeProductSwap({{ $index }})" />
+                            @endif
+                        </div>
+                        @if ($sourceId !== null)
+                            @php($rows = $swapReview['sources'][$sourceId]['rows'])
+                            <div class="swap-surfaces rounded-sm border border-slate-200 bg-slate-50 p-2 text-sm">
+                                <flux:heading>{{ trans_choice(':count surface will change|:count surfaces will change', count($rows)) }}</flux:heading>
+                                <ul class="max-h-32 overflow-y-auto">
+                                    @foreach ($rows as $id => $label)
+                                        <li wire:key="swap-surface-{{ $id }}">{{ $label }}</li>
+                                    @endforeach
+                                </ul>
+                            </div>
                         @endif
-                    @endforeach
-                </flux:select>
-                <flux:error name="swapReplacement" />
-
-                @php($rows = $swapReview['sources'][$swapSource]['rows'])
-                <div class="space-y-2">
-                    <flux:heading>{{ trans_choice(':count surface will change|:count surfaces will change', count($rows)) }}</flux:heading>
-                    <ul class="max-h-48 divide-y divide-slate-200 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm">
-                        @foreach ($rows as $id => $label)
-                            <li class="py-2" wire:key="swap-surface-{{ $id }}">{{ $label }}</li>
-                        @endforeach
-                    </ul>
-                </div>
+                    </div>
+                @endforeach
+                <flux:button type="button" variant="ghost" size="sm" icon="plus" wire:click="addProductSwap"
+                    :disabled="count($swapSources) >= count($swapReview['sources'])" data-test="add-product-swap">{{ __('Add product swap') }}</flux:button>
             </div>
         @endif
     </x-confirmation-modal>

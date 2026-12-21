@@ -52,11 +52,14 @@ class SwapEstimateProducts
     }
 
     /**
-     * @param  list<int>  $surfaceIds
+     * Each mapping uses the original surfaces, even if the replacement
+     * is itself the source of another swap in the same confirmation.
+     *
+     * @param  array<int, array{replacement: int, surfaces: list<int>, version: string}>  $swaps  Keyed by original product ID.
      */
-    public function handle(Estimate $estimate, int $optionId, int $sourceId, int $replacementId, array $surfaceIds, string $scopeVersion, string $productVersion, User $actor): int
+    public function handle(Estimate $estimate, int $optionId, array $swaps, string $scopeVersion, User $actor): int
     {
-        return $this->changeEstimate->handle($estimate, $actor, function (Estimate $locked) use ($optionId, $sourceId, $replacementId, $surfaceIds, $scopeVersion, $productVersion, $actor): int {
+        return $this->changeEstimate->handle($estimate, $actor, function (Estimate $locked) use ($optionId, $swaps, $scopeVersion, $actor): int {
             Gate::forUser($actor)->authorize('update', $locked);
             $option = $locked->options()->whereKey($optionId)->with([
                 'areas' => fn (Relation $areas) => $areas->lockForUpdate(),
@@ -64,43 +67,58 @@ class SwapEstimateProducts
             ])->lockForUpdate()->first() ?? throw new AuthorizationException;
             $option->setRelation('estimate', $locked);
 
-            $source = self::sources($option)[$sourceId] ?? null;
-            if ($source === null || array_keys($source['rows']) !== $surfaceIds || $option->scopeVersion() !== $scopeVersion) {
+            $sources = self::sources($option);
+            if ($swaps === [] || $option->scopeVersion() !== $scopeVersion) {
                 throw ValidationException::withMessages(['productSwap' => __('The estimate changed. Close and reopen Swap Products to review the affected surfaces.')]);
             }
 
+            $productIds = array_unique([...array_keys($swaps), ...array_column($swaps, 'replacement')]);
             $products = PaintProduct::query()->where('price_book_id', $locked->price_book_id)
-                ->whereKey([$sourceId, $replacementId])->orderBy('id')->lockForUpdate()->get();
-            $replacement = $products->find($replacementId);
-            if ($products->count() !== 2 || $replacement === null || ! $replacement->is_active
-                || ! in_array($locked->estimate_type->value, $replacement->estimate_types, true)) {
-                throw ValidationException::withMessages(['swapReplacement' => __('Choose a different active product for this estimate.')]);
-            }
-            if (self::productVersion($replacement) !== $productVersion) {
-                throw ValidationException::withMessages(['productSwap' => __('The replacement product changed. Close and reopen Swap Products to review it again.')]);
+                ->whereKey($productIds)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $updates = [];
+            foreach ($swaps as $sourceId => $swap) {
+                $source = $sources[$sourceId] ?? null;
+                if ($source === null || array_keys($source['rows']) !== $swap['surfaces']) {
+                    throw ValidationException::withMessages(['productSwap' => __('The affected surfaces changed. Close and reopen Swap Products.')]);
+                }
+
+                $replacement = $products->get($swap['replacement']);
+                if (! $products->has($sourceId) || $replacement === null || $replacement->id === $sourceId
+                    || ! $replacement->is_active || ! in_array($locked->estimate_type->value, $replacement->estimate_types, true)) {
+                    throw ValidationException::withMessages(['productSwap' => __('Choose a different active product for this estimate.')]);
+                }
+                if (self::productVersion($replacement) !== $swap['version']) {
+                    throw ValidationException::withMessages(['productSwap' => __('A replacement product changed. Close and reopen Swap Products to review it again.')]);
+                }
+
+                $snapshot = PaintSnapshot::fromPaintProduct($replacement)->toArray();
+                foreach ($swap['surfaces'] as $id) {
+                    $updates[$id] = ['paint_product_id' => $replacement->id, 'paint' => $snapshot];
+                }
             }
 
-            $snapshot = PaintSnapshot::fromPaintProduct($replacement)->toArray();
             foreach ($option->areas as $area) {
                 foreach ($area->surfaces as $surface) {
-                    if (isset($source['rows'][$surface->id])) {
-                        $surface->forceFill(['paint_product_id' => $replacementId, 'paint' => $snapshot])->save();
+                    if (isset($updates[$surface->id])) {
+                        $surface->forceFill($updates[$surface->id])->save();
                     }
                 }
             }
 
             $option->forceFill(['quickbooks_synced_at' => null])->save();
-            $context = ['estimate' => $locked->id, 'option' => $optionId, 'surfaces' => $surfaceIds];
-            $this->audit->handle(
-                AuditAction::LeadEstimateProductsSwapped,
-                $locked->lead,
-                actor: $actor,
-                before: $context + ['product' => $sourceId, 'name' => $source['name']],
-                after: $context + ['product' => $replacementId, 'name' => $replacement->name],
-                location: $locked->location,
-            );
+            foreach ($swaps as $sourceId => $swap) {
+                $context = ['estimate' => $locked->id, 'option' => $optionId, 'surfaces' => $swap['surfaces']];
+                $this->audit->handle(
+                    AuditAction::LeadEstimateProductsSwapped,
+                    $locked->lead,
+                    actor: $actor,
+                    before: $context + ['product' => $sourceId, 'name' => $sources[$sourceId]['name']],
+                    after: $context + ['product' => $swap['replacement'], 'name' => $products[$swap['replacement']]->name],
+                    location: $locked->location,
+                );
+            }
 
-            return count($surfaceIds);
+            return count($updates);
         });
     }
 }

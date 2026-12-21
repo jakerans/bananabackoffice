@@ -39,7 +39,7 @@ async function check(frame, scenario, fixtures) {
     await doc.fonts.ready
     assert(win.Livewire && win.Flux, 'missing page scripts')
     assert(doc.documentElement.scrollWidth <= Number(frame.width), 'page overflow')
-    if (['crew', 'activity', 'estimate', 'room', 'quantity', 'customer', 'create', 'send', 'media', 'template', 'preview'].includes(scenario)) {
+    if (['crew', 'activity', 'estimate', 'room', 'quantity', 'swap', 'customer', 'create', 'send', 'media', 'template', 'preview'].includes(scenario)) {
         win.requestAnimationFrame = callback => win.setTimeout(() => callback(win.performance.now()), 16)
     }
     if (scenario === 'activity') {
@@ -75,7 +75,7 @@ async function check(frame, scenario, fixtures) {
         await until(() => control('editing-crew_note')?.contains(doc.activeElement), 'inline crew editor did not focus')
         return
     }
-    if (['estimate', 'room', 'quantity', 'customer', 'create', 'send', 'media', 'template', 'preview'].includes(scenario)) {
+    if (['estimate', 'room', 'quantity', 'swap', 'customer', 'create', 'send', 'media', 'template', 'preview'].includes(scenario)) {
         win.fetch = async (_, options) => {
             const component = JSON.parse(options.body).components[0]
             const action = component.updates.estimateType === 'residential_interior' ? { method: 'interior' } : component.calls[0]
@@ -151,6 +151,21 @@ async function check(frame, scenario, fixtures) {
             await until(() => visible(control('confirm-save-estimate-template')), 'template window did not open')
             const dialog = find('dialog[open]')
             assert(dialog.innerText.includes('Edit Template') && dialog.innerText.includes('Label') && dialog.innerText.includes('Estimate Types') && dialog.scrollWidth <= dialog.clientWidth, 'template form clipped')
+        } else if (scenario === 'swap') {
+            control('swap-products').click()
+            await until(() => visible(control('swap-source')), 'swap did not open')
+            const dialog = find('dialog[open]')
+            assert(doc.activeElement === dialog.querySelector('button[autofocus]'), 'focus did not start on Cancel')
+            assert(control('confirm-product-swap').disabled, 'empty swap can submit')
+            const source = control('swap-source')
+            source.selectedIndex = 1
+            source.dispatchEvent(new win.Event('change', { bubbles: true }))
+            await until(() => dialog.innerText.includes('1 surface will change'), 'swap review missing')
+            assert(!control('swap-replacement').disabled, 'replacement disabled after source selected')
+            control('add-product-swap').click()
+            await until(() => dialog.querySelectorAll('[data-test="swap-source"]').length === 2, 'second swap missing')
+            assert(control('swap-source').selectedIndex === 1, 'first swap lost')
+            assert(control('add-product-swap').disabled && dialog.scrollWidth <= dialog.clientWidth, 'too many swaps or clipped fields')
         } else if (scenario === 'quantity') {
             find('[data-test^="open-area-"]').click()
             await until(() => visible(control('room-add-option')), 'missing optional substrate')

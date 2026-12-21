@@ -122,7 +122,13 @@
 .quote-dialog { width: min(958px, calc(100vw - 32px)); min-width: 0; max-width: none; max-height: calc(100dvh - 64px); margin: 32px auto auto; padding: 0; border-radius: 4px; overflow-y: auto; font-size: 14px; }
 .quote-dialog:has(form.quote-wide),
 .quote-dialog.quote-wide, ui-modal.quote-wide > dialog.quote-dialog { width: min(1214px, calc(100vw - 32px)); }
-.quote-confirmation:has([data-test="confirm-apply-estimate-template"], [data-test="confirm-product-swap"]) { max-width: 728px; }
+.quote-confirmation:has([data-test="confirm-apply-estimate-template"]) { max-width: 728px; }
+.quote-confirmation:has([data-test="confirm-product-swap"]) { max-width: 792px; }
+.quote-confirmation:has([data-test="confirm-product-swap"]) form { gap: 8px; }
+.quote-confirmation:has([data-test="confirm-product-swap"]):not(:has(.swap-surfaces)) [data-flux-subheading] { @apply sr-only; }
+.quote-confirmation [data-test="add-product-swap"] { font-size: 16px; padding-inline: 0; color: var(--quote-ink); }
+.quote-confirmation select:is([data-test="swap-source"], [data-test="swap-replacement"]) { border-radius: 4px; border-color: var(--quote-border); box-shadow: none; font-size: 16px; }
+.quote-confirmation [data-test="confirm-product-swap"]:disabled { background: #d8dfea; color: #57677d; opacity: 1; box-shadow: none; }
 .quote-confirmation form { padding: 0 16px; gap: 16px; }
 .quote-confirmation form > .pe-9 [data-flux-heading] { padding: 12px 16px; margin-inline: -16px -52px; border-bottom: 1px solid #e2e5ea; font-size: 20px; font-weight: 500; }
 .quote-confirmation form > .pe-9 [data-flux-subheading] { margin-top: 12px; font-size: 14px; }

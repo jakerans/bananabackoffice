@@ -51,8 +51,8 @@ test('swap products updates only reviewed surfaces, reprices once and records th
     $this->option->forceFill(['quickbooks_synced_at' => now()])->save();
 
     Livewire::actingAs($this->rep)->test('pages::leads.estimate', $this->params)
-        ->assertSee('Swap Products')->call('openProductSwap')->assertSee('2 surfaces will change')
-        ->assertSee('Exterior satin')->set('swapReplacement', (string) $this->target->id)
+        ->assertSee('Swap Products')->call('openProductSwap')->call('chooseSwapSource', 0, (string) $this->source->id)->assertSee('2 surfaces will change')
+        ->assertSee('Exterior satin')->set('swapReplacements.0', (string) $this->target->id)
         ->call('swapProducts')->assertHasNoErrors()->assertSet('swapReview', null);
 
     expect($this->walls->fresh()->paint_product_id)->toBe($this->target->id)
@@ -72,10 +72,10 @@ test('changing the source clears the replacement and swaps only the newly review
     ]);
 
     Livewire::actingAs($this->rep)->test('pages::leads.estimate', $this->params)
-        ->call('openProductSwap')->call('chooseSwapSource', $this->source->id)
-        ->set('swapReplacement', (string) $this->target->id)
-        ->call('chooseSwapSource', $this->target->id)->assertSet('swapReplacement', '')
-        ->set('swapReplacement', (string) $this->source->id)
+        ->call('openProductSwap')->call('chooseSwapSource', 0, (string) $this->source->id)
+        ->set('swapReplacements.0', (string) $this->target->id)
+        ->call('chooseSwapSource', 0, (string) $this->target->id)->assertSet('swapReplacements.0', '')
+        ->set('swapReplacements.0', (string) $this->source->id)
         ->call('swapProducts')->assertHasNoErrors();
 
     expect($other->fresh()->paint_product_id)->toBe($this->source->id)
@@ -85,7 +85,7 @@ test('changing the source clears the replacement and swaps only the newly review
 
 test('the swap cannot silently include work another rep added after review', function () {
     $page = Livewire::actingAs($this->rep)->test('pages::leads.estimate', $this->params)
-        ->call('openProductSwap')->assertSee('1 surface will change')->set('swapReplacement', (string) $this->target->id);
+        ->call('openProductSwap')->call('chooseSwapSource', 0, (string) $this->source->id)->assertSee('1 surface will change')->set('swapReplacements.0', (string) $this->target->id);
     $new = EstimateSurface::factory()->for($this->area, 'area')->create(['paint_product_id' => $this->source->id, 'paint' => $this->walls->paint]);
     $page->call('swapProducts')->assertHasErrors('productSwap');
 
@@ -105,7 +105,51 @@ test('the locked replacement must still be offered for this price book and estim
     })->save();
 
     expect(fn () => app(SwapEstimateProducts::class)->handle(
-        $this->estimate, $this->option->id, $this->source->id, $this->target->id, [$this->walls->id], $version, $price, $this->rep,
+        $this->estimate, $this->option->id, [
+            $this->source->id => ['replacement' => $this->target->id, 'surfaces' => [$this->walls->id], 'version' => $price],
+        ], $version, $this->rep,
     ))->toThrow(ValidationException::class)
         ->and($this->walls->fresh()->paint_product_id)->toBe($this->source->id);
 })->with(['book', 'type', 'retired', 'price']);
+
+test('two product swaps use the reviewed surfaces even when both products trade places', function (bool $stale) {
+    $other = EstimateSurface::factory()->for($this->area, 'area')->create([
+        'paint_product_id' => $this->target->id, 'paint' => PaintSnapshot::fromPaintProduct($this->target->fresh())->toArray(),
+    ]);
+    $page = Livewire::actingAs($this->rep)->test('pages::leads.estimate', $this->params)
+        ->call('openProductSwap')->assertSee('Add product swap')
+        ->call('chooseSwapSource', 0, (string) $this->source->id)
+        ->set('swapReplacements.0', (string) $this->target->id)
+        ->call('addProductSwap')
+        ->call('chooseSwapSource', 1, (string) $this->source->id)->assertHasErrors('productSwap')
+        ->call('chooseSwapSource', 1, (string) $this->target->id)
+        ->call('swapProducts')->assertHasErrors('productSwap')
+        ->set('swapReplacements.1', (string) $this->source->id);
+
+    if ($stale) {
+        $this->source->forceFill(['price_cents' => 7100])->save();
+        $page->call('swapProducts')->assertHasErrors('productSwap');
+    } else {
+        $page->call('swapProducts')->assertHasNoErrors()->assertSet('swapReview', null);
+    }
+
+    expect($this->walls->fresh()->paint_product_id)->toBe($stale ? $this->source->id : $this->target->id)
+        ->and($other->fresh()->paint_product_id)->toBe($stale ? $this->target->id : $this->source->id)
+        ->and(AuditEvent::query()->where('action', AuditAction::LeadEstimateProductsSwapped)->count())->toBe($stale ? 0 : 2);
+})->with(['approved swaps' => false, 'second price changed' => true]);
+
+test('removing the first swap keeps the remaining source and replacement paired', function () {
+    $other = EstimateSurface::factory()->for($this->area, 'area')->create([
+        'paint_product_id' => $this->target->id, 'paint' => PaintSnapshot::fromPaintProduct($this->target->fresh())->toArray(),
+    ]);
+
+    Livewire::actingAs($this->rep)->test('pages::leads.estimate', $this->params)
+        ->call('openProductSwap')->call('addProductSwap')
+        ->call('chooseSwapSource', 1, (string) $this->target->id)
+        ->set('swapReplacements.1', (string) $this->source->id)
+        ->call('removeProductSwap', 0)->assertSet('swapSources', [$this->target->id])
+        ->call('swapProducts')->assertHasNoErrors();
+
+    expect($other->fresh()->paint_product_id)->toBe($this->source->id)
+        ->and(AuditEvent::query()->where('action', AuditAction::LeadEstimateProductsSwapped)->sole()->after()['surfaces'])->toBe([$other->id]);
+});

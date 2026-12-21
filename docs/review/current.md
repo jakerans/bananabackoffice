@@ -117,6 +117,13 @@ they hesitate. Then check these paths on desktop and tablet.
     and Production scope. Add Crew Note on the work order, type and click
     outside. Reopen and check Escape. Open Settings and Calculations from
     the editor. Verify permitted changes, Cancel and totals.
+13. Open Swap Products. Choose From Product and To Product and check the
+    affected rooms. Choose Add product swap and select the reverse pair.
+    Remove the first row and verify the second pair stays intact. Cancel
+    and check both original products. Repeat and confirm both together.
+    Each swap applies to the original surfaces, including options. A
+    changed price or scope blocks the entire batch. Archived work stays
+    unchanged.
 
 ### Evidence and open checks
 
@@ -161,7 +168,7 @@ First open in Activity can include an email scanner. A changed selection
 on a QuickBooks-connected quote requires the rep to confirm tax and resend.
 SMS, automated follow-ups and CompanyCam await providers and operating
 rules. The lead entry point, navigation, pricing permissions, agreement
-layout, template safeguards, product swap, line attachments, advanced
+layout, template safeguards, line attachments, advanced
 substrate controls, multiple products per substrate and some actions in
 the Send menu still differ. Exact parity and unaided use remain unverified.
 
