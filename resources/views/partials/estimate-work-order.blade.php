@@ -148,5 +148,6 @@
                 </div>
             </section>
         @endforeach
+        @include('partials.estimate-media-gallery', ['files' => \App\Support\Attachments\EstimateMedia::crew($this->option)])
     </div>
 </section>

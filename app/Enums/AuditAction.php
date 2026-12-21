@@ -70,6 +70,7 @@ enum AuditAction: string
     case LeadProposalAddedInError = 'lead.proposal_added_in_error';
     case LeadAgreementSigned = 'lead.agreement_signed';
     case LeadAgreementVoided = 'lead.agreement_voided';
+    case LeadEstimateEmailed = 'lead.estimate_emailed';
     case LeadAgreementEmailed = 'lead.agreement_emailed';
     case LeadDiscoverySaved = 'lead.discovery_saved';
     case LeadEstimateStarted = 'lead.estimate_started';

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Attachments\EstimateMedia;
 use Database\Factories\EstimateOptionFactory;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -65,6 +66,7 @@ class EstimateOption extends Model
             $this->estimate->only(['hourly_rate_cents', 'tax_percent', 'tax_name', 'deposit_percent', 'deposit_flat_cents', 'homeowner_presentation']),
             $this->estimate->location->deposit_percent,
             $this->estimate->discounts->map->getAttributes(),
+            EstimateMedia::version($this),
             array_map(fn (Model $row): array => $row->getAttributes(), $this->scopeRows()),
         ], JSON_THROW_ON_ERROR));
     }

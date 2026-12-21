@@ -4,7 +4,9 @@ namespace App\Models;
 
 use App\Enums\EstimateType;
 use App\Enums\ProposalResult;
+use App\Support\Attachments\Attachable;
 use App\Support\Money;
+use App\Support\Pricing\EstimateText;
 use App\Support\Sales\VisitContext;
 use Database\Factories\EstimateFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -53,10 +55,25 @@ use Illuminate\Support\Carbon;
  * @property-read PriceBook|null $priceBook
  * @property-read Proposal|null $proposal
  */
-class Estimate extends Model
+class Estimate extends Model implements Attachable
 {
     /** @use HasFactory<EstimateFactory> */
     use HasFactory;
+
+    public function attachmentAuditSubject(): Lead
+    {
+        return $this->lead;
+    }
+
+    public function attachmentAuditLocation(): Location
+    {
+        return $this->location;
+    }
+
+    public function attachmentDescription(string $kind): string
+    {
+        return __('Estimate #:number', ['number' => $this->id]);
+    }
 
     /** What the tax is called when QuickBooks worked out its rate from the job's address (slice 38, step 38b). */
     public const string QUICKBOOKS_TAX_NAME = 'Sales tax';
@@ -77,7 +94,7 @@ class Estimate extends Model
     /** @return array<string, string> */
     public function presentationScope(): array
     {
-        return array_intersect_key($this->homeowner_presentation ?? [], self::PRESENTATION_SCOPE);
+        return array_map(EstimateText::plain(...), array_intersect_key($this->homeowner_presentation ?? [], self::PRESENTATION_SCOPE));
     }
 
     public function belongsToVisit(Appointment $appointment): bool

@@ -1,0 +1,150 @@
+<?php
+
+namespace App\Actions\Estimates;
+
+use App\Actions\Agreements\EmailAgreementCopy;
+use App\Actions\Audit\RecordAuditEvent;
+use App\Enums\AgreementEmailOutcome;
+use App\Enums\AuditAction;
+use App\Mail\CustomerEstimate;
+use App\Models\AgreementWording;
+use App\Models\Attachment;
+use App\Models\Estimate;
+use App\Models\EstimateEmail;
+use App\Models\EstimateOption;
+use App\Models\Lead;
+use App\Models\User;
+use App\Support\Attachments\EstimateMedia;
+use App\Support\Pricing\EstimatePricing;
+use App\Support\Pricing\EstimateText;
+use Illuminate\Mail\Mailables\Address;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
+use Throwable;
+
+class EmailEstimate
+{
+    public function __construct(private RecordAuditEvent $audit, private EstimatePricing $pricing) {}
+
+    public static function company(Estimate $estimate): string
+    {
+        return trim(config('mail.customers.from_name').' '.$estimate->location->name);
+    }
+
+    public static function version(Estimate $estimate, EstimateOption $option): string
+    {
+        return hash('sha256', json_encode([
+            $estimate->only(['lead_id', 'appointment_id', 'location_id', 'estimate_type']), $option->scopeVersion(), $estimate->lead->inquiry_email, $estimate->lead->displayName(),
+            $estimate->proposal->property->address ?? $estimate->lead->property?->address,
+            self::company($estimate), AgreementWording::current()?->id,
+        ], JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * Reserve one reviewed delivery before contacting the provider. No network
+     * call runs under a database lock or inside a retried transaction.
+     */
+    public function handle(Estimate $estimate, int $optionId, string $version, string $subject, string $message, User $actor): EstimateEmail
+    {
+        Gate::forUser($actor)->authorize('update', $estimate);
+        $subject = trim($subject);
+        Validator::make(['estimateSubject' => $subject, 'estimateMessage' => $message], [
+            'estimateSubject' => ['required', 'string', 'max:180', 'not_regex:/[\x00-\x1F\x7F]/'],
+            'estimateMessage' => ['required', ...EstimateText::rules(5000)],
+        ])->validate();
+        $message = EstimateText::clean($message);
+        if (blank(EstimateText::plain($message))) {
+            throw ValidationException::withMessages(['estimateMessage' => __('Write a message for the customer.')]);
+        }
+
+        [$attempt, $mail] = DB::transaction(function () use ($estimate, $optionId, $version, $actor, $subject, $message): array {
+            $lead = Lead::query()->lockForUpdate()->findOrFail($estimate->lead_id);
+            $locked = $lead->estimates()->lockForUpdate()->findOrFail($estimate->id);
+            $locked->setRelation('lead', $lead);
+            Gate::forUser($actor)->authorize('update', $locked);
+            $options = $locked->options()->lockForUpdate()->get();
+            abort_unless($options->count() === 1 && $options->sole()->id === $optionId, 403);
+            $option = $options->sole()->setRelation('estimate', $locked);
+
+            if ($version !== self::version($locked, $option)) {
+                throw ValidationException::withMessages(['delivery' => __('The estimate or recipient changed. Close this window and review it again before sending.')]);
+            }
+            $priced = $this->pricing->price($locked, $option);
+            if ($priced->totalCents <= 0 || $priced->totalCents !== $option->total_cents) {
+                throw ValidationException::withMessages(['delivery' => __('Review the price and save a positive total before sending.')]);
+            }
+
+            $address = trim((string) $lead->inquiry_email);
+            if ($address !== '' && ! filter_var($address, FILTER_VALIDATE_EMAIL)) {
+                throw ValidationException::withMessages(['delivery' => __('Correct the email address on the lead before sending.')]);
+            }
+
+            $files = EstimateMedia::customer($option);
+            if ($files->sum('size_bytes') > Attachment::MAX_BYTES) {
+                throw ValidationException::withMessages(['delivery' => __('Choose up to 20 MB of customer files for this email.')]);
+            }
+
+            $recent = EstimateEmail::query()->where('estimate_id', $locked->id)
+                ->where('created_at', '>', now()->subMinutes(5))
+                ->where(fn ($query) => $query->whereNull('outcome')->orWhere('outcome', AgreementEmailOutcome::Sent))
+                ->lockForUpdate()->first();
+            if ($recent !== null) {
+                throw ValidationException::withMessages(['delivery' => __('A send was already requested. Check Activity and wait five minutes before resending.')]);
+            }
+
+            $blocked = match (true) {
+                $address === '' => AgreementEmailOutcome::NoAddress,
+                ! config('mail.customers.enabled') => AgreementEmailOutcome::SwitchedOff,
+                ! EmailAgreementCopy::mayEmail($address) => AgreementEmailOutcome::TestAddressesOnly,
+                default => null,
+            };
+            $attempt = new EstimateEmail;
+            $attempt->forceFill([
+                'estimate_id' => $locked->id, 'sent_by' => $actor->id,
+                'to_address' => $address === '' ? null : $address, 'version' => $version,
+                'outcome' => $blocked,
+            ])->save();
+            $attempt->setRelation('estimate', $locked);
+            if ($blocked) {
+                $this->record($attempt, $actor);
+
+                return [$attempt, null];
+            }
+
+            return [$attempt, new CustomerEstimate($locked, $option, $priced, $actor, $subject, $message, $files, $attempt->customerUrl())];
+        });
+
+        if ($mail === null) {
+            return $attempt;
+        }
+
+        try {
+            Mail::mailer(config('mail.customers.mailer'))
+                ->to([new Address((string) $attempt->to_address, $attempt->estimate->lead->displayName() ?? '')])
+                ->send($mail);
+            $outcome = AgreementEmailOutcome::Sent;
+        } catch (Throwable $exception) {
+            report($exception);
+            $outcome = AgreementEmailOutcome::Failed;
+        }
+
+        return DB::transaction(function () use ($attempt, $actor, $outcome): EstimateEmail {
+            $attempt->forceFill(['outcome' => $outcome])->save();
+            $this->record($attempt, $actor);
+
+            return $attempt;
+        });
+    }
+
+    private function record(EstimateEmail $attempt, User $actor): void
+    {
+        $this->audit->handle(AuditAction::LeadEstimateEmailed, $attempt->estimate->lead, actor: $actor,
+            after: [
+                'estimate' => $attempt->estimate_id, 'delivery' => $attempt->id,
+                'to' => $attempt->to_address, 'outcome' => $attempt->outcome?->value,
+            ], location: $attempt->estimate->location);
+    }
+}

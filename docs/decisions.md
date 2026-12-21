@@ -5225,6 +5225,31 @@ layout on desktop and tablet. Keep prior safeguards for prices, agreement
 history, saved choices and crew release. An unaided rep trial remains the
 acceptance check for the no-retraining goal.
 
+## PaintScout estimate delivery and signing (2026-12-21)
+
+Jacob extended the estimating comparison to rich text, attachments and
+sending. He chose PaintScout's delivery model. Customers open an emailed
+estimate, try options and sign online. This extends the appointment-only
+signing rule in decisions 210 and 211. The in-person path and signed copy
+remain available. Jacob deferred SMS, automated follow-ups and CompanyCam
+until their providers and operating rules are settled.
+
+Implementation choices for review include a 30-day signed link to the
+reviewed version, one recipient from the lead and a five-minute duplicate
+send guard. The latest successful delivery replaces prior links. Link
+holders can access shared files and sign eligible work. The sender's current
+permission, contact, scope, agreement wording and estimate state are checked
+again. Activity records the first successful link request, which can come
+from a mail scanner.
+
+Online signing uses an existing Run visit. A booked visit must first be
+recorded by staff. Customer choices stay temporary until signing. Locations
+with QuickBooks need confirmed tax for the exact selection. If a customer
+changes extras at those locations, the rep must save that selection,
+confirm tax and resend. Preserve the existing sale, project, accounting,
+audit and agreement-copy processes. Keep the customer email switch and
+test-recipient restrictions. No live delivery or deployment was requested.
+
 ## Future decisions already constrained by the brief
 
 - New estimates have one base scope and any number of selectable extras.

@@ -42,6 +42,9 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
     #[Locked]
     public ?int $visitId = null;
 
+    #[Locked]
+    public bool $composerPreview = false;
+
     /** @var list<string> */
     #[Locked]
     public array $selected = [];
@@ -86,6 +89,7 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
 
     public function saveSelection(ChangeEstimateScope $scope, bool $proceed = false): void
     {
+        abort_if($this->composerPreview, 403);
         $this->resetValidation();
         $option = $this->editableOption();
 
@@ -139,63 +143,14 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
         $entry = $this->options->sole();
         $option = $entry['option'];
         $priced = $entry['priced'];
-        $rows = ['included' => [], 'added' => [], 'optional' => []];
 
-        foreach ($option->areas as $index => $area) {
-            if ($area->scope_status === 'archived' || ($option->closets_out && $area->is_closet)) {
-                continue;
-            }
-
-            $description = [];
-            $hasBaseWork = $area->surfaces->contains('scope_status', 'included');
-            $cents = 0;
-            foreach ($area->surfaces as $position => $surface) {
-                if ($surface->scope_status === 'archived') {
-                    continue;
-                }
-
-                $amount = $priced->areas[$index]->surfaces[$position]->totalCents();
-                $label = $surface->homeownerLabel();
-                if ($area->scope_status === 'included' && $surface->scope_status !== 'included') {
-                    $rows[$surface->scope_status][] = [
-                        'key' => $surface->scopeKey(), 'title' => $area->name,
-                        'description' => $hasBaseWork ? $label : trim($label."\n".$area->description),
-                        'cents' => $amount,
-                    ];
-
-                    continue;
-                }
-
-                $description[] = $label;
-                $cents += $amount;
-            }
-
-            if ($description !== [] || $area->surfaces->isEmpty()) {
-                $rows[$area->scope_status][] = [
-                    'key' => $area->scopeKey(), 'title' => $area->name,
-                    'description' => trim(implode(', ', $description)."\n".$area->description),
-                    'cents' => $cents,
-                ];
-            }
-        }
-
-        foreach ($option->lineItems as $index => $item) {
-            if ($item->scope_status === 'archived' || ($option->closets_out && $item->is_closet)) {
-                continue;
-            }
-
-            $rows[$item->scope_status][] = [
-                'key' => $item->scopeKey(), 'title' => $item->name,
-                'description' => $item->description, 'cents' => $priced->lineItems[$index]->priceCents,
-            ];
-        }
-
-        return $rows;
+        return \App\Support\Pricing\CustomerEstimateRows::for($option, $priced);
     }
 
     public function mount(Lead $lead, Estimate $estimate): void
     {
         $this->visitId = \App\Support\Sales\VisitContext::fromEstimateQuery($lead, $estimate);
+        $this->composerPreview = request()->boolean('composer');
         $this->leadId = $lead->id;
         $this->estimateId = $estimate->id;
         $this->authorize('view', $this->estimate);
@@ -292,7 +247,7 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
     @php
         $estimate = $this->estimate;
         $options = $this->options;
-        $scope = $estimate->presentationScope();
+        $scope = array_intersect_key($estimate->homeowner_presentation ?? [], Estimate::PRESENTATION_SCOPE);
         $reference = $estimate->homeowner_presentation ?? [];
         $referenceLabel = Estimate::PRESENTATION_REFERENCES[$reference['reference_kind'] ?? ''] ?? null;
     @endphp
@@ -349,7 +304,7 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
                     @if (isset($scope[$field]))
                         <section>
                             <flux:heading level="2" size="lg">{{ __($label) }}</flux:heading>
-                            <p class="mt-1 whitespace-pre-line break-words text-base text-zinc-700">{{ $scope[$field] }}</p>
+                            <div class="estimate-prose mt-1 whitespace-pre-line break-words text-base text-zinc-700">{{ \App\Support\Pricing\EstimateText::html($scope[$field]) }}</div>
                         </section>
                     @endif
                 @endforeach
@@ -388,7 +343,7 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
                                 <div x-cloak x-show="{{ $side }} === '{{ $comparison->id }}'" class="mt-3 space-y-2">
                                     <span class="font-display text-2xl tabular-nums">{{ Money::format($entry['priced']->totalCents) }}</span>
                                     @if ($comparison->description)
-                                        <p class="whitespace-pre-line text-sm">{{ $comparison->description }}</p>
+                                        <div class="estimate-prose whitespace-pre-line text-sm">{{ \App\Support\Pricing\EstimateText::html($comparison->description) }}</div>
                                     @endif
                                     @if ($areas->isNotEmpty())
                                         <p class="text-sm"><strong>{{ __('Rooms and areas') }}</strong><br>{{ $areas->pluck('name')->join(', ') }}</p>
@@ -420,7 +375,7 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
                     <div class="min-w-0 flex-1">
                         <flux:heading size="xl" level="2">{{ $option->name }}</flux:heading>
                         @if ($option->description)
-                            <flux:text class="mt-2 whitespace-pre-line text-base">{{ $option->description }}</flux:text>
+                            <div class="estimate-prose mt-2 whitespace-pre-line text-base">{{ \App\Support\Pricing\EstimateText::html($option->description) }}</div>
                         @endif
                     </div>
                     <div class="flex flex-col gap-1 sm:items-end sm:text-right">
@@ -469,7 +424,7 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
                                     <div class="min-w-0">
                                         <span class="font-medium text-ink">{{ $item->name }}</span>
                                         @if ($item->description)
-                                            <flux:text class="mt-0.5 whitespace-pre-line">{{ $item->description }}</flux:text>
+                                            <div class="estimate-prose mt-0.5 whitespace-pre-line">{{ \App\Support\Pricing\EstimateText::html($item->description) }}</div>
                                         @endif
                                     </div>
                                     <span class="shrink-0 text-end font-medium tabular-nums text-ink" data-test="line-item-price-{{ $item->id }}">

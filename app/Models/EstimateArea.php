@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\AreaShape;
 use App\Support\Pricing\AreaInput;
+use App\Support\Pricing\EstimateText;
 use App\Support\Pricing\SurfaceInput;
 use Database\Factories\EstimateAreaFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -56,7 +57,7 @@ class EstimateArea extends Model
 
         $work = $surfaces->isEmpty() ? $this->name : $this->name.': '.$surfaces->implode(', ');
 
-        return filled($this->description) ? $work.' — '.$this->description : $work;
+        return filled($this->description) ? $work.' — '.EstimateText::plain($this->description) : $work;
     }
 
     /**

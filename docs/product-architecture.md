@@ -340,6 +340,17 @@ Replacing work archives the displaced scope after confirmation. Editing a
 room stages its rows together until the rep saves. A concurrent change
 blocks saving stale work.
 
+[Delivery and online signing](decisions.md#paintscout-estimate-delivery-and-signing-2026-12-21)
+share the homeowner preview, pricing engine, agreement and sale actions.
+The editor sanitizes formatted text and converts it to plain text for
+agreement and production records. Private attachments have an explicit
+audience for staff, crew, customers or both crew and customers. Only shared
+customer files go into the email. The delivery record holds the recipient,
+sender, outcome, version and first open time. Signed page and file links
+check the current version and sender permission. A later successful send
+supersedes earlier links. Remote signing rechecks under lock and applies
+the selected extras and sale together without closing out a visit.
+
 Do NOT create separate top-level Estimate and Proposal modules.
 
 Concepts remain distinct internally:

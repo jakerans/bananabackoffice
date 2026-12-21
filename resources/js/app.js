@@ -1,3 +1,5 @@
+import './estimate-rich-text.js'
+
 // Flux and the navigation drawer use native dialogs for Escape and focus restoration. Keep
 // Tab inside its controls too, including when the browser would focus its toolbar.
 document.addEventListener('keydown', (event) => {

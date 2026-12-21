@@ -2,12 +2,14 @@
 
 namespace App\Actions\Estimates;
 
+use App\Actions\Attachments\RemoveAttachment;
 use App\Models\Estimate;
 use App\Models\EstimateArea;
 use App\Models\EstimateLineItem;
 use App\Models\EstimateOption;
 use App\Models\EstimateSurface;
 use App\Models\User;
+use App\Support\Attachments\EstimateMedia;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\ValidationException;
@@ -20,7 +22,7 @@ use Illuminate\Validation\ValidationException;
  */
 class RemoveFromEstimate
 {
-    public function __construct(private ChangeEstimate $changeEstimate) {}
+    public function __construct(private ChangeEstimate $changeEstimate, private RemoveAttachment $removeAttachment) {}
 
     /** @return Collection<int, EstimateSurface> */
     public static function sameWorkElsewhere(EstimateSurface $surface): Collection
@@ -45,7 +47,7 @@ class RemoveFromEstimate
      */
     public function handle(Estimate $estimate, EstimateOption|EstimateArea|EstimateSurface|EstimateLineItem $part, User $actor, ?array $reviewedWork = null, bool $everywhere = false): void
     {
-        $this->changeEstimate->handle($estimate, $actor, function (Estimate $estimate) use ($part, $reviewedWork, $everywhere): void {
+        $this->changeEstimate->handle($estimate, $actor, function (Estimate $estimate) use ($part, $reviewedWork, $everywhere, $actor): void {
             $part->refresh();
             ChangeEstimate::ensureBelongs($estimate, $part);
 
@@ -64,6 +66,16 @@ class RemoveFromEstimate
 
             if ($part instanceof EstimateOption && EstimateOption::query()->where('estimate_id', $estimate->id)->count() === 1) {
                 throw ValidationException::withMessages(['option' => __('An estimate keeps at least one option.')]);
+            }
+
+            if ($part instanceof EstimateOption || $part instanceof EstimateArea) {
+                $option = $part instanceof EstimateArea ? $part->option : $part;
+                $targets = $part instanceof EstimateArea ? [$part] : [null, ...$part->areas];
+                foreach ($targets as $target) {
+                    foreach (EstimateMedia::editor($option, $target)->lockForUpdate()->get() as $file) {
+                        $this->removeAttachment->handle($file, __('The attached work was removed from the estimate.'), 'update', $actor);
+                    }
+                }
             }
 
             $part->delete();

@@ -11,6 +11,7 @@ use App\Models\AppointmentCancellationReason;
 use App\Models\CompensationEntry;
 use App\Models\Contact;
 use App\Models\ContactCenterSettings;
+use App\Models\Estimate;
 use App\Models\InsuranceDeductionRate;
 use App\Models\Lead;
 use App\Models\LeadChannel;
@@ -128,6 +129,7 @@ class AppServiceProvider extends ServiceProvider
             'appointment_cancellation_reason' => AppointmentCancellationReason::class,
             'objection' => Objection::class,
             'lead' => Lead::class,
+            'estimate' => Estimate::class,
             'project' => Project::class,
             'service' => Service::class,
             'project_size' => ProjectSize::class,

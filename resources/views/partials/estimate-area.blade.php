@@ -54,20 +54,17 @@
                     @endforeach
                 </dl>
             </div>
-            <div>
-                <flux:textarea wire:model="areaForm.description" :label="__('Description')" rows="3" maxlength="5000" />
-                <p class="mt-1.5 text-xs text-slate-500">{{ __('Unless specified, the area description will be generated based on substrates added.') }}</p>
-            </div>
+            <x-estimate-rich-text wire:model="areaForm.description" :label="__('Description')" :reset="true" :reset-text="$this->roomSummary"
+                :hint="__('Unless specified, the area description will be generated based on substrates added.')" />
             <flux:checkbox wire:model="areaForm.is_closet" :label="__('This is a closet')" data-test="area-is-closet" />
         </div>
         <div class="quote-footer flex items-center justify-between gap-3">
             @if ($roomDetails === [])
                 <flux:button type="button" variant="ghost" icon="chevron-left" x-on:click="choosing = true">{{ __('Back') }}</flux:button>
-                <flux:button type="submit" variant="primary" icon:trailing="chevron-right" data-test="area-next">{{ __('Next') }}</flux:button>
             @else
-                <flux:modal.close><flux:button type="button" variant="ghost">{{ __('Cancel') }}</flux:button></flux:modal.close>
-                <flux:button type="submit" variant="primary">{{ __('Done') }}</flux:button>
+                <flux:modal.close><flux:button type="button" variant="ghost" icon="chevron-left">{{ __('Back') }}</flux:button></flux:modal.close>
             @endif
+            <flux:button type="submit" variant="primary" icon:trailing="chevron-right" data-test="area-next">{{ __('Next') }}</flux:button>
         </div>
     </form>
 </flux:modal>

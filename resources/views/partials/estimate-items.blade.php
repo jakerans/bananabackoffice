@@ -37,7 +37,7 @@
                         <span class="mt-1 block text-[15px] leading-[1.45] text-slate-600">{{ $summary }}</span>
                     @endif
                     @if (! ($part instanceof EstimateSurface) && filled($part->description))
-                        <span class="block max-w-[65ch] text-[15px] leading-[1.45] whitespace-pre-line text-slate-600">{{ $part->description }}</span>
+                        <span class="estimate-prose block max-w-[65ch] text-[15px] leading-[1.45] text-slate-600">{{ \App\Support\Pricing\EstimateText::html($part->description, links: false) }}</span>
                     @endif
                 </button>
                 <span @if ($section !== 'archived') x-show="prices" @endif @class(['py-1 text-end text-[15px] font-medium tabular-nums', 'line-through text-slate-400' => $row['excluded']])>{{ Money::format($row['cents'], showCents: true) }}</span>

@@ -1,0 +1,59 @@
+@use('App\Support\Money')
+@use('App\Support\Pricing\EstimateText')
+<!doctype html>
+<html lang="en">
+<body style="margin:0;padding:20px 10px;background:#f7f8fa;font:15px/1.5 Arial,sans-serif;color:#2e3b51">
+<div style="margin:0 auto;max-width:680px;background:white;border:1px solid #d5d9df;border-radius:10px;padding:20px">
+    <div style="white-space:pre-line">{{ EstimateText::html($introduction) }}</div>
+    <p style="margin:24px 0"><a style="display:inline-block;background:#0969ed;padding:12px 20px;color:white;text-decoration:none;border-radius:6px;font-weight:bold" href="{{ $link }}">{{ __('View Estimate') }}</a></p>
+    <p style="color:#546174;font-size:13px">{{ __('Use this private link to review your options and terms. It expires in 30 days or when the estimate changes. Please do not forward it.') }}</p>
+    <div style="margin-top:24px;border-top:4px solid #ffd21f;padding:16px 0">
+        <strong>{{ $company }}</strong>
+        <h1 style="margin:4px 0;font-size:22px">{{ __('Estimate #:number', ['number' => $number]) }}</h1>
+        {{ $client }}<br>{{ $property }}
+    </div>
+    @if ($heading)<h2>{{ $heading }}</h2>@endif
+    @if ($description)<div style="white-space:pre-line">{{ EstimateText::html($description) }}</div>@endif
+    @foreach ($scope as $field => $value)
+        <h3>{{ __(\App\Models\Estimate::PRESENTATION_SCOPE[$field]) }}</h3>
+        <div style="white-space:pre-line">{{ EstimateText::html($value, false) }}</div>
+    @endforeach
+    @foreach (['included' => __('Item'), 'added' => __('Options Added'), 'optional' => __('Options')] as $status => $title)
+        @if ($status === 'optional')
+            <table style="margin:18px 0 24px auto;width:100%;max-width:380px" cellpadding="9">
+                <tr><td>{{ __('Subtotal') }}</td><td align="right">{{ Money::format($priced->subtotalCents - $added, true) }}</td></tr>
+                @if ($added)
+                    <tr><td>{{ __('Options Added') }}</td><td align="right">{{ Money::format($added, true) }}</td></tr>
+                @endif
+                @foreach ($priced->discounts as $discount)
+                    @if ($discount['cents'] > 0)
+                        <tr><td>{{ $discount['discount']->name }}</td><td align="right">−{{ Money::format($discount['cents'], true) }}</td></tr>
+                    @endif
+                @endforeach
+                @if ($priced->taxCents)
+                    <tr><td>{{ __('Tax') }}</td><td align="right">{{ Money::format($priced->taxCents, true) }}</td></tr>
+                @endif
+                <tr style="background:#eef2f7;font-size:18px;font-weight:bold"><td>{{ __('Total') }}</td><td align="right">{{ Money::format($priced->totalCents, true) }}</td></tr>
+            </table>
+        @endif
+        @continue(empty($rows[$status]))
+        <table width="100%" cellspacing="0" cellpadding="12" style="margin:16px 0;border:1px solid #d5d9df;border-radius:8px">
+            <tr style="{{ $status === 'included' ? 'background:#2e3b51;color:white' : 'background:#f7f8fa' }}">
+                <th align="left" colspan="2">{{ $title }}
+                    @if ($status === 'optional')
+                        <div style="font-weight:normal">{{ __('Not included in your total. Reply to request any of these options.') }}</div>
+                    @endif
+                </th>
+            </tr>
+            @foreach ($rows[$status] as $row)
+                <tr>
+                    <td><strong>{{ $row['title'] }}</strong><div style="white-space:pre-line">{{ EstimateText::html($row['description']) }}</div></td>
+                    <td align="right" valign="top">{{ Money::format($row['cents'], true) }}</td>
+                </tr>
+            @endforeach
+        </table>
+    @endforeach
+    <p>{{ __('This estimate is unsigned. Reply to your estimator with any questions or changes.') }}</p>
+</div>
+</body>
+</html>

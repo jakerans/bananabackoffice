@@ -26,6 +26,13 @@ total. Keep the painting logo, sticky preview total and yellow Accept
 Estimate action. Give preview controls a separate row on smaller screens
 so they leave agreement links clear.
 
+Use Send with Preview/Accept first in the split menu for an editable
+estimate. Center the email composer with From, To, subject, a compact
+formatting bar and a message. Cancel sits at left and Preview and Send
+Estimate at right. Returning from Preview restores the draft. Show
+Estimator Notes in the document, with a staff-only hint. Keep the
+homeowner link free of staff navigation and editing actions.
+
 ## Color tokens (from the guide)
 
 | Token | Value | Use |

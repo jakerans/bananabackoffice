@@ -4,7 +4,9 @@
 
 **Estimating (2026-12-21).** The [PaintScout v2 decision](decisions.md#paintscout-v2-estimating-direction-2026-12-19)
 covers estimate creation, multi-room templates, selectable extras,
-homeowner preview and Work Order. The [review](review/current.md) includes
+homeowner preview, Work Order and [estimate delivery](decisions.md#paintscout-estimate-delivery-and-signing-2026-12-21)
+with rich text, attachments and online signing. SMS, follow-ups and
+CompanyCam await provider and operating decisions. The [review](review/current.md) includes
 a two-room walkthrough for a PaintScout rep. The change remains on the
 estimating branch for review.
 

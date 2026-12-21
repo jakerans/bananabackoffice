@@ -7,6 +7,7 @@ use App\Models\EstimateLineItem;
 use App\Models\EstimateOption;
 use App\Models\EstimateSurface;
 use App\Models\User;
+use App\Support\Pricing\EstimateText;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
@@ -33,12 +34,12 @@ class SaveEstimateOption
 
             $values = Validator::make($input, [
                 'name' => ['required', 'string', 'max:150'],
-                'description' => ['nullable', 'string', 'max:5000'],
+                'description' => EstimateText::rules(5000),
             ])->validate();
 
             $option->forceFill([
                 'name' => trim($values['name']),
-                'description' => filled($values['description'] ?? null) ? trim($values['description']) : null,
+                'description' => EstimateText::optional($values['description'] ?? null),
             ])->save();
 
             return $option;

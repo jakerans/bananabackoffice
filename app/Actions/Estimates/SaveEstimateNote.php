@@ -6,6 +6,7 @@ use App\Actions\Audit\RecordAuditEvent;
 use App\Enums\AuditAction;
 use App\Models\Estimate;
 use App\Models\User;
+use App\Support\Pricing\EstimateText;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
@@ -31,13 +32,13 @@ class SaveEstimateNote
 
             $text = trim($text);
             $limit = $field === 'internal_notes' ? 4000 : 500;
-            Validator::make(['noteText' => $text], ['noteText' => ['string', 'max:'.$limit]], [], ['noteText' => __(self::FIELDS[$field])])->validate();
+            Validator::make(['noteText' => $text], ['noteText' => EstimateText::rules($limit)], [], ['noteText' => __(self::FIELDS[$field])])->validate();
 
             if ($locked->getAttribute($field) !== $original) {
                 throw ValidationException::withMessages(['noteText' => __('This note changed. Cancel and reopen it to see the saved text.')]);
             }
 
-            $value = $text === '' ? null : $text;
+            $value = EstimateText::optional($text);
             if ($value === $original) {
                 return;
             }
@@ -47,8 +48,8 @@ class SaveEstimateNote
                 AuditAction::LeadEstimateNoteChanged,
                 $locked->lead,
                 actor: $actor,
-                before: ['estimate' => $locked->id, 'field' => $field, 'characters' => mb_strlen((string) $original)],
-                after: ['estimate' => $locked->id, 'field' => $field, 'characters' => mb_strlen($text)],
+                before: ['estimate' => $locked->id, 'field' => $field, 'characters' => mb_strlen(EstimateText::plain($original))],
+                after: ['estimate' => $locked->id, 'field' => $field, 'characters' => mb_strlen(EstimateText::plain($value))],
                 location: $locked->location,
             );
         });

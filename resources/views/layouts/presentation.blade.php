@@ -7,10 +7,13 @@
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
     <head>
+        <meta name="referrer" content="no-referrer">
         @include('partials.head')
     </head>
     <body class="min-h-screen bg-cream text-ink antialiased">
-        @include('partials.impersonation-banner')
+        @unless (request()->routeIs('customer.estimate'))
+            @include('partials.impersonation-banner')
+        @endunless
 
         {{ $slot }}
 

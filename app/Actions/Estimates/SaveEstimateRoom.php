@@ -16,6 +16,8 @@ use Illuminate\Validation\ValidationException;
  * Commit the reviewed room as a single change. A draft snapshot is used to
  * check the preview, never as a source of prices or a list of writable fields.
  *
+ * @phpstan-import-type Draft from SaveEstimateMedia
+ *
  * @phpstan-type Row array{origin: ?int, attributes: array<string, mixed>, input: ?array<string, mixed>}
  */
 class SaveEstimateRoom
@@ -23,6 +25,7 @@ class SaveEstimateRoom
     public function __construct(
         private ChangeEstimate $change,
         private SaveEstimateArea $areas,
+        private SaveEstimateMedia $media,
         private SaveEstimateSurface $surfaces,
         private RecordAuditEvent $audit,
     ) {}
@@ -30,10 +33,11 @@ class SaveEstimateRoom
     /**
      * @param  array<string, mixed>  $details
      * @param  list<Row>  $rows
+     * @param  Draft|null  $media
      */
-    public function handle(Estimate $estimate, EstimateOption $option, array $details, array $rows, string $version, User $actor): void
+    public function handle(Estimate $estimate, EstimateOption $option, array $details, array $rows, string $version, User $actor, ?array $media = null): void
     {
-        $this->change->handle($estimate, $actor, function (Estimate $locked) use ($option, $details, $rows, $version, $actor): void {
+        $this->change->handle($estimate, $actor, function (Estimate $locked) use ($option, $details, $rows, $version, $actor, $media): void {
             Gate::forUser($actor)->authorize('update', $locked);
             $current = $locked->options()->whereKey($option->id)->lockForUpdate()->first() ?? throw new AuthorizationException;
             $current->setRelation('estimate', $locked);
@@ -95,6 +99,10 @@ class SaveEstimateRoom
                     $surface->save();
                     $work[$surface->scopeKey()] = $status;
                 }
+            }
+
+            if ($media !== null) {
+                $this->media->apply($current, $area, $media, $actor);
             }
 
             $current->forceFill(['quickbooks_synced_at' => null])->save();

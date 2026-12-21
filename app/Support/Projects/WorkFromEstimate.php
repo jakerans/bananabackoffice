@@ -6,6 +6,7 @@ use App\Models\Estimate;
 use App\Models\EstimateOption;
 use App\Models\Project;
 use App\Support\Pricing\EstimatePricing;
+use App\Support\Pricing\EstimateText;
 
 /**
  * What a job's first work package starts from, read from the estimate
@@ -73,8 +74,8 @@ final readonly class WorkFromEstimate
             $hours,
             self::USUAL_CREW,
             $hours > 0 ? self::daysFor($hours, self::USUAL_CREW) : null,
-            $estimate?->crew_note,
-            $estimate?->product_description,
+            EstimateText::nullablePlain($estimate?->crew_note),
+            EstimateText::nullablePlain($estimate?->product_description),
             $products,
         );
     }
@@ -90,8 +91,8 @@ final readonly class WorkFromEstimate
             $sales['included_scope'] ?? null,
         ];
         foreach ([
-            __('Crew note') => [$estimate?->crew_note],
-            __('Products') => [$estimate?->product_description],
+            __('Crew note') => [EstimateText::nullablePlain($estimate?->crew_note)],
+            __('Products') => [EstimateText::nullablePlain($estimate?->product_description)],
             __('Preparation and protection') => [$signed['scope']['preparation'] ?? null, $sales['condition_prep'] ?? null],
             __('Excluded work') => [$signed['scope']['exclusions'] ?? null, $sales['exclusions'] ?? null],
         ] as $label => $answers) {

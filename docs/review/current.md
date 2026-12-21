@@ -7,8 +7,9 @@ No secrets or customer information belong here.
 
 ## PaintScout v2 and Banana estimating
 
-Jacob [extended the estimating comparison](../decisions.md#paintscout-v2-room-editing-and-quote-templates-2026-12-21)
-to multi-room templates on `checkpoint-paintscout-estimating`. The prior
+Jacob extended the [PaintScout comparison](../decisions.md#paintscout-estimate-delivery-and-signing-2026-12-21)
+to formatted descriptions, attachments, sending and customer acceptance on
+`checkpoint-paintscout-estimating`. This update adds delivery history. The prior
 migration archives pre-launch drafts and Pending estimates. It preserves
 settled records and signed agreements. Back up before migrating. A rollback
 could discard new choices or put archived work back into totals.
@@ -18,7 +19,7 @@ could discard new choices or put archived work back into totals.
 The estimate opens in a document workspace with a right Details panel.
 On a tablet, a document menu replaces the tabs. Reps can edit rooms in a
 single window and use separate Estimate and Options tables. Changes stay
-in the room until Save or Add Area. A saved template can start another
+in the room until Done or Add Area. A saved template can start another
 estimate or replace the work in a draft. Templates are shared by location,
 price book and estimate type. Only the creator can update one. Current
 catalog rates and paint prices apply when reused. Previously selected
@@ -30,6 +31,13 @@ Trial options stay out of Pending and QuickBooks. Save selection or
 continue to signing to keep them. A change invalidates the old tax check.
 Work Order shows saved work. Crew notes and product instructions go to
 Production review. Internal notes stay private.
+
+Send opens a customer email composer. The message includes the current
+quote and a private link. Customers can try extras, review terms and sign
+eligible estimates on their own devices. Signing saves the choices, sale
+and agreement together. It requires a Run visit and confirmed tax where
+connected. An online signature never closes an appointment. The signed
+copy follows the existing customer email rules.
 
 ### Review walkthrough
 
@@ -48,7 +56,7 @@ they hesitate. Then check these paths on desktop and tablet.
    dimensions and Cancel. Verify the original measurements. Try Area View
    and Substrate View. Use the door menu to move it into the estimate and
    Make Option again.
-3. Open the arrow next to Preview/Accept → Save as Template. Choose a
+3. Open the arrow next to Send → Save as Template. Choose a
    name, review any descriptions, and save. On another booked lead in
    the same location choose New Estimate → Interior and that template.
    Check both rooms, their order, current prices and unselected doors.
@@ -56,7 +64,7 @@ they hesitate. Then check these paths on desktop and tablet.
 4. From Details → Template try replacing the work. Cancel first, then
    confirm. Verify the prior work in Archived. In a second tab change
    the scope while a room is open. The stale room must fail to save.
-5. In Preview/Accept try Add option, check Options Added and Remove, then
+5. In Send → Preview/Accept try Add option, check Options Added and Remove, then
    open the menu → Terms. Follow a section link and return to Estimate.
    Exit Preview without saving. Work Order should exclude the doors.
 6. Add doors and Save selection. Reopen Work Order and check hours, products,
@@ -64,30 +72,55 @@ they hesitate. Then check these paths on desktop and tablet.
    test visit verify Accept Estimate, tax confirmation, the agreement and
    the Production handoff.
 
+7. Open a room → Edit. Check the generated description, edit it, apply
+   bold and a list, and choose Reset. Use Next to return to the room.
+   Add Media and choose a test file. Verify Cancel discards staged room
+   edits. Repeat with Done. Test staff, homeowner and crew audiences with
+   separate sample files. Check the customer preview and Work Order.
+8. Open Notes, add a highlighted staff note and save it. Verify it stays
+   off the estimate preview, customer email and Work Order.
+9. Choose Send. Check the lead address, subject, total and file list.
+   Format text and insert a placeholder. Open Preview, try a choice, then
+   Exit Preview. Check the message is intact. Cancel without sending.
+10. In an isolated test environment with a mail catcher and no live
+    integrations, send to a synthetic lead. Open View Estimate in a private
+    window. Try adding and removing doors and check Activity in the staff
+    window. For a Run visit with current terms and confirmed totals, use
+    Accept Estimate. Review the deposit and terms, go Back and check the
+    selection. Sign with a test name and verify the saved scope, project
+    and agreement. Reopening the same link should fail. Also try a
+    replaced or expired link and verify the recovery message.
+
 ### Evidence and open checks
 
 The comparison used the signed-in PaintScout editor, template picker,
-Preview/Accept and Work Order. No quote was saved or sent there. The
-reference template inspected contained descriptive lines. The multi-room
-case used synthetic Banana records. No live template library was imported.
+Preview/Accept, Work Order, text tools, Add File and Send Estimate. No
+live quote was saved or sent. The reference template inspected contained
+descriptive lines. Multi-room testing used synthetic Banana records.
+The customer path follows PaintScout's published [options flow](https://www.paintscout.com/guides/post/the-power-of-offering-options)
+and [online signature flow](https://www.paintscout.com/painting-estimates).
+The exact recipient screen and a no-training trial with an experienced rep
+remain unverified.
 
-At 1440 px the document starts at (213, 210). The document width and
-Details position were within two pixels of the measurements in PaintScout.
-Independent review of Banana captures led to a separate preview footer on
-tablet, a collapsible cost breakdown and a shorter work order summary.
-Chrome checks at 320, 390, 768 and 1280 px exercise template selection,
-the save dialog, room totals, the agreement drawer and links, work order
-hours, and adding and removing $290 of doors from a $1,009 quote.
-All 98 focused tests passed. A comparison of the previous and current
-Banana captures favored the new screens for all three documents. A final
-tablet pass moved Add to the right and made the title follow the active
-document. Browser checks cover the placement and the sticky preview header.
+Chrome checks at 320, 390, 768 and 1280 px cover the workspace, room
+description reset, template picker, save dialog, options, Terms, work
+order, inline notes, upload picker, message formatting, placeholders,
+returning from Preview and opening the agreement. Independent review of
+desktop and tablet captures led to changes to the Send menu, title,
+backdrop, spacing and upload feedback. The focused suites passed 214 tests.
+A guest request test adds $290 to $1,009, signs for $1,299 and blocks replay.
+Email tests used fakes and an in-memory transport. No live delivery, merge
+or deployment.
 
-An unaided PaintScout rep trial and full pixel parity remain unverified.
-Banana retains staff navigation, automatic saving, Preview/Accept in the
-action bar, explicit selection saving, signing controls and Production
-release. Rich text and attachments, beta features and live outbound
-delivery were not replicated. No merge or deployment.
+Banana limits sending to the lead address, with 20 MB total customer
+attachments. Attachments already delivered by email cannot be revoked.
+Anyone with the active link can access the customer estimate. Links last
+up to 30 days. A changed version or successful resend invalidates them.
+First open in Activity can include an email scanner. A changed selection
+on a QuickBooks-connected quote requires the rep to confirm tax and resend.
+SMS, automated follow-ups and CompanyCam await providers and operating
+rules. Production delivery, beta features and exact visual parity remain
+outside the evidence from these checks.
 
 ## Quality review — Phase 4
 

@@ -19,7 +19,7 @@
         <flux:heading size="lg">{{ $lineItemForm['id'] === null ? __('Add Line Item') : __('Edit Line Item') }}</flux:heading>
         <flux:input wire:model="lineItemForm.name" :label="__('Name')" data-test="line-item-name" />
         <flux:error name="lineItemForm.line_item_template_id" />
-        <flux:textarea wire:model="lineItemForm.description" :label="__('Description')" rows="3" />
+        <x-estimate-rich-text wire:model="lineItemForm.description" :label="__('Description')" />
 
         <details open class="group rounded-lg border border-slate-200 dark:border-zinc-700">
             <summary class="flex cursor-pointer list-none items-center justify-between gap-2 p-3 text-sm font-semibold">

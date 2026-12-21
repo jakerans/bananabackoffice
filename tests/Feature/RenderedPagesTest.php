@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Estimates\EmailEstimate;
 use App\Actions\Estimates\SaveEstimateLineItem;
 use App\Actions\Estimates\StartEstimate;
 use App\Enums\EstimateType;
@@ -8,6 +9,7 @@ use App\Enums\RateMeasure;
 use App\Enums\Role;
 use App\Models\AgreementWording;
 use App\Models\EstimateArea;
+use App\Models\EstimateEmail;
 use App\Models\EstimateSurface;
 use App\Models\EstimateTemplate;
 use App\Models\Location;
@@ -141,6 +143,8 @@ test('the estimating workspace opens the optional item chooser and a homeowner c
         'openNewEstimate' => $open, 'interior' => $interior,
     ]);
 
+    $lead->forceFill(['inquiry_email' => 'homeowner@example.org'])->save();
+    config(['mail.customers.enabled' => true, 'mail.customers.test_domains' => ['example.org']]);
     $estimate = app(StartEstimate::class)->handle($lead->refresh(), EstimateType::ResidentialInterior->value, $rep);
     $option = $estimate->options->sole();
     $room = EstimateArea::factory()->for($option, 'option')->create(['name' => 'Bedroom', 'width' => '15', 'length' => '15']);
@@ -158,13 +162,25 @@ test('the estimating workspace opens the optional item chooser and a homeowner c
         'chooseItem' => renderedUpdate($this, $html, 'pages::leads.estimate', 'chooseItem', [true]),
     ]);
 
+    checkRenderedPage($this->chrome, 'send', $html, [
+        'openEstimateEmail' => renderedUpdate($this, $html, 'pages::leads.estimate', 'openEstimateEmail'),
+    ]);
+
+    checkRenderedPage($this->chrome, 'media', $html, [
+        'openEstimateMedia' => renderedUpdate($this, $html, 'pages::leads.estimate', 'openEstimateMedia'),
+    ]);
+
     checkRenderedPage($this->chrome, 'template', $html, [
         'openSaveEstimateTemplate' => renderedUpdate($this, $html, 'pages::leads.estimate', 'openSaveEstimateTemplate', []),
     ]);
 
-    checkRenderedPage($this->chrome, 'room', $html, [
-        'editArea' => renderedUpdate($this, $html, 'pages::leads.estimate', 'editArea', [$room->id]),
-    ]);
+    $editArea = renderedUpdate($this, $html, 'pages::leads.estimate', 'editArea', [$room->id]);
+    $editRoomDetails = sendLivewireAction(json_decode($editArea['components'][0]['snapshot'], true), 'editRoomDetails')->assertOk()->json();
+    $this->flushHeaders();
+    checkRenderedPage($this->chrome, 'room', $html, compact('editArea', 'editRoomDetails'));
+
+    $notes = $this->get(route('leads.estimate', [$lead, $estimate, 'view' => 'notes']))->assertOk()->getContent();
+    checkRenderedPage($this->chrome, 'notes', $notes);
 
     $crew = $this->get(route('leads.estimate', [$lead, $estimate, 'view' => 'work-order']))->assertOk()->getContent();
     checkRenderedPage($this->chrome, 'crew', $crew);
@@ -182,4 +198,16 @@ test('the estimating workspace opens the optional item chooser and a homeowner c
         'chooseExtra' => $add, 'removeExtra' => $remove,
     ]);
     expect($option->refresh()->total_cents)->toBe(100900);
+
+    $visit = runAppointment($lead, $rep);
+    $estimate->refresh()->forceFill(['appointment_id' => $visit->id])->save();
+    $delivery = EstimateEmail::factory()->create([
+        'sent_by' => $rep->id, 'estimate_id' => $estimate->id, 'to_address' => $lead->inquiry_email,
+        'version' => EmailEstimate::version($estimate, $estimate->options->sole()),
+    ]);
+    auth()->logout();
+    $customer = $this->get($delivery->customerUrl())->assertOk()->getContent();
+    checkRenderedPage($this->chrome, 'customer', $customer, [
+        'reviewAgreement' => renderedUpdate($this, $customer, 'pages::leads.customer-estimate', 'reviewAgreement'),
+    ]);
 });

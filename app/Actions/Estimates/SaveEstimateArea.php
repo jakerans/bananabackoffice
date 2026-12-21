@@ -9,6 +9,7 @@ use App\Models\EstimateArea;
 use App\Models\EstimateOption;
 use App\Models\User;
 use App\Support\Pricing\Decimal;
+use App\Support\Pricing\EstimateText;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
@@ -48,7 +49,7 @@ class SaveEstimateArea
     public function prepare(Estimate $estimate, EstimateOption $option, ?EstimateArea $area, array $input): EstimateArea
     {
         $values = Validator::make($input, [
-            'description' => ['nullable', 'string', 'max:5000'],
+            'description' => EstimateText::rules(5000),
             'scope_status' => ['sometimes', 'string', 'in:included,optional,added'],
             // A retired area is offered no more; an area that already has it keeps it (step 35b).
             'area_template_id' => ['nullable', Rule::exists('area_templates', 'id')->where('price_book_id', $estimate->price_book_id)
@@ -67,7 +68,7 @@ class SaveEstimateArea
             'scope_status' => $area->exists ? $area->scope_status : ($values['scope_status'] ?? 'included'),
             'estimate_option_id' => $option->id,
             'area_template_id' => filled($values['area_template_id'] ?? null) ? AreaTemplate::query()->findOrFail((int) $values['area_template_id'])->id : null,
-            'description' => filled($description) ? trim($description) : null,
+            'description' => EstimateText::optional($description),
             'name' => trim($values['name']),
             'shape' => AreaShape::from($values['shape']),
             'width' => Decimal::normalize($values['width']),

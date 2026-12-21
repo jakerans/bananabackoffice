@@ -9,6 +9,7 @@ use App\Models\EstimateOption;
 use App\Models\Lead;
 use App\Support\Money;
 use App\Support\Pricing\EstimatePricing;
+use App\Support\Pricing\EstimateText;
 
 /**
  * What the customer sees above the wording when they sign
@@ -39,11 +40,11 @@ class AgreementDetails
             'location' => $lead->location->name,
             'estimate_type' => $estimate->estimate_type->label(),
             'scope' => $estimate->presentationScope(),
-            'option' => ['name' => $option->name, 'description' => $option->description],
+            'option' => ['name' => $option->name, 'description' => EstimateText::nullablePlain($option->description)],
             'areas' => array_values($areas->pluck('name')->all()),
             'area_work' => array_values($areas->map(fn (EstimateArea $area): string => $area->includedWork(forHomeowner: true))->all()),
             'line_items' => array_values($option->lineItems->filter(fn (EstimateLineItem $item, int $index): bool => $priced->lineItems[$index]->isCounted)
-                ->map(fn (EstimateLineItem $item): array => ['name' => $item->name, 'description' => $item->description])->all()),
+                ->map(fn (EstimateLineItem $item): array => ['name' => $item->name, 'description' => EstimateText::nullablePlain($item->description)])->all()),
             'discounts' => array_values(array_map(
                 fn (array $discount): array => ['name' => $discount['discount']->name, 'cents' => $discount['cents']],
                 array_filter($priced->discounts, fn (array $discount): bool => $discount['cents'] > 0),

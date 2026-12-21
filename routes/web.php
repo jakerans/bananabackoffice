@@ -2,6 +2,7 @@
 
 use App\Enums\Permission;
 use App\Http\Controllers\CenterController;
+use App\Http\Controllers\CustomerEstimateFileController;
 use App\Http\Controllers\DownloadWorkOrderController;
 use App\Http\Controllers\InvitationAcceptanceController;
 use App\Http\Controllers\NavigationLandingController;
@@ -22,6 +23,12 @@ Route::redirect('/', 'dashboard')->name('home');
 // Public terms and privacy pages, which Intuit asks every QuickBooks app for (decision 201).
 Route::view('legal/terms', 'legal.terms')->name('legal.terms');
 Route::view('legal/privacy', 'legal.privacy')->name('legal.privacy');
+
+Route::middleware(['signed', 'throttle:90,1', 'cache.headers:private;no_store'])->group(function () {
+    Route::livewire('customer/estimates/{delivery}', 'pages::leads.customer-estimate')->name('customer.estimate');
+    Route::get('customer/estimates/{delivery}/files/{file}', CustomerEstimateFileController::class)
+        ->whereNumber('file')->name('customer.estimate.file');
+});
 
 Route::middleware('guest')->group(function () {
     Route::get('invitation/{token}', [InvitationAcceptanceController::class, 'create'])->name('invitation.accept');

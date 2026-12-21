@@ -39,8 +39,14 @@ async function check(frame, scenario, fixtures) {
     await doc.fonts.ready
     assert(win.Livewire && win.Flux, 'missing page scripts')
     assert(doc.documentElement.scrollWidth <= Number(frame.width), 'page overflow')
-    if (['crew', 'estimate', 'room', 'create', 'template', 'preview'].includes(scenario)) {
+    if (['crew', 'estimate', 'room', 'customer', 'create', 'send', 'media', 'template', 'preview'].includes(scenario)) {
         win.requestAnimationFrame = callback => win.setTimeout(() => callback(win.performance.now()), 16)
+    }
+    if (scenario === 'notes') {
+        const editor = control('rich-noteText')
+        assert(visible(editor) && visible(editor.querySelector('[contenteditable]')), 'notes not editable inline')
+        assert(editor.querySelector('[aria-label="Text color"]') && editor.querySelector('[aria-label="Highlight"]'), 'missing color controls')
+        return
     }
     if (scenario === 'crew') {
         const order = control('estimate-work-order')
@@ -55,7 +61,7 @@ async function check(frame, scenario, fixtures) {
         await until(() => !visible(control('work-order-hours')), 'hours did not hide')
         return
     }
-    if (['estimate', 'room', 'create', 'template', 'preview'].includes(scenario)) {
+    if (['estimate', 'room', 'customer', 'create', 'send', 'media', 'template', 'preview'].includes(scenario)) {
         win.fetch = async (_, options) => {
             const component = JSON.parse(options.body).components[0]
             const action = component.updates.estimateType === 'residential_interior' ? { method: 'interior' } : component.calls[0]
@@ -73,9 +79,52 @@ async function check(frame, scenario, fixtures) {
             assert(visible(control('empty-quote')) && control('quote-template').innerText.trim() === 'Bedrooms and hallway', 'wrong template choices')
             const dialog = find('dialog[open]')
             assert(dialog.scrollWidth <= dialog.clientWidth, 'creation window clipped')
+        } else if (scenario === 'customer') {
+            assert(!control('back-to-estimate') && !control('finish-presentation'), 'staff controls in customer view')
+            find('[data-test^="accept-"]').click()
+            await until(() => visible(control('signature-pad')), 'accept did not open the agreement')
+            assert(visible(control('signer-agrees')) && visible(control('sign-agreement')), 'missing agreement controls')
+            assert(doc.documentElement.scrollWidth <= Number(frame.width), 'agreement overflow')
+        } else if (scenario === 'media') {
+            control('add-media').click()
+            await until(() => visible(control('estimate-upload')), 'upload did not open')
+            const dialog = find('dialog[open]')
+            assert(dialog.scrollWidth <= dialog.clientWidth && control('estimate-upload').multiple, 'file upload clipped')
+        } else if (scenario === 'send') {
+            control('open-email').click()
+            await until(() => visible(control('estimate-composer')), 'send did not open')
+            const dialog = find('dialog[open]')
+            assert(visible(control('send-estimate')) && !control('send-estimate').disabled, 'send action unavailable')
+            assert(dialog.scrollWidth <= dialog.clientWidth && control('email-recipient').innerText === 'homeowner@example.org', 'composer clipped or wrong address')
+            const editor = control('rich-estimateMessage')
+            const field = editor.querySelector('[contenteditable]')
+            await until(() => field.innerText.includes('Best regards'), 'message not populated')
+            field.focus()
+            const range = doc.createRange()
+            range.selectNodeContents(field)
+            win.getSelection().removeAllRanges()
+            win.getSelection().addRange(range)
+            doc.execCommand('insertText', false, 'Review the walls')
+            win.getSelection().selectAllChildren(field)
+            field.dispatchEvent(new win.MouseEvent('mouseup', { bubbles: true }))
+            editor.querySelector('[aria-label="Bold"]').click()
+            assert(field.querySelector('b,strong')?.innerText === 'Review the walls', 'formatting lost')
+            win.getSelection().collapseToEnd()
+            field.dispatchEvent(new win.MouseEvent('mouseup', { bubbles: true }))
+            control('insert-placeholder').click()
+            const number = control('email-placeholder-0')
+            await until(() => visible(number), 'placeholder choices missing')
+            number.click()
+            await until(() => field.innerText.includes('Review the walls' + number.dataset.placeholder), 'placeholder not inserted')
+            control('email-preview').click()
+            await until(() => visible(control('exit-email-preview')), 'email preview did not open')
+            await until(() => find('dialog[open] iframe[title="Customer estimate"]')?.src.includes('composer=1'), 'missing customer preview')
+            control('exit-email-preview').click()
+            await until(() => dialog.open && !control('exit-email-preview').closest('dialog').open, 'preview did not return to the composer')
+            assert(field.innerText.includes('Review the walls'), 'preview lost draft text')
         } else if (scenario === 'template') {
             control('action-list').click()
-            await until(() => visible(control('template-action')), 'missing template action')
+            await until(() => visible(control('template-action')) && visible(control('menu-preview')), 'missing template or preview action')
             control('template-action').click()
             await until(() => visible(control('confirm-save-estimate-template')), 'template window did not open')
             const dialog = find('dialog[open]')
@@ -93,6 +142,13 @@ async function check(frame, scenario, fixtures) {
                 assert(details.innerText.includes('$900.00') && details.innerText.includes('$109.00'), 'wrong breakdown')
             }
             assert(dialog.offsetWidth <= Number(frame.width) && dialog.scrollWidth <= dialog.clientWidth, 'room window clipped')
+            control('edit-room-details').click()
+            const description = () => control('rich-areaForm.description').querySelector('[contenteditable]')
+            await until(() => visible(description()) && description().innerText.includes('Paint walls'), 'missing generated area description')
+            description().textContent = 'Different work'
+            description().dispatchEvent(new win.InputEvent('input', { bubbles: true }))
+            control('reset-description').click()
+            assert(description().innerText === 'Paint walls' && visible(control('area-next')), 'area reset failed')
         } else if (scenario === 'estimate') {
             assert(Boolean(visible(control('document-switcher'))) === (Number(frame.width) < 1024), 'wrong switcher')
             if (Number(frame.width) < 1024) {
@@ -102,7 +158,7 @@ async function check(frame, scenario, fixtures) {
             control('select-included').click()
             await until(() => visible(find('[data-test="included-work"] input[value]')) && find('[data-test="included-work"] input[value]').checked, 'select all failed')
             control('select-included').click()
-            assert(visible(control('present')) && visible(control('add-option')), 'missing estimate actions')
+            assert(visible(control('open-email')) && visible(control('add-option')), 'missing estimate actions')
             if (Number(frame.width) < 1280) {
                 const details = control('toggle-details')
                 assert(visible(details), 'no details shortcut')

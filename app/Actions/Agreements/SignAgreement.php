@@ -4,6 +4,7 @@ namespace App\Actions\Agreements;
 
 use App\Actions\Appointments\CloseOutAppointment;
 use App\Actions\Audit\RecordAuditEvent;
+use App\Actions\Estimates\ChangeEstimateScope;
 use App\Actions\Leads\ChangeLeadLifecycle;
 use App\Actions\Proposals\PresentEstimate;
 use App\Actions\Proposals\PresentProposalAgain;
@@ -16,6 +17,7 @@ use App\Models\Agreement;
 use App\Models\AgreementWording;
 use App\Models\Appointment;
 use App\Models\Estimate;
+use App\Models\EstimateEmail;
 use App\Models\EstimateOption;
 use App\Models\Lead;
 use App\Models\Project;
@@ -33,7 +35,7 @@ use Illuminate\Validation\ValidationException;
  * The customer signs the agreement on the tablet for the option they chose
  * (docs/slice-33-agreement-plan.md, step 33b; decisions 210 and 211).
  *
- * Only at the appointment going on for the Lead that day, by its salesperson
+ * Tablet signing is at the appointment that day, by its salesperson
  * or a manager (question 1). Signing does, together and all or nothing, what
  * the after-action report would: the appointment is marked run if it was
  * not yet, the estimate is presented at it, and it is sold for that option,
@@ -43,6 +45,7 @@ use Illuminate\Validation\ValidationException;
  * under the Location's policy. The rest of the report, other estimates and
  * notes, is then still due for that appointment.
  *
+ * Emailed signing is tied to an existing visit already marked run.
  * Once signed, the customer is emailed their copy (slice 36, step 36a;
  * decision 214); the signing stands whether or not it could be sent.
  */
@@ -57,6 +60,7 @@ class SignAgreement
     private const int FEWEST_POINTS = 10;
 
     public function __construct(
+        private ChangeEstimateScope $changeScope,
         private ChangeLeadLifecycle $changeLeadLifecycle,
         private CloseOutAppointment $closeOutAppointment,
         private PresentEstimate $presentEstimate,
@@ -89,6 +93,7 @@ class SignAgreement
     }
 
     /**
+     * @param  array<mixed>  $selected  The choices on the emailed estimate.
      * @param  mixed  $signature  The lines drawn, each a list of [across, down] points from 0 to 1.
      * @param  array<string, string>|null  $reviewedScope  The homeowner scope when the signature page opened.
      *
@@ -109,6 +114,8 @@ class SignAgreement
         ?array $reviewedScope = null,
         ?int $appointmentId = null,
         ?string $reviewedVersion = null,
+        ?EstimateEmail $delivery = null,
+        array $selected = [],
     ): Agreement {
         Gate::forUser($actor)->authorize('manageProposals', $lead);
 
@@ -125,7 +132,7 @@ class SignAgreement
         $lines = self::signatureLines($signature);
         $agreement = null;
 
-        $this->changeLeadLifecycle->handle($lead, $expectedVersion, function () use ($lead, $estimate, $option, $signerName, $lines, $actor, $ip, $userAgent, $reviewedScope, $appointmentId, $reviewedVersion, &$agreement): bool {
+        $this->changeLeadLifecycle->handle($lead, $expectedVersion, function () use ($lead, $estimate, $option, $signerName, $lines, $actor, $ip, $userAgent, $reviewedScope, $appointmentId, $reviewedVersion, $delivery, $selected, &$agreement): bool {
             $wording = AgreementWording::current() ?? throw ValidationException::withMessages([
                 'signature' => __('There is no agreement wording yet. The Owner adds it in Pricing Settings.'),
             ]);
@@ -151,19 +158,36 @@ class SignAgreement
                 throw ValidationException::withMessages(['signature' => __('The work or price changed. Reload this agreement and review it before signing.')]);
             }
 
+            if ($delivery !== null) {
+                $delivery = EstimateEmail::query()->lockForUpdate()->findOrFail($delivery->id);
+                $verified = $delivery->reviewableEstimate();
+                abort_unless($delivery->sent_by === $actor->id, 410);
+                $actor = $delivery->sender ?? abort(410);
+                abort_unless($verified->id === $estimate->id && $verified->options->sole()->id === $option->id, 410);
+                $appointment = SignEmailedEstimate::appointmentFor($verified, $actor, $selected) ?? throw ValidationException::withMessages([
+                    'signature' => __('This estimate is not ready to sign online. Please contact your estimator.'),
+                ]);
+
+                if ($option->selectedExtras() !== $verified->options->sole()->selectedExtras()) {
+                    $this->changeScope->saveSelection($estimate, $option, $selected, $actor, $option->scopeVersion());
+                    $estimate->refresh();
+                    $option = $estimate->options->sole()->setRelation('estimate', $estimate);
+                }
+            } else {
+                $appointment = self::appointmentFor($lead, $actor, $appointmentId) ?? throw ValidationException::withMessages([
+                    'signature' => __('The customer signs during the appointment, on its day. Otherwise mark the sale on the Lead\'s Estimates card.'),
+                ]);
+            }
+
             if ($option->total_cents <= 0) {
                 throw ValidationException::withMessages(['signature' => __('This option has no price yet.')]);
             }
-
-            $appointment = self::appointmentFor($lead, $actor, $appointmentId) ?? throw ValidationException::withMessages([
-                'signature' => __('The customer signs during the appointment, on its day. Otherwise mark the sale on the Lead\'s Estimates card.'),
-            ]);
 
             if (($estimate->appointment_id !== null || $appointmentId !== null) && VisitContext::estimateVisit($lead, $estimate, $appointment->id) !== $appointment->id) {
                 throw ValidationException::withMessages(['signature' => __('Open the estimate for its own visit before signing.')]);
             }
 
-            $markedRunNow = $appointment->stands();
+            $markedRunNow = $delivery === null && $appointment->stands();
 
             if ($markedRunNow) {
                 $this->closeOutAppointment->apply($lead, $appointment, AppointmentState::Run->value, null, $actor);
@@ -210,6 +234,7 @@ class SignAgreement
                     'option' => $option->name,
                     'total' => Money::format($option->total_cents),
                     'deposit_due' => Money::format($agreement->deposit_cents),
+                    ...($delivery === null ? [] : ['estimate_email' => $delivery->id]),
                     'wording_version' => $wording->version,
                 ],
                 location: $lead->location,

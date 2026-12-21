@@ -7,7 +7,7 @@
             $figures = $this->roomPrice;
             $visibleRows = collect($figures->surfaces)->filter(fn ($row, $index) => ! in_array($roomRows[$index]['attributes']['scope_status'], ['archived', 'deleted'], true));
             $included = $visibleRows->filter(fn ($row) => $row->isCounted);
-            $summary = $included->map(fn ($row) => $row->input->rate->customerName())->implode(', ');
+            $summary = $this->roomSummary;
         @endphp
         <div class="quote-content space-y-5" data-test="room-overview">
             <div class="flex flex-wrap justify-between gap-5">
@@ -16,7 +16,7 @@
                         <h2 class="text-base font-medium">{{ $roomDetails['name'] }}</h2>
                     </div>
                     @if (filled($roomDetails['description'] ?? null) || $summary)
-                        <p class="mt-1 whitespace-pre-line text-sm">{{ filled($roomDetails['description'] ?? null) ? $roomDetails['description'] : $summary }}</p>
+                        <div class="estimate-prose mt-1 text-sm">{{ filled($roomDetails['description'] ?? null) ? \App\Support\Pricing\EstimateText::html($roomDetails['description']) : $summary }}</div>
                     @endif
                     <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-500">
                         @foreach (['width' => __('Width'), 'length' => __('Length'), 'height' => __('Height')] as $dimension => $label)
@@ -24,7 +24,7 @@
                         @endforeach
                     </div>
                 </div>
-                <button type="button" wire:click="editRoomDetails" class="inline-flex items-center self-start gap-1 py-1 text-sm font-medium text-[#0969ed] hover:underline">
+                <button type="button" wire:click="editRoomDetails" data-test="edit-room-details" class="inline-flex items-center self-start gap-1 py-1 text-sm font-medium text-[#0969ed] hover:underline">
                     <flux:icon.pencil-square variant="micro" /> {{ __('Edit') }}
                 </button>
                 <dl class="grid w-full content-center gap-2 text-base tabular-nums sm:w-56 sm:border-s sm:border-slate-200 sm:ps-5 [&>div]:flex [&>div]:items-center [&>div]:justify-between">
@@ -147,11 +147,12 @@
                     </div>
                 </section>
             @endforeach
+            @include('partials.estimate-media', ['forRoom' => true])
             <flux:error name="room" />
         </div>
         <div class="quote-footer">
             <flux:button type="button" wire:click="cancelRoom" variant="ghost">{{ __('Cancel') }}</flux:button>
-            <flux:button type="button" wire:click="commitRoom" variant="primary" data-test="save-area">{{ $roomId === null ? __('Add Area') : __('Save') }}</flux:button>
+            <flux:button type="button" wire:click="commitRoom" variant="primary" data-test="save-area">{{ $roomId === null ? __('Add Area') : __('Done') }}</flux:button>
         </div>
     @endif
 </flux:modal>

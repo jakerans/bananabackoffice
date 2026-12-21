@@ -30,7 +30,7 @@
                     <legend class="text-sm font-medium">{{ __('Include reusable descriptions') }}</legend>
                     <div class="max-h-48 space-y-3 overflow-y-auto">
                         @foreach ($descriptions as $row)
-                            <flux:checkbox wire:model="templateDescriptions" value="{{ $row->scopeKey() }}" :label="$row->name" :description="$row->description" />
+                            <flux:checkbox wire:model="templateDescriptions" value="{{ $row->scopeKey() }}" :label="$row->name" :description="\App\Support\Pricing\EstimateText::plain($row->description)" />
                         @endforeach
                     </div>
                 </fieldset>

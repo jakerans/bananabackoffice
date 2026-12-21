@@ -49,7 +49,7 @@
     </dl>
     <div class="lg:p-5 lg:pb-9" x-data="{ prices: true }">
         @if ($this->option->description)
-            <p class="whitespace-pre-line">{{ $this->option->description }}</p>
+            <div class="estimate-prose">{{ \App\Support\Pricing\EstimateText::html($this->option->description) }}</div>
         @endif
         <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
             <div class="lg:hidden">
@@ -143,5 +143,6 @@
                 <flux:icon.plus variant="mini" />{{ __('Add Option') }}
             </button>
         @endif
+        @include('partials.estimate-media')
     </div>
 @endif

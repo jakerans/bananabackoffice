@@ -51,6 +51,8 @@ use Livewire\Component;
 
 /** The estimate, optional work and crew draft share one priced scope. */
 return new #[Title('Estimate')] class extends Component {
+    use \App\Livewire\Concerns\ComposesEstimate;
+    use \App\Livewire\Concerns\ManagesEstimateMedia;
     use \App\Livewire\Concerns\ManagesEstimateTemplates;
     use \App\Livewire\Concerns\PreparesEstimateWorkOrder;
     use \App\Livewire\Concerns\StagesEstimateArea;
@@ -140,6 +142,7 @@ return new #[Title('Estimate')] class extends Component {
 
         $this->fillTerms();
         $this->startFromTemplate();
+        $this->prepareNotesTab();
     }
 
     public function dehydrate(): void
@@ -168,6 +171,14 @@ return new #[Title('Estimate')] class extends Component {
     public function updatedTab(): void
     {
         $this->selectedWork = [];
+        $this->prepareNotesTab();
+    }
+
+    private function prepareNotesTab(): void
+    {
+        if ($this->tab === 'notes' && $this->editable && $this->noteField !== 'internal_notes') {
+            $this->editEstimateNote('internal_notes');
+        }
     }
 
     public function updatedBySubstrate(): void
@@ -903,12 +914,18 @@ return new #[Title('Estimate')] class extends Component {
                 </span>
             @endif
             <div class="flex items-center">
-                <flux:button size="sm" :href="$preview" wire:navigate data-test="present">{{ __('Preview/Accept') }}</flux:button>
+                @if ($editable && $this->options->count() === 1)
+                    <flux:button size="sm" wire:click="openEstimateEmail" data-test="open-email">{{ __('Send') }}</flux:button>
+                @else
+                    <flux:button size="sm" :href="$preview" wire:navigate data-test="present">{{ __('Preview/Accept') }}</flux:button>
+                @endif
                 @if ($editable)
                     <flux:dropdown position="bottom" align="end">
                         <flux:button size="sm" icon="chevron-down" :aria-label="__('Estimate actions')" data-test="action-list" />
                         <flux:menu>
-                            <flux:menu.item icon="eye" :href="$preview" wire:navigate>{{ __('Preview/Accept') }}</flux:menu.item>
+                            @if ($this->options->count() === 1)
+                                <flux:menu.item icon="eye" :href="$preview" wire:navigate data-test="menu-preview">{{ __('Preview/Accept') }}</flux:menu.item>
+                            @endif
                             <flux:menu.item icon="pencil-square" wire:click="editOption">{{ __('Estimate name and description') }}</flux:menu.item>
                             <flux:menu.item wire:click="editPresentation">{{ __('Prepare presentation') }}</flux:menu.item>
                             <flux:menu.item icon="document-duplicate" wire:click="openSaveEstimateTemplate" data-test="template-action">{{ __('Save as Template') }}</flux:menu.item>
@@ -1020,6 +1037,17 @@ return new #[Title('Estimate')] class extends Component {
                 <details class="rounded-lg border border-slate-200 bg-white p-4" open>
                     <summary class="cursor-pointer font-semibold">{{ __('Activity') }}</summary>
                     <ol class="mt-3 space-y-3 border-s border-slate-200 ps-4 text-sm">
+                        @foreach ($this->emailHistory as $attempt)
+                            <li wire:key="delivery-{{ $attempt->id }}">
+                                @if ($attempt->opened_at)
+                                    {{ __('Estimate opened') }}
+                                    <span class="block text-slate-500">{{ $attempt->opened_at->timezone(config('app.display_timezone'))->format('M j, Y g:i a') }}</span>
+                                @endif
+                                {{ $attempt->status() }}
+                                @if ($attempt->to_address)<br>{{ $attempt->to_address }}@endif
+                                <br><span class="text-slate-500">{{ $attempt->created_at->timezone(config('app.display_timezone'))->format('M j, Y g:i a') }}</span>
+                            </li>
+                        @endforeach
                         @if ($estimate->proposal)
                             <li>{{ __('Presented') }} <span class="text-slate-500">· {{ $status }}</span></li>
                         @endif
@@ -1044,6 +1072,8 @@ return new #[Title('Estimate')] class extends Component {
         </div>
     </div>
     @if ($editable)
+        @include('partials.estimate-send')
+        @include('partials.estimate-media-dialogs')
         @include('partials.estimate-template-dialogs')
         <flux:modal name="homeowner-presentation" class="w-full max-w-xl">
             <form wire:submit="savePresentation" class="flex flex-col gap-5">
@@ -1052,7 +1082,7 @@ return new #[Title('Estimate')] class extends Component {
                     <flux:subheading>{{ __('The homeowner sees these details in the presentation and in the signed agreement.') }}</flux:subheading>
                 </div>
                 @foreach (Estimate::PRESENTATION_SCOPE as $field => $label)
-                    <flux:textarea wire:model="presentationForm.{{ $field }}" :label="__($label)" rows="2" maxlength="1200" wire:key="presentation-field-{{ $field }}" />
+                    <x-estimate-rich-text wire:model="presentationForm.{{ $field }}" :label="__($label)" :links="false" wire:key="presentation-field-{{ $field }}" />
                 @endforeach
                 <fieldset class="flex flex-col gap-3 rounded-lg border border-zinc-200 p-4">
                     <legend class="px-1 font-medium">{{ __('Public reference (optional)') }}</legend>
@@ -1077,8 +1107,7 @@ return new #[Title('Estimate')] class extends Component {
                 <flux:heading size="lg">{{ __('Estimate name and description') }}</flux:heading>
                 <flux:input wire:model="optionForm.name" :label="__('Name')" :placeholder="__('Whole interior')" data-test="option-name" />
                 <flux:error name="optionForm.name" />
-                <flux:textarea wire:model="optionForm.description" :label="__('What the customer reads about it')" rows="4" />
-                <flux:error name="optionForm.description" />
+                <x-estimate-rich-text wire:model="optionForm.description" :label="__('What the customer reads about it')" />
                 <div class="flex justify-end gap-2">
                     <flux:modal.close><flux:button variant="ghost">{{ __('Cancel') }}</flux:button></flux:modal.close>
                     <flux:button type="submit" variant="primary" data-test="save-option">{{ __('Save') }}</flux:button>

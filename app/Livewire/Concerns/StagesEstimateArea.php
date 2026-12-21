@@ -22,6 +22,8 @@ use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 
 /**
+ * @property-read PricedArea $roomPrice
+ * @property-read string $roomSummary
  * @property-read Estimate $estimate
  * @property-read EstimateOption $option
  * @property-read ProductionRate|null $chosenRate
@@ -87,7 +89,8 @@ trait StagesEstimateArea
     private function resetRoomDraft(): void
     {
         $this->detachRoomSurface();
-        $this->reset('roomVersion', 'roomStatus', 'roomId', 'roomDetails', 'roomRows', 'removingRoomRow');
+        $this->resetMediaEditor();
+        $this->reset('roomMedia', 'roomVersion', 'roomStatus', 'roomId', 'roomDetails', 'roomRows', 'removingRoomRow');
     }
 
     public function cancelRoom(): void
@@ -97,10 +100,25 @@ trait StagesEstimateArea
         Flux::modal('estimate-room')->close();
     }
 
+    #[Computed]
+    public function roomSummary(): string
+    {
+        if ($this->roomDetails === []) {
+            return '';
+        }
+
+        return collect($this->roomPrice->surfaces)
+            ->filter(fn ($row, $index) => $row->isCounted && ! in_array($this->roomRows[$index]['attributes']['scope_status'], ['archived', 'deleted'], true))
+            ->map(fn ($row) => $row->input->rate->customerName())->implode(', ');
+    }
+
     public function editRoomDetails(): void
     {
         $this->authorizeRoom();
         $this->areaForm = $this->roomDetails;
+        if (blank($this->areaForm['description'] ?? null)) {
+            $this->areaForm['description'] = $this->roomSummary;
+        }
         $this->resetValidation();
         Flux::modal('estimate-area')->show();
     }
@@ -112,6 +130,9 @@ trait StagesEstimateArea
         $first = $this->roomDetails === [];
         $this->asForm('areaForm', function () use ($areas): void {
             $input = array_intersect_key($this->areaForm, self::NO_AREA + ['description' => '']);
+            if (($input['description'] ?? null) === $this->roomSummary) {
+                $input['description'] = '';
+            }
             $input['id'] = $this->roomId;
             $input['scope_status'] = $this->roomStatus;
             $room = $this->roomId === null ? null : $this->area($this->roomId);
@@ -259,7 +280,7 @@ trait StagesEstimateArea
         $this->authorizeRoom();
         $this->resetValidation();
         try {
-            $rooms->handle($this->estimate, $this->option, $this->roomDetails, $this->roomRows, (string) $this->roomVersion, $this->user());
+            $rooms->handle($this->estimate, $this->option, $this->roomDetails, $this->roomRows, (string) $this->roomVersion, $this->user(), $this->roomMedia);
         } catch (ValidationException $exception) {
             throw ValidationException::withMessages(['room' => $exception->validator->errors()->first()]);
         }

@@ -1,0 +1,40 @@
+.estimate-editor {
+    display: block;
+    border: 1px solid #d5d9df;
+    border-radius: 4px;
+    font-family: Inter, Arial, sans-serif;
+    background: white;
+    color: #2e3b51;
+}
+.estimate-editor:focus-within { outline: 2px solid #0969ed; outline-offset: 1px; }
+.estimate-editor-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    min-height: 31px;
+    border-bottom: 1px solid #e4e7ec;
+    color: #546378;
+    font-size: 14px;
+}
+.estimate-editor-command {
+    position: relative;
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    min-width: 30px;
+    min-height: 30px;
+    padding-inline: 4px;
+    cursor: pointer;
+}
+.estimate-editor-command:hover,
+.estimate-editor-command:focus-within,
+.estimate-editor-command[aria-pressed="true"] { background: #e8f1ff; color: #0969ed; }
+.estimate-editor-command input[type=color] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.estimate-editor .estimate-prose { padding: 8px; min-height: 127px; font-size: 16px; line-height: 1.4; outline: none; }
+.estimate-editor.compact .estimate-editor-bar { background: #f0f3f7; padding-inline: 14px; }
+.estimate-editor.compact .estimate-prose { min-height: 148px; padding: 15px; font-size: 14px; }
+.estimate-prose { white-space: pre-wrap; overflow-wrap: anywhere; }
+.estimate-prose :is(ul,ol) { padding-inline-start: 1.5em; }
+.estimate-prose ul { list-style: disc; }
+.estimate-prose ol { list-style: decimal; }
+.estimate-prose a { color: #0969ed; text-decoration: underline; }

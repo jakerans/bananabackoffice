@@ -10,6 +10,7 @@ use App\Models\LineItemTemplate;
 use App\Models\User;
 use App\Support\Money;
 use App\Support\Pricing\Decimal;
+use App\Support\Pricing\EstimateText;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
@@ -49,7 +50,7 @@ class SaveEstimateLineItem
                 'line_item_template_id' => ['nullable', Rule::exists('line_item_templates', 'id')->where('price_book_id', $estimate->price_book_id)
                     ->where(fn ($query) => $query->where(fn ($offered) => $offered->where('is_active', true)->orWhere('id', $item?->line_item_template_id)))],
                 'name' => ['required', 'string', 'max:200'],
-                'description' => ['nullable', 'string', 'max:60000'],
+                'description' => EstimateText::rules(60000),
                 'pricing' => ['required', Rule::enum(LineItemPricing::class)],
                 'hours' => ['nullable', ...ChangeEstimate::MEASUREMENT_RULES],
                 'price' => ['nullable', 'string', 'max:20'],
@@ -89,7 +90,7 @@ class SaveEstimateLineItem
                 'estimate_option_id' => $option->id,
                 'line_item_template_id' => $template?->id,
                 'name' => trim($values['name']),
-                'description' => filled($values['description'] ?? null) ? trim($values['description']) : null,
+                'description' => EstimateText::optional($values['description'] ?? null),
                 'pricing' => $pricing,
                 'is_closet' => (bool) ($values['is_closet'] ?? $item->is_closet ?? false),
                 'sort_order' => $item->exists ? $item->sort_order : (int) EstimateLineItem::query()->where('estimate_option_id', $option->id)->max('sort_order') + 1,

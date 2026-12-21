@@ -39,13 +39,22 @@ trait PreparesEstimateWorkOrder
         $this->noteField = $field;
         $this->originalNote = $this->estimate->getAttribute($field);
         $this->noteText = (string) $this->originalNote;
-        Flux::modal('estimate-note-'.$field)->show();
+        if ($field !== 'internal_notes') {
+            Flux::modal('estimate-note-'.$field)->show();
+        }
     }
 
     public function saveEstimateNote(SaveEstimateNote $saveNote): void
     {
         $saveNote->handle($this->estimate, $this->noteField, $this->noteText, $this->originalNote, $this->user());
         $this->changed(false);
+        if ($this->noteField === 'internal_notes') {
+            $this->editEstimateNote('internal_notes');
+            Flux::toast(variant: 'success', text: __('Estimator notes saved.'));
+
+            return;
+        }
+
         Flux::modal('estimate-note-'.$this->noteField)->close();
         $this->reset('noteField', 'originalNote', 'noteText');
     }
