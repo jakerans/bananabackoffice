@@ -43,7 +43,9 @@
         get categories() { return this.groups.filter(g => this.matches(g.name) || g.rates.some(r => this.matches(r.name))) },
         get rates() {
             if (!['rates', 'quantity'].includes(this.page)) return []
-            return (this.group?.rates ?? this.groups.flatMap(g => g.rates)).filter(r => this.matches(r.name + ' ' + r.value))
+            const list = this.group?.rates ?? this.groups.flatMap(g => g.rates)
+            if (this.page === 'quantity') return list.filter(r => r.id == this.$wire.surfaceForm.production_rate_id)
+            return list.filter(r => this.matches(r.name + ' ' + r.value))
         },
         browse(group = null) {
             if (!group || this.matches(group.name)) this.query = ''
@@ -113,7 +115,7 @@
                 </label>
                 <button type="button" class="substrate-outline" x-on:click="browse()" data-test="surface-all-rates">{{ __('All Rates') }}</button>
             </div>
-            <div x-show="page === 'quantity'" class="mb-5" x-cloak>
+            <div x-show="page === 'quantity'" class="mx-auto mb-12 max-w-[232px]" x-cloak>
                 <label class="substrate-field">
                     {{ __('Quantity') }}
                     <input class="substrate-control" data-test="rate-quantity" inputmode="decimal"
@@ -136,9 +138,9 @@
                 <h3 class="mb-2">{{ __('Rate') }}</h3>
                 <div class="grid items-start gap-2 sm:grid-cols-2">
                     <template x-for="rate in rates" x-bind:key="rate.id">
-                        <button type="button" class="quote-choice" x-on:click="selectRate(rate)" x-bind:disabled="selecting"
+                        <button type="button" class="quote-choice" x-on:click="page === 'quantity' ? back() : selectRate(rate)" x-bind:disabled="selecting"
                             x-bind:aria-pressed="page === 'quantity' && $wire.surfaceForm.production_rate_id == rate.id">
-                            <span><span x-text="rate.name"></span><span class="block text-(--quote-muted)" x-text="rate.value"></span></span>
+                            <span><span x-text="rate.name"></span><span class="block" x-bind:class="{ 'text-(--quote-muted)': page !== 'quantity' }" x-text="rate.value"></span></span>
                         </button>
                     </template>
                 </div>

@@ -162,6 +162,11 @@ async function check(frame, scenario, fixtures) {
             rate().click()
             await until(() => visible(control('rate-quantity')), 'quantity not shown')
             await until(() => doc.activeElement === control('rate-quantity'), 'quantity not focused')
+            assert(rate().getAttribute('aria-pressed') === 'true' && win.getComputedStyle(rate().querySelector('span.block')).color === win.getComputedStyle(rate()).color, 'selected rate label unreadable')
+            rate().click()
+            await until(() => !visible(control('rate-quantity')) && visible(rate()), 'could not return to rates')
+            rate().click()
+            await until(() => visible(control('rate-quantity')) && doc.activeElement === control('rate-quantity'), 'same rate did not reopen')
             control('rate-quantity').value = '2'
             control('rate-quantity').dispatchEvent(new win.Event('input', { bubbles: true }))
             control('rate-done').click()

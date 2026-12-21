@@ -897,7 +897,7 @@ return new #[Title('Estimate')] class extends Component {
         $status = $this->documentStatus;
         $statusColor = match ($status) {
             __('Sent') => 'bg-amber-400',
-            __('Viewed') => 'bg-slate-700',
+            __('Viewed') => 'bg-sky-600',
             default => 'bg-zinc-400',
         };
         $preview = route('leads.estimate.present', [$leadId, $estimateId, 'appointment' => $visitId]);
