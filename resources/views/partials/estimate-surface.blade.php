@@ -2,12 +2,10 @@
 @use('App\Enums\RateMeasure')
 @use('App\Support\Money')
 @use('App\Support\Pricing\Decimal')
-@use('App\Support\Pricing\EstimateText')
 @use('App\Support\Pricing\RateSnapshot')
 @use('App\Support\Projects\EstimateWorkOrder')
 
 @php
-    $area = $this->option->areas->firstWhere('id', (int) $surfaceForm['area_id']);
     $otherAreas = $this->option->areas
         ->where('id', '!=', (int) $surfaceForm['area_id'])
         ->where('scope_status', '!=', 'archived')
@@ -35,8 +33,41 @@
 
 <flux:modal name="estimate-surface" class="quote-dialog estimate-substrate" :closable="false"
     x-data="{
-        step: null, query: '', group: null, changing: false, selecting: false, formula: false, productFormula: false,
-        groups: @js($groups),
+        step: null, query: '', group: null, changing: false, selecting: false, formula: false,
+        groups: @js($groups), productIndex: null, productSearch: '',
+        browseProducts(index = null) {
+            this.productIndex = index
+            this.productSearch = ''
+            this.step = 'products'
+            const dialog = this.surfaceDialog
+            this.$nextTick(() => requestAnimationFrame(() => {
+                if (dialog.open && this.page === 'products') dialog.querySelector('[data-test=surface-product-search]').focus()
+            }))
+        },
+        async pickProduct(id) {
+            if (this.selecting) return
+            const dialog = this.surfaceDialog
+            this.selecting = true
+            try {
+                await this.$wire.chooseSurfaceProduct(id, this.productIndex)
+                if (!dialog.open) return
+                this.step = 'details'
+                this.$nextTick(() => {
+                    const rows = dialog.querySelectorAll('.substrate-product')
+                    const row = this.productIndex === null ? rows[rows.length - 1] : rows[this.productIndex]
+                    const fields = dialog.querySelector('.substrate-fields')
+                    if (row && fields) {
+                        const products = row.closest('section')
+                        const first = products.getBoundingClientRect().top - (this.formula ? 148 : 16)
+                        const last = row.getBoundingClientRect().bottom + 90 - fields.clientHeight
+                        fields.scrollTop += Math.max(first, last) - fields.getBoundingClientRect().top
+                    }
+                    row?.querySelector('[data-product-edit]')?.focus({preventScroll: true})
+                })
+            } finally {
+                this.selecting = false
+            }
+        },
         get surfaceDialog() { return this.$el.closest('[data-flux-modal]').querySelector('dialog') },
         get page() { return this.step ?? (this.$wire.surfaceForm.production_rate_id ? 'details' : 'categories') },
         matches(text) { return text.toLowerCase().includes(this.query.trim().toLowerCase()) },
@@ -95,8 +126,9 @@
         }
     }"
     x-bind:class="{ 'quote-wide': page === 'details' }"
-    x-on:close="step = null; query = ''; group = null; changing = false; formula = false; productFormula = false; $el.querySelector('.substrate-fields').scrollTop = 0">
-    <div x-show="page !== 'details'" x-cloak>
+    x-on:surface-product-created.window="step = 'details'; $nextTick(() => $refs.materials.scrollIntoView({block: 'start'}))"
+    x-on:close="step = null; query = ''; group = null; changing = false; formula = false; $el.querySelector('.substrate-fields').scrollTop = 0">
+    <div x-show="!['details', 'products', 'custom'].includes(page)" x-cloak>
         <header class="quote-heading relative">
             <h2>{{ __('Select Rate') }}</h2>
             <flux:modal.close>
@@ -158,6 +190,63 @@
         </div>
     </div>
 
+    <div x-show="page === 'products'" x-cloak class="grid max-h-[calc(100dvh-96px)] grid-rows-[auto_minmax(0,1fr)_auto]" data-test="surface-product-picker">
+        <header class="quote-heading relative">
+            <h2>{{ __('Select Product') }}</h2>
+            <button type="button" class="absolute inset-y-0 end-4 grid w-8 place-items-center text-zinc-500" x-on:click="step = 'details'" aria-label="{{ __('Close product picker') }}">
+                <flux:icon.x-mark class="size-5" />
+            </button>
+        </header>
+        <div class="min-h-0 overflow-y-auto p-4">
+            <div class="flex flex-wrap items-center gap-4">
+                <label class="relative min-w-36 flex-1">
+                    <flux:icon.magnifying-glass class="absolute top-2 left-2 size-5" />
+                    <input type="search" x-model="productSearch" data-test="surface-product-search" class="substrate-control ps-[45px]!"
+                        placeholder="{{ __('Search products') }}" aria-label="{{ __('Search products') }}">
+                </label>
+                @can(\App\Enums\Permission::ManagePricing)
+                    <button type="button" class="substrate-outline" data-test="new-custom-product"
+                        x-on:click="$wire.customPaint = { name: productSearch }; step = 'custom'; $nextTick(() => $refs.customName.focus())">{{ __('+ Custom Product') }}</button>
+                @endcan
+            </div>
+            <h3 class="mt-4 mb-5">{{ __('Product') }}</h3>
+            <div class="grid gap-3">
+                @foreach ($this->paints as $product)
+                    <button type="button" class="quote-choice" x-bind:disabled="selecting"
+                        x-show="$el.textContent.toLowerCase().includes(productSearch.trim().toLowerCase())"
+                        wire:key="select-product-{{ $product->id }}" x-on:click="pickProduct({{ $product->id }})">{{ $product->name }}</button>
+                @endforeach
+                <p x-show="!Array.from($el.parentElement.querySelectorAll('button')).some(row => row.textContent.toLowerCase().includes(productSearch.trim().toLowerCase()))">
+                    {{ __('No matching products.') }}
+                </p>
+            </div>
+        </div>
+        <div class="quote-footer">
+            <button type="button" class="py-2" x-on:click="step = 'details'" data-test="surface-product-back">{{ __('Back') }}</button>
+        </div>
+    </div>
+
+    @can(\App\Enums\Permission::ManagePricing)
+        <form x-show="page === 'custom'" x-cloak x-on:submit.prevent="$wire.createSurfaceProduct(productIndex)" data-test="custom-product">
+            <h2 class="quote-heading">{{ __('Custom Product') }}</h2>
+            <div class="quote-content grid gap-5 sm:grid-cols-2">
+                <p class="sm:col-span-2">{{ __('Saving adds this product to :book for :type, even if you cancel the room.', ['book' => $estimate->priceBook?->label(), 'type' => $estimate->estimate_type->label()]) }}</p>
+                <label class="substrate-field">{{ __('Name') }}
+                    <input class="substrate-control" x-ref="customName" wire:model="customPaint.name" maxlength="150" required>
+                    <flux:error name="customPaint.name" />
+                </label>
+                <flux:input wire:model="customPaint.price" :label="__('Unit Price ($/gal)')" inputmode="decimal" required />
+                <flux:input wire:model="customPaint.coverage_area" :label="__('Coverage (sq ft/gal)')" inputmode="decimal" />
+                <flux:input wire:model="customPaint.coverage_length" :label="__('Coverage (ft/gal)')" inputmode="decimal" />
+                <flux:input wire:model="customPaint.coverage_each" :label="__('Coverage (gal/item)')" inputmode="decimal" />
+            </div>
+            <footer class="quote-footer">
+                <button type="button" x-on:click="step = 'products'" wire:loading.attr="disabled">{{ __('Back') }}</button>
+                <button class="substrate-confirm" type="submit" wire:loading.attr="disabled">{{ __('Save to price book and select') }}</button>
+            </footer>
+        </form>
+    @endcan
+
     <form wire:key="substrate-details-{{ $stagingSurface ? 'staged' : 'standalone' }}" wire:submit="{{ $stagingSurface ? 'stageRoomSurface' : 'saveSurface' }}"
         x-show="page === 'details'" x-cloak class="substrate-details" data-test="surface-details">
         <header class="quote-heading flex items-center justify-between gap-3">
@@ -169,7 +258,6 @@
                 @php
                     $preview = $this->surfacePreview;
                     $workRate = $preview?->input->rate ?? RateSnapshot::fromProductionRate($rate);
-                    $paint = $preview?->input->paint;
                     $counted = $workRate->measure === RateMeasure::Count;
                     $unitPrice = $workRate->calculation === RateCalculation::PricePerUnit;
                     $hourly = $workRate->hourlyRateCents ?? $this->estimate->hourly_rate_cents;
@@ -279,102 +367,178 @@
                     @if ($unitPrice)
                         <p>{{ __('This rate is priced per unit and does not use paint.') }}</p>
                     @else
-                        @php
-                            $linear = $workRate->measure === RateMeasure::LinearFeet;
-                            $coverage = $counted ? $paint?->coverageEach : ($linear ? $paint?->coverageLength : $paint?->coverageArea);
-                            $coverageUnit = $counted ? 'gal/item' : $workRate->measure->unit().'/gal';
-                        @endphp
-                        <div class="substrate-product">
-                            <div class="min-w-0">
-                                <div class="grid gap-6 md:grid-cols-[3fr_2fr]">
-                                    <label class="substrate-field">
-                                        {{ __('Name') }}
-                                        <select class="substrate-control" wire:model.live="surfaceForm.paint_product_id" data-test="surface-paint" x-ref="product">
-                                            <option value="">{{ __('No paint') }}</option>
-                                            @if ($paint && ! $this->paints->contains('id', $surfaceForm['paint_product_id']))
-                                                <option value="{{ $surfaceForm['paint_product_id'] }}">{{ $paint->name }}</option>
+                        <div wire:sort="moveSurfaceProduct" class="divide-y divide-slate-200">
+                            @foreach ($this->surfaceProducts as $index => $row)
+                                @php
+                                    $productPrice = $preview?->products[$index] ?? null;
+                                    $paint = $productPrice['paint'] ?? null;
+                                    $productField = $index ? 'surfaceForm.additional_products.'.($index - 1).'.paint_product_id' : 'surfaceForm.paint_product_id';
+                                    $colorField = $index ? 'surfaceForm.additional_products.'.($index - 1).'.color' : 'surfaceForm.details.color';
+                                    $linear = $workRate->measure === RateMeasure::LinearFeet;
+                                    $coverage = $counted ? $paint?->coverageEach : ($linear ? $paint?->coverageLength : $paint?->coverageArea);
+                                    $coverageUnit = $counted ? 'gal/item' : $workRate->measure->unit().'/gal';
+                                @endphp
+                                <div class="substrate-product relative" wire:key="surface-paint-{{ $index }}-{{ $row['paint_product_id'] }}" wire:sort:item="{{ $index }}"
+                                    x-data="{ productFormula: false, editing: false }" data-test="surface-product-{{ $index }}">
+                                    @if (count($this->surfaceProducts) > 1)
+                                        <div class="absolute top-6 start-0 hidden flex-col items-center gap-1 md:flex">
+                                            <span wire:sort:handle class="cursor-grab p-1 text-slate-400" title="{{ __('Drag to reorder') }}">
+                                                <flux:icon.bars-3 variant="mini" />
+                                            </span>
+                                            @if (! $loop->first)
+                                                <button type="button" aria-label="{{ __('Move product up') }}" wire:click="moveSurfaceProduct({{ $index }}, {{ $index - 1 }})">
+                                                    <flux:icon.chevron-up variant="micro" />
+                                                </button>
                                             @endif
-                                            @foreach ($this->paints as $product)
-                                                <option value="{{ $product->id }}">{{ $paint && $product->id === (int) $surfaceForm['paint_product_id'] ? $paint->name : $product->name }}</option>
-                                            @endforeach
-                                        </select>
-                                        <flux:error name="surfaceForm.paint_product_id" />
-                                    </label>
-                                    <label class="substrate-field">
-                                        {{ __('Color') }}
-                                        <input class="substrate-control" type="text" wire:model="surfaceForm.details.color" placeholder="{{ __('Color') }}" data-test="surface-color" @disabled(! $surfaceForm['paint_product_id'])>
-                                        <flux:error name="surfaceForm.details.color" />
-                                    </label>
-                                </div>
-                                <div class="substrate-grid mt-[14px] lg:w-4/5">
-                                    @foreach ([
-                                        __('Coverage').' ('.$coverageUnit.')' => Decimal::plain($coverage),
-                                        __('Volume (gal)') => $paint ? EstimateWorkOrder::quantity($preview->gallons) : null,
-                                        __('Unit Price ($/gal)') => $paint ? number_format($paint->priceCents / 100, 2) : null,
-                                        __('Total Price ($)') => $paint ? number_format($preview->materialsCents / 100, 2) : null,
-                                    ] as $label => $amount)
-                                        <label class="substrate-field">
-                                            {{ $label }}
-                                            <output class="substrate-control">{{ $amount ?? '—' }}</output>
-                                        </label>
-                                    @endforeach
-                                </div>
-                                <label class="substrate-check mt-[10px]">
-                                    <input type="checkbox" x-model="productFormula"> {{ __('Show Formula') }}
-                                </label>
-                                <div x-show="productFormula" x-cloak class="mt-2 rounded bg-(--quote-backdrop) p-3">
-                                    @if ($paint && (float) $coverage > 0)
-                                        {{ EstimateWorkOrder::quantity($preview->amount) }}
-                                        {{ $counted ? '×' : '× '.$coats.' ÷' }} {{ Decimal::plain($coverage) }} ≈ {{ EstimateWorkOrder::quantity($preview->gallons) }} {{ __('gal') }}<br>
-                                        {{ EstimateWorkOrder::quantity($preview->gallons) }} × {{ Money::format($paint->priceCents, true) }} {{ __('rounded up to') }} {{ Money::format($preview->materialsCents, true) }}
-                                    @else
-                                        {{ __('A valid quantity and a product with coverage are needed to calculate materials.') }}
+                                            @if (! $loop->last)
+                                                <button type="button" aria-label="{{ __('Move product down') }}" wire:click="moveSurfaceProduct({{ $index }}, {{ $index + 1 }})">
+                                                    <flux:icon.chevron-down variant="micro" />
+                                                </button>
+                                            @endif
+                                        </div>
                                     @endif
+                                    <div class="min-w-0">
+                                        <div class="grid gap-6 md:grid-cols-[3fr_2fr]">
+                                            <label class="substrate-field">
+                                                {{ __('Name') }}
+                                                <span class="mt-1 block text-base font-normal" x-show="!editing && $wire.surfaceForm.additional_products?.length">{{ $paint?->name }}</span>
+                                                <select x-show="editing || !$wire.surfaceForm.additional_products?.length" class="substrate-control" wire:model.live="{{ $productField }}" data-test="{{ $index ? 'surface-paint-'.$index : 'surface-paint' }}" x-ref="product">
+                                                    <option value="" @disabled(count($this->surfaceProducts) > 1)>{{ count($this->surfaceProducts) > 1 ? __('Select product') : __('No paint') }}</option>
+                                                    @if ($paint && ! $this->paints->contains('id', $row['paint_product_id']))
+                                                        <option value="{{ $row['paint_product_id'] }}">{{ $paint->name }}</option>
+                                                    @endif
+                                                    @foreach ($this->paints as $product)
+                                                        <option value="{{ $product->id }}">{{ $paint && $product->id === (int) $row['paint_product_id'] ? $paint->name : $product->name }}</option>
+                                                    @endforeach
+                                                </select>
+                                                <flux:error :name="$productField" />
+                                            </label>
+                                            <label class="substrate-field">
+                                                {{ __('Color') }}
+                                                <span class="mt-1 block text-base font-normal" x-show="!editing && $wire.surfaceForm.additional_products?.length" x-text="$wire.$get('{{ $colorField }}') || '- None -'"></span>
+                                                <input x-show="editing || !$wire.surfaceForm.additional_products?.length" class="substrate-control" type="text" wire:model="{{ $colorField }}" placeholder="{{ __('Color') }}" data-test="{{ $index ? 'surface-color-'.$index : 'surface-color' }}" @disabled(! $row['paint_product_id'])>
+                                                <flux:error :name="$colorField" />
+                                            </label>
+                                        </div>
+                                        <div class="substrate-grid mt-[14px] lg:w-4/5">
+                                            @foreach ([
+                                                __('Coverage').' ('.$coverageUnit.')' => Decimal::plain($coverage),
+                                                __('Volume (gal)') => $paint ? EstimateWorkOrder::quantity($productPrice['gallons']) : null,
+                                                __('Unit Price ($/gal)') => $paint ? number_format($paint->priceCents / 100, 2) : null,
+                                                __('Total Price ($)') => $paint ? number_format($productPrice['cents'] / 100, 2) : null,
+                                            ] as $label => $amount)
+                                                <label class="substrate-field">
+                                                    {{ $label }}
+                                                    <output x-bind:class="!editing && $wire.surfaceForm.additional_products?.length ? 'mt-1 block text-base font-normal' : 'substrate-control'">{{ $amount ?? '—' }}</output>
+                                                </label>
+                                            @endforeach
+                                        </div>
+                                        <label class="substrate-check mt-[10px]">
+                                            <input type="checkbox" x-model="productFormula"> {{ __('Show Formula') }}
+                                        </label>
+                                        <div x-show="productFormula" x-cloak class="mt-2 rounded bg-(--quote-backdrop) p-3">
+                                            @if ($paint && (float) $coverage > 0)
+                                                {{ EstimateWorkOrder::quantity($preview->amount) }}
+                                                {{ $counted ? '×' : '× '.$coats.' ÷' }} {{ Decimal::plain($coverage) }} ≈ {{ EstimateWorkOrder::quantity($productPrice['gallons']) }} {{ __('gal') }}<br>
+                                                {{ EstimateWorkOrder::quantity($productPrice['gallons']) }} × {{ Money::format($paint->priceCents, true) }} {{ __('rounded up to') }} {{ Money::format($productPrice['cents'], true) }}
+                                            @else
+                                                {{ __('A valid quantity and a product with coverage are needed to calculate materials.') }}
+                                            @endif
+                                        </div>
+                                    </div>
+                                    <div class="flex flex-col items-center gap-5 border-s border-slate-200 pt-3">
+                                        <button type="button" title="{{ __('Remove product') }}" aria-label="{{ __('Remove product') }}" wire:click="removeSurfaceProduct({{ $index }})" @disabled(! $row['paint_product_id'] && count($this->surfaceProducts) === 1) class="disabled:opacity-30">
+                                            <flux:icon.minus-circle variant="solid" />
+                                        </button>
+                                        <button type="button" title="{{ __('Change product') }}" aria-label="{{ __('Change product') }}" x-on:click="browseProducts({{ $index }})" data-test="surface-product-change-{{ $index }}">
+                                            <flux:icon.arrows-right-left variant="mini" />
+                                        </button>
+                                        @if (count($this->surfaceProducts) > 1)
+                                            <button type="button" class="mt-auto rounded bg-(--quote-pale) px-2 py-1 text-xs" data-product-edit
+                                                x-on:click="editing = !editing" x-text="editing ? @js(__('Done')) : @js(__('Edit'))"></button>
+                                        @endif
+                                    </div>
                                 </div>
-                            </div>
-                            <div class="flex flex-col items-center gap-5 border-s border-slate-200 pt-3">
-                                <button type="button" title="{{ __('Remove product') }}" aria-label="{{ __('Remove product') }}" wire:click="$set('surfaceForm.paint_product_id', '')" @disabled(! $surfaceForm['paint_product_id']) class="disabled:opacity-30">
-                                    <flux:icon.minus-circle variant="solid" />
-                                </button>
-                                <button type="button" title="{{ __('Change product') }}" aria-label="{{ __('Change product') }}" x-on:click="$refs.product.focus(); $refs.product.showPicker?.()">
-                                    <flux:icon.arrows-right-left variant="mini" />
-                                </button>
-                            </div>
+                            @endforeach
                         </div>
-                        <button type="button" class="quote-add" x-on:click="$refs.product.focus(); $refs.product.showPicker?.()">
-                            {{ $surfaceForm['paint_product_id'] ? __('Change Product') : __('+ Add Product') }}
+                        <button type="button" class="quote-add" wire:loading.attr="disabled" data-test="surface-add-product"
+                            x-on:click="browseProducts()">
+                            {{ __('+ Add Product') }}
                         </button>
                     @endif
                 </section>
 
                 <section x-ref="notes">
                     <h3>{{ __('Notes') }}</h3>
-                    <div class="substrate-note">
-                        <h4>{{ __('Area View Description') }}</h4>
-                        <div class="estimate-prose">{{ EstimateText::html(($stagingSurface ? ($roomDetails['description'] ?? null) : $area?->description) ?: '—') }}</div>
-                    </div>
-                    <div class="substrate-note">
-                        <h4>{{ __('Rate Notes') }}</h4>
-                        <div class="estimate-prose">{{ $rate->notes ?: '—' }}</div>
-                    </div>
-                    <x-estimate-rich-text wire:model="surfaceForm.details.crew_note" :label="__('Crew Note')" />
+                    @if (filled($rate->notes))
+                        <div class="substrate-note">
+                            <h4>{{ __('Rate Notes') }}</h4>
+                            <div class="estimate-prose">{{ $rate->notes }}</div>
+                        </div>
+                    @endif
+                    @foreach ([
+                        'area_description' => [__('Area View Description'), __('Describe this work when it is grouped by area.')],
+                        'substrate_description' => [__('Substrate View Description'), __('Describe this work when it is grouped by substrate or offered separately.')],
+                        'crew_note' => [__('Crew Note'), __('Only your team can see this note on the work order.')],
+                    ] as $field => [$label, $help])
+                        <div wire:key="surface-notes-{{ $field }}" class="not-last:mb-4 not-last:border-b not-last:border-slate-200 not-last:pb-4">
+                            <div class="mb-1.5 flex items-center gap-1 text-xs font-medium">
+                                {{ $label }}
+                                <flux:tooltip :content="$help">
+                                    <button type="button" class="text-(--quote-blue)" aria-label="{{ $help }}">
+                                        <flux:icon.question-mark-circle variant="micro" />
+                                    </button>
+                                </flux:tooltip>
+                            </div>
+                            <x-estimate-rich-text wire:model="surfaceForm.details.{{ $field }}" :label="$label" :hide-label="true" />
+                        </div>
+                    @endforeach
                 </section>
 
                 <section x-ref="advanced">
                     <h3>{{ __('Advanced Options') }}</h3>
-                    <p class="mb-4 text-sm text-(--quote-muted)">{{ __('These settings come from the selected rate.') }}</p>
                     @foreach ([
-                        __('Use Custom Hourly Rate') => $workRate->hourlyRateCents !== null,
-                        __('Use Coats') => $workRate->usesCoats,
-                        __('Exclude From Discount') => $workRate->excludedFromDiscount,
-                        __('Exclude From Tax') => $workRate->excludedFromTax,
-                    ] as $label => $enabled)
-                        <label class="substrate-check">
-                            <input type="checkbox" disabled @checked($enabled)> {{ $label }}
-                        </label>
+                        'hide_from_customer' => [__('Hide From Customer'), __('Hide this substrate’s details. Its price still counts toward the area or option.')],
+                        'hide_quantity_from_customer' => [__('Hide Quantity From Customer'), __('Omit the measured amount or item count on the customer estimate.')],
+                        'hide_quantity_from_crew' => [__('Hide Quantity From Crew'), __('Omit the measured amount or item count on the work order.')],
+                        'show_product' => [__('Show Product'), __('Include product names on the customer estimate.')],
+                        'show_coats' => [__('Show Coats'), __('Include the coat count on the customer estimate when this rate uses coats.')],
+                        'show_prep_hours' => [__('Show Prep Hours'), __('Include preparation time on the customer estimate.')],
+                        'show_price' => [__('Show Price'), __('Show this substrate’s price before discounts and tax.')],
+                    ] as $key => [$label, $help])
+                        <div class="flex items-center gap-2" wire:key="substrate-setting-{{ $key }}">
+                            <label class="substrate-check">
+                                <input type="checkbox" wire:model="surfaceForm.visibility.{{ $key }}" data-test="surface-{{ $key }}"
+                                    @if (! in_array($key, ['hide_from_customer', 'hide_quantity_from_crew'], true))
+                                        x-bind:disabled="$wire.surfaceForm.visibility?.hide_from_customer"
+                                    @endif>
+                                {{ $label }}
+                            </label>
+                            <flux:tooltip :content="$help">
+                                <button type="button" class="text-(--quote-blue)" aria-label="{{ $help }}">
+                                    <flux:icon.question-mark-circle variant="micro" />
+                                </button>
+                            </flux:tooltip>
+                        </div>
                     @endforeach
                     @unless ($unitPrice)
-                        <p class="mt-4">{{ __('Hourly Rate') }} · {{ Money::format($hourly, true) }}</p>
+                        <div class="flex items-center gap-2">
+                            <label class="substrate-check">
+                                <input type="checkbox" wire:model.live="surfaceForm.use_custom_hourly_rate" @disabled(! $this->rateEditable) data-test="surface-override">
+                                {{ __('Use Custom Hourly Rate') }}
+                            </label>
+                            <flux:tooltip :content="__('Only a manager can change the hourly rate for this substrate.')">
+                                <button type="button" class="text-(--quote-blue)" aria-label="{{ __('About custom hourly rates') }}">
+                                    <flux:icon.question-mark-circle variant="micro" />
+                                </button>
+                            </flux:tooltip>
+                        </div>
+                        <label class="substrate-field mt-3 max-w-72" x-show="$wire.surfaceForm.use_custom_hourly_rate" x-cloak>
+                            {{ __('Hourly Rate ($/hr)') }}
+                            <input class="substrate-control" type="text" inputmode="decimal" wire:model.live.debounce.300ms="surfaceForm.custom_hourly_rate"
+                                @disabled(! $this->rateEditable) placeholder="{{ number_format($hourly / 100, 2, '.', '') }}" data-test="surface-hourly">
+                            <flux:error name="surfaceForm.custom_hourly_rate" />
+                        </label>
                     @endunless
                 </section>
             @else

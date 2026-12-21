@@ -25,13 +25,12 @@
                 <flux:input wire:model="templateName" :label="__('Label')" maxlength="150" required />
             </div>
             <flux:input :label="__('Estimate Types')" :value="$shortType" readonly />
-            @php($descriptions = $this->option->areas->concat($this->option->lineItems)->filter(fn ($row) => $row->scope_status !== 'archived' && filled($row->description)))
-            @if ($descriptions->isNotEmpty())
+            @if ($this->reusableDescriptions)
                 <fieldset class="space-y-2">
                     <legend class="text-sm font-medium">{{ __('Include reusable descriptions') }}</legend>
                     <div class="max-h-48 space-y-3 overflow-y-auto">
-                        @foreach ($descriptions as $row)
-                            <flux:checkbox wire:model="templateDescriptions" value="{{ $row->scopeKey() }}" :label="$row->name" :description="\App\Support\Pricing\EstimateText::plain($row->description)" />
+                        @foreach ($this->reusableDescriptions as $key => [$name, $text])
+                            <flux:checkbox wire:model="templateDescriptions" value="{{ $key }}" :label="$name" :description="\App\Support\Pricing\EstimateText::plain($text)" />
                         @endforeach
                     </div>
                 </fieldset>

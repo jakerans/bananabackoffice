@@ -43,6 +43,14 @@
                     @endif
                 @endforeach
             @endforeach
+            @foreach ($this->option->workOrderItems() as $item)
+                @if (filled($item->crew_note))
+                    <section wire:key="crew-line-note-{{ $item->id }}">
+                        <h3 class="font-medium">{{ $item->name }}</h3>
+                        <div class="estimate-prose mt-1">{{ \App\Support\Pricing\EstimateText::html($item->crew_note) }}</div>
+                    </section>
+                @endif
+            @endforeach
             <div x-show="products || $wire.noteField === 'product_description'" class="space-y-3">
                 @include('partials.estimate-note', ['field' => 'product_description', 'placeholder' => __('Add Product Description'), 'icon' => 'paint-brush', 'hasProducts' => $work->products !== []])
                 @foreach ($work->products as $product => $gallons)
@@ -141,9 +149,12 @@
                                             @if ($row['rate'])
                                                 <p>{{ $row['rate'] }}</p>
                                             @endif
-                                            @if ($row['product'])
-                                                <p x-show="products">{{ $row['product'] }} - {{ EstimateWorkOrder::quantity($row['gallons']) }} {{ __('gal') }}</p>
+                                            @if (filled($row['description'] ?? null))
+                                                <div class="estimate-prose">{{ \App\Support\Pricing\EstimateText::html($row['description']) }}</div>
                                             @endif
+                                            @foreach ($row['products'] as $product)
+                                                <p x-show="products">{{ $product['name'] }} - {{ EstimateWorkOrder::quantity($product['gallons']) }} {{ __('gal') }}</p>
+                                            @endforeach
                                             @if ($row['coats'])
                                                 <p class="text-slate-600">{{ __('Coats') }}: {{ $row['coats'] }}</p>
                                             @endif

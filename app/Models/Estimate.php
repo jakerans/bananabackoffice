@@ -45,7 +45,9 @@ use Illuminate\Support\Carbon;
  * @property string|null $product_description
  * @property string|null $internal_notes
  * @property Carbon|null $quickbooks_tax_at When its tax rate was last taken from QuickBooks (slice 38).
- * @property Carbon|null $archived_at Pre-launch test estimates are retained outside active sales.
+ * @property Carbon|null $archived_at
+ * @property int $draft_revision Archived estimates at revision zero are retired pre-launch records.
+ * @property bool $draft_deleted
  * @property int|null $created_by
  * @property string $created_by_name
  * @property Carbon|null $created_at
@@ -138,6 +140,8 @@ class Estimate extends Model implements Attachable
             'homeowner_presentation' => 'array',
             'quickbooks_tax_at' => 'datetime',
             'archived_at' => 'datetime',
+            'draft_revision' => 'integer',
+            'draft_deleted' => 'boolean',
         ];
     }
 

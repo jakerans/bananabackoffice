@@ -154,7 +154,7 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
             <p>{{ __('Thank you for choosing Banana Painting. Your signed agreement has been recorded.') }}</p>
         </main>
     @elseif ($signing)
-        <main class="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-6 wrap-anywhere" wire:key="review">
+        <main class="quote-agreement mx-auto flex max-w-[994px] flex-col gap-4 px-4 py-6 wrap-anywhere lg:px-5" wire:key="review">
             <header class="flex items-center justify-between gap-2">
                 <flux:button wire:click="backToEstimate" variant="ghost" icon="arrow-left">{{ __('Back') }}</flux:button>
                 <h1 class="text-xl font-semibold">{{ __('Accept Estimate') }}</h1>

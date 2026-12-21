@@ -2,7 +2,7 @@
     x-data="{
         choosing: null,
         query: '',
-        cost: false,
+        cost: false, notes: false,
         get showPicker() { return this.choosing ?? !($wire.lineItemForm.id || $wire.lineItemForm.line_item_template_id) },
         get linePrice() {
             const item = $wire.lineItemForm
@@ -16,7 +16,7 @@
             return Math.ceil(Number(units) * dollars).toLocaleString('en-US', { minimumFractionDigits: 2 })
         }
     }"
-    x-on:close="choosing = null; query = ''; cost = false">
+    x-on:close="choosing = null; query = ''; cost = notes = false; if ($wire.lineContext) $wire.cancelLineItem()">
     @include('partials.estimate-template-picker', [
         'heading' => __('Create Line Item'),
         'templates' => $this->lineItemTemplates,
@@ -26,8 +26,8 @@
     ])
 
     <form wire:submit="saveLineItem" x-bind:hidden="showPicker" x-bind:class="{ 'quote-wide': !showPicker }" x-cloak
-        x-effect="if (!showPicker) $nextTick(() => $refs.lineName.focus()); else cost = false"
-        x-on:submit="cost = true" data-test="line-item-details">
+        x-effect="if (!showPicker && !notes && !cost) $nextTick(() => $refs.lineName.focus()); else if (showPicker) cost = notes = false"
+        data-test="line-item-details">
         <h2 class="quote-heading flex min-h-[73px]! items-center">{{ $lineItemForm['id'] === null ? __('Add Line Item') : __('Edit Line Item') }}</h2>
         <div class="quote-content">
             <label class="block text-xs font-medium">
@@ -43,7 +43,14 @@
                 <flux:checkbox wire:model="lineItemForm.is_closet" :label="__('This is a closet')" data-test="line-item-is-closet" />
             </div>
 
-            <section id="line-item-pricing" x-show="cost" x-cloak class="border-t border-slate-200 pt-4 pb-4">
+            <flux:error name="lineItemForm.attachment" />
+            @if ($errors->hasAny(['lineItemForm.crew_note', 'lineItemForm.client_note']))
+                <span x-init="notes = true"></span>
+            @endif
+            @if ($errors->hasAny(['lineItemForm.hours', 'lineItemForm.hourly_rate', 'lineItemForm.price', 'lineItemForm.pricing', 'lineItemForm.quantity', 'lineItemForm.hours_each', 'lineItemForm.price_each']))
+                <span x-init="cost = true"></span>
+            @endif
+            <section id="line-item-cost" x-show="cost" x-cloak class="border-t border-slate-200 pt-4 pb-4">
                 <fieldset>
                     <legend class="mb-2 text-sm font-medium">{{ __('Calculate Price By') }}</legend>
                     <div class="flex flex-wrap gap-x-4 gap-y-2">
@@ -98,11 +105,39 @@
                     </div>
                 </div>
             </section>
+            <section id="line-item-notes" x-show="notes" x-cloak class="grid gap-8 border-t border-slate-200 py-4 [&_.estimate-prose]:min-h-[87px]!"
+                x-effect="if (notes) $nextTick(() => requestAnimationFrame(() => $el.querySelector('[contenteditable]').focus()))">
+                <x-estimate-rich-text wire:model="lineItemForm.crew_note" :label="__('Crew Note')" />
+                <x-estimate-rich-text wire:model="lineItemForm.client_note" :label="__('Client Note')" />
+            </section>
+            @if ($lineContext)
+                @php
+                    $line = $lineContext['item'] ? $this->option->lineItems->find($lineContext['item']) : null;
+                    $lineFiles = $line && $line->scope_status !== 'archived'
+                        ? \App\Support\Attachments\EstimateMedia::editor($this->option, $line)->get()->except(array_keys($lineMedia['removals'] ?? []))
+                        : new \Illuminate\Database\Eloquent\Collection;
+                @endphp
+                @include('partials.estimate-media-gallery', ['files' => $lineFiles])
+                @if ($lineMedia)
+                    @foreach ($lineMedia['uploads'] as $upload)
+                        <div class="mt-2 flex items-center gap-2 text-sm wrap-anywhere"><flux:icon.paper-clip variant="mini" />{{ $upload->getClientOriginalName() }}</div>
+                    @endforeach
+                    <p class="mt-2 text-center text-xs text-slate-500">{{ __('Choose Confirm to keep file changes. Closing this line item discards them.') }}</p>
+                @endif
+            @endif
         </div>
-        <div class="flex min-h-14 items-center justify-center border-t border-slate-200 px-4 sm:w-full sm:justify-start sm:ps-[8.8%]">
-            <button type="button" data-test="line-item-cost" x-on:click="cost = !cost" x-bind:aria-expanded="cost" aria-controls="line-item-pricing"
-                class="inline-flex min-h-10 items-center gap-2 rounded px-3 text-base font-medium text-[#546378] hover:bg-slate-100 aria-expanded:bg-[#f7f8fa]">
-                <flux:icon.calculator variant="micro" /> {{ __('Hours/Cost') }}
+        <div class="flex min-h-14 flex-wrap items-center justify-around gap-1 border-t border-slate-200 px-2 sm:px-7">
+            @foreach (['cost' => ['calculator', __('Hours/Cost')], 'notes' => ['document-text', __('Notes')]] as $key => [$icon, $label])
+                <button type="button" data-test="line-item-{{ $key }}"
+                    x-on:click="{{ $key }} = !{{ $key }}"
+                    x-bind:aria-expanded="{{ $key }}" aria-controls="line-item-{{ $key }}"
+                    class="inline-flex min-h-10 items-center gap-2 rounded px-2 text-sm font-medium text-[#546378] hover:bg-slate-100 aria-expanded:bg-[#f7f8fa] sm:px-3 sm:text-base">
+                    <flux:icon :name="$icon" variant="micro" /> {{ $label }}
+                </button>
+            @endforeach
+            <button type="button" data-test="line-item-media" wire:click="openLineMedia"
+                class="inline-flex min-h-10 items-center gap-2 rounded px-2 text-sm font-medium text-[#546378] hover:bg-slate-100 sm:px-3 sm:text-base">
+                <flux:icon.camera variant="micro" /> {{ __('Media') }}
             </button>
         </div>
         <div class="quote-footer">

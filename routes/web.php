@@ -3,6 +3,7 @@
 use App\Enums\Permission;
 use App\Http\Controllers\CenterController;
 use App\Http\Controllers\CustomerEstimateFileController;
+use App\Http\Controllers\DownloadEstimateController;
 use App\Http\Controllers\DownloadWorkOrderController;
 use App\Http\Controllers\InvitationAcceptanceController;
 use App\Http\Controllers\NavigationLandingController;
@@ -60,6 +61,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('leads/{lead}/appointments/{appointment}/report', 'pages::leads.report')->can('view', 'lead')->name('leads.report');
     Route::livewire('leads/{lead}/estimates/{estimate}', 'pages::leads.estimate')->can('view', 'estimate')->scopeBindings()->name('leads.estimate');
     Route::livewire('leads/{lead}/estimates/{estimate}/present', 'pages::leads.estimate-present')->can('view', 'estimate')->scopeBindings()->name('leads.estimate.present');
+    Route::get('leads/{lead}/estimates/{estimate}/options/{option}/download/{document}', DownloadEstimateController::class)
+        ->whereIn('document', ['estimate', 'work-order'])->can('update', 'estimate')->scopeBindings()->name('leads.estimate.download');
     // The customer signs for the option chosen, and the signed agreement (slice 33, step 33b; decision 211). Signing checks who may sell; the agreement page checks who may see it.
     Route::livewire('leads/{lead}/estimates/{estimate}/options/{option}/sign', 'pages::leads.estimate-sign')->can('manageProposals', 'lead')->scopeBindings()->name('leads.estimate.sign');
     Route::livewire('leads/{lead}/agreements/{agreement}', 'pages::leads.agreement')->scopeBindings()->name('leads.agreement');

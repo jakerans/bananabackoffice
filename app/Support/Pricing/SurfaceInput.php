@@ -10,6 +10,7 @@ namespace App\Support\Pricing;
 final readonly class SurfaceInput
 {
     /**
+     * @param  list<PaintSnapshot>  $additionalPaints
      * @param  string  $quantity  How many, for a rate that counts items.
      * @param  string|null  $prepHours  The surface's own prep hours, typed in the estimate; null for the rate's.
      */
@@ -21,5 +22,9 @@ final readonly class SurfaceInput
         public bool $isOptional = false,
         public ?string $prepHours = null,
         public bool $isArchived = false,
+        public array $additionalPaints = [],
+        public bool $hideQuantityFromCrew = false,
+        public ?string $areaDescription = null,
+        public ?string $substrateDescription = null,
     ) {}
 }

@@ -93,6 +93,9 @@
                     <div class="text-end">
                         <h1 class="text-lg font-medium">{{ __('Estimate') }}</h1>
                         <p class="mt-2 text-xs text-slate-500">{{ __('ID :id', ['id' => $estimate->id]) }}</p>
+                        @if ($customerView)
+                            <p class="mt-1 text-xs text-slate-500">{{ __('Link expires :date', ['date' => $delivery->expiresAt()->timezone(config('app.display_timezone'))->format('M j, Y')]) }}</p>
+                        @endif
                     </div>
                 </div>
                 <dl class="grid divide-y divide-slate-200 border-y border-slate-200 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
@@ -210,8 +213,18 @@
                 @include('partials.estimate-media-gallery', ['files' => \App\Support\Attachments\EstimateMedia::customer($option)])
             </article>
             @if ($this->wording)
-                <section id="estimate-terms" class="scroll-mt-40 sm:scroll-mt-24">
+                <section id="estimate-terms" class="flex scroll-mt-40 flex-col gap-4 sm:scroll-mt-24">
                     <x-agreement.wording :wording="$this->wording" class="rounded-lg border border-slate-200 p-5 sm:p-10" />
+                    <div class="quote-paper p-5 sm:p-8" data-test="agreement-lines">
+                        @foreach ([__('Estimator Signature'), __('Customer Signature')] as $label)
+                            <div class="grid max-w-[444px] grid-cols-[2.18fr_1fr] gap-6 pt-[104px] pb-6 text-sm text-(--quote-muted)">
+                                <span class="border-t border-slate-400 pt-2">{{ $label }}</span>
+                                <span class="border-t border-slate-400 pt-2">{{ __('Date') }}</span>
+                            </div>
+                        @endforeach
+                        <p>{{ __('Estimate #:number for :customer', ['number' => $estimate->id, 'customer' => $estimate->lead->displayName()]) }}</p>
+                        <p>{{ __('Total value: :amount', ['amount' => Money::format($priced->totalCents, showCents: true)]) }}</p>
+                    </div>
                 </section>
             @endif
         </main>

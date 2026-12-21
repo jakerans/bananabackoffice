@@ -68,9 +68,9 @@ class RemoveFromEstimate
                 throw ValidationException::withMessages(['option' => __('An estimate keeps at least one option.')]);
             }
 
-            if ($part instanceof EstimateOption || $part instanceof EstimateArea) {
-                $option = $part instanceof EstimateArea ? $part->option : $part;
-                $targets = $part instanceof EstimateArea ? [$part] : [null, ...$part->areas];
+            if (! $part instanceof EstimateSurface) {
+                $option = $part instanceof EstimateOption ? $part : $part->option;
+                $targets = $part instanceof EstimateOption ? [null, ...$part->areas, ...$part->lineItems] : [$part];
                 foreach ($targets as $target) {
                     foreach (EstimateMedia::editor($option, $target)->lockForUpdate()->get() as $file) {
                         $this->removeAttachment->handle($file, __('The attached work was removed from the estimate.'), 'update', $actor);

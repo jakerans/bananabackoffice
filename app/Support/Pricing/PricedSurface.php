@@ -9,6 +9,7 @@ namespace App\Support\Pricing;
  */
 final readonly class PricedSurface
 {
+    /** @param list<array{paint: PaintSnapshot, gallons: float, cents: int}> $products */
     public function __construct(
         public SurfaceInput $input,
         public float $amount,
@@ -20,6 +21,7 @@ final readonly class PricedSurface
         public float $gallons,
         public int $materialsCents,
         public bool $isCounted,
+        public array $products = [],
     ) {}
 
     public function totalCents(): int

@@ -73,7 +73,7 @@ class EstimateOption extends Model
                 if ($row instanceof EstimateLineItem && empty($attributes['hidden_on_work_order'])) {
                     unset($attributes['hidden_on_work_order']);
                 }
-                if ($row instanceof EstimateArea) {
+                if ($row instanceof EstimateArea || $row instanceof EstimateLineItem) {
                     foreach (['client_note', 'crew_note'] as $note) {
                         if (! isset($attributes[$note])) {
                             unset($attributes[$note]);
@@ -131,6 +131,13 @@ class EstimateOption extends Model
 
             return ! ($this->closets_out && $row->is_closet);
         });
+    }
+
+    /** @return Collection<int, EstimateLineItem> */
+    public function workOrderItems(): Collection
+    {
+        return $this->lineItems->filter(fn (EstimateLineItem $item): bool => $item->isIncluded()
+            && ! $item->hidden_on_work_order && ! ($this->closets_out && $item->is_closet))->values();
     }
 
     /** @return Collection<int, EstimateArea> */

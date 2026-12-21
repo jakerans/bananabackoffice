@@ -5268,6 +5268,35 @@ email to his own inbox for comparison. Keep SMS and follow-ups off.
 Stop before accepting or signing. This does not change Banana's delivery
 permissions.
 
+## PaintScout substrate and delivery controls (2026-12-21)
+
+Jacob extended the comparison to advanced substrate controls, multiple
+products, line-level attachments, Send actions and agreements. Continue
+the side-by-side review on the estimating branch. Preserve the previous
+test account scope and stop before live acceptance.
+
+Implementation choices for review
+
+- Price labor once per substrate. Calculate coverage and round each paint
+  separately. Preserve saved products and manager overrides when reopening
+  a draft. Reusable templates take current book prices. Reuse only the
+  descriptions the rep selects. Saving a new catalog product requires
+  Manage Pricing and identifies the book and estimate type.
+- Apply customer and crew visibility independently. Hidden substrate
+  details still contribute to the price. An explicitly displayed
+  substrate price precedes discounts and tax. Retain the crew version
+  of the scope when the wording differs.
+- Stage a line's private, customer and crew files until Confirm. Staff
+  sharing sends a database notification only to people with current
+  access. Copying a customer link requires a current successful delivery.
+  Preview and work order links require staff access.
+- Make draft deletion recoverable. Recheck the draft and permissions on
+  confirmation. Restoration does not revive an old customer link. Preserve
+  signed and accounting-linked records. Use the existing sold-project
+  process for invoicing and deposits.
+- Keep the agreement wording, consent and signature controls. The blank
+  signature and date lines in preview and PDF are for printing.
+
 ## Future decisions already constrained by the brief
 
 - New estimates have one base scope and any number of selectable extras.

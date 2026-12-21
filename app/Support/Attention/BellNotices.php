@@ -4,12 +4,14 @@ namespace App\Support\Attention;
 
 use App\Enums\Permission;
 use App\Models\AttentionItem;
+use App\Models\Estimate;
 use App\Models\Lead;
 use App\Models\Project;
 use App\Models\User;
 use App\Notifications\AppointmentBooked;
 use App\Notifications\AppointmentChanged;
 use App\Notifications\AttentionNotice;
+use App\Notifications\EstimateShared;
 use App\Notifications\ProjectNotice;
 use App\Support\Projects\JobJourneyStep;
 use Illuminate\Database\Eloquent\Builder;
@@ -36,6 +38,10 @@ final class BellNotices
         $leadIds = $appointments->mapWithKeys(fn (DatabaseNotification $notice): array => [$notice->id => self::leadId($notice)]);
         $leads = $leadIds->isEmpty() ? collect() : Lead::query()->visibleTo($user)->whereKey($leadIds->all())->pluck('id')->flip();
         $items = self::attentionItems($user, $notices->where('type', AttentionNotice::class));
+        $estimateIds = $notices->where('type', EstimateShared::class)->pluck('data.estimate_id')->filter();
+        $estimates = $estimateIds->isEmpty() ? collect() : Estimate::query()->whereKey($estimateIds->all())
+            ->whereNull('archived_at')->whereIn('lead_id', Lead::query()->visibleTo($user)->select('id'))
+            ->get()->keyBy('id');
 
         $rows = [];
         foreach ($notices as $notice) {
@@ -47,6 +53,11 @@ final class BellNotices
                     $row = self::handoff($user, $job);
                 } elseif ($job !== null && ($data['kind'] !== ProjectNotice::HANDOFF_REMINDER || $user->can('completeHandoff', $job))) {
                     $row = ['message' => $data['message'], 'url' => $data['url']];
+                }
+            } elseif ($notice->type === EstimateShared::class) {
+                $estimate = $estimates->get($data['estimate_id']);
+                if ($estimate !== null) {
+                    $row = ['message' => $data['message'], 'url' => route('leads.estimate', [$estimate->lead_id, $estimate])];
                 }
             } elseif ($notice->type === AttentionNotice::class) {
                 $item = isset($data['attention_item_id'])

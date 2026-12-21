@@ -54,7 +54,11 @@ class EstimateTemplate extends Model
         $surfaces = array_merge(...array_column($areas, 'surfaces'));
         $this->lockEntries(AreaTemplate::query(), array_column($areas, 'area_template_id'));
         $this->lockEntries(ProductionRate::query(), array_column($surfaces, 'production_rate_id'));
-        $this->lockEntries(PaintProduct::query(), array_column($surfaces, 'paint_product_id'));
+        $additional = array_merge(...array_column($surfaces, 'additional_products'));
+        $this->lockEntries(PaintProduct::query(), [
+            ...array_column($surfaces, 'paint_product_id'),
+            ...array_column($additional, 'paint_product_id'),
+        ]);
 
         return $this->lockEntries(LineItemTemplate::query(), array_column($this->scope['items'], 'line_item_template_id'));
     }

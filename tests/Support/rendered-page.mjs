@@ -39,7 +39,7 @@ async function check(frame, scenario, fixtures) {
     await doc.fonts.ready
     assert(win.Livewire && win.Flux, 'missing page scripts')
     assert(doc.documentElement.scrollWidth <= Number(frame.width), 'page overflow')
-    if (['crew', 'activity', 'estimate', 'room', 'quantity', 'swap', 'customer', 'create', 'send', 'media', 'template', 'preview'].includes(scenario)) {
+    if (['crew', 'activity', 'estimate', 'room', 'quantity', 'swap', 'customer', 'create', 'send', 'media', 'template', 'preview', 'staff', 'line', 'products'].includes(scenario)) {
         win.requestAnimationFrame = callback => win.setTimeout(() => callback(win.performance.now()), 16)
     }
     if (scenario === 'activity') {
@@ -75,7 +75,7 @@ async function check(frame, scenario, fixtures) {
         await until(() => control('editing-crew_note')?.contains(doc.activeElement), 'inline crew editor did not focus')
         return
     }
-    if (['estimate', 'room', 'quantity', 'swap', 'customer', 'create', 'send', 'media', 'template', 'preview'].includes(scenario)) {
+    if (['estimate', 'room', 'quantity', 'swap', 'customer', 'create', 'send', 'media', 'template', 'preview', 'staff', 'line', 'products'].includes(scenario)) {
         win.fetch = async (_, options) => {
             const component = JSON.parse(options.body).components[0]
             const action = component.updates.estimateType === 'residential_interior' ? { method: 'interior' } : component.calls[0]
@@ -83,7 +83,50 @@ async function check(frame, scenario, fixtures) {
             assert(Object.hasOwn(fixtures, key), 'unexpected estimate action')
             return win.Response.json(fixtures[key])
         }
-        if (scenario === 'create') {
+        if (scenario === 'products') {
+            find('[data-test^="open-area-"]').click()
+            const edit = () => find('button[wire\\:click="editRoomSurface(0)"]')
+            await until(() => visible(edit()), 'surface missing')
+            edit().click()
+            await until(() => visible(control('surface-add-product')), 'product action unavailable')
+            control('surface-add-product').click()
+            const search = control('surface-product-search')
+            await until(() => doc.activeElement === search, 'search did not focus')
+            search.value = 'enamel'
+            search.dispatchEvent(new win.Event('input', { bubbles: true }))
+            const matches = () => [...control('surface-product-picker').querySelectorAll('.quote-choice')].filter(visible)
+            await until(() => matches().length === 1 && matches()[0].innerText === 'Trim Enamel', 'search did not filter')
+            matches()[0].click()
+            await until(() => visible(control('surface-product-1')), 'missing additional paint')
+            const fields = find('.substrate-fields')
+            assert(fields.scrollWidth <= fields.clientWidth, 'horizontal scrolling in products')
+            control('surface-advanced').click()
+            assert(control('surface-override').disabled, 'rep can edit hourly rate')
+            control('surface-hide_from_customer').click()
+            await until(() => control('surface-show_price').disabled, 'hidden work can show prices')
+        } else if (scenario === 'staff') {
+            control('action-list').click()
+            await until(() => visible(control('share-with-staff')), 'missing share action')
+            control('share-with-staff').click()
+            await until(() => visible(control('staff-share')), 'staff dialog missing')
+            assert(control('share-submit').disabled, 'can submit empty staff selection')
+            control('staff-share').querySelector('label').click()
+            await until(() => !control('share-submit').disabled, 'staff member not selectable')
+        } else if (scenario === 'line') {
+            control('add-work').click()
+            await until(() => visible(control('add-line-item')), 'missing line item')
+            control('add-line-item').click()
+            await until(() => visible(control('line-item-template')), 'missing line templates')
+            control('line-item-template').querySelector('button').click()
+            await until(() => visible(control('line-item-name')), 'missing new line form')
+            control('line-item-notes').click()
+            await until(() => find('#line-item-notes [contenteditable]') === doc.activeElement, 'crew note did not focus')
+            control('line-item-media').click()
+            await until(() => visible(control('estimate-upload')), 'missing line upload')
+            const editor = control('line-item-name').closest('dialog')
+            await until(() => win.getComputedStyle(editor).opacity === '0', 'line editor still visible under upload')
+            assert(control('estimate-upload').closest('dialog').open && editor.open, 'draft did not stay mounted')
+        } else if (scenario === 'create') {
             control('start-estimate').click()
             await until(() => visible(control('estimate-type')), 'estimate type missing')
             const choices = control('estimate-type').querySelectorAll('button')
@@ -267,6 +310,7 @@ async function check(frame, scenario, fixtures) {
             assert(visible(control('items-optional')) && control('preview-total').innerText === '$1,009.00', 'incorrect base price')
             control('items-optional').querySelector('button').click()
             await until(() => control('preview-total').innerText === '$1,299.00', 'preview total not updated')
+            assert(control('agreement-lines').innerText.includes('$1,299.00'), 'agreement total did not update')
             assert(visible(control('items-added')), 'missing added work')
             control('items-added').querySelector('button').click()
             await until(() => control('preview-total').innerText === '$1,009.00', 'removing did not restore price')

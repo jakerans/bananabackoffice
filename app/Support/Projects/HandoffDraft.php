@@ -49,7 +49,8 @@ class HandoffDraft
 
         foreach ($details['areas'] ?? [] as $index => $name) {
             $area = $areas?->get($index);
-            $lines[] = $details['area_work'][$index] ?? ($area?->name === $name ? $area->includedWork() : $name);
+            $signed = $details['area_work'][$index] ?? ($area?->name === $name ? $area->includedWork() : $name);
+            $lines[] = $workOrder ? ($details['crew_area_work'][$index] ?? $signed) : $signed;
         }
 
         foreach ($details['line_items'] ?? [] as $item) {

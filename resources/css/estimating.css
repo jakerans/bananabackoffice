@@ -135,6 +135,28 @@
 .quote-confirmation form > div:last-child { border-top: 1px solid #e2e5ea; padding: 14px 16px; margin-inline: -16px; justify-content: space-between; }
 .quote-confirmation:has([data-test="confirm-apply-estimate-template"]) form > .pe-9 [data-flux-subheading] { background: #fdf1ee; color: #9e311c; padding: 16px; border-radius: 4px; margin-right: -36px; }
 .quote-dialog.quote-send { margin: auto; width: min(800px, calc(100% - 32px)); border-radius: 16px; }
+.quote-dialog.quote-share { max-width: 728px; }
+.quote-share .quote-choice { min-height: 76px; }
+.quote-share .quote-choice:has(:checked) { background: var(--quote-blue); color: white; }
+.quote-share .substrate-confirm:disabled { cursor: not-allowed; background: #dce1e9; color: #667388; border-color: transparent; }
+.quote-share .quote-content:has(.quote-choices) { padding-bottom: 16px; }
+.estimate-action-menu { min-width: 200px; font: 14px/1.4 var(--quote-font); color: var(--quote-ink); }
+.estimate-action-menu [data-flux-menu-item] { min-height: 36px; font-weight: 400; }
+.estimate-action-menu [data-flux-menu-item]:not([data-test="delete-estimate"]) { color: var(--quote-ink); }
+.estimate-action-menu [data-flux-menu-item] svg { color: inherit; }
+.estimate-action-menu [data-flux-menu-separator] { margin-block: 10px; }
+.estimate-action-menu [data-test="delete-estimate"] { color: #c92318; }
+.quote-preview [data-test="agreement-wording"] { background: white; }
+:is(.quote-preview, .quote-agreement) [data-test="agreement-toc"] {
+    border-radius: 6px; background: var(--quote-backdrop); border-color: var(--quote-border);
+}
+.quote-agreement > :is(section, article, [data-test="agree-at-top"]) {
+    background: white; border-color: var(--quote-border); border-radius: 8px; color: var(--quote-ink);
+}
+.quote-agreement :is([data-test="agree-and-sign"], [data-test="sign-agreement"]) {
+    background: var(--color-banana); color: #131a28; border-radius: 4px; box-shadow: none;
+}
+.quote-agreement :is([data-test="agree-and-sign"], [data-test="sign-agreement"]):hover { background: #ffe352; }
 .quote-send .quote-footer { padding-block: 12px; }
 .quote-send .estimate-editor { border: none; border-top: 1px solid #e4e7ec; border-radius: 0 0 12px 12px; }
 .quote-email-preview { position: fixed; margin: 0; padding: 0; width: 100vw; min-width: 0; max-width: none; height: 100dvh; max-height: none; border-radius: 0; }
@@ -211,11 +233,7 @@
 }
 .quote-customer [data-test="sign-agreement"] {
     width: 100%;
-    color: white;
-    background: var(--quote-blue);
-    border-radius: 4px;
 }
-.quote-customer [data-test="sign-agreement"]:hover { background: #0058d2; }
 .recipient-sections { display: none; }
 .quote-recipient { min-height: 100dvh; background: var(--quote-backdrop); }
 .quote-recipient #estimate-terms { background: white; border-radius: 8px; }
@@ -228,4 +246,10 @@
     .recipient-sections a:hover { background: var(--quote-pale); }
     .recipient-sections a[aria-current] { color: var(--quote-ink); font-weight: 600; }
     .quote-recipient .preview-content { margin-inline: calc(50% - 390px) 0; padding-top: 16px; }
+}
+
+/* Keep the line draft open for focus restoration behind the file picker. */
+.quote-workspace:has(dialog[data-modal="estimate-media"][open]) dialog[data-modal="estimate-line-item"],
+.quote-workspace:has(dialog[data-modal="estimate-media"][open]) dialog[data-modal="estimate-line-item"]::backdrop {
+    opacity: 0;
 }

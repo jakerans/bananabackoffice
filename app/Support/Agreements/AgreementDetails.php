@@ -3,7 +3,6 @@
 namespace App\Support\Agreements;
 
 use App\Models\Estimate;
-use App\Models\EstimateArea;
 use App\Models\EstimateLineItem;
 use App\Models\EstimateOption;
 use App\Models\Lead;
@@ -25,7 +24,7 @@ class AgreementDetails
     public function __construct(private EstimatePricing $estimatePricing) {}
 
     /**
-     * @return array{customer: string|null, property: string|null, location: string, estimate_type: string, scope: array<string, string>, option: array{name: string, description: string|null}, areas: list<string>, area_work: list<string>, line_items: list<array{name: string, description: string|null, hidden_on_work_order?: bool}>, discounts: list<array{name: string, cents: int}>, tax_cents: int, total_cents: int, price_before_tax_cents: int, deposit_percent: int|null, deposit_cents: int}
+     * @return array{customer: string|null, property: string|null, location: string, estimate_type: string, scope: array<string, string>, option: array{name: string, description: string|null}, areas: list<string>, area_work: list<string>, crew_area_work?: list<string>, line_items: list<array{name: string, description: string|null, hidden_on_work_order?: bool}>, discounts: list<array{name: string, cents: int}>, tax_cents: int, total_cents: int, price_before_tax_cents: int, deposit_percent: int|null, deposit_cents: int}
      */
     public function for(Lead $lead, Estimate $estimate, EstimateOption $option, ?string $property): array
     {
@@ -33,6 +32,14 @@ class AgreementDetails
         $priceCents = $priced->subtotalCents - $priced->discountCents;
         $depositCents = $estimate->depositCentsOn($priceCents);
         $areas = $option->includedAreas();
+        $work = [];
+        $crewWork = [];
+        foreach ($option->areas->values() as $index => $area) {
+            if ($areas->contains($area)) {
+                $work[] = $area->includedWork(forHomeowner: true, priced: $priced->areas[$index]);
+                $crewWork[] = $area->crewAgreementWork($priced->areas[$index]);
+            }
+        }
 
         return [
             'customer' => $lead->displayName(),
@@ -42,11 +49,12 @@ class AgreementDetails
             'scope' => $estimate->presentationScope(),
             'option' => ['name' => $option->name, 'description' => EstimateText::nullablePlain($option->description)],
             'areas' => array_values($areas->pluck('name')->all()),
-            'area_work' => array_values($areas->map(fn (EstimateArea $area): string => $area->includedWork(forHomeowner: true))->all()),
+            'area_work' => $work,
+            ...($crewWork !== $work ? ['crew_area_work' => $crewWork] : []),
             'line_items' => array_values($option->lineItems->filter(fn (EstimateLineItem $item, int $index): bool => $priced->lineItems[$index]->isCounted)
                 ->map(fn (EstimateLineItem $item): array => [
                     'name' => $item->name,
-                    'description' => EstimateText::nullablePlain($item->description),
+                    'description' => EstimateText::nullablePlain($item->homeownerDescription()),
                     ...($item->hidden_on_work_order ? ['hidden_on_work_order' => true] : []),
                 ])->all()),
             'discounts' => array_values(array_map(

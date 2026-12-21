@@ -12,10 +12,12 @@ use App\Actions\Estimates\SaveEstimateLineItem;
 use App\Actions\Estimates\SaveEstimateOption;
 use App\Actions\Estimates\SaveEstimateSurface;
 use App\Actions\Estimates\SaveHomeownerPresentation;
+use App\Actions\Pricing\SavePaintProduct;
 use App\Actions\QuickBooks\SyncEstimateToQuickBooks;
 use App\Enums\AreaShape;
 use App\Enums\EstimateType;
 use App\Enums\LineItemPricing;
+use App\Enums\Permission;
 use App\Enums\ProposalResult;
 use App\Enums\RateCalculation;
 use App\Enums\RateMeasure;
@@ -29,6 +31,7 @@ use App\Models\EstimateSurface;
 use App\Models\Lead;
 use App\Models\LineItemTemplate;
 use App\Models\PaintProduct;
+use App\Models\PriceBook;
 use App\Models\ProductionRate;
 use App\Models\RateCategory;
 use App\Models\TaxRate;
@@ -42,6 +45,7 @@ use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
@@ -53,9 +57,11 @@ use Livewire\Component;
 return new #[Title('Estimate')] class extends Component {
     use \App\Livewire\Concerns\ComposesEstimate;
     use \App\Livewire\Concerns\EditsEstimateCalculations;
+    use \App\Livewire\Concerns\ManagesEstimateDraft;
     use \App\Livewire\Concerns\ManagesEstimateMedia;
     use \App\Livewire\Concerns\ManagesEstimateTemplates;
     use \App\Livewire\Concerns\PreparesEstimateWorkOrder;
+    use \App\Livewire\Concerns\SharesEstimate;
     use \App\Livewire\Concerns\StagesEstimateArea;
     use \App\Livewire\Concerns\StartsFromEstimateTemplate;
     use \App\Livewire\Concerns\SwapsEstimateProducts;
@@ -64,6 +70,9 @@ return new #[Title('Estimate')] class extends Component {
     public string $tab = 'estimate';
 
     public bool $bySubstrate = false;
+
+    /** @var array<string, string> */
+    public array $customPaint = [];
 
     #[Locked]
     public bool $addingOption = false;
@@ -78,7 +87,7 @@ return new #[Title('Estimate')] class extends Component {
 
     private const array NO_SURFACE = ['id' => null, 'area_id' => null, 'category_id' => '', 'production_rate_id' => '', 'coats' => '1', 'quantity' => '', 'paint_product_id' => '', 'prep_hours' => '', 'also_area_ids' => []];
 
-    private const array NO_LINE_ITEM = ['id' => null, 'line_item_template_id' => '', 'name' => '', 'description' => '', 'pricing' => 'hours', 'hours' => '', 'price' => '', 'hourly_rate' => '', 'quantity' => '', 'hours_each' => '', 'price_each' => '', 'is_closet' => false, 'hidden_on_work_order' => false];
+    private const array NO_LINE_ITEM = ['id' => null, 'line_item_template_id' => '', 'name' => '', 'description' => '', 'client_note' => '', 'crew_note' => '', 'pricing' => 'hours', 'hours' => '', 'price' => '', 'hourly_rate' => '', 'quantity' => '', 'hours_each' => '', 'price_each' => '', 'is_closet' => false, 'hidden_on_work_order' => false];
 
     #[Locked]
     public int $leadId;
@@ -273,6 +282,34 @@ return new #[Title('Estimate')] class extends Component {
         $id = (int) ($this->surfaceForm['production_rate_id'] ?? 0);
 
         return $id === 0 ? null : ProductionRate::query()->where('price_book_id', $this->estimate->price_book_id)->find($id);
+    }
+
+    public function createSurfaceProduct(SavePaintProduct $save, ?int $index = null): void
+    {
+        $this->authorize(Permission::ManagePricing);
+        $this->authorize('update', $this->estimate);
+        $this->asForm('customPaint', function () use ($save, $index): void {
+            DB::transaction(function () use ($save, $index): void {
+                $estimate = Estimate::query()->lockForUpdate()->findOrFail($this->estimate->id);
+                $this->authorize('update', $estimate);
+                $book = PriceBook::forLocation($estimate->location);
+                abort_unless($book && $book->id === $estimate->price_book_id, 403);
+                $paint = $save->handle($book, null, [
+                    'name' => $this->customPaint['name'] ?? '',
+                    'price' => $this->customPaint['price'] ?? '',
+                    'coverage_area' => $this->customPaint['coverage_area'] ?? null,
+                    'coverage_length' => $this->customPaint['coverage_length'] ?? null,
+                    'coverage_each' => $this->customPaint['coverage_each'] ?? null,
+                    'unit_label' => 'gal',
+                    'estimate_types' => [$estimate->estimate_type->value],
+                    'is_active' => true,
+                ], $this->user());
+                unset($this->paints);
+                $this->chooseSurfaceProduct($paint->id, $index);
+            });
+        });
+        $this->reset('customPaint');
+        $this->dispatch('surface-product-created');
     }
 
     /**
@@ -495,6 +532,7 @@ return new #[Title('Estimate')] class extends Component {
             'paint_product_id' => (string) $surface->paint_product_id,
             'prep_hours' => (string) Decimal::plain($surface->prep_hours),
             'details' => $surface->editorDetails(),
+            ...$surface->editorSettings(),
         ];
         Flux::modal('estimate-surface')->show();
     }
@@ -587,6 +625,7 @@ return new #[Title('Estimate')] class extends Component {
 
     public function newLineItem(bool $optional = false): void
     {
+        $this->beginLineItem();
         Flux::modal('estimate-add-item')->close();
         $this->addingOption = $optional;
         $this->resetValidation();
@@ -598,12 +637,15 @@ return new #[Title('Estimate')] class extends Component {
     {
         $this->addingOption = false;
         $item = $this->lineItem($itemId);
+        $this->beginLineItem($item);
         $this->resetValidation();
         $this->lineItemForm = [
             'id' => $item->id,
             'line_item_template_id' => (string) $item->line_item_template_id,
             'name' => $item->name,
             'description' => (string) $item->description,
+            'client_note' => (string) $item->client_note,
+            'crew_note' => (string) $item->crew_note,
             'pricing' => $item->pricing->value,
             'hours' => (string) Decimal::plain($item->hours),
             'price' => $item->price_cents === null ? '' : number_format($item->price_cents / 100, 2, '.', ''),
@@ -650,11 +692,21 @@ return new #[Title('Estimate')] class extends Component {
 
     public function saveLineItem(SaveEstimateLineItem $saveEstimateLineItem): void
     {
-        $item = $this->lineItemForm['id'] === null ? null : $this->lineItem((int) $this->lineItemForm['id']);
+        $this->authorizeLineItem();
+        $item = $this->lineContext['item'] === null ? null : $this->lineItem($this->lineContext['item']);
         $this->lineItemForm['scope_status'] = $this->addingOption ? 'optional' : 'included';
-        $this->asForm('lineItemForm', fn () => $saveEstimateLineItem->handle($this->estimate, $this->option, $item, $this->lineItemForm, $this->user()));
+        $this->asForm('lineItemForm', fn () => $saveEstimateLineItem->handle(
+            $this->estimate, $this->option, $item, $this->lineItemForm, $this->user(), $this->lineContext['version'], $this->lineMedia,
+        ));
+        $this->cancelLineItem();
         $this->changed();
         Flux::modal('estimate-line-item')->close();
+    }
+
+    public function cancelLineItem(): void
+    {
+        $this->reset('lineContext', 'lineMedia', 'lineItemForm');
+        $this->resetValidation('lineItemForm.*');
     }
 
     /*
@@ -887,7 +939,20 @@ return new #[Title('Estimate')] class extends Component {
     }
 }; ?>
 
-<div x-data="{ showTotal: true, details: window.matchMedia('(min-width: 80rem)').matches }" class="quote-workspace min-w-0 [overflow-wrap:anywhere]" data-test="estimate-page">
+<div x-data="{
+    showTotal: true, details: window.matchMedia('(min-width: 80rem)').matches, manualLink: '',
+    async copyDocument(url) {
+        if (url) {
+            try {
+                await navigator.clipboard.writeText(url)
+                $flux.toast({ text: @js(__('Link copied.')), variant: 'success' })
+                return
+            } catch {}
+        }
+        this.manualLink = url || ''
+        $flux.modal('estimate-copy').show()
+    }
+}" class="quote-workspace min-w-0 [overflow-wrap:anywhere]" data-test="estimate-page">
     @php
         $estimate = $this->estimate;
         $priced = $this->priced;
@@ -931,23 +996,7 @@ return new #[Title('Estimate')] class extends Component {
                 @else
                     <flux:button size="sm" :href="$preview" wire:navigate data-test="present">{{ __('Preview/Accept') }}</flux:button>
                 @endif
-                @if ($editable)
-                    <flux:dropdown position="bottom" align="end">
-                        <flux:button size="sm" icon="chevron-down" :aria-label="__('Estimate actions')" data-test="action-list" />
-                        <flux:menu>
-                            @if ($this->options->count() === 1)
-                                <flux:menu.item icon="eye" :href="$preview" wire:navigate data-test="menu-preview">{{ __('Preview/Accept') }}</flux:menu.item>
-                            @endif
-                            <flux:menu.item icon="pencil-square" wire:click="editOption">{{ __('Estimate name and description') }}</flux:menu.item>
-                            <flux:menu.item wire:click="editPresentation">{{ __('Prepare presentation') }}</flux:menu.item>
-                            <flux:menu.separator />
-                            <flux:menu.item icon="document-duplicate" wire:click="openSaveEstimateTemplate" data-test="template-action">{{ __('Save as Template') }}</flux:menu.item>
-                            <flux:menu.item wire:click="openReprice" data-test="reprice">{{ __('Reprice with today\'s prices') }}</flux:menu.item>
-                            <flux:menu.separator />
-                            <flux:menu.item icon="cog-6-tooth" wire:click="openEstimateSettings">{{ __('Settings') }}</flux:menu.item>
-                        </flux:menu>
-                    </flux:dropdown>
-                @endif
+                @include('partials.estimate-actions')
             </div>
         </div>
     </header>
@@ -1062,9 +1111,31 @@ return new #[Title('Estimate')] class extends Component {
     </div>
     @include('partials.estimate-settings')
     @if ($editable)
+        @include('partials.estimate-sharing')
         @include('partials.estimate-send')
         @include('partials.estimate-media-dialogs')
         @include('partials.estimate-template-dialogs')
+        @php($draftAction = $draftReview['action'] ?? 'duplicate')
+        <x-confirmation-modal :estimate-dialog="true"
+            name="estimate-draft-action"
+            :title="match ($draftAction) {
+                'archive' => __('Archive estimate #:id?', ['id' => $estimate->id]),
+                'delete' => __('Delete estimate #:id?', ['id' => $estimate->id]),
+                default => __('Duplicate estimate #:id?', ['id' => $estimate->id]),
+            }"
+            :description="$draftAction === 'duplicate'
+                ? __('Create a draft for this lead with the current work, options and prices. Notes, files, delivery history and QuickBooks links stay with the original. Check tax on the new draft.')
+                : __('This draft will leave the active list and customer links will stop working. You can restore it under Archived and deleted drafts on the lead.')"
+            action="confirmDraftAction"
+            :confirm-label="match ($draftAction) {
+                'archive' => __('Archive'),
+                'delete' => __('Delete'),
+                default => __('Duplicate'),
+            }"
+            :confirm-variant="$draftAction === 'delete' ? 'danger' : 'primary'"
+            confirm-test="confirm-draft-action"
+            error="draftAction"
+        />
         <flux:modal name="homeowner-presentation" class="w-full max-w-xl">
             <form wire:submit="savePresentation" class="flex flex-col gap-5">
                 <div>

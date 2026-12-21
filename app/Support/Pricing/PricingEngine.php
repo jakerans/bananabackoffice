@@ -147,8 +147,15 @@ class PricingEngine
 
         $hours = (float) ceil($this->hours($rate->measure, $rate->calculation, $amount, $value));
         $prepHours = (float) ($surface->prepHours ?? $rate->prepHours ?? 0);
-        $gallons = $this->gallons($surface->paint, $rate->measure, $amount, $coats);
-        $materialsCents = $surface->paint === null ? 0 : (int) ceil($gallons * ($surface->paint->priceCents / 100)) * 100;
+        $products = [];
+        foreach (array_filter([$surface->paint, ...$surface->additionalPaints]) as $paint) {
+            $gallons = $this->gallons($paint, $rate->measure, $amount, $coats);
+            $products[] = [
+                'paint' => $paint,
+                'gallons' => $gallons,
+                'cents' => (int) ceil($gallons * ($paint->priceCents / 100)) * 100,
+            ];
+        }
 
         return new PricedSurface(
             input: $surface,
@@ -158,8 +165,9 @@ class PricingEngine
             hours: $hours,
             prepHours: $prepHours,
             workCents: (int) round(($hours + $prepHours) * $hourlyRate),
-            gallons: $gallons,
-            materialsCents: $materialsCents,
+            gallons: array_sum(array_column($products, 'gallons')),
+            materialsCents: array_sum(array_column($products, 'cents')),
+            products: $products,
             isCounted: $areaCounts && ! $surface->isOptional && ! $surface->isArchived,
         );
     }

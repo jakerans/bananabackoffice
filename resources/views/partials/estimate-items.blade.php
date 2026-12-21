@@ -41,6 +41,11 @@
                     @if ($summary)
                         <span class="mt-1 block text-[15px] leading-[1.45] text-slate-600">{{ $summary }}</span>
                     @endif
+                    @foreach ($row['surfaces'] as $surfaceEntry)
+                        @if (filled($description = $surfaceEntry['part']->viewDescription($bySubstrate)))
+                            <span class="estimate-prose block max-w-[65ch] text-[15px] leading-[1.45] text-slate-600">{{ \App\Support\Pricing\EstimateText::html($description, links: false) }}</span>
+                        @endif
+                    @endforeach
                     @if (! ($part instanceof EstimateSurface) && filled($part->description))
                         <span class="estimate-prose block max-w-[65ch] text-[15px] leading-[1.45] text-slate-600">{{ \App\Support\Pricing\EstimateText::html($part->description, links: false) }}</span>
                     @endif
@@ -69,7 +74,7 @@
                                         {{ $rate->name }}
                                         @if ($rate->usesCoats) · {{ trans_choice(':count coat|:count coats', $surface->coats) }} @endif
                                         @if ($surface->quantity) · {{ __('Qty :qty', ['qty' => Decimal::plain($surface->quantity)]) }} @endif
-                                        @if ($surface->paint) · {{ data_get($surface->paint, 'name') }} @endif
+                                        @foreach ($surface->productRows() as $product) · {{ $product['paint']['name'] }} @endforeach
                                         · {{ $figure->hours + $figure->prepHours }} {{ __('hr') }}
                                     </div>
                                 </div>

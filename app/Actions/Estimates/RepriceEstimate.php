@@ -59,13 +59,25 @@ class RepriceEstimate
             $rates = ProductionRate::query()->where('price_book_id', $book->id)->get();
             $paints = PaintProduct::query()->where('price_book_id', $book->id)->get();
 
-            $surfaces = EstimateSurface::query()->whereHas('area.option', fn ($query) => $query->where('estimate_id', $estimate->id))->with(['productionRate', 'paintProduct'])->get();
+            $surfaces = EstimateSurface::query()->whereHas('area.option', fn ($query) => $query->where('estimate_id', $estimate->id))->with('productionRate')->get();
 
+            $originalIds = $surfaces->flatMap(fn (EstimateSurface $surface): array => array_column($surface->productRows(), 'paint_product_id'));
+            $originals = PaintProduct::query()->whereKey($originalIds->filter()->unique()->all())->get()->keyBy('id');
             foreach ($surfaces as $surface) {
                 $rate = $this->match($rates, $surface->productionRate, $surface->rate['name']);
-                $paint = $surface->paint === null ? null : $this->match($paints, $surface->paintProduct, (string) data_get($surface->paint, 'name'));
+                $rows = $surface->productRows();
+                foreach ($rows as $index => $row) {
+                    $paint = $this->match($paints, $originals->get($row['paint_product_id']), $row['paint']['name']);
+                    if ($paint === null) {
+                        $kept++;
 
-                if ($rate === null || ($surface->paint !== null && $paint === null)) {
+                        continue 2;
+                    }
+                    $rows[$index]['paint_product_id'] = $paint->id;
+                    $rows[$index]['paint'] = PaintSnapshot::fromPaintProduct($paint)->toArray();
+                }
+
+                if ($rate === null) {
                     $kept++;
 
                     continue;
@@ -74,9 +86,8 @@ class RepriceEstimate
                 $snapshot = RateSnapshot::fromProductionRate($rate);
                 $attributes = [
                     'production_rate_id' => $rate->id,
-                    'rate' => $snapshot->toArray() + array_intersect_key($surface->rate, ['details' => true]),
-                    'paint_product_id' => $paint?->id,
-                    'paint' => $paint === null ? null : PaintSnapshot::fromPaintProduct($paint)->toArray(),
+                    'rate' => $snapshot->toArray() + array_intersect_key($surface->rate, array_flip(['details', 'visibility', 'custom_hourly_cents'])),
+                    ...EstimateSurface::productAttributes($rows),
                     'coats' => $snapshot->coatsFor($surface->coats),
                 ];
 

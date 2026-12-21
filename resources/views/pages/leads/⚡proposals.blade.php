@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Estimates\ManageEstimateDraft;
 use App\Actions\Estimates\StartEstimate;
 use App\Actions\Proposals\CorrectProposalResult;
 use App\Actions\Proposals\EditProposal;
@@ -58,6 +59,10 @@ return new class extends Component {
 
     /** Interior or Exterior, for a new estimate. */
     public string $estimateType = '';
+
+    /** @var array{id: int, revision: int, deleted: bool}|null */
+    #[Locked]
+    public ?array $restoreReview = null;
 
     /** The estimate the "mark presented" dialog is about. */
     #[Locked]
@@ -177,6 +182,35 @@ return new class extends Component {
     public function estimates(): Collection
     {
         return $this->lead->estimates()->with(['options', 'proposal'])->oldest('id')->get();
+    }
+
+    /** @return Collection<int, Estimate> */
+    #[Computed]
+    public function archivedDrafts(): Collection
+    {
+        $this->authorize('create', [Estimate::class, $this->lead]);
+
+        return Estimate::query()->whereBelongsTo($this->lead)->where('location_id', $this->lead->location_id)
+            ->whereNotNull('archived_at')->where('draft_revision', '>', 0)
+            ->latest('archived_at')->latest('id')->get();
+    }
+
+    public function openRestoreDraft(int $id): void
+    {
+        $draft = $this->archivedDrafts->findOrFail($id);
+        $this->restoreReview = ['id' => $draft->id, 'revision' => $draft->draft_revision, 'deleted' => $draft->draft_deleted];
+        Flux::modal('restore-estimate-draft')->show();
+    }
+
+    public function restoreDraft(ManageEstimateDraft $drafts): void
+    {
+        $review = $this->restoreReview;
+        abort_unless($review !== null, 409);
+        $drafts->restore($this->lead, $review['id'], $review['revision'], Auth::user());
+        $this->restoreReview = null;
+        unset($this->archivedDrafts, $this->estimates, $this->entries, $this->visitPresentations);
+        Flux::modal('restore-estimate-draft')->close();
+        Flux::toast(variant: 'success', text: __('Estimate #:id restored.', ['id' => $review['id']]));
     }
 
     /** @return Collection<int, Estimate> */
@@ -772,6 +806,35 @@ return new class extends Component {
                 </flux:modal>
             @endcan
         </div>
+
+        @can('create', [Estimate::class, $lead])
+            @if ($this->archivedDrafts->isNotEmpty())
+                <details data-test="archived-drafts" class="rounded-lg border border-zinc-200 px-3 py-2 text-sm">
+                    <summary class="cursor-pointer font-semibold">{{ __('Archived and deleted drafts') }} ({{ $this->archivedDrafts->count() }})</summary>
+                    <ul class="mt-2 divide-y divide-zinc-200">
+                        @foreach ($this->archivedDrafts as $draft)
+                            <li wire:key="archived-draft-{{ $draft->id }}" class="flex flex-wrap items-center justify-between gap-2 py-2">
+                                <span>{{ __(':type estimate #:id', ['type' => $draft->estimate_type->label(), 'id' => $draft->id]) }}
+                                    · {{ $draft->draft_deleted ? __('Deleted') : __('Archived') }}
+                                    <x-local-time :at="$draft->archived_at" />
+                                </span>
+                                <flux:button size="sm" wire:click="openRestoreDraft({{ $draft->id }})" data-test="restore-draft-{{ $draft->id }}">
+                                    {{ $draft->draft_deleted ? __('Restore') : __('Unarchive') }}
+                                </flux:button>
+                            </li>
+                        @endforeach
+                    </ul>
+                </details>
+                <x-confirmation-modal name="restore-estimate-draft"
+                    :title="__('Restore estimate #:id?', ['id' => $restoreReview['id'] ?? ''])"
+                    :description="__('The draft will appear on this lead again. Previous customer links will stay inactive.')"
+                    action="restoreDraft"
+                    :confirm-label="($restoreReview['deleted'] ?? false) ? __('Restore') : __('Unarchive')"
+                    confirm-variant="primary"
+                    confirm-test="confirm-restore-draft"
+                />
+            @endif
+        @endcan
 
         @if ($this->entries === [])
             <flux:text class="text-sm">{{ __('No estimates yet.') }}</flux:text>

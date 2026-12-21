@@ -5,13 +5,14 @@ namespace App\Support\Attachments;
 use App\Models\Attachment;
 use App\Models\Estimate;
 use App\Models\EstimateArea;
+use App\Models\EstimateLineItem;
 use App\Models\EstimateOption;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
 
 /**
- * Attach to the durable estimate, even if a room is later deleted. Its
+ * Attach to the durable estimate, even if a room or line is later deleted. Its
  * attachment kind records the scope key and the explicitly chosen audience.
  */
 final class EstimateMedia
@@ -29,7 +30,7 @@ final class EstimateMedia
         return 'upload-'.hash('sha256', $file->getFilename());
     }
 
-    public static function kind(EstimateOption|EstimateArea $part, string $audience): string
+    public static function kind(EstimateOption|EstimateArea|EstimateLineItem $part, string $audience): string
     {
         return ($part instanceof EstimateOption ? 'option:'.$part->id : $part->scopeKey()).':'.$audience;
     }
@@ -48,10 +49,10 @@ final class EstimateMedia
     }
 
     /** @return Builder<Attachment> */
-    public static function editor(EstimateOption $option, ?EstimateArea $area = null): Builder
+    public static function editor(EstimateOption $option, EstimateArea|EstimateLineItem|null $part = null): Builder
     {
         return self::query($option)->whereIn('kind', array_map(
-            fn (string $audience): string => self::kind($area ?? $option, $audience), array_keys(self::AUDIENCES)
+            fn (string $audience): string => self::kind($part ?? $option, $audience), array_keys(self::AUDIENCES)
         ));
     }
 
@@ -78,6 +79,14 @@ final class EstimateMedia
             }
             $kinds[] = self::kind($area, $audience);
             $kinds[] = self::kind($area, 'both');
+        }
+        $items = $audience === 'crew' ? $option->workOrderItems() : $option->lineItems;
+        foreach ($items as $item) {
+            if ($item->scope_status === 'archived' || ($option->closets_out && $item->is_closet)) {
+                continue;
+            }
+            $kinds[] = self::kind($item, $audience);
+            $kinds[] = self::kind($item, 'both');
         }
 
         return self::query($option)->whereIn('kind', $kinds)->get();

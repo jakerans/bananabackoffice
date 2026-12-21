@@ -11,7 +11,7 @@ use App\Support\Pricing\PricedEstimate;
  * Two views of the same included work. Use the pricing engine's inclusion
  * decisions so an omitted room never contributes materials or hours.
  *
- * @phpstan-type Row array{label: string, rate: ?string, product: ?string, gallons: float, hours: float, prep: float, coats: ?int, detail: ?string}
+ * @phpstan-type Row array{description?: ?string, label: string, rate: ?string, products: list<array{name: string, gallons: float}>, hours: float, prep: float, coats: ?int, detail: ?string}
  * @phpstan-type Card array{description?: ?string, title: string, dimensions: ?string, rows: list<Row>}
  */
 final readonly class EstimateWorkOrder
@@ -47,21 +47,24 @@ final readonly class EstimateWorkOrder
                 }
 
                 $hours += $surface->hours + $surface->prepHours;
-                $paint = $surface->input->paint;
-                if ($paint !== null && $surface->gallons > 0) {
-                    $products[$paint->name] = ($products[$paint->name] ?? 0) + $surface->gallons;
+                $paints = [];
+                foreach ($surface->products as $product) {
+                    $name = $product['paint']->name;
+                    $paints[] = ['name' => $name, 'gallons' => $product['gallons']];
+                    if ($product['gallons'] > 0) {
+                        $products[$name] = ($products[$name] ?? 0) + $product['gallons'];
+                    }
                 }
 
                 $rate = $surface->input->rate;
                 $measure = $rate->measure;
-                if ($measure !== RateMeasure::Count) {
+                if ($measure !== RateMeasure::Count && ! $surface->input->hideQuantityFromCrew) {
                     $measurements[$measure->value] = $surface->amount;
                 }
 
                 $details = [
-                    'detail' => self::quantity($surface->amount).' '.$rate->measure->unit(),
-                    'product' => $paint?->name,
-                    'gallons' => $surface->gallons,
+                    'detail' => $surface->input->hideQuantityFromCrew ? null : self::quantity($surface->amount).' '.$rate->measure->unit(),
+                    'products' => $paints,
                     'hours' => $surface->hours + $surface->prepHours,
                     'prep' => $surface->prepHours,
                     'coats' => $rate->usesCoats ? $surface->coats : null,
@@ -69,11 +72,16 @@ final readonly class EstimateWorkOrder
 
                 $rows[] = [
                     'label' => $rate->customerName(),
+                    'description' => $surface->input->areaDescription,
                     'rate' => $rate->customerName() === $rate->name ? null : $rate->name,
                     ...$details,
                 ];
                 $substrates[$rate->name] ??= ['title' => $rate->name, 'dimensions' => null, 'rows' => []];
-                $substrates[$rate->name]['rows'][] = ['label' => $room->name, 'rate' => null, ...$details];
+                $substrates[$rate->name]['rows'][] = [
+                    'label' => $room->name, 'rate' => null,
+                    'description' => $surface->input->substrateDescription,
+                    ...$details,
+                ];
             }
 
             // Several rates can cover the same wall. Count each measurement once per area.
@@ -101,8 +109,7 @@ final readonly class EstimateWorkOrder
             $areas[] = ['title' => $item->input->name, 'dimensions' => null, 'rows' => [[
                 'label' => $quantity === null ? __('Line item') : __('Quantity × :number', ['number' => $quantity]),
                 'rate' => null,
-                'product' => null,
-                'gallons' => 0.0,
+                'products' => [],
                 'hours' => $item->hours,
                 'prep' => 0.0,
                 'coats' => null,

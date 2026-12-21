@@ -9,8 +9,10 @@ No secrets or customer information belong here.
 
 Jacob extended the [PaintScout comparison](../decisions.md#paintscout-estimate-delivery-and-signing-2026-12-21)
 to formatted descriptions, attachments, sending and customer acceptance on
-`checkpoint-paintscout-estimating`. This pass adds room notes and work order
-visibility migrations. The prior
+`checkpoint-paintscout-estimating`. The latest pass covers
+[substrates and delivery](../decisions.md#paintscout-substrate-and-delivery-controls-2026-12-21)
+and adds migrations for line notes and recoverable drafts. Earlier work
+includes room notes and work order visibility. The prior
 migration archives pre-launch drafts and Pending estimates. It preserves
 settled records and signed agreements. Back up before migrating. A rollback
 could discard new choices or put archived work back into totals.
@@ -125,9 +127,37 @@ they hesitate. Then check these paths on desktop and tablet.
     changed price or scope blocks the entire batch. Archived work stays
     unchanged.
 
+14. Open an existing room and edit a door substrate. Toggle Show Formula.
+    Choose Materials, Add Product, search and select a second paint. Check
+    the coverage and both costs. Reorder, edit the colors and remove one.
+    Cancel and reopen. Repeat and confirm the room. Only pricing staff
+    can add a catalog product. Use a disposable local book to test that
+    separate save, which persists even when the room is canceled.
+15. Under Notes edit both descriptions and Crew Note. Under Advanced try
+    each visibility setting. Compare Area View, Substrate View, Preview
+    and Work Order. Check the customer and crew quantities separately.
+    Try the hourly override as a rep and as a manager. Save and reprice.
+16. Add a custom line. Select Notes and enter separate crew and client
+    text. Open Media and add a test PDF. Check audience, cancel and
+    reopen. Repeat with Confirm and inspect Work Order, Preview and the
+    fake email. A crew-only file must stay out of the customer copy.
+17. Open the arrow beside Send. Try Share with Staff with a local
+    test user. Verify the bell opens the estimate and retiring access
+    prevents opening it. Download both PDFs. Check pricing and options
+    on the customer copy and only included crew work on the other.
+18. Copy each link before and after a fake delivery. Check the customer
+    link in a guest session. Add an option and compare the total in the
+    header, Terms and consent form. Stop before accepting live work.
+    On drafts, invoice and deposit commands explain the next step.
+    On eligible sales, verify the Payments destination without posting.
+19. Duplicate a disposable draft. Check scope, price and that delivery,
+    attachments, notes and accounting records stayed behind. Test Cancel
+    and Escape, then Archive and restore from the lead. Repeat for Delete.
+    A previously delivered link must stay invalid after restore.
+
 ### Evidence and open checks
 
-The desktop review includes over 50 pairs of actual PaintScout v2 captures and
+The desktop review includes 67 pairs of actual PaintScout v2 captures and
 Chrome renders of Banana's Laravel test pages with recorded Livewire
 responses at 1440 × 1100. The first comparison uses an archived PaintScout
 test draft and an editable Banana estimate. The second uses a synthetic
@@ -167,10 +197,12 @@ up to 30 days. A changed version or successful resend invalidates them.
 First open in Activity can include an email scanner. A changed selection
 on a QuickBooks-connected quote requires the rep to confirm tax and resend.
 SMS, automated follow-ups and CompanyCam await providers and operating
-rules. The lead entry point, navigation, pricing permissions, agreement
-layout, template safeguards, line attachments, advanced
-substrate controls, multiple products per substrate and some actions in
-the Send menu still differ. Exact parity and unaided use remain unverified.
+rules. Remaining differences include the lead entry point, navigation,
+catalog and hourly-rate permissions, the separate line Materials table,
+the agreement wording, template safeguards, file limits, staff access and
+the sold-job requirement for billing. Exact parity and unaided use remain
+unverified. No new live messages or account changes were required for the
+latest review.
 
 ## Quality review — Phase 4
 

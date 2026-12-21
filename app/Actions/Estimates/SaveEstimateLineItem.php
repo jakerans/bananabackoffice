@@ -2,6 +2,8 @@
 
 namespace App\Actions\Estimates;
 
+use App\Actions\Audit\RecordAuditEvent;
+use App\Enums\AuditAction;
 use App\Enums\LineItemPricing;
 use App\Models\Estimate;
 use App\Models\EstimateLineItem;
@@ -24,23 +26,37 @@ use Illuminate\Validation\ValidationException;
  *
  * A line item priced by hours uses the estimate's hourly rate, or the
  * template's own. Only a manager gives it another (decision 204, question 4).
+ *
+ * @phpstan-import-type Draft from SaveEstimateMedia
  */
 class SaveEstimateLineItem
 {
-    public function __construct(private ChangeEstimate $changeEstimate) {}
+    public function __construct(
+        private ChangeEstimate $changeEstimate,
+        private SaveEstimateMedia $media,
+        private RecordAuditEvent $audit,
+    ) {}
 
     /**
-     * @param  array{scope_status?: string, line_item_template_id?: int|string|null, name?: string, description?: string|null, pricing?: string, hours?: string|null, price?: string|null, hourly_rate?: string|null, quantity?: string|null, hours_each?: string|null, price_each?: string|null, is_closet?: bool, hidden_on_work_order?: bool}  $input
+     * @param  array{scope_status?: string, line_item_template_id?: int|string|null, name?: string, description?: string|null, client_note?: string|null, crew_note?: string|null, pricing?: string, hours?: string|null, price?: string|null, hourly_rate?: string|null, quantity?: string|null, hours_each?: string|null, price_each?: string|null, is_closet?: bool, hidden_on_work_order?: bool}  $input
+     * @param  Draft|null  $media
      *
      * @throws AuthorizationException
      * @throws ValidationException
      */
-    public function handle(Estimate $estimate, EstimateOption $option, ?EstimateLineItem $item, array $input, User $actor): EstimateLineItem
+    public function handle(Estimate $estimate, EstimateOption $option, ?EstimateLineItem $item, array $input, User $actor, ?string $version = null, ?array $media = null): EstimateLineItem
     {
-        return $this->changeEstimate->handle($estimate, $actor, function (Estimate $estimate) use ($option, $item, $input, $actor): EstimateLineItem {
-            ChangeEstimate::ensureBelongs($estimate, $option);
-
-            if ($item !== null && $item->estimate_option_id !== $option->id) {
+        return $this->changeEstimate->handle($estimate, $actor, function (Estimate $estimate) use ($option, $item, $input, $actor, $version, $media): EstimateLineItem {
+            Gate::forUser($actor)->authorize('update', $estimate);
+            $option = $estimate->options()->whereKey($option->id)->lockForUpdate()->first() ?? throw new AuthorizationException;
+            $option->setRelation('estimate', $estimate);
+            if (($media !== null && $version === null) || ($version !== null && $version !== $option->scopeVersion())) {
+                throw ValidationException::withMessages(['attachment' => __('The estimate changed. Close this line item and reopen it to review the latest work.')]);
+            }
+            if ($item !== null) {
+                $item = $option->lineItems()->whereKey($item->id)->lockForUpdate()->first() ?? throw new AuthorizationException;
+            }
+            if ($item?->scope_status === 'archived') {
                 throw new AuthorizationException;
             }
 
@@ -51,6 +67,8 @@ class SaveEstimateLineItem
                     ->where(fn ($query) => $query->where(fn ($offered) => $offered->where('is_active', true)->orWhere('id', $item?->line_item_template_id)))],
                 'name' => ['required', 'string', 'max:200'],
                 'description' => EstimateText::rules(60000),
+                'client_note' => EstimateText::rules(5000),
+                'crew_note' => EstimateText::rules(500),
                 'pricing' => ['required', Rule::enum(LineItemPricing::class)],
                 'hours' => ['exclude_unless:pricing,hours', 'nullable', ...ChangeEstimate::MEASUREMENT_RULES],
                 'price' => ['exclude_unless:pricing,price', 'nullable', 'string', 'max:20'],
@@ -86,6 +104,11 @@ class SaveEstimateLineItem
             }
 
             $item ??= new EstimateLineItem;
+            foreach (['client_note', 'crew_note'] as $field) {
+                if (array_key_exists($field, $values)) {
+                    $attributes[$field] = EstimateText::optional($values[$field]);
+                }
+            }
             $item->forceFill($attributes + [
                 'scope_status' => $item->exists ? $item->scope_status : ($values['scope_status'] ?? 'included'),
                 'estimate_option_id' => $option->id,
@@ -97,6 +120,15 @@ class SaveEstimateLineItem
                 'hidden_on_work_order' => (bool) ($values['hidden_on_work_order'] ?? $item->hidden_on_work_order ?? false),
                 'sort_order' => $item->exists ? $item->sort_order : (int) EstimateLineItem::query()->where('estimate_option_id', $option->id)->max('sort_order') + 1,
             ])->save();
+
+            if ($media !== null) {
+                $this->media->apply($option, $item, $media, $actor);
+            }
+            if ($item->wasChanged(['client_note', 'crew_note']) || ($item->wasRecentlyCreated && (filled($item->client_note) || filled($item->crew_note)))) {
+                $this->audit->handle(AuditAction::LeadEstimateScopeChanged, $estimate->lead, actor: $actor,
+                    after: ['estimate' => $estimate->id, 'option' => $option->id, 'line_item' => $item->id,
+                        'client_note' => filled($item->client_note), 'crew_note' => filled($item->crew_note)], location: $estimate->location);
+            }
 
             return $item;
         });

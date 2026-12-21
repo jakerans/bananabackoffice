@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\AreaShape;
 use App\Support\Pricing\AreaInput;
 use App\Support\Pricing\EstimateText;
+use App\Support\Pricing\PricedArea;
 use App\Support\Pricing\SurfaceInput;
 use Database\Factories\EstimateAreaFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -51,11 +52,28 @@ class EstimateArea extends Model
     }
 
     /** The work as shown to the homeowner and kept with the signed agreement. */
-    public function includedWork(bool $forHomeowner = false): string
+    public function includedWork(bool $forHomeowner = false, ?PricedArea $priced = null): string
     {
-        $surfaces = $this->surfaces->filter->isIncluded()->map(fn (EstimateSurface $surface): string => $forHomeowner
-            ? $surface->homeownerLabel()
-            : $surface->withCoats($surface->rateSnapshot()->customerName()));
+        return $this->workDescription($forHomeowner, $priced, false);
+    }
+
+    /** A projection of the signed wording without prices and crew-hidden quantities. */
+    public function crewAgreementWork(?PricedArea $priced): string
+    {
+        return $this->workDescription(true, $priced, true);
+    }
+
+    private function workDescription(bool $forHomeowner, ?PricedArea $priced, bool $forCrew): string
+    {
+        $surfaces = $this->surfaces->filter->isIncluded()->map(function (EstimateSurface $surface, int $index) use ($forHomeowner, $priced, $forCrew): string {
+            $label = $forHomeowner
+                ? $surface->homeownerLabel($priced?->surfaces[$index] ?? null, $forCrew)
+                : $surface->withCoats($surface->rateSnapshot()->customerName());
+            $separate = $this->scope_status === 'included' && $surface->scope_status === 'added';
+            $description = $surface->viewDescription($separate, forCustomer: $forHomeowner);
+
+            return filled($description) ? $label."\n".EstimateText::plain($description) : $label;
+        })->filter(filled(...));
 
         $work = $surfaces->isEmpty() ? $this->name : $this->name.': '.$surfaces->implode(', ');
 

@@ -100,8 +100,23 @@ class SaveEstimateTemplate
                     throw ValidationException::withMessages(['template' => __('Replace the missing rate or product before saving this template.')]);
                 }
 
+                $details = [];
+                foreach (['area_description', 'substrate_description'] as $field) {
+                    if (in_array($surface->scopeKey().':'.$field, $descriptions, true) && filled($surface->rate['details'][$field] ?? null)) {
+                        $details[$field] = $surface->rate['details'][$field];
+                    }
+                }
+
                 $surfaces[] = $surface->only(['production_rate_id', 'paint_product_id', 'coats', 'quantity', 'prep_hours'])
-                    + ['scope_status' => $this->status($surface->scope_status)];
+                    + [
+                        'scope_status' => $this->status($surface->scope_status),
+                        'details' => $details,
+                        'visibility' => $surface->visibility(),
+                        'additional_products' => array_map(
+                            fn (array $row): array => ['paint_product_id' => $row['paint_product_id']],
+                            array_slice($surface->productRows(), 1),
+                        ),
+                    ];
             }
             $areas[] = $area->only(['area_template_id', 'name', 'shape', 'width', 'length', 'height', 'is_closet'])
                 + ['scope_status' => $this->status($area->scope_status), 'surfaces' => $surfaces,

@@ -168,6 +168,15 @@ test('the estimating workspace opens the optional item chooser and a homeowner c
     $this->flushHeaders();
     checkRenderedPage($this->chrome, 'estimate', $html, compact('chooseItem', 'newArea'));
 
+    checkRenderedPage($this->chrome, 'staff', $html, [
+        'openStaffShare' => renderedUpdate($this, $html, 'pages::leads.estimate', 'openStaffShare'),
+    ]);
+    $chooseItem = renderedUpdate($this, $html, 'pages::leads.estimate', 'chooseItem', [false]);
+    $newLineItem = sendLivewireAction(json_decode($chooseItem['components'][0]['snapshot'], true), 'newLineItem', [false])->assertOk()->json();
+    $openLineMedia = sendLivewireAction(json_decode($newLineItem['components'][0]['snapshot'], true), 'openLineMedia')->assertOk()->json();
+    $this->flushHeaders();
+    checkRenderedPage($this->chrome, 'line', $html, compact('chooseItem', 'newLineItem', 'openLineMedia'));
+
     checkRenderedPage($this->chrome, 'send', $html, [
         'openEstimateEmail' => renderedUpdate($this, $html, 'pages::leads.estimate', 'openEstimateEmail'),
     ]);
@@ -239,12 +248,13 @@ test('a rep can review the affected work and add another product swap on a table
     $lead = bookableLead($location, attributes: ['inquiry_name' => 'Backoffice Test 06']);
     bookAppointment($lead, $rep, $manager);
     $book = PriceBook::factory()->create();
-    ProductionRate::factory()->create(['price_book_id' => $book->id]);
+    $rate = ProductionRate::factory()->create(['price_book_id' => $book->id]);
     $estimate = app(StartEstimate::class)->handle($lead->refresh(), EstimateType::ResidentialInterior->value, $rep);
     $room = EstimateArea::factory()->for($estimate->options->sole(), 'option')->create(['name' => 'Bedroom', 'width' => '12', 'length' => '12']);
     foreach (['Interior Premium', 'Trim Enamel'] as $index => $name) {
         $paint = PaintProduct::factory()->create(['price_book_id' => $book->id, 'name' => $name]);
         EstimateSurface::factory()->for($room, 'area')->create([
+            'production_rate_id' => $rate->id,
             'paint_product_id' => $paint->id, 'paint' => PaintSnapshot::fromPaintProduct($paint->refresh())->toArray(),
             'scope_status' => $index === 0 ? 'included' : 'optional',
             'rate' => (new RateSnapshot($index === 0 ? 'Paint Walls' : 'Paint Trim', RateMeasure::WallArea, RateCalculation::UnitsPerHour, ['160', null, null, null], true, hourlyRateCents: 30000))->toArray(),
@@ -258,4 +268,10 @@ test('a rep can review the affected work and add another product swap on a table
     checkRenderedPage($this->chrome, 'swap', $html, [
         'openProductSwap' => $open, 'chooseSwapSource' => $choose, 'addProductSwap' => $add,
     ]);
+    $this->flushHeaders();
+    $editArea = renderedUpdate($this, $html, 'pages::leads.estimate', 'editArea', [$room->id]);
+    $editRoomSurface = sendLivewireAction(json_decode($editArea['components'][0]['snapshot'], true), 'editRoomSurface', [0])->assertOk()->json();
+    $chooseSurfaceProduct = sendLivewireAction(json_decode($editRoomSurface['components'][0]['snapshot'], true), 'chooseSurfaceProduct',
+        [$room->surfaces->last()->paint_product_id, null])->assertOk()->json();
+    checkRenderedPage($this->chrome, 'products', $html, compact('editArea', 'editRoomSurface', 'chooseSurfaceProduct'));
 });

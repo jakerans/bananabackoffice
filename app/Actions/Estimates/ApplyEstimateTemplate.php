@@ -48,7 +48,7 @@ class ApplyEstimateTemplate
                     $area = $this->areas->prepare($locked, $option, null, $input);
                     $area->save();
                     foreach ($input['surfaces'] as $surface) {
-                        $this->surfaces->prepare($locked, $area, null, $surface)->save();
+                        $this->surfaces->prepare($locked, $area, null, $surface, $actor)->save();
                     }
                 }
             } catch (ValidationException $exception) {

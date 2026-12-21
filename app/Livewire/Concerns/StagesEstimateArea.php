@@ -5,6 +5,7 @@ namespace App\Livewire\Concerns;
 use App\Actions\Estimates\SaveEstimateArea;
 use App\Actions\Estimates\SaveEstimateRoom;
 use App\Actions\Estimates\SaveEstimateSurface;
+use App\Enums\RateCalculation;
 use App\Enums\RateMeasure;
 use App\Models\Estimate;
 use App\Models\EstimateArea;
@@ -225,6 +226,7 @@ trait StagesEstimateArea
             'paint_product_id' => (string) $surface->paint_product_id,
             'prep_hours' => (string) Decimal::plain($surface->prep_hours),
             'details' => $surface->editorDetails(),
+            ...$surface->editorSettings(),
         ];
         Flux::modal('estimate-surface')->show();
     }
@@ -249,7 +251,7 @@ trait StagesEstimateArea
 
         $draft = $this->stagingSurface ? (new EstimateArea)->forceFill($this->roomDetails) : clone $area;
         try {
-            $work = app(SaveEstimateSurface::class)->prepare($this->estimate, $draft, $surface ? clone $surface : null, $this->surfaceForm);
+            $work = app(SaveEstimateSurface::class)->prepare($this->estimate, $draft, $surface ? clone $surface : null, $this->surfaceForm, $this->user());
         } catch (ValidationException) {
             return null;
         }
@@ -266,15 +268,85 @@ trait StagesEstimateArea
         unset($this->chosenRate);
         $this->updatedSurfaceFormProductionRateId();
         $this->surfaceForm['category_id'] = (string) $this->chosenRate?->rate_category_id;
+        $this->surfaceForm['additional_products'] = [];
+        $this->surfaceForm['visibility'] ??= ['show_coats' => false] + EstimateSurface::VISIBILITY;
+        $this->surfaceForm['custom_hourly_rate'] ??= '';
+        $this->surfaceForm['use_custom_hourly_rate'] ??= false;
         $this->surfaceForm['details'] = [
             'internal_label' => (string) $this->chosenRate?->name,
             'client_label' => (string) $this->chosenRate?->customer_label,
             'color' => '',
+            'area_description' => '',
+            'substrate_description' => '',
             'crew_note' => '',
         ];
         if ($this->stagingSurface && $this->roomIndex === null && $this->chosenRate?->measure !== RateMeasure::Count) {
             $this->stageRoomSurface();
         }
+    }
+
+    /** @return list<array{paint_product_id: string, color: string}> */
+    #[Computed]
+    public function surfaceProducts(): array
+    {
+        $rows = [[
+            'paint_product_id' => (string) ($this->surfaceForm['paint_product_id'] ?? ''),
+            'color' => (string) ($this->surfaceForm['details']['color'] ?? ''),
+        ]];
+        foreach ((array) ($this->surfaceForm['additional_products'] ?? []) as $row) {
+            $rows[] = [
+                'paint_product_id' => (string) ($row['paint_product_id'] ?? ''),
+                'color' => (string) ($row['color'] ?? ''),
+            ];
+        }
+
+        return $rows;
+    }
+
+    public function chooseSurfaceProduct(int $id, ?int $index = null): void
+    {
+        $this->authorize('update', $this->estimate);
+        abort_unless($this->paints->contains('id', $id), 404);
+        $rows = $this->surfaceProducts();
+        if ($index !== null) {
+            abort_unless(isset($rows[$index]), 404);
+            $rows[$index]['paint_product_id'] = (string) $id;
+        } elseif (blank($rows[0]['paint_product_id'])) {
+            $rows[0] = ['paint_product_id' => (string) $id, 'color' => $rows[0]['color'] ?? ''];
+        } else {
+            $rows[] = ['paint_product_id' => (string) $id, 'color' => ''];
+        }
+        $this->setSurfaceProducts($rows);
+    }
+
+    public function removeSurfaceProduct(int $index): void
+    {
+        $rows = $this->surfaceProducts();
+        abort_unless(isset($rows[$index]), 404);
+        array_splice($rows, $index, 1);
+        $this->setSurfaceProducts($rows);
+    }
+
+    public function moveSurfaceProduct(int $index, int $target): void
+    {
+        $rows = $this->surfaceProducts();
+        abort_unless(isset($rows[$index], $rows[$target]), 404);
+        $moved = array_splice($rows, $index, 1);
+        array_splice($rows, $target, 0, $moved);
+        $this->setSurfaceProducts($rows);
+    }
+
+    /** @param list<array{paint_product_id: string, color: string}> $rows */
+    private function setSurfaceProducts(array $rows): void
+    {
+        $this->authorize('update', $this->estimate);
+        abort_unless($this->chosenRate && $this->chosenRate->calculation !== RateCalculation::PricePerUnit, 403);
+        $this->resetValidation();
+        $primary = array_shift($rows);
+        $this->surfaceForm['paint_product_id'] = $primary['paint_product_id'] ?? '';
+        $this->surfaceForm['details']['color'] = $primary['color'] ?? '';
+        $this->surfaceForm['additional_products'] = $rows;
+        unset($this->surfaceProducts, $this->surfacePreview);
     }
 
     public function stageRoomSurface(): void
@@ -287,9 +359,9 @@ trait StagesEstimateArea
             $origin = $this->roomRows[$index]['origin'] ?? null;
             $source = $origin === null ? null : $this->surface($origin);
             $area = (new EstimateArea)->forceFill($this->roomDetails);
-            $input = array_intersect_key($this->surfaceForm, array_flip(['production_rate_id', 'coats', 'quantity', 'paint_product_id', 'prep_hours', 'details']));
+            $input = array_intersect_key($this->surfaceForm, array_flip(['production_rate_id', 'coats', 'quantity', 'paint_product_id', 'prep_hours', 'details', 'additional_products', 'visibility', 'use_custom_hourly_rate', 'custom_hourly_rate']));
             $input['scope_status'] = $this->roomSurfaceStatus;
-            $prepared = app(SaveEstimateSurface::class)->prepare($this->estimate, $area, $source, $input);
+            $prepared = app(SaveEstimateSurface::class)->prepare($this->estimate, $area, $source, $input, $this->user());
             $prepared->scope_status = $this->roomSurfaceStatus;
             $attributes = $prepared->getAttributes();
             if ($original?->id === null) {

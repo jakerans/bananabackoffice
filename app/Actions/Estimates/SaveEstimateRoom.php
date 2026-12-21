@@ -102,7 +102,7 @@ class SaveEstimateRoom
 
                 $surface = $source === null ? null : clone $source;
                 if ($row['input'] !== null) {
-                    $surface = $this->surfaces->prepare($locked, $area, $surface, $row['input']);
+                    $surface = $this->surfaces->prepare($locked, $area, $surface, $row['input'], $actor);
                     $preview = (new EstimateSurface)->setRawAttributes($row['attributes']);
                     if ($surface->rate != $preview->rate || $surface->paint != $preview->paint) {
                         throw ValidationException::withMessages(['room' => __('A rate or paint changed. Edit the substrate to review its new price.')]);
@@ -119,6 +119,7 @@ class SaveEstimateRoom
                 $surface->scope_status = $status;
                 if ($surface->isDirty()) {
                     $surface->save();
+                    $this->surfaces->auditHourlyChange($locked, $source, $surface, $actor);
                     $work[$surface->scopeKey()] = $status;
                 }
             }

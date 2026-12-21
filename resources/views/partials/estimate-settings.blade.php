@@ -103,7 +103,7 @@
                     <div>
                         <span>{{ $estimate->priceBook?->label() ?? __('No price book') }} · {{ __('prices from :date', ['date' => $estimate->priced_at->timezone(config('app.display_timezone'))->format('M j, Y g:i a')]) }}</span>
                         @if ($editable)
-                            <button type="button" wire:click="openReprice" class="estimate-setting-value">{{ __('Reprice') }}</button>
+                            <button type="button" wire:click="openReprice" class="estimate-setting-value" data-test="reprice">{{ __('Reprice') }}</button>
                         @endif
                     </div>
                 </div>

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\LineItemPricing;
+use App\Support\Pricing\EstimateText;
 use App\Support\Pricing\LineItemInput;
 use Database\Factories\EstimateLineItemFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -20,6 +21,8 @@ use Illuminate\Support\Carbon;
  * @property int|null $line_item_template_id
  * @property string $name
  * @property string|null $description
+ * @property string|null $client_note
+ * @property string|null $crew_note
  * @property LineItemPricing $pricing
  * @property string|null $hours
  * @property int|null $price_cents
@@ -47,6 +50,11 @@ class EstimateLineItem extends Model
     public function isIncluded(): bool
     {
         return in_array($this->scope_status, ['included', 'added'], true);
+    }
+
+    public function homeownerDescription(): ?string
+    {
+        return filled($this->client_note) ? EstimateText::withLabel('', $this->description, $this->client_note) : $this->description;
     }
 
     /**

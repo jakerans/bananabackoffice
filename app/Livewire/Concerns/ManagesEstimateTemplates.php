@@ -5,6 +5,7 @@ namespace App\Livewire\Concerns;
 use App\Actions\Estimates\ApplyEstimateTemplate;
 use App\Actions\Estimates\SaveEstimateTemplate;
 use App\Models\Estimate;
+use App\Models\EstimateArea;
 use App\Models\EstimateOption;
 use App\Models\EstimateTemplate;
 use Flux\Flux;
@@ -42,6 +43,35 @@ trait ManagesEstimateTemplates
 
         return EstimateTemplate::forContext($estimate->location_id, $estimate->price_book_id, $estimate->estimate_type)
             ->orderBy('name')->get(['id', 'name', 'revision', 'created_by']);
+    }
+
+    /** @return array<string, array{string, string}> */
+    #[Computed]
+    public function reusableDescriptions(): array
+    {
+        $choices = [];
+        $labels = ['area_description' => __('Area View Description'), 'substrate_description' => __('Substrate View Description')];
+        foreach ($this->option->areas->concat($this->option->lineItems) as $row) {
+            if ($row->scope_status === 'archived') {
+                continue;
+            }
+            if (filled($row->description)) {
+                $choices[$row->scopeKey()] = [$row->name, $row->description];
+            }
+            if (! $row instanceof EstimateArea) {
+                continue;
+            }
+            foreach ($row->surfaces->where('scope_status', '!=', 'archived') as $surface) {
+                foreach ($labels as $field => $label) {
+                    $text = $surface->rate['details'][$field] ?? null;
+                    if (filled($text)) {
+                        $choices[$surface->scopeKey().':'.$field] = [$row->name.' · '.$surface->rateSnapshot()->customerName().' · '.$label, $text];
+                    }
+                }
+            }
+        }
+
+        return $choices;
     }
 
     public function openSaveEstimateTemplate(): void

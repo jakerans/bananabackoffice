@@ -7,6 +7,7 @@ use App\Actions\Attachments\RemoveAttachment;
 use App\Actions\Estimates\SaveEstimateMedia;
 use App\Models\Attachment;
 use App\Models\Estimate;
+use App\Models\EstimateLineItem;
 use App\Models\EstimateOption;
 use App\Support\Attachments\EstimateMedia;
 use Flux\Flux;
@@ -29,13 +30,21 @@ trait ManagesEstimateMedia
 {
     use WithFileUploads;
 
-    /** @var array{option: int, room: bool, area: int|null, version: string}|null */
+    /** @var array{option: int, target: 'option'|'room'|'line', id: int|null, version: string}|null */
     #[Locked]
     public ?array $mediaContext = null;
 
     /** @var Draft|null */
     #[Locked]
     public ?array $roomMedia = null;
+
+    /** @var array{option: int, item: int|null, version: string}|null */
+    #[Locked]
+    public ?array $lineContext = null;
+
+    /** @var Draft|null */
+    #[Locked]
+    public ?array $lineMedia = null;
 
     /** @var array<int, UploadedFile> */
     public array $mediaUploads = [];
@@ -52,28 +61,56 @@ trait ManagesEstimateMedia
 
     public string $mediaReason = '';
 
+    private function beginLineItem(?EstimateLineItem $item = null): void
+    {
+        $this->authorize('update', $this->estimate);
+        abort_if($item && ($item->estimate_option_id !== $this->option->id || $item->scope_status === 'archived'), 403);
+        $this->reset('lineMedia');
+        $this->lineContext = ['option' => $this->option->id, 'item' => $item?->id, 'version' => $this->option->scopeVersion()];
+    }
+
+    private function authorizeLineItem(): void
+    {
+        $this->authorize('update', $this->estimate);
+        abort_if($this->lineContext === null || $this->lineContext['option'] !== $this->option->id
+            || ! array_key_exists('id', $this->lineItemForm) || $this->lineContext['item'] !== $this->lineItemForm['id'], 403);
+    }
+
+    public function openLineMedia(): void
+    {
+        $this->authorizeLineItem();
+        $this->startMediaEditor('line', $this->lineContext['item'], $this->lineContext['version'], $this->lineMedia);
+    }
+
     public function openEstimateMedia(bool $room = false): void
     {
         $this->authorize('update', $this->estimate);
         if ($room) {
             $this->authorizeRoom();
+            $this->startMediaEditor('room', $this->roomId, (string) $this->roomVersion, $this->roomMedia);
         } else {
             abort_if($this->roomVersion !== null && $this->roomDetails !== [], 403);
+            $this->startMediaEditor('option', null, $this->option->scopeVersion(), null);
         }
+    }
+
+    /**
+     * @param  'option'|'room'|'line'  $target
+     * @param  Draft|null  $draft
+     */
+    private function startMediaEditor(string $target, ?int $id, string $version, ?array $draft): void
+    {
         $this->resetValidation();
         $this->resetMediaEditor();
-        $this->mediaContext = [
-            'option' => $this->option->id, 'room' => $room, 'area' => $room ? $this->roomId : null,
-            'version' => $room ? (string) $this->roomVersion : $this->option->scopeVersion(),
-        ];
+        $this->mediaContext = ['option' => $this->option->id, 'target' => $target, 'id' => $id, 'version' => $version];
         $this->mediaAudiences = $this->mediaFiles()->mapWithKeys(fn (Attachment $file): array => [
             'file-'.$file->id => EstimateMedia::audience($file),
         ])->all();
 
-        if ($room && $this->roomMedia !== null) {
-            $this->mediaUploads = $this->roomMedia['uploads'];
-            $this->mediaAudiences = $this->roomMedia['audiences'];
-            $this->mediaRemovals = $this->roomMedia['removals'];
+        if ($draft !== null) {
+            $this->mediaUploads = $draft['uploads'];
+            $this->mediaAudiences = $draft['audiences'];
+            $this->mediaRemovals = $draft['removals'];
         }
         Flux::modal('estimate-media')->show();
     }
@@ -95,9 +132,12 @@ trait ManagesEstimateMedia
         $this->authorize('update', $this->estimate);
         abort_if($this->mediaContext === null || $this->mediaContext['option'] !== $this->option->id, 403);
 
-        if ($this->mediaContext['room']) {
+        if ($this->mediaContext['target'] === 'room') {
             $this->authorizeRoom();
-            abort_if($this->mediaContext['area'] !== $this->roomId, 403);
+            abort_if($this->mediaContext['id'] !== $this->roomId, 403);
+        } elseif ($this->mediaContext['target'] === 'line') {
+            $this->authorizeLineItem();
+            abort_if($this->mediaContext['id'] !== $this->lineContext['item'], 403);
         }
 
         if ($this->mediaContext['version'] !== $this->option->scopeVersion()) {
@@ -109,12 +149,20 @@ trait ManagesEstimateMedia
     #[Computed]
     public function mediaFiles(): Collection
     {
-        if ($this->mediaContext === null || ($this->mediaContext['room'] && $this->mediaContext['area'] === null)) {
+        if ($this->mediaContext === null || ($this->mediaContext['target'] !== 'option' && $this->mediaContext['id'] === null)) {
             return new Collection;
         }
-        $area = $this->mediaContext['area'] === null ? null : $this->area($this->mediaContext['area']);
+        $id = $this->mediaContext['id'];
+        $part = match ($this->mediaContext['target']) {
+            'room' => $this->option->areas->find($id),
+            'line' => $this->option->lineItems->find($id),
+            default => null,
+        };
+        if ($id !== null && (! $part || $part->scope_status === 'archived')) {
+            return new Collection;
+        }
 
-        return EstimateMedia::editor($this->option, $area)->get();
+        return EstimateMedia::editor($this->option, $part)->get();
     }
 
     public function updatedMediaUploads(): void
@@ -169,8 +217,10 @@ trait ManagesEstimateMedia
             AttachFile::ensureAccepted($upload);
         }
         $draft = ['uploads' => $this->mediaUploads, 'audiences' => $this->mediaAudiences, 'removals' => $this->mediaRemovals];
-        if ($this->mediaContext['room']) {
+        if ($this->mediaContext['target'] === 'room') {
             $this->roomMedia = $draft;
+        } elseif ($this->mediaContext['target'] === 'line') {
+            $this->lineMedia = $draft;
         } else {
             $save->handle($this->estimate, $this->option->id, $this->mediaContext['version'], $draft, $this->user());
             $this->changed(false);

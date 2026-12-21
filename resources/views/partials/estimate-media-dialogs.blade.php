@@ -26,9 +26,9 @@
                         class="absolute inset-0 size-full cursor-pointer opacity-0" x-bind:disabled="uploading" data-test="estimate-upload">
                     <flux:icon.cloud-arrow-up class="size-10 text-slate-500" />
                     <span class="text-base">{{ __('Select or drag and drop') }}</span>
-                    <span class="text-xs text-slate-500">{{ __('Max file size 20MB') }} · PDF, JPEG, PNG, HEIC</span>
                     <progress x-show="uploading" x-cloak x-bind:value="progress" max="100" aria-label="{{ __('Upload progress') }}"></progress>
                 </label>
+                <p class="-mt-2 text-sm text-slate-500">{{ __('Max file size 20MB') }} · PDF, JPEG, PNG, HEIC</p>
                 <flux:error name="mediaUploads" />
                 <flux:error name="mediaUploads.*" />
                 <flux:error name="attachment" />
@@ -69,7 +69,7 @@
             <div class="quote-footer">
                 <flux:button type="button" variant="ghost" wire:click="cancelEstimateMedia" x-bind:disabled="uploading">{{ __('Back') }}</flux:button>
                 @if ($savedFiles->isNotEmpty() || $mediaUploads || $mediaRemovals)
-                    <flux:button variant="primary" type="button" wire:click="saveEstimateMedia" wire:loading.attr="disabled" x-bind:disabled="uploading" data-test="save-media">{{ $mediaContext['room'] ? __('Done') : __('Save') }}</flux:button>
+                    <flux:button variant="primary" type="button" wire:click="saveEstimateMedia" wire:loading.attr="disabled" x-bind:disabled="uploading" data-test="save-media">{{ $mediaContext['target'] === 'option' ? __('Save') : __('Done') }}</flux:button>
                 @endif
             </div>
         </div>

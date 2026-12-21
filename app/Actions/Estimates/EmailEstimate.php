@@ -40,6 +40,7 @@ class EmailEstimate
             $estimate->only(['lead_id', 'appointment_id', 'location_id', 'estimate_type']), $option->scopeVersion(), $estimate->lead->inquiry_email, $estimate->lead->displayName(),
             $estimate->proposal->property->address ?? $estimate->lead->property?->address,
             self::company($estimate), AgreementWording::current()?->id,
+            ...(($estimate->draft_revision ?? 0) > 0 ? [$estimate->draft_revision] : []),
         ], JSON_THROW_ON_ERROR));
     }
 

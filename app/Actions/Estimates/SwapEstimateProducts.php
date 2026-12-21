@@ -6,6 +6,7 @@ use App\Actions\Audit\RecordAuditEvent;
 use App\Enums\AuditAction;
 use App\Models\Estimate;
 use App\Models\EstimateOption;
+use App\Models\EstimateSurface;
 use App\Models\PaintProduct;
 use App\Models\User;
 use App\Support\Pricing\PaintSnapshot;
@@ -33,13 +34,18 @@ class SwapEstimateProducts
             }
 
             foreach ($area->surfaces as $surface) {
-                $id = $surface->paint_product_id;
-                if ($surface->scope_status === 'archived' || $id === null || $surface->paint === null) {
+                if ($surface->scope_status === 'archived') {
                     continue;
                 }
 
-                $sources[$id] ??= ['name' => $surface->paint['name'], 'rows' => []];
-                $sources[$id]['rows'][$surface->id] = $area->name.' · '.$surface->rateSnapshot()->name;
+                foreach ($surface->productRows() as $row) {
+                    $id = $row['paint_product_id'];
+                    if ($id === null) {
+                        continue;
+                    }
+                    $sources[$id] ??= ['name' => $row['paint']['name'], 'rows' => []];
+                    $sources[$id]['rows'][$surface->id] = $area->name.' · '.$surface->rateSnapshot()->name;
+                }
             }
         }
 
@@ -93,14 +99,20 @@ class SwapEstimateProducts
 
                 $snapshot = PaintSnapshot::fromPaintProduct($replacement)->toArray();
                 foreach ($swap['surfaces'] as $id) {
-                    $updates[$id] = ['paint_product_id' => $replacement->id, 'paint' => $snapshot];
+                    $updates[$id][$sourceId] = ['paint_product_id' => $replacement->id, 'paint' => $snapshot];
                 }
             }
 
             foreach ($option->areas as $area) {
                 foreach ($area->surfaces as $surface) {
                     if (isset($updates[$surface->id])) {
-                        $surface->forceFill($updates[$surface->id])->save();
+                        $rows = $surface->productRows();
+                        foreach ($rows as $index => $row) {
+                            if ($replacement = $updates[$surface->id][$row['paint_product_id']] ?? null) {
+                                $rows[$index] = $replacement + ['color' => $row['color']];
+                            }
+                        }
+                        $surface->forceFill(EstimateSurface::productAttributes($rows))->save();
                     }
                 }
             }

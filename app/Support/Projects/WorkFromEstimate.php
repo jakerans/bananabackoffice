@@ -81,7 +81,7 @@ final readonly class WorkFromEstimate
         );
     }
 
-    private static function crewNotes(?Estimate $estimate, ?EstimateOption $option): ?string
+    public static function crewNotes(?Estimate $estimate, ?EstimateOption $option): ?string
     {
         $notes = [EstimateText::nullablePlain($estimate?->crew_note)];
         foreach ($option?->includedAreas() ?? [] as $area) {
@@ -89,9 +89,23 @@ final readonly class WorkFromEstimate
                 $notes[] = $area->name."\n".EstimateText::plain($area->crew_note);
             }
             foreach ($area->surfaces->filter->isIncluded() as $surface) {
-                if ($instructions = $surface->crewInstructions()) {
-                    $notes[] = $area->name.' · '.$surface->rateSnapshot()->name."\n".EstimateText::plain($instructions);
+                $instructions = $surface->crewInstructions();
+                $hidden = $surface->visibility()['hide_from_customer'];
+                if ($hidden || filled($instructions)) {
+                    $label = $surface->rateSnapshot()->name;
+                    $separate = $area->scope_status === 'included' && $surface->scope_status === 'added';
+                    $notes[] = implode("\n", array_filter([
+                        $area->name.' · '.$surface->withCoats($label),
+                        $hidden ? EstimateText::nullablePlain($surface->viewDescription($separate)) : null,
+                        EstimateText::nullablePlain($instructions),
+                    ], filled(...)));
                 }
+            }
+        }
+
+        foreach ($option?->workOrderItems() ?? [] as $item) {
+            if (filled($item->crew_note)) {
+                $notes[] = $item->name."\n".EstimateText::plain($item->crew_note);
             }
         }
 

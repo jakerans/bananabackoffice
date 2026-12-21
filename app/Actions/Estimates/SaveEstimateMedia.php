@@ -8,6 +8,7 @@ use App\Actions\Audit\RecordAuditEvent;
 use App\Enums\AuditAction;
 use App\Models\Estimate;
 use App\Models\EstimateArea;
+use App\Models\EstimateLineItem;
 use App\Models\EstimateOption;
 use App\Models\User;
 use App\Support\Attachments\EstimateMedia;
@@ -45,19 +46,19 @@ class SaveEstimateMedia
     }
 
     /**
-     * Called inside the locked estimate or room transaction.
+     * Called inside the locked estimate, room or line transaction.
      *
      * @param  Draft  $draft
      */
-    public function apply(EstimateOption $option, ?EstimateArea $area, array $draft, User $actor): void
+    public function apply(EstimateOption $option, EstimateArea|EstimateLineItem|null $part, array $draft, User $actor): void
     {
         $estimate = $option->estimate;
         Gate::forUser($actor)->authorize('update', $estimate);
-        if ($area !== null && ($area->estimate_option_id !== $option->id || $area->scope_status === 'archived')) {
+        if ($part !== null && ($part->estimate_option_id !== $option->id || $part->scope_status === 'archived')) {
             throw new AuthorizationException;
         }
 
-        $files = EstimateMedia::editor($option, $area)->lockForUpdate()->get();
+        $files = EstimateMedia::editor($option, $part)->lockForUpdate()->get();
         if (array_diff(array_keys($draft['removals']), $files->modelKeys())) {
             throw new AuthorizationException;
         }
@@ -70,17 +71,18 @@ class SaveEstimateMedia
             $from = EstimateMedia::audience($file);
             $to = $draft['audiences']['file-'.$file->id] ?? $from;
             if ($from !== $to) {
-                $file->forceFill(['kind' => EstimateMedia::kind($area ?? $option, $this->audience($to))])->save();
+                $file->forceFill(['kind' => EstimateMedia::kind($part ?? $option, $this->audience($to))])->save();
                 $this->audit->handle(AuditAction::LeadEstimateScopeChanged, $estimate->lead, actor: $actor,
                     before: ['audience' => $from],
-                    after: ['estimate' => $estimate->id, 'option' => $option->id, 'area' => $area?->id,
+                    after: ['estimate' => $estimate->id, 'option' => $option->id,
+                        ...($part instanceof EstimateLineItem ? ['line_item' => $part->id] : ['area' => $part?->id]),
                         'attachment' => $file->id, 'audience' => $to], location: $estimate->location);
             }
         }
 
         foreach ($draft['uploads'] as $upload) {
             $to = $this->audience($draft['audiences'][EstimateMedia::uploadKey($upload)] ?? 'private');
-            $added = $this->attach->handle($estimate, EstimateMedia::kind($area ?? $option, $to), $upload, 'update', $actor);
+            $added = $this->attach->handle($estimate, EstimateMedia::kind($part ?? $option, $to), $upload, 'update', $actor);
             DB::afterRollBack(static function () use ($added): void {
                 Storage::disk($added->disk)->delete($added->path);
             });

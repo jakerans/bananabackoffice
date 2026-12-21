@@ -71,9 +71,14 @@ enum AuditAction: string
     case LeadAgreementSigned = 'lead.agreement_signed';
     case LeadAgreementVoided = 'lead.agreement_voided';
     case LeadEstimateEmailed = 'lead.estimate_emailed';
+    case LeadEstimateShared = 'lead.estimate_shared';
     case LeadAgreementEmailed = 'lead.agreement_emailed';
     case LeadDiscoverySaved = 'lead.discovery_saved';
     case LeadEstimateStarted = 'lead.estimate_started';
+    case LeadEstimateDuplicated = 'lead.estimate_duplicated';
+    case LeadEstimateArchived = 'lead.estimate_archived';
+    case LeadEstimateDeleted = 'lead.estimate_deleted';
+    case LeadEstimateRestored = 'lead.estimate_restored';
     case LeadEstimateHourlyRateChanged = 'lead.estimate_hourly_rate_changed';
     case LeadEstimateDiscountsChanged = 'lead.estimate_discounts_changed';
     case LeadEstimateRepriced = 'lead.estimate_repriced';
