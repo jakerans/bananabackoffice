@@ -22,6 +22,12 @@ could discard new choices or put archived work back into totals.
 
 ### What changed
 
+[Selection, filters and CSV](../decisions.md#paintscout-estimate-selection-filters-and-csv-exports-2026-12-22)
+add a selection bar, archive views, multi-select menus, calendar ranges,
+additional columns and two export paths. Each rep may export the estimates
+they can see. The action rechecks project access before including billing
+details. No new dependency or migration in this pass.
+
 [Navigation and mobile review](../decisions.md#paintscout-estimate-navigation-and-mobile-review-2026-12-22)
 adds a Sales directory, filtered return links, a compact rail and a
 separate breakdown on phones. No new migration or dependency in this pass.
@@ -81,7 +87,22 @@ rep to price a bedroom and hall, make doors optional, reuse both rooms
 and show a homeowner and crew the results. Give no tour. Record where
 they hesitate. Then check these paths on desktop and tablet.
 
-Start in Sales → Estimates. Find a test contact, filter Draft by date
+Start in Sales → Estimates. Search for a test contact with two active
+drafts and an archived one. Check one active row, both active rows and
+then a mixed pair. Verify Archive appears for active drafts, Unarchive
+for archived drafts, and neither on mixed rows. Export selected rows
+and compare their IDs to the checked records. Try Deselect All. Review
+Archive, Delete and Unarchive. Check focus on Cancel and Escape. Test
+mutations on disposable records only. Change one draft in a second tab
+before confirming a pair and verify neither is removed. Try Duplicate on
+an archive and check its original stays archived.
+
+Open Filter, pick Interior, choose Draft and Viewed, and apply a range
+with This Month. Compare the filter Export with all matching pages.
+Use Search and remove Viewed. Try Only Archived, Clear and Search.
+Switch tabs, verify the contact remains, sort by Value and add Hours,
+Added Options and Balance Due in Columns. Check that billing figures
+are blank without project access. Then filter Draft by date
 and amount, and sort by Value. Try Cancel and Done in Columns. Collapse
 the rail and open a row. Switch to Work Order and use browser Back.
 Check the Details toggle while scrolling. Open Send → Preview/Accept,
@@ -243,7 +264,7 @@ and compare with starting on that lead. Repeat with a two-room template.
 
 ### Evidence and open checks
 
-The local review includes 110 pairs of actual PaintScout v2 captures and
+The local review includes 135 pairs of actual PaintScout v2 captures and
 Chrome renders of Banana's Laravel test pages with recorded Livewire
 responses. New comparisons cover the directory and editor at 2048 × 1050,
 phones at 390 × 844 and tablets at 768 × 1024. Earlier captures include
@@ -268,7 +289,7 @@ Banana consistently uses the five-hour $1,550 base. The test delivery
 and signed agreement include the same price for the same selection.
 The approved live comparison stopped at the blank Draw and Type form.
 No PaintScout name, consent, signature or final submission was entered.
-The local review has 22 additional Banana-only screens. Live outcomes
+The local review has 25 additional Banana-only screens. Live outcomes
 and unaided use by an experienced rep remain unverified.
 
 Chrome checks at 320, 390, 768 and 1280 px cover the workspace, room
@@ -290,11 +311,19 @@ First open in Activity can include an email scanner. A changed selection
 on a QuickBooks-connected quote requires the rep to confirm tax and resend.
 SMS, automated follow-ups and CompanyCam await providers and operating
 rules. Remaining differences include the booked visit requirement, Pending
-status, directory export and bulk actions, location and staff controls,
+status, location and staff controls,
 catalog and hourly-rate permissions, closet settings,
 the agreement wording, template safeguards, file limits, staff access and
 the sold-job requirement for billing. Exact parity and unaided use remain
 unverified. The pricing review also used a separate unsent test draft.
+
+The latest 25 comparisons cover list selection, archived filters, amount
+and date ranges, row actions and sorting. A selected test draft was
+downloaded locally from PaintScout to check CSV headings. No PaintScout
+records changed in this pass. Banana's three batch confirmations use
+synthetic records only. Unsupported export fields such as provider IDs
+stay blank. The filter export was tested locally across multiple pages.
+Livewire buffers the download. Very large exports remain unmeasured.
 
 ### Line item pricing review
 

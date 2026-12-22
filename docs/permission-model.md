@@ -147,7 +147,7 @@ no results. Losing the last Finance grant blocks the next request. See the
 | --- | --- | --- |
 | `company_overview.access` | Company | Open Company Overview |
 | `marketing.access` | Location | Open the Marketing Center |
-| `sales.access` | Location | Open the Sales Center |
+| `sales.access` | Location | Open the Sales Center. Reps may export estimates visible in their current directory. Existing project permissions govern invoice and payment fields. See [estimate exports](decisions.md#paintscout-estimate-selection-filters-and-csv-exports-2026-12-22). |
 | `production.access` | Location | Open the Production Center |
 | `finance.access` | Location | Open the Finance Center; approve or decline a credit or refund someone else asked for, record a refund paid back, and propose a bad-debt write-off (slice 24, decision 181); record a Project's invoices and payments there, approve cash and check payments, and reverse a payment (slice 17, step 17a); see Finance > Receivables for the Locations where it is held (step 17c); reconcile a job's costing, approve its final gross margin, and close or reopen it, and see Finance > Job Costing (slice 19) |
 | `color_studio.access` | Location | Open Color Studio |

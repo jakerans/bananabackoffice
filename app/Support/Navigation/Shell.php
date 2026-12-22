@@ -152,7 +152,7 @@ class Shell
         }
 
         $filters = array_filter($this->request->only([
-            'type', 'status', 'sort', 'direction', 'fromDate', 'toDate', 'estimator', 'minimum', 'maximum',
+            'type', 'status', 'sort', 'direction', 'fromDate', 'toDate', 'estimator', 'minimum', 'maximum', 'archived',
         ]), static fn (mixed $value): bool => is_string($value) && $value !== '');
 
         if ($this->request->integer('page') > 1) {

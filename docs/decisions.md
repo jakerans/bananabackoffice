@@ -5389,6 +5389,30 @@ and Close discards them. Tablet and desktop combine the first two steps.
 Keep the approved name, explicit consent, deposit and agreement evidence.
 The live comparison remains limited to the untouched signature form.
 
+## PaintScout estimate selection, filters and CSV exports (2026-12-22)
+
+Jacob requested PaintScout's directory interactions and approved CSV
+downloads for every rep who can see the estimates. Apply the existing Sales
+and lead scope on each request. Only a project viewer sees invoice numbers,
+payment totals, balances, change order values and the Invoiced filter match.
+This decision does not change Reports access. Keep the 58 PaintScout columns
+in order. Leave unavailable values blank and protect spreadsheet text cells.
+
+Show recoverable archived drafts to people who can manage that lead's
+estimates. Keep deleted drafts in lead recovery and pre-launch archives out
+of the list. Opening an archived draft for editing requires confirmation
+to restore it. Duplicating leaves the original archived. Archive, Unarchive
+and recoverable Delete follow the single draft rules. Lock and recheck the
+entire reviewed selection before changing any record. Keep an audit event
+per draft. Never remove agreements, recorded presentations or linked
+QuickBooks work. Restoring never reactivates a spent customer link.
+
+Selection applies to the visible page. Search, sorting, changing tabs or
+turning pages clears it. The toolbar exports selected rows. Filter export
+uses the staged criteria across pages. A status group matches any checked
+choice. Combine groups using AND. Keep the actual Pending sales state.
+Invoiced describes a visible current invoice and does not change a sale.
+
 ## Future decisions already constrained by the brief
 
 - New estimates have one base scope and any number of selectable extras.

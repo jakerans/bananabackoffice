@@ -9,6 +9,7 @@ use App\Models\AgreementWording;
 use App\Models\Estimate;
 use App\Models\EstimateEmail;
 use App\Models\Location;
+use App\Models\Proposal;
 use App\Models\User;
 use App\Support\Attachments\EstimateMedia;
 use Illuminate\Http\UploadedFile;
@@ -47,6 +48,7 @@ test('the directory searches and sorts only estimates on visible leads and retai
     Livewire::actingAs($this->rep)->test('pages::leads.estimates')->set('status', 'mine')
         ->assertSee('Sample Owner')->assertDontSee('Other Owner');
     Livewire::actingAs($this->manager)->test('pages::leads.estimates')
+        ->call('orderBy', 'value')->assertSeeInOrder(['$8,450.00', '$1,550.00'])
         ->call('orderBy', 'value')->assertSeeInOrder(['$1,550.00', '$8,450.00'])
         ->set('search', 'sample owner')->assertSee('Sample Owner')->assertDontSee('Other Owner')
         ->set('search', '#'.$this->estimate->id)->assertSee('Sample Owner')
@@ -68,7 +70,8 @@ test('search filters agree with the list and survive the editor back link withou
         ->set('filters.minimum', '1550.01')->assertSee('Sample Owner')
         ->call('applyFilters')->assertSee('No estimates found.')
         ->call('removeFilter', 'minimum')->assertSet('fromDate', $today)->assertSee('Sample Owner')
-        ->call('clearFilters')->assertSet('fromDate', '')->assertSee('Sample Owner');
+        ->call('clearFilters')->assertSet('filters.fromDate', '')->assertSet('fromDate', $today)
+        ->call('applyFilters')->assertSet('fromDate', '')->assertSee('Sample Owner');
 });
 
 test('malformed directory parameters and filter drafts never override the last valid search', function () {
@@ -185,7 +188,12 @@ test('directory actions review the selected draft and use the existing recovery 
     $page->call('confirmDraftAction')->assertHasNoErrors();
     expect($this->estimate->refresh()->archived_at)->not->toBeNull()
         ->and($this->estimate->draft_deleted)->toBe($action === 'delete');
-    $page->assertDontSeeHtml('data-test="estimate-'.$id.'"');
+    if ($action === 'archive') {
+        $page->assertSeeHtml('data-test="estimate-'.$id.'"')->assertSee('Unarchive')
+            ->set('archived', 'no')->assertDontSeeHtml('data-test="estimate-'.$id.'"');
+    } else {
+        $page->assertDontSeeHtml('data-test="estimate-'.$id.'"')->set('archived', 'only')->assertDontSeeHtml('data-test="estimate-'.$id.'"');
+    }
 })->with(['archive', 'delete']);
 
 test('duplicating from the list opens a separate draft and preserves the filter', function () {
@@ -209,4 +217,66 @@ test('the directory rechecks changed work and authority before removing a draft'
     $this->lead->forceFill(['assigned_user_id' => $this->manager->id])->save();
     $page->call('confirmDraftAction')->assertForbidden();
     expect($this->estimate->refresh()->archived_at)->toBeNull();
+});
+
+test('multi-select, archive and price filters narrow the same visible set and remove one choice at a time', function () {
+    $other = estimateFor($this->lead, $this->manager, ['Other' => '1853']);
+    $other->forceFill(['estimate_type' => EstimateType::ResidentialInterior, 'archived_at' => now(), 'draft_revision' => 1])->save();
+    EstimateEmail::factory()->create([
+        'estimate_id' => $this->estimate->id,
+        'version' => EmailEstimate::version($this->estimate, $this->estimate->options->sole()),
+        'opened_at' => now(),
+    ]);
+    $rep = (string) $this->rep->id;
+    $page = Livewire::actingAs($this->rep)->test('pages::leads.estimates')
+        ->set('filters.type', 'residential_exterior,residential_interior')
+        ->set('filters.status', 'draft,viewed')->set('filters.estimator', $rep.','.$this->manager->id)
+        ->set('filters.archived', 'include')->call('applyFilters')->assertHasNoErrors()
+        ->assertSee('$1,550.00')->assertSee('$1,853.00')->assertSee('archived=include')
+        ->call('removeFilter', 'status', 'viewed')->assertSet('status', 'draft')
+        ->assertDontSee('$1,550.00')->assertSee('$1,853.00')->set('archived', 'no')->assertSee('No estimates found.')
+        ->call('changeView', 'all')->assertSet('archived', '')->assertSet('estimator', '')
+        ->set('search', '$1,853.00')->assertSee('$1,853.00')->assertDontSee('$1,550.00')
+        ->set('filters.type', 'residential_interior,unknown')->call('applyFilters')->assertHasErrors('filters.type');
+    $this->lead->forceFill(['assigned_user_id' => $this->manager->id])->save();
+    $page->call('$refresh')->assertDontSee('$1,853.00');
+});
+
+test('choosing a lifecycle status under Mine preserves the rep in both the export and applied results', function () {
+    $other = estimateFor($this->lead, $this->manager, ['Other' => '1853']);
+    $page = Livewire::actingAs($this->rep)->test('pages::leads.estimates')->call('changeView', 'mine')
+        ->set('filters.status', 'draft')->call('exportFiltered')->assertFileDownloaded();
+    $csv = base64_decode($page->effects['download']['content']);
+    $rows = array_slice(explode("\n", trim($csv)), 1);
+    expect($rows)->toHaveCount(1)->and(str_getcsv($rows[0], escape: '')[0])->toBe((string) $this->estimate->id);
+    $page->call('applyFilters')->assertSee('$1,550.00')->assertDontSeeHtml('data-test="estimate-'.$other->id.'"');
+});
+
+test('a corrected presentation is still protected from single and bulk removal', function () {
+    Proposal::factory()->forLead($this->lead)->create([
+        'estimate_id' => $this->estimate->id, 'estimate_option_id' => $this->estimate->options->sole()->id,
+        'added_in_error_at' => now(),
+    ]);
+    Livewire::actingAs($this->rep)->test('pages::leads.estimates')
+        ->assertSeeHtml('data-mutable="0"')->assertDontSeeHtml('data-test="row-delete-'.$this->estimate->id.'"')
+        ->call('reviewBulk', [$this->estimate->id], 'archive')->assertHasErrors('bulkAction');
+});
+
+test('a rep can download checked visible estimates and export all filtered pages without changing the list', function () {
+    $second = estimateFor($this->lead, $this->rep, ['Second' => '1853']);
+    $hidden = Estimate::factory()->create();
+    $page = Livewire::actingAs($this->rep)->test('pages::leads.estimates');
+    $page->call('exportSelected', [$hidden->id])->assertHasErrors('bulkAction')->assertNoFileDownloaded();
+    $page->call('exportSelected', [$second->id])->assertFileDownloaded();
+    $csv = base64_decode($page->effects['download']['content']);
+    $rows = array_slice(explode("\n", trim($csv)), 1);
+    expect($rows)->toHaveCount(1)->and(str_getcsv($rows[0], escape: '')[0])->toBe((string) $second->id);
+
+    Estimate::factory()->count(25)->create(['lead_id' => $this->lead->id, 'location_id' => $this->location->id]);
+    $page->set('filters.maximum', 'bad')->call('exportFiltered')->assertHasErrors('filters.maximum')->assertNoFileDownloaded();
+    $page->set('filters.maximum', '1600')->call('exportFiltered')->assertHasNoErrors()->assertFileDownloaded()->assertSet('maximum', '');
+    $csv = base64_decode($page->effects['download']['content']);
+    $rows = array_slice(explode("\n", trim($csv)), 1);
+    $ids = array_map(fn (string $row): int => (int) str_getcsv($row, escape: '')[0], $rows);
+    expect($ids)->toHaveCount(26)->toContain($this->estimate->id)->not->toContain($second->id, $hidden->id);
 });

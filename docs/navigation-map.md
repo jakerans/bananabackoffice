@@ -430,7 +430,7 @@ State at the end of Checkpoint A. `CS` = Coming soon. Each center's address
 | `sales.performance` | Performance Board | CS, primary |
 | `shared.leads` | Leads | Live (step B3). The shared Leads page; see "Shared". |
 | `sales.appointments` | Appointments | CS |
-| `sales.estimates` | Estimates | Live. Search visible estimates and open the editor. |
+| `sales.estimates` | Estimates | Live. Search and filter estimates, choose columns, export visible work, manage eligible drafts in batches and open the editor. |
 | `sales.proposals` | Proposals | CS |
 | `sales.relationships` | Relationships | CS |
 | `sales.commissions` | Commissions | CS |

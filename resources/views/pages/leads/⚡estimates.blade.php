@@ -7,12 +7,15 @@ use App\Enums\EstimateType;
 use App\Enums\LeadStatus;
 use App\Enums\Permission;
 use App\Enums\ProposalResult;
+use App\Enums\Role;
+use App\Livewire\Concerns\ManagesEstimateSelection;
 use App\Models\Estimate;
 use App\Models\Lead;
 use App\Models\Location;
 use App\Models\PriceBook;
 use App\Support\Access\CurrentLocation;
 use App\Support\Money;
+use App\Support\Pricing\EstimateDirectoryExport;
 use Carbon\CarbonImmutable;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Builder;
@@ -28,13 +31,15 @@ use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 return new #[Title('Estimates')] class extends Component {
+    use ManagesEstimateSelection;
     use WithPagination;
 
     private const int PER_PAGE = 25;
 
-    private const array FILTERS = ['status', 'type', 'fromDate', 'toDate', 'estimator', 'minimum', 'maximum'];
+    private const array FILTERS = ['status', 'type', 'fromDate', 'toDate', 'estimator', 'minimum', 'maximum', 'archived'];
 
     private const array SORTS = ['id', 'created_at', 'estimate_type', 'contact', 'location', 'created_by_name', 'value'];
 
@@ -46,11 +51,15 @@ return new #[Title('Estimates')] class extends Component {
         'pending' => 'Pending', 'viewed' => 'Viewed', 'accepted' => 'Accepted', 'declined' => 'Declined',
     ];
 
+    public const array STATUS_FILTERS = [...self::TABS, 'invoiced' => 'Invoiced'];
+
     public const array COLUMNS = [
-        'id' => '#', 'status' => 'Status', 'created_at' => 'Date Created',
+        'id' => '#', 'status' => 'Status', 'archived' => 'Archived', 'created_at' => 'Date Created',
         'accepted_at' => 'Date Accepted', 'estimate_type' => 'Type', 'contact' => 'Contact',
         'phone' => 'Phone Number', 'location' => 'Location',
-        'created_by_name' => 'Estimator', 'value' => 'Value',
+        'job' => 'Job Identifier', 'created_by_name' => 'Estimator', 'hours' => 'Hours',
+        'added' => 'Added Options', 'additional' => 'Additional Work', 'balance' => 'Balance Due',
+        'paid' => 'Amount Paid', 'value' => 'Value',
     ];
 
     #[Url]
@@ -79,6 +88,11 @@ return new #[Title('Estimates')] class extends Component {
 
     #[Url]
     public string $maximum = '';
+
+    public const array ARCHIVES = ['no' => 'No Archived', 'include' => 'Include Archived', 'only' => 'Only Archived'];
+
+    #[Url]
+    public string $archived = '';
 
     public string $search = '';
 
@@ -118,13 +132,20 @@ return new #[Title('Estimates')] class extends Component {
         }
     }
 
+    public function updatedPage(): void
+    {
+        $this->dispatch('estimate-selection-cleared');
+    }
+
     public function updated(string $property): void
     {
         if (in_array($property, [...self::FILTERS, 'sort', 'direction'], true)) {
             $this->syncFilters();
             $this->resetPage();
+            $this->dispatch('estimate-selection-cleared');
         }
         if ($property === 'search') {
+            $this->dispatch('estimate-selection-cleared');
             $this->resetPage();
             $this->search = mb_substr($this->search, 0, 160);
             session()->put($this->searchKey(), $this->search);
@@ -167,45 +188,127 @@ return new #[Title('Estimates')] class extends Component {
         });
     }
 
+    /** @return Builder<Estimate> */
+    private function directory(): Builder
+    {
+        $user = Auth::user();
+        $managed = $user->locationsWhere(Permission::ManageAppointments)->modelKeys();
+        $assigned = $user->locationsWhere(Permission::SalesAccess)
+            ->filter(fn (Location $location): bool => $user->holdsRoleAt(Role::SalesConsultant, $location))->modelKeys();
+        $recoverable = $this->leads()->where(function (Builder $query) use ($managed, $assigned, $user): void {
+            $query->whereIn('location_id', $managed)
+                ->orWhere(function (Builder $sales) use ($assigned, $user): void {
+                    $sales->whereIn('location_id', $assigned)->where('assigned_user_id', $user->id)
+                        ->whereIn('status', array_filter(LeadStatus::cases(), fn (LeadStatus $status): bool => $status->isWithSales() || $status === LeadStatus::Sold));
+                });
+        });
+
+        return Estimate::query()
+            ->whereIn('lead_id', $this->leads()->whereColumn('leads.location_id', 'estimates.location_id')->select('id'))
+            ->where('draft_deleted', false)
+            ->where(function (Builder $query) use ($recoverable): void {
+                $query->whereNull('archived_at')->orWhere(function (Builder $archive) use ($recoverable): void {
+                    $archive->where('draft_revision', '>', 0)->whereIn('lead_id', $recoverable->select('id'));
+                });
+            });
+    }
+
     /** @return array<int, string> */
     #[Computed]
     public function estimators(): array
     {
-        return Estimate::query()->whereNull('archived_at')->whereNotNull('created_by')
-            ->whereIn('lead_id', $this->leads()->whereColumn('leads.location_id', 'estimates.location_id')->select('id'))
+        return $this->directory()->whereNotNull('created_by')
             ->orderBy('created_by_name')->distinct()->pluck('created_by_name', 'created_by')->all();
+    }
+
+    /** @return list<int> */
+    #[Computed]
+    public function linkedEstimates(): array
+    {
+        return ManageEstimateDraft::linkedEstimateIds($this->entries->getCollection()->pluck('estimate.id')->all());
+    }
+
+    public function changeView(string $status): void
+    {
+        abort_unless(isset(self::TABS[$status]), 404);
+        $this->reset(...self::FILTERS);
+        $this->status = $status;
+        $this->finishFiltering();
     }
 
     public function clearFilters(): void
     {
-        $this->reset(...self::FILTERS);
+        $this->filters = array_fill_keys(self::FILTERS, '');
+        $this->filters['status'] = 'all';
+        $this->resetValidation();
+    }
+
+    private function finishFiltering(): void
+    {
         $this->syncFilters();
         $this->resetValidation();
         $this->resetPage();
+        $this->dispatch('estimate-filters-applied');
     }
 
-    public function removeFilter(string $field): void
+    public function removeFilter(string $field, string $choice = ''): void
     {
         abort_unless(in_array($field, self::FILTERS, true), 404);
-        $this->reset($field);
-        $this->syncFilters();
-        $this->resetValidation();
-        $this->resetPage();
+        if ($choice !== '' && in_array($field, ['status', 'type', 'estimator'], true)) {
+            $remaining = array_diff(explode(',', $this->{$field}), [$choice]);
+            $this->{$field} = $remaining ? implode(',', $remaining) : ($field === 'status' ? 'all' : '');
+        } elseif ($field === 'fromDate') {
+            $this->reset('fromDate', 'toDate');
+        } elseif ($field === 'minimum') {
+            $this->reset('minimum', 'maximum');
+        } else {
+            $this->reset($field);
+        }
+        $this->finishFiltering();
     }
 
-    /** @return array<string, array{string, string}> */
+    /** @return array<string, string> */
+    public static function types(): array
+    {
+        return [
+            EstimateType::ResidentialInterior->value => __('Interior'),
+            EstimateType::ResidentialExterior->value => __('Exterior'),
+        ];
+    }
+
+    /** @return array<string, array{string, array<int|string, string>}> */
     #[Computed]
     public function appliedFilters(): array
     {
-        return array_filter([
-            'status' => [__('Estimate Status'), $this->status === 'all' ? '' : __(self::TABS[$this->status])],
-            'type' => [__('Estimate Type'), EstimateType::tryFrom($this->type)?->label() ?? ''],
-            'estimator' => [__('Estimator'), $this->estimator === '' ? '' : ($this->estimators[$this->estimator] ?? __('Unavailable'))],
-            'fromDate' => [__('From'), $this->fromDate],
-            'toDate' => [__('To'), $this->toDate],
-            'minimum' => [__('Minimum amount'), $this->minimum],
-            'maximum' => [__('Maximum amount'), $this->maximum],
-        ], fn (array $entry) => $entry[1] !== '');
+        $chips = [];
+        foreach (['type' => __('Estimate Type'), 'status' => __('Estimate Status'), 'estimator' => __('Estimator')] as $field => $label) {
+            if ($this->{$field} === '' || $this->{$field} === 'all') {
+                continue;
+            }
+            $labels = match ($field) {
+                'type' => self::types(),
+                'status' => self::STATUS_FILTERS,
+                default => $this->estimators,
+            };
+            $values = [];
+            foreach (explode(',', $this->{$field}) as $id) {
+                $values[$id] = $labels[$id] ?? __('Unavailable');
+            }
+            $chips[$field] = [$label, $values];
+        }
+        if ($this->fromDate !== '' || $this->toDate !== '') {
+            $date = static fn (string $day): string => $day === '' ? '' : CarbonImmutable::parse($day)->format('M j, Y');
+            $chips['fromDate'] = [__('Created Date'), ['' => $date($this->fromDate).' - '.$date($this->toDate)]];
+        }
+        if ($this->minimum !== '' || $this->maximum !== '') {
+            $money = static fn (string $amount): string => $amount === '' ? '' : Money::format(Money::toCents($amount, true) ?? 0, true);
+            $chips['minimum'] = [__('Amount'), ['' => $money($this->minimum).' - '.$money($this->maximum)]];
+        }
+        if ($this->archived !== '') {
+            $chips['archived'] = [__('Archived'), ['' => __(self::ARCHIVES[$this->archived])]];
+        }
+
+        return $chips;
     }
 
     private function syncFilters(): void
@@ -217,6 +320,15 @@ return new #[Title('Estimates')] class extends Component {
             $this->reset('direction');
         }
         $this->filters = $this->only(self::FILTERS);
+        if ($this->status === 'mine') {
+            $this->filters['estimator'] = (string) Auth::id();
+            $this->filters['status'] = 'all';
+        }
+        foreach (['minimum', 'maximum'] as $amount) {
+            if (preg_match('/^\d{1,9}(?:\.\d{1,2})?$/D', $this->filters[$amount])) {
+                $this->filters[$amount] = (string) preg_replace('/\B(?=(\d{3})+(?!\d))/', ',', $this->filters[$amount]);
+            }
+        }
         $validator = Validator::make(['filters' => $this->filters], $this->filterRules());
         foreach (self::FILTERS as $field) {
             if ($validator->errors()->has('filters.'.$field)) {
@@ -235,36 +347,49 @@ return new #[Title('Estimates')] class extends Component {
             }
         };
 
+        $multiple = static fn (array $keys): Closure => static function (string $attribute, mixed $value, Closure $fail) use ($keys): void {
+            $choices = explode(',', $value);
+            if (array_diff($choices, $keys) || count($choices) !== count(array_unique($choices))
+                || (count($choices) > 1 && array_intersect($choices, ['all', 'mine']))) {
+                $fail(__('Choose from the available options.'));
+            }
+        };
+
         return [
-            'filters.status' => ['required', 'string', Rule::in(array_keys(self::TABS))],
-            'filters.type' => ['present', 'string', Rule::in(array_column(Estimate::offeredTypes(), 'value'))],
+            'filters.status' => ['bail', 'required', 'string', $multiple(array_keys(self::STATUS_FILTERS))],
+            'filters.type' => ['bail', 'present', 'string', $multiple(array_keys(self::types()))],
+            'filters.archived' => ['present', 'string', Rule::in(array_keys(self::ARCHIVES))],
             'filters.fromDate' => 'present|string|date_format:Y-m-d',
             'filters.toDate' => 'present|string|date_format:Y-m-d'.(! empty($this->filters['fromDate']) ? '|after_or_equal:filters.fromDate' : ''),
-            'filters.estimator' => ['present', 'string', 'regex:/^[1-9][0-9]{0,17}$/D'],
+            'filters.estimator' => ['present', 'string', 'max:4096', 'regex:/^[1-9][0-9]{0,17}(,[1-9][0-9]{0,17})*$/D'],
             'filters.minimum' => ['present', 'string', $amount],
             'filters.maximum' => ['present', 'string', $amount],
         ];
     }
 
-    public function applyFilters(): void
+    private function validateFilters(): void
     {
         $this->resetValidation();
         $this->validate($this->filterRules());
         if ($this->filters['minimum'] !== '' && $this->filters['maximum'] !== ''
             && Money::toCents($this->filters['minimum'], true) > Money::toCents($this->filters['maximum'], true)) {
-            $this->addError('filters.maximum', __('Maximum must be at least the minimum.'));
-
-            return;
+            throw \Illuminate\Validation\ValidationException::withMessages(['filters.maximum' => __('Maximum must be at least the minimum.')]);
         }
+    }
+
+    public function applyFilters(): void
+    {
+        $this->validateFilters();
         $this->fill(array_intersect_key($this->filters, array_flip(self::FILTERS)));
-        $this->resetPage();
+        $this->finishFiltering();
     }
 
     public function orderBy(string $column): void
     {
         abort_unless(in_array($column, self::SORTS, true), 404);
-        $this->direction = $column === $this->sort && $this->direction === 'asc' ? 'desc' : 'asc';
+        $this->direction = $column !== $this->sort || $this->direction === 'asc' ? 'desc' : 'asc';
         $this->sort = $column;
+        $this->dispatch('estimate-selection-cleared');
         $this->resetPage();
     }
 
@@ -277,11 +402,11 @@ return new #[Title('Estimates')] class extends Component {
     /** @return Builder<Estimate> */
     private function matchingEstimates(): Builder
     {
-        $leads = $this->leads()->whereColumn('leads.location_id', 'estimates.location_id');
-        $query = Estimate::query()->whereNull('archived_at')
-            ->whereIn('lead_id', $leads->select('id'))
+        $query = $this->directory()
+            ->when($this->archived === 'no', fn (Builder $query) => $query->whereNull('archived_at'))
+            ->when($this->archived === 'only', fn (Builder $query) => $query->whereNotNull('archived_at'))
             ->with([
-                'lead.property', 'lead.location', 'location', 'proposal', 'options',
+                'lead.property', 'lead.location', 'location', 'proposal', 'options', ...EstimateDirectoryExport::RELATIONS,
                 'latestDelivery' => fn ($delivery) => $delivery->select([
                     'estimate_emails.id', 'estimate_emails.estimate_id', 'estimate_emails.version',
                     'estimate_emails.opened_at', 'estimate_emails.declined_at',
@@ -293,16 +418,26 @@ return new #[Title('Estimates')] class extends Component {
             $query->where(function (Builder $query) use ($term): void {
                 $query->whereHas('lead', fn (Builder $lead) => $this->matchLead($lead, $term))
                     ->orWhereRaw('lower(created_by_name) like ?', ['%'.addcslashes(mb_strtolower($term), '%_\\').'%']);
+                if (($value = Money::toCents($term, true)) !== null) {
+                    $query->orWhere(function (Builder $price) use ($value): void {
+                        $price->whereHas('proposal', fn (Builder $sold) => $sold->where('sold_cents', $value))
+                            ->orWhere(function (Builder $draft) use ($value): void {
+                                $draft->whereDoesntHave('proposal', fn (Builder $proposal) => $proposal->whereNotNull('sold_cents'))
+                                    ->whereHas('options', fn (Builder $option) => $option->where('total_cents', $value))
+                                    ->whereDoesntHave('options', fn (Builder $option) => $option->where('total_cents', '>', $value));
+                            });
+                    });
+                }
                 if (preg_match('/^#?([0-9]{1,18})$/', $term, $id)) {
                     $query->orWhere('id', (int) $id[1]);
                 }
             });
         }
-        if (EstimateType::tryFrom($this->type)) {
-            $query->where('estimate_type', $this->type);
+        if ($this->type !== '') {
+            $query->whereIn('estimate_type', explode(',', $this->type));
         }
         if ($this->estimator !== '') {
-            $query->where('created_by', (int) $this->estimator);
+            $query->whereIn('created_by', explode(',', $this->estimator));
         }
         foreach (['fromDate', 'toDate'] as $field) {
             $value = $this->{$field};
@@ -365,32 +500,60 @@ return new #[Title('Estimates')] class extends Component {
     #[Computed]
     public function entries(): Paginator
     {
-        $query = $this->matchingEstimates();
         $page = filter_var($this->getPage(), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => intdiv(PHP_INT_MAX, self::PER_PAGE)]]) ?: 1;
-        $filterStatus = in_array($this->status, ['draft', 'sent', 'viewed', 'declined'], true);
-        $minimum = Money::toCents($this->minimum, true);
-        $maximum = Money::toCents($this->maximum, true);
-        $filter = $filterStatus || $minimum !== null || $maximum !== null;
-        $skip = ($page - 1) * self::PER_PAGE;
         $rows = [];
-        // A delivery counts only while its version matches the work. Apply that
-        // check before paging a status tab so edits never leave gaps or stale rows.
-        $estimates = $filter ? $query->lazy(50) : $query->skip($skip)->take(self::PER_PAGE + 1)->get();
-        foreach ($estimates as $estimate) {
-            $state = $this->stateOf($estimate);
-            $value = $estimate->proposal->sold_cents ?? $this->highestPrice($estimate);
-            if (($minimum !== null && $value < $minimum) || ($maximum !== null && $value > $maximum)
-                || ($filterStatus && $state !== $this->status)
-                || ($filter && $skip-- > 0)) {
-                continue;
-            }
-            $rows[] = compact('estimate', 'state', 'value');
+        foreach ($this->matchingRows($page) as $row) {
+            $rows[] = $row;
             if (count($rows) > self::PER_PAGE) {
                 break;
             }
         }
 
         return new Paginator($rows, self::PER_PAGE, $page);
+    }
+
+    /** @return Generator<int, array{estimate: Estimate, state: string, value: int}> */
+    private function matchingRows(?int $page = null): Generator
+    {
+        $query = $this->matchingEstimates();
+        $states = in_array($this->status, ['all', 'mine'], true) ? [] : explode(',', $this->status);
+        $minimum = Money::toCents($this->minimum, true);
+        $maximum = Money::toCents($this->maximum, true);
+        $filter = $states || $minimum !== null || $maximum !== null;
+        $skip = (($page ?? 1) - 1) * self::PER_PAGE;
+        // Delivery status depends on the current version of the work. Check it
+        // before counting page boundaries, including when exporting every match.
+        $estimates = $filter || ! $page ? $query->lazy(50) : $query->skip($skip)->take(self::PER_PAGE + 1)->get();
+        foreach ($estimates as $estimate) {
+            $state = $this->stateOf($estimate);
+            $value = $estimate->proposal->sold_cents ?? $this->highestPrice($estimate);
+            if (($minimum !== null && $value < $minimum) || ($maximum !== null && $value > $maximum)
+                || ($states && ! in_array($state, $states, true)
+                    && ! (in_array('invoiced', $states, true) && EstimateDirectoryExport::invoiced($estimate)))
+                || ($filter && $skip-- > 0)) {
+                continue;
+            }
+            yield compact('estimate', 'state', 'value');
+        }
+    }
+
+    /** @param array<mixed> $ids */
+    public function exportSelected(array $ids, EstimateDirectoryExport $export): StreamedResponse
+    {
+        $this->resetValidation('bulkAction');
+        $selected = $this->selectionOnPage($ids)->modelKeys();
+        $rows = array_filter($this->entries->items(), fn (array $entry): bool => in_array($entry['estimate']->id, $selected, true));
+
+        return $export->download($rows, true);
+    }
+
+    public function exportFiltered(EstimateDirectoryExport $export): StreamedResponse
+    {
+        $this->validateFilters();
+        $criteria = clone $this;
+        $criteria->fill(array_intersect_key($this->filters, array_flip(self::FILTERS)));
+
+        return $export->download($criteria->matchingRows(), false);
     }
 
     private function highestPrice(Estimate $estimate): int
@@ -411,6 +574,7 @@ return new #[Title('Estimates')] class extends Component {
             'fromDate' => $this->fromDate,
             'toDate' => $this->toDate,
             'estimator' => $this->estimator,
+            'archived' => $this->archived,
             'minimum' => $this->minimum,
             'maximum' => $this->maximum,
             'type' => $this->type,
@@ -502,6 +666,7 @@ return new #[Title('Estimates')] class extends Component {
         }
 
         Flux::modal('estimate-draft-action')->close();
+        $this->dispatch('estimate-selection-cleared');
         if ($this->getPage() > 1 && $this->entries->isEmpty()) {
             $this->previousPage();
             unset($this->entries);
@@ -569,7 +734,19 @@ return new #[Title('Estimates')] class extends Component {
     }
 }; ?>
 
-<section class="estimate-directory min-w-0" data-test="estimate-directory" x-data="{ hidden: ['phone', 'accepted_at'], pending: [], showFilters: false, columns: false }">
+<section class="estimate-directory min-w-0" data-test="estimate-directory" x-data="{
+        hidden: ['phone', 'accepted_at', 'archived', 'job', 'hours', 'added', 'additional', 'balance', 'paid'],
+        pending: [], showFilters: false, columns: false, checked: [],
+        get selected() {
+            return this.checked.map(id => document.querySelector('[data-test=select-estimate-' + id + ']'));
+        },
+        get canChange() { return this.selected.every(row => row?.dataset.mutable === '1'); },
+        get allActive() { return this.selected.every(row => row?.dataset.archived === '0'); },
+        get allArchived() { return this.selected.every(row => row?.dataset.archived === '1'); }
+    }"
+    x-on:estimate-selection-cleared.window="checked = []"
+    x-on:estimate-filters-applied.window="showFilters = false; checked = []"
+    x-bind:class="{ 'pb-36': checked.length }">
     <header class="flex min-h-[49px] items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 lg:px-8">
         <h1 class="font-semibold">{{ __('Estimates') }}</h1>
         <button type="button" wire:click="openNewEstimate" wire:target="openNewEstimate" wire:loading.attr="disabled" data-test="start-estimate" @disabled(! $this->canStart)
@@ -592,7 +769,7 @@ return new #[Title('Estimates')] class extends Component {
     <div class="mx-auto min-w-0 max-w-[1504px] px-3 py-5 text-sm lg:px-8">
         <nav aria-label="{{ __('Estimate views') }}" data-test="estimate-tabs" class="mb-3 flex flex-wrap gap-x-5">
             @foreach ($this::TABS as $key => $label)
-                <button type="button" wire:click="$set('status', '{{ $key }}')" aria-pressed="{{ $status === $key ? 'true' : 'false' }}"
+                <button type="button" wire:click="changeView('{{ $key }}')" aria-pressed="{{ explode(',', $status)[0] === $key ? 'true' : 'false' }}"
                     class="min-h-10 border-b-2 border-transparent text-(--quote-muted) hover:text-(--quote-blue) aria-pressed:border-(--quote-blue) aria-pressed:text-(--quote-blue)">{{ __($label) }}</button>
                 @if ($key === 'mine')
                     <span class="my-3 border-e border-slate-400" aria-hidden="true"></span>
@@ -604,63 +781,65 @@ return new #[Title('Estimates')] class extends Component {
             <div class="flex items-center gap-3">
                 <flux:icon.magnifying-glass class="ms-1 size-5 shrink-0 text-slate-500" />
                 <input type="search" wire:model.live.debounce.300ms="search" data-test="estimate-search" maxlength="160"
-                    aria-label="{{ __('Search estimates') }}" placeholder="{{ __('Search') }}" class="min-h-9 min-w-0 flex-1 text-base">
+                    aria-label="{{ __('Search estimates') }}" placeholder="{{ __('Search estimates by client, ID, job address, or value...') }}" class="min-h-9 min-w-0 flex-1 text-base">
                 <button type="button" class="inline-flex min-h-8 items-center gap-2 rounded bg-slate-200 px-3 text-base hover:bg-slate-300"
                         x-on:click="showFilters = !showFilters" x-bind:aria-expanded="showFilters" data-test="estimate-filter">
                     <svg aria-hidden="true" viewBox="0 0 20 20" class="size-5" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1 5h18M4 10h12M8 15h4" /></svg>
                     {{ __('Filter') }}
                 </button>
             </div>
-            <form wire:submit="applyFilters" x-cloak x-show="showFilters" class="mt-4 grid min-w-0 grid-cols-1 gap-4 px-1 text-xs sm:grid-cols-3 [&_fieldset]:min-w-0 [&_label]:min-w-0 [&_label]:grid-cols-1 [&_select]:min-w-0 [&_select]:w-full [&_input]:min-w-0 [&_input]:rounded [&_input]:border [&_input]:border-(--quote-border) [&_input]:px-2 [&_input]:text-base [&_select]:rounded [&_select]:border [&_select]:border-(--quote-border) [&_select]:px-2 [&_select]:text-base [&_label]:grid [&_label]:gap-1 [&_select]:h-[38px] [&_input]:h-[38px]">
-                <div class="grid min-w-0 grid-cols-2 gap-2">
-                    <label>{{ __('From') }}<input type="date" class="w-full" wire:model="filters.fromDate"><flux:error name="filters.fromDate" /></label>
-                    <label>{{ __('To') }}<input type="date" class="w-full" wire:model="filters.toDate"><flux:error name="filters.toDate" /></label>
-                </div>
-                <label>{{ __('Estimate Type') }}
-                    <select id="estimate-filter-type" wire:model="filters.type">
-                        <option value="">{{ __('Any estimate type') }}</option>
-                        @foreach (Estimate::offeredTypes() as $entry)
-                            <option value="{{ $entry->value }}">{{ __($entry->label()) }}</option>
-                        @endforeach
-                    </select>
-                </label>
-                <label>{{ __('Estimate Status') }}
-                    <select wire:model="filters.status">
-                        @foreach ($this::TABS as $key => $label)
-                            <option value="{{ $key }}">{{ $key === 'all' ? __('Any estimate status') : __($label) }}</option>
-                        @endforeach
-                    </select>
-                </label>
-                <label>{{ __('Estimator') }}
-                    <select wire:model="filters.estimator">
-                        <option value="">{{ __('Any estimator') }}</option>
-                        @foreach ($this->estimators as $id => $name)
-                            <option value="{{ $id }}">{{ $name }}</option>
-                        @endforeach
-                    </select>
-                </label>
-                <fieldset class="grid grid-cols-2 gap-2">
+            <form wire:submit="applyFilters" x-cloak x-show="showFilters" class="mt-4 grid min-w-0 grid-cols-1 gap-4 px-1 text-xs md:grid-cols-3">
+                @include('partials.estimate-date-range')
+                @include('partials.estimate-filter-choices', [
+                    'field' => 'type', 'choices' => $this::types(), 'label' => __('Estimate Type'),
+                    'placeholder' => __('Any estimate type'), 'query' => __('Search Types'),
+                ])
+                @include('partials.estimate-filter-choices', [
+                    'field' => 'status', 'choices' => array_diff_key($this::STATUS_FILTERS, array_flip(['all', 'mine'])),
+                    'label' => __('Estimate Status'), 'placeholder' => __('Any estimate status'),
+                ])
+                @include('partials.estimate-filter-choices', [
+                    'field' => 'estimator', 'choices' => $this->estimators + [auth()->id() => auth()->user()->name], 'label' => __('Estimator'),
+                    'placeholder' => __('Any estimator'), 'query' => __('Search Estimators'),
+                ])
+                <fieldset class="grid min-w-0 grid-cols-2 gap-2" x-on:focusout="
+                    const input = $event.target;
+                    if (/^\d{1,9}(\.\d{1,2})?$/.test(input.value)) {
+                        const [dollars, cents] = input.value.split('.');
+                        input.value = Number(dollars).toLocaleString('en-US') + (cents ? '.' + cents : '');
+                        input.dispatchEvent(new Event('input', { bubbles: true }));
+                    }
+                ">
                     <legend class="mb-1">{{ __('Amount ($)') }}</legend>
-                    <input wire:model="filters.minimum" inputmode="decimal" aria-label="{{ __('Minimum amount') }}" placeholder="{{ __('Min') }}">
-                    <input wire:model="filters.maximum" inputmode="decimal" aria-label="{{ __('Maximum amount') }}" placeholder="{{ __('Max') }}">
+                    <input wire:model="filters.minimum" class="h-[38px] min-w-0 rounded border border-(--quote-border) px-2 text-base placeholder:text-slate-500" inputmode="decimal" aria-label="{{ __('Minimum amount') }}" placeholder="{{ __('Min') }}">
+                    <input wire:model="filters.maximum" class="h-[38px] min-w-0 rounded border border-(--quote-border) px-2 text-base placeholder:text-slate-500" inputmode="decimal" aria-label="{{ __('Maximum amount') }}" placeholder="{{ __('Max') }}">
                     <flux:error name="filters.minimum" /><flux:error name="filters.maximum" />
                 </fieldset>
-                <div class="col-span-full mt-2 flex justify-between text-base">
-                    <button type="button" wire:click="clearFilters">{{ __('Clear') }}</button>
+                @include('partials.estimate-filter-choices', [
+                    'field' => 'archived', 'choices' => $this::ARCHIVES, 'label' => __('Archived'), 'placeholder' => __('Select'),
+                ])
+                <div class="col-span-full mt-[10px] flex items-center gap-4 text-base">
+                    <button type="button" class="me-auto min-h-10 rounded px-1 hover:bg-zinc-100" wire:click="clearFilters" data-test="clear-filters">{{ __('Clear') }}</button>
+                    <button type="button" wire:click="exportFiltered" wire:loading.attr="disabled" data-test="export-filtered">{{ __('Export') }}</button>
                     <button type="submit" class="h-[42px] rounded bg-(--quote-blue) px-4 text-white">{{ __('Search') }}</button>
                 </div>
             </form>
         </div>
 
         @if ($this->appliedFilters)
-            <div class="mb-2 flex flex-wrap gap-4 rounded border border-(--quote-border) bg-white px-5 pt-8 pb-10 text-xs lg:px-12">
-                @foreach ($this->appliedFilters as $key => [$label, $value])
-                    <div wire:key="active-filter-{{ $key }}" class="min-w-0 w-full max-w-[306px]">
+            <div x-show="!showFilters" class="mb-2 grid grid-cols-1 gap-x-10 gap-y-10 rounded border border-(--quote-border) bg-white px-5 pt-8 pb-10 text-xs sm:grid-cols-2 lg:grid-cols-4 lg:px-12">
+                @foreach ($this->appliedFilters as $key => [$label, $chips])
+                    <div wire:key="active-filter-{{ $key }}" class="min-w-0">
                         {{ $label }}
-                        <button type="button" wire:click="removeFilter('{{ $key }}')" aria-label="{{ __('Remove :label filter', ['label' => $label]) }}"
-                                class="mt-2 flex h-[27px] w-full items-center justify-between rounded bg-(--quote-pale) px-2">
-                            <span class="truncate">{{ $value }}</span><flux:icon.x-mark variant="micro" />
-                        </button>
+                        <div class="mt-2 flex flex-wrap gap-2">
+                            @foreach ($chips as $choice => $value)
+                                <button type="button" wire:click="removeFilter('{{ $key }}', '{{ $choice }}')" aria-label="{{ __('Remove :label filter for :value', ['label' => $label, 'value' => $value]) }}"
+                                    class="flex h-[27px] min-w-0 flex-auto items-center justify-between gap-1 rounded bg-(--quote-pale) ps-2 hover:bg-slate-200">
+                                    <span class="truncate">{{ $value }}</span>
+                                    <span class="grid size-[26px] shrink-0 place-items-center border-s border-slate-200"><flux:icon.x-mark variant="micro" /></span>
+                                </button>
+                            @endforeach
+                        </div>
                     </div>
                 @endforeach
             </div>
@@ -671,13 +850,14 @@ return new #[Title('Estimates')] class extends Component {
                 <table class="w-full text-start text-base">
                     <thead class="bg-(--quote-ink) text-white">
                         <tr>
+                            <th scope="col" class="w-[52px]"><span class="sr-only">{{ __('Selection') }}</span></th>
                             @foreach ($this::COLUMNS as $column => $label)
                                 <th scope="col" x-show="!hidden.includes('{{ $column }}')"
                                     aria-sort="{{ $sort === $column ? ($direction === 'asc' ? 'ascending' : 'descending') : 'none' }}"
                                     @class(['h-14 px-3 text-start text-base font-medium whitespace-nowrap', 'text-end!' => $column === 'value',
-                                        'w-[9%] ps-16!' => $column === 'id', 'w-[13.5%]' => $column === 'created_at',
+                                        'w-[5.25%]' => $column === 'id', 'w-[13.5%]' => $column === 'created_at',
                                         'w-[8%]' => $column === 'estimate_type', 'w-[14%]' => $column === 'contact', 'w-[19.5%]' => $column === 'location'])>
-                                    @if (in_array($column, ['status', 'accepted_at', 'phone'], true))
+                                    @if (! in_array($column, $this::SORTS, true))
                                         {{ __($label) }}
                                     @else
                                         <button type="button" class="inline-flex min-h-10 items-center gap-1" wire:click="orderBy('{{ $column }}')">
@@ -702,31 +882,60 @@ return new #[Title('Estimates')] class extends Component {
                             @php
                                 $estimate = $row['estimate'];
                                 $state = $row['state'];
-                                $href = route('leads.estimate', ['lead' => $estimate->lead_id, 'estimate' => $estimate->id, ...$this->returnFilters()]);
+                                $archivedRow = $estimate->archived_at !== null;
+                                $canManage = $estimate->options->count() === 1 && auth()->user()->can('manageProposals', $estimate->lead);
+                                $mutable = $canManage && ! $estimate->quickbooks_tax_at && ! in_array($estimate->id, $this->linkedEstimates, true);
+                                $extra = EstimateDirectoryExport::columns($estimate);
+                                $href = $archivedRow ? route('leads.show', $estimate->lead_id) : route('leads.estimate', ['lead' => $estimate->lead_id, 'estimate' => $estimate->id, ...$this->returnFilters()]);
                             @endphp
-                            <tr wire:key="estimate-{{ $estimate->id }}" data-test="estimate-{{ $estimate->id }}" class="cursor-pointer hover:bg-blue-50 [&>td]:px-3 [&>td]:py-4"
-                                x-on:click="if (!$event.target.closest('a')) $refs.link{{ $estimate->id }}.click()">
-                                <td x-show="!hidden.includes('id')" class="ps-16!">{{ $estimate->id }}</td>
+                            <tr wire:key="estimate-{{ $estimate->id }}" data-test="estimate-{{ $estimate->id }}" class="cursor-pointer hover:bg-blue-50 has-checked:bg-[#f2f7ff] [&>td]:px-3 [&>td]:py-4"
+                                x-on:click="if (!$event.target.closest('a, button, input, label')) $refs.link{{ $estimate->id }}.click()">
+                                <td class="py-0! pe-0! ps-5!" x-on:click.stop>
+                                    <label class="flex size-9 cursor-pointer items-center justify-center rounded-full hover:bg-slate-100">
+                                        <input type="checkbox" x-model="checked" value="{{ $estimate->id }}" data-test="select-estimate-{{ $estimate->id }}"
+                                            data-archived="{{ (int) $archivedRow }}" data-mutable="{{ (int) $mutable }}"
+                                            aria-label="{{ __('Select estimate #:id', ['id' => $estimate->id]) }}"
+                                            class="size-[18px] cursor-pointer appearance-none rounded-xs bg-[#c6cfdb] checked:bg-(--quote-blue) checked:before:block checked:before:ms-1.5 checked:before:mt-0.5 checked:before:h-3 checked:before:w-1.5 checked:before:rotate-45 checked:before:border-e-2 checked:before:border-b-2 checked:before:border-white">
+                                    </label>
+                                </td>
+                                <td x-show="!hidden.includes('id')">{{ $estimate->id }}</td>
                                 <td x-show="!hidden.includes('status')">
                                     <span @class(['inline-flex items-center gap-2 before:size-2 before:rounded-full before:bg-current',
                                         'text-zinc-500' => $state === 'draft',
+                                        'opacity-75 before:hidden' => $archivedRow,
                                         'text-sky-700' => in_array($state, ['sent', 'viewed'], true),
                                         'text-teal-700' => $state === 'accepted',
                                         'text-amber-800' => $state === 'pending',
                                         'text-rose-700' => $state === 'declined',
-                                    ])>{{ __($this::TABS[$state]) }}</span>
+                                    ])>
+                                        @if ($archivedRow)
+                                            <flux:icon.archive-box variant="micro" class="size-3" /><span class="sr-only">{{ __('Archived') }}</span>
+                                        @endif
+                                        {{ __($this::TABS[$state]) }}
+                                    </span>
                                 </td>
+                                <td x-cloak x-show="!hidden.includes('archived')">{{ $archivedRow ? __('Yes') : __('No') }}</td>
                                 <td x-show="!hidden.includes('created_at')" class="whitespace-nowrap">{{ $estimate->created_at?->timezone(config('app.display_timezone'))->format('m/d/Y') }}</td>
                                 <td x-cloak x-show="!hidden.includes('accepted_at')">{{ $state === 'accepted' ? $estimate->proposal?->result_at?->timezone(config('app.display_timezone'))->format('m/d/Y') : '' }}</td>
                                 <td x-show="!hidden.includes('estimate_type')">{{ $estimate->estimate_type === EstimateType::ResidentialInterior ? __('Interior') : __('Exterior') }}</td>
                                 <td x-show="!hidden.includes('contact')" class="min-w-36 wrap-anywhere">
-                                    <a href="{{ $href }}" x-ref="link{{ $estimate->id }}" wire:navigate class="hover:underline">
-                                        {{ $estimate->lead->displayName() ?? __('Estimate #:id', ['id' => $estimate->id]) }}
-                                    </a>
+                                    @if ($archivedRow && $mutable)
+                                        <button type="button" x-ref="link{{ $estimate->id }}" wire:click="reviewBulk([{{ $estimate->id }}], 'edit')" class="text-start hover:underline">
+                                            {{ $estimate->lead->displayName() ?? __('Estimate #:id', ['id' => $estimate->id]) }}
+                                        </button>
+                                    @else
+                                        <a href="{{ $href }}" x-ref="link{{ $estimate->id }}" wire:navigate class="hover:underline">
+                                            {{ $estimate->lead->displayName() ?? __('Estimate #:id', ['id' => $estimate->id]) }}
+                                        </a>
+                                    @endif
                                 </td>
                                 <td x-cloak x-show="!hidden.includes('phone')">{{ $estimate->lead->displayPhone() }}</td>
                                 <td x-show="!hidden.includes('location')">{{ $estimate->location->name }}</td>
+                                <td x-cloak x-show="!hidden.includes('job')">{{ $extra['job'] }}</td>
                                 <td x-show="!hidden.includes('created_by_name')">{{ $estimate->created_by_name }}</td>
+                                @foreach (['hours', 'added', 'additional', 'balance', 'paid'] as $field)
+                                    <td x-cloak x-show="!hidden.includes('{{ $field }}')" class="text-end tabular-nums">{{ $extra[$field] }}</td>
+                                @endforeach
                                 <td x-show="!hidden.includes('value')" class="text-end tabular-nums">
                                     {{ Money::format($row['value'], showCents: true) }}
                                 </td>
@@ -735,10 +944,19 @@ return new #[Title('Estimates')] class extends Component {
                                         <button type="button" data-test="row-actions-{{ $estimate->id }}" aria-label="{{ __('Estimate #:id actions', ['id' => $estimate->id]) }}" class="px-2"><flux:icon.ellipsis-horizontal variant="mini" /></button>
                                         <flux:menu class="estimate-row-menu min-w-[142px]!"
                                                    x-on:focus.self="$el.querySelector('[data-flux-menu-item]')?.focus({ preventScroll: true })">
-                                            @if (! $estimate->isSettled() && $estimate->options->count() === 1 && auth()->user()->can('manageProposals', $estimate->lead))
+                                            @if ($archivedRow)
+                                                @if ($mutable)
+                                                    <flux:menu.item icon="pencil" wire:click="reviewBulk([{{ $estimate->id }}], 'edit')">{{ __('Edit') }}</flux:menu.item>
+                                                    <flux:menu.item icon="document-duplicate" wire:click="reviewBulk([{{ $estimate->id }}], 'duplicate')">{{ __('Duplicate') }}</flux:menu.item>
+                                                    <flux:menu.item icon="arrow-up-tray" wire:click="reviewBulk([{{ $estimate->id }}], 'unarchive')">{{ __('Unarchive') }}</flux:menu.item>
+                                                    <flux:menu.item icon="trash" wire:click="reviewBulk([{{ $estimate->id }}], 'delete')">{{ __('Delete') }}</flux:menu.item>
+                                                @else
+                                                    <flux:menu.item :href="$href" icon="user" wire:navigate>{{ __('Open Lead') }}</flux:menu.item>
+                                                @endif
+                                            @elseif (! $estimate->isSettled() && $canManage)
                                                 <flux:menu.item :href="$href" icon="pencil" wire:navigate>{{ __('Edit') }}</flux:menu.item>
                                                 <flux:menu.item icon="document-duplicate" wire:click="reviewDraft({{ $estimate->id }}, 'duplicate')">{{ __('Duplicate') }}</flux:menu.item>
-                                                @if (! $estimate->proposal && ! $estimate->quickbooks_tax_at && ! $estimate->options->sole()->quickbooks_estimate_id)
+                                                @if ($mutable)
                                                     <flux:menu.item icon="archive-box" wire:click="reviewDraft({{ $estimate->id }}, 'archive')">{{ __('Archive') }}</flux:menu.item>
                                                     <flux:menu.item icon="trash" wire:click="reviewDraft({{ $estimate->id }}, 'delete')" data-test="row-delete-{{ $estimate->id }}">{{ __('Delete') }}</flux:menu.item>
                                                 @endif
@@ -752,15 +970,15 @@ return new #[Title('Estimates')] class extends Component {
                                 </td>
                             </tr>
                         @empty
-                            <tr><td colspan="11" class="h-[100px] text-center text-sm text-slate-500">{{ __('No estimates found.') }}</td></tr>
+                            <tr><td colspan="{{ count($this::COLUMNS) + 2 }}" class="h-[100px] text-center text-base text-slate-600">{{ __('No estimates found.') }}</td></tr>
                         @endforelse
                     </tbody>
                 </table>
             </div>
             <div x-cloak x-show="columns" x-trap="columns" x-on:keydown.escape.stop="columns = false"
                     x-on:click.outside="if (!$refs.columnButton.contains($event.target)) columns = false"
-                    class="absolute end-4 top-14 z-20 w-[250px] rounded-md border border-slate-200 bg-white py-2 text-base shadow-lg">
-                <div class="max-h-[min(26rem,55dvh)] space-y-1 overflow-y-auto px-4 [scrollbar-gutter:stable]">
+                    class="absolute end-4 top-14 z-20 w-[min(250px,calc(100vw-60px))] rounded-md border border-slate-200 bg-white py-2 text-base shadow-lg">
+                <div class="max-h-[min(640px,62dvh)] space-y-px overflow-y-auto px-4 [scrollbar-gutter:stable] [scrollbar-width:thin]">
                     @foreach ($this::COLUMNS as $key => $label)
                         <button type="button" class="flex h-9 w-full items-center justify-between rounded px-3 hover:bg-zinc-100 aria-pressed:bg-zinc-100"
                                 x-bind:aria-pressed="!pending.includes('{{ $key }}')" x-on:click="pending = pending.includes('{{ $key }}') ? pending.filter(c => c !== '{{ $key }}') : [...pending, '{{ $key }}']">
@@ -786,6 +1004,7 @@ return new #[Title('Estimates')] class extends Component {
         </div>
     </div>
 
+    @include('partials.estimate-selection')
     @include('partials.estimate-draft-review', ['draftId' => $draftReview['estimate'] ?? null])
 
     <flux:modal name="new-estimate" class="quote-dialog">

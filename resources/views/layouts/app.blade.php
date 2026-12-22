@@ -15,7 +15,7 @@
     </head>
     <body @class(['min-h-screen bg-cream text-ink antialiased', 'estimate-shell' => $estimating]) x-data="{ compact: false }"
         @if ($estimating)
-            x-init="try { compact = sessionStorage.getItem('estimate-compact') === 'true' } catch {}"
+            x-init="(() => { try { compact = sessionStorage.getItem('estimate-compact') === 'true' } catch {} })()"
         @endif x-bind:class="{ 'nav-compact': compact }">
         <a href="#main-content" class="sr-only z-60 rounded-md bg-card px-4 py-3 font-bold text-ink focus:not-sr-only focus:fixed focus:start-2 focus:top-2">{{ __('Skip to content') }}</a>
         @include('partials.impersonation-banner')
@@ -75,7 +75,7 @@
                     @endif
                     @if ($estimating)
                         <button type="button" class="quote-collapse" data-test="toggle-navigation"
-                            x-on:click="compact = !compact; try { sessionStorage.setItem('estimate-compact', String(compact)) } catch {}" x-bind:aria-expanded="!compact" aria-label="{{ __('Toggle navigation') }}">
+                            x-on:click="(() => { compact = !compact; try { sessionStorage.setItem('estimate-compact', String(compact)) } catch {} })()" x-bind:aria-expanded="!compact" aria-label="{{ __('Toggle navigation') }}">
                             <flux:icon.chevron-left x-bind:class="compact && 'rotate-180'" />
                         </button>
                     @endif

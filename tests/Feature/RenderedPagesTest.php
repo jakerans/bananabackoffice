@@ -144,7 +144,8 @@ test('the estimate directory applies column choices and opens the booked lead pi
     $start = sendLivewireAction(json_decode($interior['components'][0]['snapshot'], true), 'start')->assertOk()->json();
 
     $reviewDraft = renderedUpdate($this, $index, 'pages::leads.estimates', 'reviewDraft', [$estimate->id, 'delete']);
-    checkRenderedPage($this->chrome, 'directory', $index, compact('openNewEstimate', 'interior', 'start', 'reviewDraft'));
+    $reviewBulk = renderedUpdate($this, $index, 'pages::leads.estimates', 'reviewBulk', [[$estimate->id], 'archive']);
+    checkRenderedPage($this->chrome, 'directory', $index, compact('openNewEstimate', 'interior', 'start', 'reviewDraft', 'reviewBulk'));
 
     $this->flushHeaders();
     $context = [$lead, $estimate, 'appointment' => $lead->appointments()->sole()->id, 'from' => 'estimates', 'status' => 'draft', 'page' => 2];
