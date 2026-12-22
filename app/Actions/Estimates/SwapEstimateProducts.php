@@ -24,11 +24,13 @@ class SwapEstimateProducts
     /**
      * The saved paint name stays available even when the original product is retired.
      *
+     * @param  list<string>|null  $selection  A room includes only its bundled surfaces. Options have their own keys.
      * @return array<int, Source>
      */
-    public static function sources(EstimateOption $option): array
+    public static function sources(EstimateOption $option, ?array $selection = null): array
     {
         $option->loadMissing(['areas.surfaces', 'lineItems']);
+        $selected = $selection === null ? null : array_fill_keys($selection, true);
         $sources = [];
         foreach ($option->areas as $area) {
             if ($area->scope_status === 'archived') {
@@ -37,6 +39,10 @@ class SwapEstimateProducts
 
             foreach ($area->surfaces as $surface) {
                 if ($surface->scope_status === 'archived') {
+                    continue;
+                }
+                if ($selected !== null && ! isset($selected[$surface->scopeKey()])
+                    && ! ($surface->scope_status === 'included' && isset($selected[$area->scopeKey()]))) {
                     continue;
                 }
 
@@ -52,7 +58,7 @@ class SwapEstimateProducts
         }
 
         foreach ($option->lineItems as $item) {
-            if ($item->scope_status === 'archived') {
+            if ($item->scope_status === 'archived' || ($selected !== null && ! isset($selected[$item->scopeKey()]))) {
                 continue;
             }
             foreach ($item->materials ?? [] as $material) {
@@ -75,10 +81,11 @@ class SwapEstimateProducts
      * is itself the source of another swap in the same confirmation.
      *
      * @param  array<int, array{replacement: int, surfaces: list<int>, items?: list<int>, version: string}>  $swaps  Keyed by original product ID.
+     * @param  list<string>|null  $selection
      */
-    public function handle(Estimate $estimate, int $optionId, array $swaps, string $scopeVersion, User $actor): int
+    public function handle(Estimate $estimate, int $optionId, array $swaps, string $scopeVersion, User $actor, ?array $selection = null): int
     {
-        return $this->changeEstimate->handle($estimate, $actor, function (Estimate $locked) use ($optionId, $swaps, $scopeVersion, $actor): int {
+        return $this->changeEstimate->handle($estimate, $actor, function (Estimate $locked) use ($optionId, $swaps, $scopeVersion, $actor, $selection): int {
             Gate::forUser($actor)->authorize('update', $locked);
             $option = $locked->options()->whereKey($optionId)->with([
                 'areas' => fn (Relation $areas) => $areas->lockForUpdate(),
@@ -87,7 +94,7 @@ class SwapEstimateProducts
             ])->lockForUpdate()->first() ?? throw new AuthorizationException;
             $option->setRelation('estimate', $locked);
 
-            $sources = self::sources($option);
+            $sources = self::sources($option, $selection);
             if ($swaps === [] || $option->scopeVersion() !== $scopeVersion) {
                 throw ValidationException::withMessages(['productSwap' => __('The estimate changed. Close and reopen Swap Products to review the affected work.')]);
             }

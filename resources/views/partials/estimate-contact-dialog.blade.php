@@ -15,32 +15,45 @@
                 'original' => __('Use Original Recipient'), default => __('Swap Contact'),
             };
         @endphp
-        <form wire:key="contact-mode-{{ $mode }}" class="flex min-h-0 flex-col" data-test="estimate-contact-{{ $mode }}"
+        <form wire:key="contact-mode-{{ $mode }}" @class(['flex min-h-0 flex-col', 'recipient-choices' => $selecting && $contactFromEmail]) data-test="estimate-contact-{{ $mode }}"
             @if ($selecting) x-on:submit.prevent @else wire:submit="saveEstimateContact" @endif
             x-data x-init="$nextTick(() => $el.querySelector('[autofocus]')?.focus())">
             <h2 class="quote-heading" id="contact-title">{{ $heading }}</h2>
             <div class="quote-content space-y-5 p-4!">
+                @if ($contactFromEmail && ! $selecting)
+                    <p class="rounded bg-amber-50 px-3 py-2 text-sm text-amber-950">{{ __('Changing the recipient resets your subject and message. Review the new draft before sending.') }}</p>
+                @endif
                 @foreach (['contactReview', 'contact', 'account', 'property', 'addressLine1', 'sameAddress', 'contactFirstName', 'contactRoles'] as $error)
                     <flux:error :name="$error" />
                 @endforeach
                 @if ($selecting)
                     <div class="flex items-end gap-4">
-                        <div class="min-w-0 flex-1">
-                            <flux:input type="search" wire:model.live.debounce.200ms="contactQuery" :loading="false" :label="__('Contact')" :placeholder="__('Search existing contacts')" icon="magnifying-glass" autofocus maxlength="255" data-test="estimate-contact-query"
+                        <div class="relative min-w-0 flex-1">
+                            <flux:input type="search" wire:model.live.debounce.200ms="contactQuery" :loading="false" :label="__('Contact')" :placeholder="$contactFromEmail ? __('Search') : __('Search existing contacts')" icon="magnifying-glass" autofocus maxlength="255" data-test="estimate-contact-query"
                                 x-on:keydown.down.prevent="$el.closest('form').querySelector('[data-test=estimate-contact-results] button')?.focus()" />
+                            @if (! $contactFromEmail && filled($contactQuery))
+                                <span class="contact-count pointer-events-none absolute end-3 bottom-0 hidden h-10 items-center text-sm text-slate-600 sm:flex" aria-hidden="true">
+                                    {{ trans_choice('{0} No matches|{1} 1 result|[2,*] :count results', count($this->matchingEstimateContacts)) }}
+                                </span>
+                            @endif
                         </div>
-                        <flux:button type="button" class="rounded! border-blue-600! text-blue-600!" icon="plus" wire:click="openEstimateContact('create')" data-test="estimate-new-contact">{{ __('New') }}</flux:button>
+                        <flux:button type="button" class="rounded! border-blue-600! text-blue-600!" icon="plus" wire:click="openEstimateContact('create')" data-test="estimate-new-contact"
+                            :aria-label="__('New account contact')" :title="__('Create a contact on this account')">{{ __('New') }}</flux:button>
                     </div>
-                    @if (filled($contactQuery))
+                    @if ($contactFromEmail || filled($contactQuery))
                         <div aria-live="polite" data-test="estimate-contact-results"
                             x-on:keydown.down.prevent="$event.target.nextElementSibling?.focus()"
                             x-on:keydown.up.prevent="($event.target.previousElementSibling?.matches('button') ? $event.target.previousElementSibling : $el.closest('form').querySelector('input'))?.focus()">
-                            <p class="mb-2 text-sm text-slate-500">{{ trans_choice('{0} No matches on this account|{1} 1 result|[2,*] :count results', count($this->matchingEstimateContacts)) }}</p>
+                            @if ($contactFromEmail && ! $this->matchingEstimateContacts)
+                                <p class="text-center text-sm text-slate-500">{{ __('No options') }}</p>
+                            @else
+                                <p @class(['mb-2 text-sm text-slate-500', 'sr-only' => $contactFromEmail, 'sm:sr-only' => ! $contactFromEmail])>{{ trans_choice('{0} No matches on this account|{1} 1 result|[2,*] :count results', count($this->matchingEstimateContacts)) }}</p>
+                            @endif
                             @foreach ($this->matchingEstimateContacts as $person)
                                 <button type="button" wire:key="contact-result-{{ $person['id'] }}" class="flex w-full flex-wrap justify-between gap-2 border-t border-slate-200 px-2 py-3 text-start hover:bg-slate-50"
                                     wire:click="openEstimateContact('swap', {{ $person['id'] }})">
-                                    <span class="font-medium">{{ $person['name'] }}</span>
-                                    <span class="text-slate-500">{{ $person['email'] }}</span>
+                                    <span class="min-w-0 font-medium wrap-anywhere">{{ $person['name'] }}</span>
+                                    <span class="min-w-0 text-slate-500 wrap-anywhere">{{ $person['email'] }}</span>
                                 </button>
                             @endforeach
                         </div>

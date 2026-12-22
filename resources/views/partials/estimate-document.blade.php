@@ -111,15 +111,42 @@
                 }">
                 <span class="shrink-0" aria-live="polite">
                     <span x-text="$wire.selectedWork.length"></span>
-                    <span x-text="$wire.selectedWork.length === 1 ? @js(__('Item')) : @js(__('Items'))"></span><br>{{ __('selected') }}
+                    <span x-text="$wire.selectedWork.length === 1 ? @js(__('Item')) : @js(__('Items'))"></span><br> {{ __('selected') }}
                 </span>
-                <div class="flex min-w-0 gap-1 overflow-x-auto">
-                    <button type="button" x-show="$wire.selectedWork.length === 1" x-on:click="$wire.duplicateWork($wire.selectedWork[0])"><flux:icon.document-duplicate variant="micro" />{{ __('Copy') }}</button>
-                    <button type="button" wire:click="moveWork('included')"><flux:icon.plus variant="micro" />{{ __('Move to Estimate') }}</button>
-                    <button type="button" wire:click="moveWork('optional')" x-show="!onlyOptions"><flux:icon.plus variant="micro" />{{ __('Make Option') }}</button>
-                    <button type="button" wire:click="moveWork('added')"><flux:icon.plus variant="micro" />{{ __('Move to Added Options') }}</button>
-                    <button type="button" wire:click="moveWork('archived')"><flux:icon.archive-box variant="micro" />{{ __('Archive') }}</button>
-                    <button type="button" x-show="$wire.selectedWork.length === 1" x-on:click="removeSelected"><flux:icon.trash variant="micro" />{{ __('Delete') }}</button>
+                <div class="flex min-w-0 items-center"
+                    x-data="{
+                        previous: false, next: false,
+                        observer: null,
+                        init() {
+                            this.observer = new ResizeObserver(() => this.measure())
+                            this.$nextTick(() => this.observer.observe(this.$refs.strip))
+                        },
+                        destroy() { this.observer.disconnect() },
+                        move(target, step) {
+                            const actions = Array.from(this.$refs.strip.children).filter(button => button.getClientRects().length)
+                            actions[actions.indexOf(target) + step]?.focus()
+                        },
+                        measure() {
+                            const bar = this.$refs.strip
+                            this.previous = bar.scrollLeft > 1
+                            this.next = bar.scrollWidth > bar.scrollLeft + bar.clientWidth + 1
+                        }
+                    }"
+                    x-effect="$wire.selectedWork.length; $nextTick(() => requestAnimationFrame(() => measure()))">
+                    <button type="button" class="selection-scroll" aria-label="{{ __('Earlier actions') }}" x-show="previous || next" x-bind:disabled="!previous"
+                        x-on:click="$refs.strip.scrollBy({left: -$refs.strip.clientWidth * 0.8})"><flux:icon.chevron-left variant="micro" /></button>
+                    <div class="flex min-w-0 gap-1 overflow-x-auto [scrollbar-width:none]" x-ref="strip" x-on:scroll="measure()"
+                        x-on:keydown.right.prevent="move($event.target, 1)" x-on:keydown.left.prevent="move($event.target, -1)">
+                        <button type="button" x-show="$wire.selectedWork.length === 1" x-on:click="$wire.duplicateWork($wire.selectedWork[0])"><flux:icon.document-duplicate variant="micro" />{{ __('Copy') }}</button>
+                        <button type="button" wire:click="moveWork('included')"><flux:icon.plus variant="micro" />{{ __('Move to Estimate') }}</button>
+                        <button type="button" wire:click="moveWork('optional')" x-show="!onlyOptions"><flux:icon.plus variant="micro" />{{ __('Make Option') }}</button>
+                        <button type="button" wire:click="moveWork('added')"><flux:icon.plus variant="micro" />{{ __('Move to Added Options') }}</button>
+                        <button type="button" wire:click="openProductSwap(true)" data-test="swap-selected-products"><flux:icon.arrows-right-left variant="micro" />{{ __('Swap Products') }}</button>
+                        <button type="button" wire:click="moveWork('archived')"><flux:icon.archive-box variant="micro" />{{ __('Archive') }}</button>
+                        <button type="button" x-show="$wire.selectedWork.length === 1" x-on:click="removeSelected"><flux:icon.trash variant="micro" />{{ __('Delete') }}</button>
+                    </div>
+                    <button type="button" class="selection-scroll" aria-label="{{ __('More actions') }}" x-show="previous || next" x-bind:disabled="!next"
+                        x-on:click="$refs.strip.scrollBy({left: $refs.strip.clientWidth * 0.8})"><flux:icon.chevron-right variant="micro" /></button>
                 </div>
                 <button type="button" x-on:click="$wire.selectedWork = []" data-test="deselect-work">{{ __('Deselect All') }}</button>
             </div>

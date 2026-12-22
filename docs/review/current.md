@@ -7,6 +7,11 @@ No secrets or customer information belong here.
 
 ## PaintScout v2 and Banana estimating
 
+[Selected products, settings and email controls](../decisions.md#paintscout-selected-products-settings-and-email-controls-2026-12-22)
+extend the directory, editor, templates, work order and delivery review.
+This pass needs no new migration, dependency or permission. The contact
+migration below is from the previous pass on this branch.
+
 [Contact editing and agreement recipient](../decisions.md#paintscout-contact-editing-and-agreement-recipient-2026-12-22)
 follow Jacob’s decisions. Prepared for opens the contact editor over the
 estimate. The sidebar opens the linked account. Search covers active
@@ -24,12 +29,20 @@ No automatic send, new permission or change to the approved terms.
 Customers can go back to their selected options, read terms and return to
 the signature. The total and signing controls stay accessible on phones.
 
-Local verification passed 4,381 tests and 24,716 assertions, Pint and
-PHPStan. The browser test caught a narrow-screen Cancel issue. Cancel now
+The browser test caught a narrow-screen Cancel issue. Cancel now
 clears and closes the editor together. Chrome checks opening, first-field
 focus, the unchecked recipient choice, closing, cleared fields and focus
-return at 320, 390, 768 and 1280 px. The private gallery and PDF each have
-187 steps. The gallery checked all 340 original images and navigation.
+return at 320, 390, 768 and 1280 px.
+
+Local verification passed 4,385 tests with 24,767 assertions, Pint and
+PHPStan. A lead search test previously generated a second match for the
+phone prefix. The nonmatching fixture now uses a fixed number. No search
+logic or assertions were relaxed. The frontend build passed. Its CSS
+optimizer warns about the custom highlight selector. Chrome verified the
+selection highlight and its removal after applying the link. The optional
+font fallback optimizer remains uninstalled. The private review verified
+all 351 images, navigation, downloads, zoom and slider across 192 screens.
+The PDF also has 192 pages.
 
 Jacob extended the [PaintScout comparison](../decisions.md#paintscout-estimate-delivery-and-signing-2026-12-21)
 to formatted descriptions, attachments, sending and customer acceptance on
@@ -352,9 +365,26 @@ and compare with starting on that lead. Repeat with a two-room template.
     On a tablet, options and breakdown should share a single step. On
     synthetic data only, try Type, Clear and a name with no letters.
 
+28. Check one door option. Open Swap Products from the blue selection bar.
+    Both fields start blank. Choose the shared paint and verify only the
+    doors appear. Cancel. Check a room and a line instead. Verify the
+    separate option is excluded. On a phone scroll to the final action
+    and return to the count without scrolling the whole page sideways.
+29. Click the estimate title. Search settings, press Escape and move
+    between sections with the arrow keys. Open General → Status → Viewed.
+    Review Activity and verify the status is unchanged.
+30. In Send, change the subject. Click To and cancel the contact picker.
+    Check that the subject survives. On an isolated draft pick another
+    contact on that account and confirm. Check the new subject, recipient
+    and message. Verify old invitations are closed and no mail was sent.
+31. Select a word in the email. Use Ctrl+K or Command+K to apply an HTTPS
+    link, edit it and remove it. Try Estimate Type and Estimator Info
+    under Insert Placeholder. Preview and cancel. Never send live mail
+    during this review.
+
 ### Evidence and open checks
 
-The local review includes 153 pairs of actual PaintScout v2 captures and
+The local review includes 159 pairs of actual PaintScout v2 captures and
 Chrome renders of Banana's Laravel test pages with recorded Livewire
 responses. New comparisons cover the directory and editor at 2048 × 1050,
 phones at 390 × 844 and tablets at 768 × 1024. Earlier captures include
@@ -383,7 +413,7 @@ Banana consistently uses the five-hour $1,550 base. The test delivery
 and signed agreement include the same price for the same selection.
 The approved live comparison stopped at the blank Draw and Type form.
 No PaintScout name, consent, signature or final submission was entered.
-The local review has 34 additional Banana-only screens. Live outcomes
+The local review has 33 additional Banana-only screens. Live outcomes
 and unaided use by an experienced rep remain unverified.
 
 Chrome checks at 320, 390, 768 and 1280 px cover the workspace, room
@@ -412,10 +442,22 @@ the agreement wording, template safeguards, file limits, staff access and
 the sold-job requirement for billing. Exact parity and unaided use remain
 unverified. The pricing review also used a separate unsent test draft.
 
-Five new pairs show Edit Contact, Select a Contact, no matches, New and
-Job Address. Local examples show keyboard selection, swap confirmation,
+Views 188 through 192 show the checked-work product dialog before and
+after choosing a source, Status in settings, recipient search and the
+inline link toolbar. The live comparison used the unsent test draft.
+No replacement was applied and the email was canceled. PaintScout listed
+two substrates after only the door option was checked. Banana lists the
+reviewed rows and applies the swap only to checked work. Reset clears
+both products on that row. Banana requires a valid HTTPS address to
+apply a link. The selected words stay highlighted in supporting browsers.
+Recipient search opens beneath To in browsers with CSS anchor positioning
+at desktop widths and uses the contact dialog on small screens.
+
+Six contact pairs show Edit Contact, Select a Contact, no matches, New,
+Job Address and a single search result. The PaintScout search stopped
+before choosing the contact. Local examples show keyboard selection, swap confirmation,
 recipient opt-in, a new email draft and reverting to the original inquiry.
-The final two views follow a selected recipient through a simulated
+Views 186 and 187 follow a selected recipient through a simulated
 delivery and signing. With doors the agreement recorded $1,822 and sent
 the copy to the selected address using in-memory mail.
 The prior four pairs show Add, Prepared for, expanded Activity and the

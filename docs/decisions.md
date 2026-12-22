@@ -5472,6 +5472,29 @@ copies and retries. Agreements without a chosen contact keep their existing
 copy rules. Keep explicit consent, signature method and the approved
 agreement wording. No new contact fields or external services.
 
+### PaintScout selected products, settings and email controls (2026-12-22)
+
+Jacob continued the full workflow comparison. No change to the approved
+ABQ base price, sales rules, contact fields, consent or access.
+
+- Swap Products on the selection bar starts with blank From and To fields.
+  A checked room includes its bundled surfaces. Separate options require
+  their own check. A checked line includes its materials. Lock the reviewed
+  selection, recheck access and scope on confirmation and never widen an
+  invalid selection to the whole estimate. The document action still
+  covers all active work.
+- Settings uses the existing status actions. Viewed opens Activity.
+  A menu choice alone cannot record delivery, acceptance or an invoice.
+- To in the email composer shows active contacts from the same account
+  before a search. It uses the same contact picker and
+  explicit recipient confirmation as Prepared for. Cancel preserves the
+  message. A confirmed change closes old invitations and prepares a fresh
+  subject and message for the new recipient. Recheck the reviewed estimate
+  before that change. The rep still reviews and sends separately.
+- Keep the approved signing and pricing rules through presentation,
+  review, work orders and delivery. The $399 line and $400 two-product
+  substrate are separate cases with different rounding.
+
 ## Future decisions already constrained by the brief
 
 - New estimates have one base scope and any number of selectable extras.

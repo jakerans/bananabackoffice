@@ -75,10 +75,12 @@ trait ComposesEstimate
             'Client Full Name' => $name,
             'Client First Name' => Str::before($name, ' '),
             'Client Last Name' => str_contains($name, ' ') ? Str::after($name, ' ') : '',
+            'Estimate Type' => Str::after($this->estimate->estimate_type->label(), 'Residential '),
             'Company Name' => EmailEstimate::company($this->estimate),
             'Estimator Email' => $user->email,
             'Estimator First Name' => Str::before($user->name, ' '),
             'Estimator Name' => $user->name,
+            'Estimator Info' => $user->name."\n".$user->email,
         ], filled(...));
     }
 
@@ -91,6 +93,12 @@ trait ComposesEstimate
         }
 
         $this->resetValidation();
+        $this->prepareEstimateEmail();
+        Flux::modal('send-estimate')->show();
+    }
+
+    private function prepareEstimateEmail(): void
+    {
         $company = EmailEstimate::company($this->estimate);
         $this->emailReview = [
             'version' => EmailEstimate::version($this->estimate, $this->option),
@@ -100,7 +108,6 @@ trait ComposesEstimate
         ];
         $this->estimateSubject = __('Your Estimate from :company', ['company' => $company]);
         $this->estimateMessage = __("Please review your estimate from :company below.\n\nBest regards,\n\n:company", ['company' => $company]);
-        Flux::modal('send-estimate')->show();
     }
 
     public function sendEstimate(EmailEstimate $send): void

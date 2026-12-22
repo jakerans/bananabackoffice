@@ -19,14 +19,17 @@
         <div class="estimate-settings-body">
             <nav class="flex flex-wrap items-center gap-2" aria-label="{{ __('Estimate settings sections') }}">
                 @foreach (['general' => __('General'), 'presentations' => __('Presentations'), 'terms' => __('Terms'), 'advanced' => __('Advanced')] as $key => $label)
-                    <button type="button" x-bind:aria-pressed="section === '{{ $key }}' && !query.trim()" x-on:click="section = '{{ $key }}'; query = ''; searching = false">{{ $label }}</button>
+                    <button type="button" x-bind:aria-pressed="section === '{{ $key }}' && !query.trim()" x-on:click="section = '{{ $key }}'; query = ''; searching = false"
+                        x-on:keydown.right.prevent="$el.nextElementSibling?.focus()" x-on:keydown.left.prevent="$el.previousElementSibling?.focus()">{{ $label }}</button>
                 @endforeach
-                <button type="button" class="ms-auto" aria-label="{{ __('Search settings') }}" x-bind:aria-pressed="searching"
+                <button type="button" class="ms-auto" aria-label="{{ __('Search settings') }}" x-bind:aria-pressed="searching" x-ref="searchSettings" x-on:keydown.left.prevent="$el.previousElementSibling?.focus()"
                     x-on:click="searching = !searching; query = ''; if (searching) $nextTick(() => $refs.search.focus())">
                     <flux:icon.magnifying-glass variant="micro" />
                 </button>
             </nav>
-            <input type="search" x-show="searching" x-model="query" x-ref="search" aria-label="{{ __('Search settings') }}" placeholder="{{ __('Search settings') }}" class="mt-3 w-full rounded-lg border border-slate-300 bg-white px-3 py-2">
+            <input type="search" x-cloak x-show="searching" x-model="query" x-ref="search" aria-label="{{ __('Search settings') }}" placeholder="{{ __('Search settings') }}"
+                x-on:keydown.enter.prevent x-on:keydown.escape.stop.prevent="query = ''; searching = false; $refs.searchSettings.focus()"
+                class="mt-3 w-full rounded-lg border border-slate-300 bg-white px-3 py-2">
             <section x-show="matches('general', $el)">
                 <h3>{{ __('Estimate') }}</h3>
                 <div class="estimate-setting-group">
@@ -49,7 +52,10 @@
                             <span>{{ $this->option->estimate_template_id ? __('Applied') : __('None') }}</span>
                         @endif
                     </div>
-                    <div><span>{{ __('Status') }}</span><span class="estimate-setting-value"><span class="size-2.5 rounded-full {{ $statusColor }}"></span>{{ $status }}</span></div>
+                    <div>
+                        <span>{{ __('Status') }}</span>
+                        @include('partials.estimate-status', ['placementName' => 'settings', 'inDetails' => false])
+                    </div>
                     <div>
                         <span>{{ __('Estimate Name') }}</span>
                         @if ($editable)

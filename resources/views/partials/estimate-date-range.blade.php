@@ -47,7 +47,7 @@
         place() {
             const box = this.$refs[this.trigger].getBoundingClientRect();
             const width = Math.min(720, document.documentElement.clientWidth - 16);
-            const left = Math.max(8, Math.min(box.left - 312, document.documentElement.clientWidth - width - 8));
+            const left = Math.max(8, Math.min(box.left - 316, document.documentElement.clientWidth - width - 8));
             const top = Math.max(8, Math.min(box.bottom + 2, window.innerHeight - 390));
             this.position = { left: left + 'px', top: top + 'px', maxHeight: (window.innerHeight - top - 36) + 'px' };
         },
@@ -124,7 +124,7 @@
 
     <div x-cloak x-show="trigger" x-bind:style="position" x-ref="calendar" x-trap.noautofocus.noreturn="!!trigger"
         role="dialog" tabindex="-1" aria-label="{{ __('Date range') }}" data-test="estimate-date-picker" id="estimate-date-picker"
-        class="fixed z-50 w-[min(720px,calc(100vw-16px))] overflow-y-auto overscroll-contain rounded border border-slate-200 bg-white text-sm shadow-lg outline-none">
+        class="fixed z-50 w-[min(720px,calc(100vw-16px))] overflow-y-auto overscroll-contain rounded border border-slate-200 bg-white text-sm shadow-lg outline-none [scrollbar-gutter:stable]">
         <div class="border-b border-slate-200 px-3 pt-4 pb-5 sm:px-13 sm:pt-7">
             <p class="mb-4 ps-1 font-medium text-(--quote-muted) uppercase">{{ __('Jump to') }}</p>
             <div class="flex flex-wrap gap-2">
@@ -135,7 +135,7 @@
                 @endforeach
             </div>
         </div>
-        <div class="grid grid-cols-1 gap-6 px-2 pt-5 pb-7 min-[690px]:grid-cols-2 min-[690px]:px-6 min-[690px]:pt-10 min-[690px]:pb-9">
+        <div class="grid grid-cols-1 gap-6 px-2 pt-5 pb-7 min-[690px]:grid-cols-2 min-[690px]:px-6 min-[690px]:py-10">
             @foreach ([0, 1] as $offset)
                 <div wire:key="estimate-calendar-{{ $offset }}" class="min-w-0">
                     <div class="flex items-center justify-center gap-2 min-[690px]:gap-4 {{ $offset === 0 ? 'min-[690px]:pe-10' : 'min-[690px]:ps-10' }}">
@@ -173,7 +173,7 @@
                             <span wire:key="weekday-{{ $offset }}-{{ $weekday }}" class="pt-2 pb-0.5">{{ $weekday }}</span>
                         @endforeach
                     </div>
-                    <div class="grid grid-cols-7 gap-y-1 min-[690px]:gap-y-4">
+                    <div class="grid grid-cols-7 gap-y-1 min-[690px]:gap-y-4 min-[690px]:pt-2">
                         <template x-for="day in days(month + {{ $offset }})" x-bind:key="day.iso">
                             <button type="button" x-bind:data-date="day.iso" x-bind:aria-label="format(day.iso)"
                                 x-bind:style="{ gridColumnStart: day.column }" x-on:click="pick(day.iso)" x-on:keydown="move($event, day.iso)"

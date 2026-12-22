@@ -294,7 +294,11 @@ test('the list can be searched by name, business, phone or email', function (str
         'inquiry_email' => 'Maria@Example.com',
         'inquiry_email_normalized' => 'maria@example.com',
     ]);
-    Lead::factory()->at($lakeview)->create(['inquiry_name' => 'Someone Else']);
+    Lead::factory()->at($lakeview)->create([
+        'inquiry_name' => 'Someone Else',
+        'inquiry_phone' => '(555) 987-6543',
+        'inquiry_phone_normalized' => '+15559876543',
+    ]);
 
     Livewire::actingAs($consultant)
         ->withQueryParams(['view' => 'all'])

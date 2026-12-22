@@ -17,7 +17,8 @@
          syncSection() {
              if (!this.$refs.terms) return
              const bottom = Math.min(innerHeight, this.$refs.pages.getBoundingClientRect().bottom)
-             this.terms = this.$refs.terms.getBoundingClientRect().top < bottom / 2
+             const bounds = this.$refs.terms.getBoundingClientRect()
+             this.terms = bounds.top < bottom / 2 || bounds.bottom <= bottom + 1
          },
          navigateTo(hash) {
              this.terms = hash === '#estimate-terms'
@@ -184,7 +185,7 @@
                             <p class="text-lg font-medium">{{ __('Banana Painting') }} {{ $estimate->location->name }}</p>
                             <p class="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm sm:max-lg:flex-col sm:max-lg:items-start sm:max-lg:gap-4">
                                 <span class="inline-flex items-center gap-2">
-                                    <flux:icon.map-pin variant="micro" /> {{ $estimate->estimate_type->label() }}
+                                    <flux:icon.home variant="micro" /> {{ $estimate->estimate_type->label() }}
                                 </span>
                                 <span class="inline-flex items-center gap-2">
                                     <flux:icon.calendar-days variant="micro" />

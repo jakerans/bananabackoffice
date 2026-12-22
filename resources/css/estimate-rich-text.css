@@ -26,12 +26,28 @@
     padding-inline: 4px;
     cursor: pointer;
 }
+.estimate-editor:not(.compact) .estimate-editor-command { font-size: 16px; line-height: 20px; }
+.estimate-editor-command:has(input[type=color]) { align-items: start; padding-top: 4px; }
+.estimate-editor-command:has(input[type=color])::after {
+    content: "";
+    position: absolute;
+    bottom: 4px;
+    width: 18px;
+    height: 3px;
+    background: var(--selected-color, currentColor);
+}
+.estimate-editor-command:has(input[type=color]) span { text-decoration: none; }
+.estimate-editor-command:has(input[type=color]) svg { margin-top: 2px; }
 .estimate-editor-command:hover,
 .estimate-editor-command:focus-within,
+.estimate-editor-command[aria-expanded="true"],
 .estimate-editor-command[aria-pressed="true"] { background: #e8f1ff; color: #0969ed; }
 .estimate-editor-command input[type=color] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .estimate-editor .estimate-prose { padding: 8px; min-height: 127px; font-size: 16px; line-height: 1.4; outline: none; }
 .estimate-editor.compact .estimate-editor-bar { background: #f0f3f7; padding-inline: 14px; }
+.estimate-editor-link { display: flex; align-items: center; width: min(212px, 100%); }
+.estimate-editor-link input:focus { outline: 2px solid #0969ed; outline-offset: -2px; }
+.estimate-prose::highlight(estimate-link) { background-color: #3269c7; color: white; }
 .estimate-editor.compact .estimate-prose { min-height: 148px; padding: 15px; font-size: 14px; }
 .estimate-prose { white-space: pre-wrap; overflow-wrap: anywhere; }
 .estimate-prose :is(ul,ol) { padding-inline-start: 1.5em; }

@@ -3,10 +3,15 @@ class EstimateEditor extends HTMLElement {
     static observedAttributes = ['data-content']
     prefix = '<!--estimate-rich-->'
     selection = null
+    linkSelection = null
     current = null
 
     connectedCallback() {
         this.render()
+    }
+
+    disconnectedCallback() {
+        this.clearLinkHighlight()
     }
 
     attributeChangedCallback() {
@@ -23,6 +28,8 @@ class EstimateEditor extends HTMLElement {
         if (!field || value === this.current) return
         this.current = value
         this.selection = null
+        this.clearLinkHighlight()
+        this.linkSelection = null
 
         if (!value.startsWith(this.prefix)) {
             field.textContent = value
@@ -99,9 +106,39 @@ class EstimateEditor extends HTMLElement {
         return !url.username && !url.password
     }
 
+    selectedLink() {
+        this.remember()
+        const range = this.linkSelection = this.selection?.cloneRange()
+        if (!range || !this.field.contains(range.commonAncestorContainer)) return ''
+        const node = range.commonAncestorContainer
+        const anchor = (node.nodeType === Node.TEXT_NODE ? node.parentElement : node)?.closest('a[href]')
+        if (!anchor || !this.field.contains(anchor)) return ''
+        range.selectNodeContents(anchor)
+        return anchor.getAttribute('href')
+    }
+
+    highlightLink() {
+        if (!this.linkSelection || this.linkSelection.collapsed || !CSS.highlights) return
+        CSS.highlights.set('estimate-link', new Highlight(this.linkSelection))
+    }
+
+    clearLinkHighlight() {
+        if (this.linkSelection && CSS.highlights?.get('estimate-link')?.has(this.linkSelection)) {
+            CSS.highlights.delete('estimate-link')
+        }
+    }
+
+    restoreLinkSelection() {
+        this.clearLinkHighlight()
+        this.selection = this.linkSelection
+        this.linkSelection = null
+        this.restore()
+        this.remember()
+    }
+
     addLink(value) {
         if (!this.hasAttribute('links') || !this.validLink(value)) return false
-        this.restore()
+        this.restoreLinkSelection()
         if (document.getSelection().isCollapsed) {
             const anchor = document.createElement('a')
             anchor.href = value

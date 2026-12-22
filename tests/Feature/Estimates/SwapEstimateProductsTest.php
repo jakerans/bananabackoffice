@@ -42,6 +42,41 @@ beforeEach(function () {
     ], $this->rep);
 });
 
+test('a checked product swap uses the reviewed room and line without its separate door option', function () {
+    $doors = EstimateSurface::factory()->for($this->area, 'area')->create([
+        'paint_product_id' => $this->source->id, 'paint' => $this->walls->paint, 'scope_status' => 'optional',
+    ]);
+    $line = app(SaveEstimateLineItem::class)->handle($this->estimate, $this->option, null, [
+        'name' => 'Trim', 'pricing' => 'price', 'price' => '20',
+        'materials' => [['paint_product_id' => $this->source->id, 'quantity' => '0.5']],
+    ], $this->rep);
+
+    Livewire::actingAs($this->rep)->test('pages::leads.estimate', $this->params)
+        ->set('selectedWork', [$this->area->scopeKey(), $line->scopeKey()])
+        ->call('openProductSwap', true)->assertHasNoErrors()
+        ->assertSet('swapSources', [null])->assertSet('swapReplacements', [''])
+        ->call('chooseSwapSource', 0, (string) $this->source->id)
+        ->assertSee('1 surface will change')->assertSee('1 line item will change')
+        ->assertSee('reset-product-swap')->set('swapReplacements.0', (string) $this->target->id)
+        ->call('chooseSwapSource', 0, '')->assertSet('swapSources', [null])->assertSet('swapReplacements', [''])
+        ->call('chooseSwapSource', 0, (string) $this->source->id)
+        ->set('selectedWork', [$doors->scopeKey()])
+        ->set('swapReplacements.0', (string) $this->target->id)
+        ->call('swapProducts')->assertHasNoErrors()->assertSet('selectedWork', []);
+    expect($this->walls->fresh()->paint_product_id)->toBe($this->target->id)
+        ->and($line->fresh()->materials[0]['paint_product_id'])->toBe($this->target->id)
+        ->and($doors->fresh()->paint_product_id)->toBe($this->source->id)
+        ->and(AuditEvent::query()->where('action', AuditAction::LeadEstimateProductsSwapped)->sole()->after()['surfaces'])->toBe([$this->walls->id]);
+});
+
+test('a missing or unpriced selection never broadens a product swap to the whole estimate', function () {
+    Livewire::actingAs($this->rep)->test('pages::leads.estimate', $this->params)
+        ->set('selectedWork', ['surface:0'])->call('openProductSwap', true)->assertHasErrors('selection')
+        ->set('selectedWork', [$this->option->lineItems->sole()->scopeKey()])
+        ->call('openProductSwap', true)->assertHasErrors('selection')->assertSet('swapReview', null);
+    expect($this->walls->fresh()->paint_product_id)->toBe($this->source->id);
+});
+
 test('swap products updates only reviewed surfaces, reprices once and records the change', function () {
     $surface = fn (EstimateArea $area, string $status) => EstimateSurface::factory()->for($area, 'area')->create([
         'paint_product_id' => $this->source->id, 'paint' => $this->walls->paint, 'scope_status' => $status,

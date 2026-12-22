@@ -7,6 +7,8 @@
             if (current !== -1) choices[(current + direction + choices.length) % choices.length].focus()
         }
     }"
+    x-on:keydown.right="if ($event.target.matches('button.quote-choice')) { $event.preventDefault(); moveChoice(1) }"
+    x-on:keydown.left="if ($event.target.matches('button.quote-choice')) { $event.preventDefault(); moveChoice(-1) }"
     x-on:keydown.down.prevent="moveChoice(1)" x-on:keydown.up.prevent="moveChoice(-1)">
     <h2 class="quote-heading">{{ $heading }}</h2>
     <div class="quote-content space-y-4 pt-5! pb-8!" data-test="{{ $test }}">
@@ -17,7 +19,7 @@
                     :aria-label="__('Search')" />
             </div>
             <button type="button" wire:loading.attr="disabled"
-                class="inline-flex min-h-10 items-center gap-1 rounded border border-[#0969ed] px-3 text-sm font-medium text-[#0969ed] hover:bg-blue-50 disabled:opacity-50"
+                class="inline-flex min-h-10 items-center gap-1 rounded border border-[#0969ed] px-4 text-sm font-medium text-[#0969ed] hover:bg-blue-50 disabled:opacity-50"
                 x-on:click="
                     if ($wire.{{ $binding }}) await $wire.$set('{{ $binding }}', '')
                     @if ($test === 'area-template')

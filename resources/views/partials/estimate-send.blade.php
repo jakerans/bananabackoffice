@@ -24,7 +24,14 @@
                 <div class="rounded-xl border border-(--quote-border) shadow-xs">
                     <div class="flex min-h-[45px] items-center gap-3 border-b border-slate-200 px-3.5 py-2">
                         <span class="text-slate-500">{{ __('To') }}</span>
-                        @if ($address !== '')
+                        @if ($swapContact && $manageContact)
+                            <button type="button" data-test="choose-email-recipient" aria-haspopup="dialog" aria-label="{{ __('Select a Contact') }}"
+                                x-on:click="contactTrigger = $el" wire:click="chooseEmailRecipient"
+                                class="flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-md bg-slate-100 px-2 py-1 text-start hover:text-blue-700">
+                                <span data-test="email-recipient" class="min-w-0 wrap-anywhere">{{ $address ?: __('Select') }}</span>
+                                <flux:icon.chevron-down variant="micro" class="ms-auto shrink-0 text-slate-500" />
+                            </button>
+                        @elseif ($address !== '')
                             <span data-test="email-recipient" class="min-w-0 rounded-md bg-slate-100 px-2 py-1 wrap-anywhere">{{ $address }}</span>
                         @elseif ($estimate->recipient_name !== null)
                             <span>{{ $editContact ? __('Use Edit Contact under Prepared for to add an email address.') : __('The estimate recipient has no email address.') }}</span>
@@ -37,12 +44,12 @@
                     <flux:error name="estimateSubject" />
                     <x-estimate-rich-text wire:model="estimateMessage" :label="__('Message')" :compact="true">
                         <x-slot:toolbar>
-                            <flux:dropdown position="bottom" align="end">
+                            <flux:dropdown position="right" align="center">
                                 <button type="button" x-on:mousedown.prevent class="estimate-editor-command font-mono font-semibold" title="{{ __('Insert Placeholder') }}" aria-label="{{ __('Insert Placeholder') }}" data-test="insert-placeholder">{ }</button>
-                                <flux:menu class="max-h-72 max-w-[min(340px,80vw)] overflow-y-auto">
+                                <flux:menu class="estimate-placeholders">
                                     @foreach ($this->emailPlaceholders as $label => $value)
                                         <flux:menu.item x-on:click="insert($el.dataset.placeholder)" data-placeholder="{{ $value }}" data-test="email-placeholder-{{ $loop->index }}" wire:key="email-{{ $loop->index }}">
-                                            <span class="block">{{ __($label) }}<span class="block truncate text-xs text-slate-500">{{ $value }}</span></span>
+                                            <span class="block min-w-0">{{ __($label) }}<span class="block whitespace-pre-line text-sm text-slate-500 wrap-anywhere">{{ $value }}</span></span>
                                         </flux:menu.item>
                                     @endforeach
                                 </flux:menu>
@@ -65,7 +72,9 @@
                     <span>{{ __('Private link to Estimate #:number · 30 days', ['number' => $estimate->id]) }}</span>
                     <span class="font-medium tabular-nums">{{ __('Total') }} {{ \App\Support\Money::format($priced->totalCents, true) }}</span>
                 </div>
-                @if ($paused && $address !== '')
+                @if ($address === '' && $swapContact && $manageContact)
+                    <p class="mt-3 px-3.5 text-sm text-amber-800">{{ __('Select a contact with an email address to send this estimate.') }}</p>
+                @elseif ($paused && $address !== '')
                     <p class="mt-3 px-3.5 text-sm text-amber-800">{{ ! config('mail.customers.enabled') ? __('Customer email is switched off.') : __('This server only emails approved test domains.') }}</p>
                 @endif
                 <flux:error name="delivery" />

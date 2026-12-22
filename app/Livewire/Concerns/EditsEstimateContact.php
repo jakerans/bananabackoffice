@@ -6,6 +6,7 @@ use App\Actions\Audit\RecordAuditEvent;
 use App\Actions\Customers\AddContactToAccount;
 use App\Actions\Customers\SaveProperty;
 use App\Actions\Customers\UpdateAccountContact;
+use App\Actions\Estimates\EmailEstimate;
 use App\Enums\AuditAction;
 use App\Enums\ContactRole;
 use App\Models\Account;
@@ -37,11 +38,14 @@ trait EditsEstimateContact
 
     public bool $useContactRecipient = false;
 
+    #[Locked]
+    public bool $contactFromEmail = false;
+
     /** @return list<array{id:int, name:string, email:?string}> */
     #[Computed]
     public function matchingEstimateContacts(): array
     {
-        if (($this->contactReview['mode'] ?? '') !== 'pick' || blank($this->contactQuery)) {
+        if (($this->contactReview['mode'] ?? '') !== 'pick' || (! $this->contactFromEmail && blank($this->contactQuery))) {
             return [];
         }
 
@@ -106,6 +110,13 @@ trait EditsEstimateContact
         ];
     }
 
+    public function chooseEmailRecipient(): void
+    {
+        abort_unless($this->emailReview !== null, 403);
+        $this->openEstimateContact('pick');
+        $this->contactFromEmail = true;
+    }
+
     public function openEstimateContact(string $mode, ?int $personId = null): void
     {
         abort_unless(in_array($mode, ['pick', 'create', 'swap', 'edit', 'address', 'original'], true), 403);
@@ -116,6 +127,8 @@ trait EditsEstimateContact
             abort_unless(($this->contactReview['mode'] ?? '') === 'pick'
                 && $this->contactReview['account'] === $account->id
                 && $this->contactReview['version'] === $this->contactVersion($estimate, null, null), 409);
+        } else {
+            $this->contactFromEmail = false;
         }
         $target = match ($mode) {
             'edit' => $estimate->recipient_contact_id ?? $lead->contact_id ?? abort(404),
@@ -142,7 +155,7 @@ trait EditsEstimateContact
 
     public function closeEstimateContact(): void
     {
-        $this->reset('contactReview', 'contactForm', 'contactQuery', 'useContactRecipient');
+        $this->reset('contactReview', 'contactForm', 'contactQuery', 'useContactRecipient', 'contactFromEmail');
         Flux::modal('estimate-contact')->close();
     }
 
@@ -152,7 +165,7 @@ trait EditsEstimateContact
         $mode = $review['mode'];
         abort_if($mode === 'pick', 403);
 
-        DB::transaction(function () use ($review, $mode): void {
+        $refreshEmail = DB::transaction(function () use ($review, $mode): bool {
             $lead = Lead::query()->lockForUpdate()->findOrFail($this->leadId);
             $estimate = $lead->estimates()->lockForUpdate()->findOrFail($this->estimateId);
             $estimate->setRelation('lead', $lead);
@@ -166,6 +179,14 @@ trait EditsEstimateContact
                 throw ValidationException::withMessages(['contactReview' => __('The contact or job changed. Close this window and review the latest details.')]);
             }
 
+            if ($this->contactFromEmail) {
+                $email = $this->emailReview ?? abort(403);
+                $option = $estimate->options()->lockForUpdate()->findOrFail($email['option']);
+                if ($email['version'] !== EmailEstimate::version($estimate, $option->setRelation('estimate', $estimate))) {
+                    throw ValidationException::withMessages(['contactReview' => __('The estimate changed. Close both windows and review the estimate before sending.')]);
+                }
+            }
+
             if ($property) {
                 $this->saveJobAddress($property);
                 if ($property->wasChanged('address')) {
@@ -173,7 +194,7 @@ trait EditsEstimateContact
                     $estimate->increment('draft_revision');
                 }
 
-                return;
+                return false;
             } elseif ($mode === 'original') {
                 abort_unless($estimate->recipient_name !== null, 403);
             } elseif ($mode === 'swap') {
@@ -199,18 +220,23 @@ trait EditsEstimateContact
                     app(UpdateAccountContact::class)->handle($link, $details, $roles);
                 }
                 if (! $this->useContactRecipient) {
-                    return;
+                    return false;
                 }
             }
 
             $this->authorize('resolveCustomer', $lead);
             abort_unless($lead->isActive() && ! $estimate->proposal, 403);
             $this->changeRecipient($estimate, $link?->contact);
+
+            return $this->contactFromEmail && $estimate->wasChanged(['recipient_contact_id', 'recipient_name', 'recipient_email']);
         });
 
         $this->closeEstimateContact();
         unset($this->documentStatus, $this->emailPlaceholders);
         $this->changed(false);
+        if ($refreshEmail) {
+            $this->prepareEstimateEmail();
+        }
     }
 
     private function changeRecipient(Estimate $estimate, ?Contact $person): void

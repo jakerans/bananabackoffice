@@ -87,7 +87,7 @@
     <form wire:submit="saveLineItem" x-bind:hidden="showPicker || step !== 'details'" x-bind:class="{ 'quote-wide': !showPicker && step === 'details' }" x-cloak
         x-effect="if (!showPicker && step === 'details' && !notes && !cost && !materials) $nextTick(() => $refs.lineName.focus()); else if (showPicker) cost = notes = materials = false"
         data-test="line-item-details">
-        <h2 data-line-edit="{{ ($lineContext['item'] ?? null) ? 'true' : 'false' }}" class="quote-heading flex min-h-[73px]! flex-wrap items-center justify-between gap-2">
+        <h2 data-line-edit="{{ ($lineContext['item'] ?? null) ? 'true' : 'false' }}" class="quote-heading flex min-h-[73px]! flex-wrap items-center justify-between gap-2 md:max-xl:items-start">
             {{ $lineItemForm['id'] === null ? __('Add Line Item') : __('Edit Line Item') }}
             <span class="text-end text-lg" x-show="cost || $wire.lineItemForm.materials?.length" x-cloak>
                 <span class="block" data-test="line-item-price-preview"
@@ -110,13 +110,13 @@
             <flux:error name="lineItemForm.name" />
             <flux:error name="lineItemForm.line_item_template_id" />
             <x-estimate-rich-text wire:model="lineItemForm.description" :label="__('Description')" class="mt-4 [&_.estimate-prose]:min-h-[87px]!" />
-            <div class="mt-3 mb-6 flex flex-wrap gap-x-6 gap-y-3">
+            <div class="mt-3 mb-6 flex flex-wrap gap-x-6 gap-y-3 [&_[data-flux-label]]:text-base! [&_[data-flux-label]]:font-normal [&_[data-flux-checkbox-indicator]]:rounded-xs [&_ui-checkbox:not([data-checked])_[data-flux-checkbox-indicator]]:bg-[#c4ccd9]">
                 <flux:checkbox wire:model="lineItemForm.hidden_on_work_order" :label="__('Hidden on Work Order')" data-test="line-item-hidden" />
                 @if ($lineItemForm['is_closet'] ?? false)
                     <flux:checkbox wire:model="lineItemForm.is_closet" :label="__('This is a closet')" data-test="line-item-is-closet" />
                 @else
-                    <flux:dropdown align="end">
-                        <button type="button" aria-label="{{ __('Line item settings') }}" class="ms-auto px-2 text-slate-500"><flux:icon.ellipsis-horizontal /></button>
+                    <flux:dropdown align="end" class="ms-auto">
+                        <button type="button" aria-label="{{ __('Line item settings') }}" class="px-2 text-slate-500"><flux:icon.ellipsis-horizontal /></button>
                         <flux:menu>
                             <flux:menu.checkbox wire:model.live="lineItemForm.is_closet">{{ __('This is a closet') }}</flux:menu.checkbox>
                         </flux:menu>
@@ -220,20 +220,21 @@
         </div>
         <div class="grid min-h-14 grid-cols-4 items-center justify-items-center gap-1 border-t border-slate-200 px-2 sm:px-7">
             @foreach (['cost' => ['calculator', __('Hours/Cost')], 'notes' => ['document-text', __('Notes')], 'materials' => ['shopping-cart', __('Materials')]] as $key => [$icon, $label])
-                <button type="button" data-test="line-item-{{ $key }}"
+                <button type="button" data-test="line-item-{{ $key }}" title="{{ $label }}"
                     x-on:click="{{ $key }} = !{{ $key }}; if ({{ $key }}) $nextTick(() => requestAnimationFrame(() => {
                         const panel = document.getElementById('line-item-{{ $key }}')
-                        panel.querySelector('{{ $key }}' === 'notes' ? '[contenteditable]' : 'input:not([type=radio]):not([type=color]), button[data-test=line-add-material]')?.focus()
+                        const selector = '{{ $key }}' === 'notes' ? '[contenteditable]' : 'input:not([type=radio]):not([type=color]), button[data-product-add]'
+                        Array.from(panel.querySelectorAll(selector)).find(field => field.offsetHeight && !field.disabled)?.focus()
                         panel.scrollIntoView({block: 'nearest'})
                     }))"
                     x-bind:aria-expanded="{{ $key }}" aria-controls="line-item-{{ $key }}"
                     class="inline-flex min-h-10 items-center gap-2 rounded px-2 text-sm max-sm:flex-col max-sm:gap-1 max-sm:px-0 max-sm:text-xs font-medium text-[#546378] hover:bg-slate-100 aria-expanded:bg-[#f7f8fa] sm:px-3 sm:text-base">
-                    <flux:icon :name="$icon" variant="micro" /> {{ $label }}
+                    <flux:icon :name="$icon" variant="micro" /> <span class="md:max-xl:sr-only">{{ $label }}</span>
                 </button>
             @endforeach
-            <button type="button" data-test="line-item-media" wire:click="openLineMedia"
+            <button type="button" data-test="line-item-media" wire:click="openLineMedia" title="{{ __('Media') }}"
                 class="inline-flex min-h-10 items-center gap-2 rounded px-2 text-sm max-sm:flex-col max-sm:gap-1 max-sm:px-0 max-sm:text-xs font-medium text-[#546378] hover:bg-slate-100 sm:px-3 sm:text-base">
-                <flux:icon.camera variant="micro" /> {{ __('Media') }}
+                <flux:icon.camera variant="micro" /> <span class="md:max-xl:sr-only">{{ __('Media') }}</span>
             </button>
         </div>
         <div class="quote-footer">

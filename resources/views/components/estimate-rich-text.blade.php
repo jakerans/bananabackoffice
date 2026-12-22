@@ -3,11 +3,22 @@
 
 <div {{ $attributes->except('wire:model')->class(['min-w-0']) }}
     x-data="{
-        linking: false, url: '', invalid: false, active: {},
+        linking: false, editingLink: false, url: '', invalid: false, active: {},
         insert(text) { this.$refs.editor.command('insertText', text) },
         refresh() {
             this.$refs.editor.remember()
             this.active = Object.fromEntries(['bold', 'italic', 'underline', 'insertUnorderedList', 'insertOrderedList'].map(key => [key, document.queryCommandState(key)]))
+        },
+        showLink() {
+            this.url = this.$refs.editor.selectedLink()
+            this.editingLink = Boolean(this.url)
+            this.linking = true
+            this.invalid = false
+            this.$nextTick(() => requestAnimationFrame(() => {
+                if (!this.linking) return
+                this.$refs.linkInput.focus()
+                this.$refs.linkInput.select()
+            }))
         },
         link() {
             this.invalid = !this.$refs.editor.addLink(this.url.trim())
@@ -39,6 +50,7 @@
                             <flux:icon.pencil variant="micro" />
                         @endif
                         <input type="color" value="{{ $command === 'foreColor' ? '#546378' : '#ffe780' }}" aria-label="{{ __($title) }}"
+                            x-on:input="$el.parentElement.style.setProperty('--selected-color', $el.value)"
                             x-on:change="$refs.editor.command('{{ $command }}', $event.target.value)">
                     </label>
                 @endforeach
@@ -51,10 +63,23 @@
             @endforeach
             @if ($links)
                 <button type="button" class="estimate-editor-command" title="{{ __('Link') }}" aria-label="{{ __('Link') }}"
-                    x-bind:aria-expanded="linking" x-on:mousedown.prevent
-                    x-on:click="linking = !linking; invalid = false; if (linking) $nextTick(() => $refs.linkInput.focus())">
+                    x-bind:aria-expanded="linking" x-on:mousedown.prevent aria-keyshortcuts="Control+k Meta+k"
+                    x-on:click="if (linking) { linking = false; $refs.editor.restoreLinkSelection() } else showLink()">
                     <flux:icon.link variant="micro" />
                 </button>
+                <div x-show="linking" x-cloak class="estimate-editor-link"
+                    x-on:keydown.escape.stop.prevent="linking = false; $refs.editor.restoreLinkSelection()">
+                    <button type="button" class="estimate-editor-command" x-show="editingLink" title="{{ __('Remove link') }}" aria-label="{{ __('Remove link') }}"
+                        x-on:click="$refs.editor.restoreLinkSelection(); $refs.editor.command('unlink'); linking = false">
+                        <flux:icon.link-slash variant="micro" />
+                    </button>
+                    <input type="text" inputmode="url" class="min-w-0 flex-1 bg-white px-2 py-1 text-sm" aria-label="{{ __('Link address') }}"
+                        x-ref="linkInput" x-model="url" placeholder="https://example.com" x-on:keydown.enter.prevent="link()"
+                        x-on:focus="$refs.editor.highlightLink()" x-on:blur="$refs.editor.clearLinkHighlight()">
+                    <button type="button" class="estimate-editor-command" title="{{ __('Apply link') }}" aria-label="{{ __('Apply link') }}" x-on:click="link()">
+                        <flux:icon.check variant="micro" />
+                    </button>
+                </div>
             @endif
             @if ($reset)
                 <button type="button" class="estimate-editor-command" data-reset-text="{{ $resetText }}" data-test="reset-description" x-on:click="$refs.editor.resetText($el.dataset.resetText); refresh()">{{ __('Reset') }}</button>
@@ -62,16 +87,12 @@
             {{ $toolbar ?? '' }}
         </div>
         @if ($links)
-            <div x-show="linking" x-cloak class="flex flex-wrap items-center gap-2 border-b border-slate-200 p-2 text-sm"
-                x-on:keydown.escape.stop.prevent="linking = false; $refs.editor.restore()">
-                <input type="text" inputmode="url" class="min-w-28 flex-1 rounded border border-slate-300 px-2 py-1" aria-label="{{ __('Link address') }}"
-                    x-ref="linkInput" x-model="url" placeholder="https://" x-on:keydown.enter.prevent="link()">
-                <button type="button" class="px-2 py-1 font-medium text-blue-700" x-on:click="link()">{{ __('Apply') }}</button>
-                <button type="button" class="px-2 py-1" x-on:click="$refs.editor.command('unlink'); linking = false">{{ __('Remove') }}</button>
-                <span role="alert" x-show="invalid" class="basis-full text-red-700">{{ __('Enter an HTTPS address.') }}</span>
-            </div>
+            <div role="alert" x-cloak x-show="linking && invalid" class="px-2 py-1 text-sm text-red-700">{{ __('Enter an HTTPS address.') }}</div>
         @endif
         <div class="estimate-prose" wire:ignore contenteditable="true" tabindex="0" role="textbox" aria-multiline="true" aria-label="{{ $label }}"
+            @if ($links)
+                x-on:keydown="if (($event.ctrlKey || $event.metaKey) && $event.key.toLowerCase() === 'k') { $event.preventDefault(); $event.stopPropagation(); showLink() }"
+            @endif
             x-on:input="$refs.editor.save(); refresh()" x-on:focus="refresh()" x-on:keyup="refresh()" x-on:mouseup="refresh()" x-on:blur="$refs.editor.remember()"
             x-on:paste.prevent="insert($event.clipboardData.getData('text/plain'))" x-on:drop.prevent></div>
     </estimate-editor>

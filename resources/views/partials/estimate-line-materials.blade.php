@@ -36,7 +36,7 @@
                     @endphp
                     <tr class="border-b border-slate-100" wire:key="line-material-{{ $index }}-{{ $productId }}">
                         <td>
-                            <button type="button" class="substrate-control truncate text-left hover:border-blue-500"
+                            <button type="button" data-product-change class="substrate-control truncate text-left hover:border-blue-500"
                                 x-on:click="browseProducts({{ $index }})" data-test="line-material-product-{{ $index }}"
                                 aria-label="{{ __('Change product :name', ['name' => $name]) }}">{{ $name }}</button>
                             <flux:error :name="$field" />
@@ -73,9 +73,9 @@
                             <flux:dropdown position="bottom" align="start">
                                 <button type="button" class="grid size-10 place-items-center rounded hover:bg-slate-100" data-test="line-material-actions-{{ $index }}"
                                     aria-label="{{ __('Actions for :name', ['name' => $name]) }}"><flux:icon.ellipsis-horizontal /></button>
-                                <flux:menu class="estimate-action-menu">
-                                    <flux:menu.item icon="arrows-right-left" x-on:click="browseProducts({{ $index }})">{{ __('Change Product') }}</flux:menu.item>
-                                    <flux:menu.item icon="trash" variant="danger" wire:click="removeLineMaterial({{ $index }})" data-test="line-material-remove-{{ $index }}">{{ __('Remove') }}</flux:menu.item>
+                                <flux:menu class="min-w-[146px]! rounded! p-0! text-(--quote-ink) [&_[data-flux-menu-item]]:min-h-12 [&_[data-flux-menu-item]]:px-3 [&_[data-flux-menu-item]]:text-base [&_[data-flux-menu-item]]:font-normal">
+                                    <flux:menu.item x-on:click="browseProducts({{ $index }})">{{ __('Change Product') }}</flux:menu.item>
+                                    <flux:menu.item variant="danger" wire:click="removeLineMaterial({{ $index }})" data-test="line-material-remove-{{ $index }}">{{ __('Remove') }}</flux:menu.item>
                                 </flux:menu>
                             </flux:dropdown>
                         </td>
@@ -90,7 +90,7 @@
     </div>
     <button type="button" class="my-1 text-sm text-blue-600 md:hidden" x-show="$wire.lineItemForm.materials?.length"
         x-on:click="showCosts = !showCosts" x-bind:aria-expanded="showCosts">{{ __('Unrounded costs') }}</button>
-    <button class="quote-add w-full" type="button" x-on:click="browseProducts()" data-test="line-add-material">
+    <button class="quote-add w-full" type="button" x-on:click="browseProducts()" data-product-add data-test="line-add-material">
         <flux:icon.plus variant="micro" /> {{ __('Add Materials') }}
     </button>
 </section>

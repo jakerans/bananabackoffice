@@ -78,6 +78,11 @@
             if (this.page === 'quantity') return list.filter(r => r.id == this.$wire.surfaceForm.production_rate_id)
             return list.filter(r => this.matches(r.name + ' ' + r.value))
         },
+        moveRate(direction) {
+            const choices = [...this.$refs.ratePicker.querySelectorAll('input[type=search], button.quote-choice:enabled')].filter(el => el.offsetHeight)
+            const index = choices.indexOf(document.activeElement)
+            if (index !== -1) choices[(index + direction + choices.length) % choices.length].focus()
+        },
         browse(group = null) {
             if (!group || this.matches(group.name)) this.query = ''
             this.group = group
@@ -98,7 +103,11 @@
             if (this.page === 'quantity') this.step = 'rates'
             else if (this.page === 'rates') this.step = 'categories'
             else if (this.changing) this.step = 'details'
-            else this.surfaceDialog.close()
+            else return this.surfaceDialog.close()
+            this.$nextTick(() => {
+                if (this.page === 'details') this.$refs.changeRate.focus()
+                else this.$refs.ratePicker.querySelector('input[type=search]').focus()
+            })
         },
         async selectRate(rate) {
             if (this.selecting) return
@@ -128,7 +137,10 @@
     x-bind:class="{ 'quote-wide': page === 'details' }"
     x-on:surface-product-created.window="step = 'details'; $nextTick(() => $refs.materials.scrollIntoView({block: 'start'}))"
     x-on:close="step = null; query = ''; group = null; changing = false; formula = false; $el.querySelector('.substrate-fields').scrollTop = 0">
-    <div x-show="!['details', 'products', 'custom'].includes(page)" x-cloak>
+    <div x-show="!['details', 'products', 'custom'].includes(page)" x-cloak x-ref="ratePicker"
+        x-on:keydown.right="if ($event.target.matches('button.quote-choice')) moveRate(1)"
+        x-on:keydown.left="if ($event.target.matches('button.quote-choice')) moveRate(-1)"
+        x-on:keydown.down.prevent="moveRate(1)" x-on:keydown.up.prevent="moveRate(-1)">
         <header class="quote-heading relative">
             <h2>{{ __('Select Rate') }}</h2>
             <flux:modal.close>
@@ -196,7 +208,7 @@
         x-show="page === 'details'" x-cloak class="substrate-details" data-test="surface-details">
         <header class="quote-heading flex items-center justify-between gap-3">
             <h2>{{ ($stagingSurface ? $roomIndex : $surfaceForm['id']) !== null ? __('Edit Substrate') : __('Add Substrate') }}</h2>
-            <button type="button" class="text-base hover:underline" x-on:click="changeRate()" data-test="surface-change">{{ __('Change Selection') }}</button>
+            <button type="button" class="text-base hover:underline" x-ref="changeRate" x-on:click="changeRate()" data-test="surface-change">{{ __('Change Selection') }}</button>
         </header>
         <div class="substrate-fields" x-on:scroll.throttle.60ms="
             const top = $el.getBoundingClientRect().top + 12
@@ -327,10 +339,10 @@
                                     $coverage = $counted ? $paint?->coverageEach : ($linear ? $paint?->coverageLength : $paint?->coverageArea);
                                     $coverageUnit = $counted ? 'gal/item' : $workRate->measure->unit().'/gal';
                                 @endphp
-                                <div class="substrate-product relative md:ps-11!" wire:key="surface-paint-{{ $index }}-{{ $row['paint_product_id'] }}" wire:sort:item="{{ $index }}"
+                                <div class="substrate-product" wire:key="surface-paint-{{ $index }}-{{ $row['paint_product_id'] }}" wire:sort:item="{{ $index }}"
                                     x-data="{ productFormula: false, editing: false }" data-test="surface-product-{{ $index }}">
                                     @if (count($this->surfaceProducts) > 1)
-                                        <div class="col-span-full flex items-center gap-1 md:absolute md:top-6 md:start-0 md:flex-col">
+                                        <div data-product-move class="flex items-center gap-1 max-md:col-span-full md:flex-col">
                                             <span wire:sort:handle class="grid cursor-grab grid-cols-2 gap-[3px] p-2" title="{{ __('Drag to reorder') }}">
                                                 @for ($dot = 0; $dot < 8; $dot++)
                                                     <span class="size-[3px] rounded-full bg-slate-400"></span>
@@ -348,9 +360,9 @@
                                             @endif
                                         </div>
                                     @endif
-                                    <div class="min-w-0">
+                                    <div class="min-w-0 md:col-start-2">
                                         <div class="grid gap-6 md:grid-cols-[3fr_2fr]">
-                                            <label class="substrate-field">
+                                            <label data-product-name class="substrate-field">
                                                 {{ __('Name') }}
                                                 <span class="mt-1 block text-base font-normal" x-show="!editing && $wire.surfaceForm.additional_products?.length">{{ $paint?->name }}</span>
                                                 <select x-show="editing || !$wire.surfaceForm.additional_products?.length" class="substrate-control" wire:model.live="{{ $productField }}" data-test="{{ $index ? 'surface-paint-'.$index : 'surface-paint' }}" x-ref="product">
@@ -401,7 +413,7 @@
                                         <button type="button" title="{{ __('Remove product') }}" aria-label="{{ __('Remove product') }}" wire:click="removeSurfaceProduct({{ $index }})" @disabled(! $row['paint_product_id'] && count($this->surfaceProducts) === 1) class="disabled:opacity-30">
                                             <flux:icon.minus-circle variant="solid" />
                                         </button>
-                                        <button type="button" title="{{ __('Change product') }}" aria-label="{{ __('Change product') }}" x-on:click="browseProducts({{ $index }})" data-test="surface-product-change-{{ $index }}">
+                                        <button type="button" data-product-change title="{{ __('Change product') }}" aria-label="{{ __('Change product') }}" x-on:click="browseProducts({{ $index }})" data-test="surface-product-change-{{ $index }}">
                                             <flux:icon.arrows-right-left variant="mini" />
                                         </button>
                                         @if (count($this->surfaceProducts) > 1)
@@ -412,7 +424,7 @@
                                 </div>
                             @endforeach
                         </div>
-                        <button type="button" class="quote-add" wire:loading.attr="disabled" data-test="surface-add-product"
+                        <button type="button" class="quote-add" wire:loading.attr="disabled" data-product-add data-test="surface-add-product"
                             x-on:click="browseProducts()">
                             {{ __('+ Add Product') }}
                         </button>

@@ -88,6 +88,37 @@ test('a new contact can be found and selected only from this account without rel
         ->assertDontSee('Unrelated Customer')->call('openEstimateContact', 'swap', $stranger->id)->assertNotFound();
 });
 
+test('selecting a new recipient in Send starts a clean draft only after confirmation', function () {
+    $this->lead->contact->forceFill(['first_name' => 'Taylor', 'last_name' => 'Example', 'email' => 'taylor@example.org'])->save();
+    $page = ($this->page)()->call('openEstimateEmail')->assertSee('Estimate Type')->assertSee('Estimator Info')
+        ->set('estimateSubject', 'Message for original customer')->set('estimateMessage', 'Personal note for original customer')
+        ->call('chooseEmailRecipient')->assertSet('contactReview.mode', 'pick')
+        ->assertSee('taylor@example.org')->set('contactQuery', 'unmatched')->assertSee('No options')->assertDontSee('taylor@example.org')
+        ->set('contactQuery', 'tay')->assertSee('taylor@example.org')
+        ->call('openEstimateContact', 'swap', $this->lead->contact_id)->assertSee('resets your subject and message')
+        ->call('closeEstimateContact')->assertSet('estimateMessage', 'Personal note for original customer')
+        ->assertSet('emailReview.address', 'original@example.org');
+    $review = $page->get('emailReview');
+    $page->call('chooseEmailRecipient')->call('openEstimateContact', 'swap', $this->lead->contact_id)
+        ->call('saveEstimateContact')->assertHasNoErrors()->assertSet('emailReview.address', 'taylor@example.org')
+        ->assertSet('contactFromEmail', false)->assertSee('Taylor Example');
+    expect($page->get('emailReview.id'))->not->toBe($review['id'])
+        ->and($page->get('emailReview.version'))->not->toBe($review['version'])
+        ->and($page->get('estimateSubject'))->not->toContain('original customer')
+        ->and($page->get('estimateMessage'))->not->toContain('original customer')
+        ->and($this->lead->fresh()->inquiry_email)->toBe('original@example.org')
+        ->and(EstimateEmail::count())->toBe(0);
+});
+
+test('a stale Send window cannot approve a different recipient after pricing changes', function () {
+    $page = ($this->page)()->call('openEstimateEmail')->call('chooseEmailRecipient')
+        ->call('openEstimateContact', 'swap', $this->lead->contact_id);
+    $this->estimate->forceFill(['hourly_rate_cents' => 20500])->save();
+    $page->call('saveEstimateContact')->assertHasErrors('contactReview');
+    expect($this->estimate->fresh()->recipientEmail())->toBe('original@example.org')
+        ->and(EstimateEmail::count())->toBe(0);
+});
+
 test('an estimate archived during contact editing cannot change a shared person', function () {
     $page = ($this->page)()->call('openEstimateContact', 'edit')->set('contactForm.email', 'blocked@example.org');
     $this->estimate->forceFill(['archived_at' => now()])->save();

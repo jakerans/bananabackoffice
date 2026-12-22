@@ -68,7 +68,7 @@
                     $sectionRows = $optional ? $visibleRows->reject(fn ($row) => $row->isCounted) : $included;
                     $disabled = $optional && $roomStatus !== 'included';
                 @endphp
-                <section wire:key="room-table-{{ (int) $optional }}" @class(['-mx-2 min-w-0', 'mt-4' => ! $optional, 'mt-8 mb-16' => $optional])>
+                <section wire:key="room-table-{{ (int) $optional }}" @class(['-mx-2 min-w-0', 'mt-5' => ! $optional, 'mt-8 mb-20' => $optional])>
                     <h3 class="mb-3 flex items-center gap-3 text-base font-medium">
                         {{ $optional ? __('Options') : __('Estimate') }}
                         <flux:tooltip :content="$optional ? __('Customers can add this work to their estimate.') : __('This work is included in the area price.')">
@@ -79,7 +79,7 @@
                     </h3>
                     <div class="relative overflow-x-auto rounded-t">
                         <table class="room-table w-full text-right text-base tabular-nums [&_td]:px-2 [&_td]:py-1 [&_th]:px-2 [&_th]:py-2 [&_th]:font-medium">
-                            <thead @class(['h-9 text-[13px]', 'bg-(--quote-blue) text-white' => ! $optional, 'bg-[#eef1f6]' => $optional])>
+                            <thead @class(['h-9 text-[13px]', 'bg-(--quote-blue) text-white' => ! $optional, 'bg-[#e8ebef]' => $optional])>
                                 <tr>
                                     <th scope="col" class="ps-4! text-left min-[961px]:w-1/5">{{ __('Description') }}</th>
                                     @foreach (['Qty' => '8%', 'Prep (hr)' => '9%', 'Painting (hr)' => '12.5%', 'Total (hr)' => '9.5%', 'Materials ($)' => '12%', 'Labor ($)' => '12.5%', 'Total ($)' => '12%'] as $column => $width)

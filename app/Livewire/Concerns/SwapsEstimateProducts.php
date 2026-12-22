@@ -7,6 +7,7 @@ use App\Models\Estimate;
 use App\Models\EstimateOption;
 use App\Models\PaintProduct;
 use App\Support\Money;
+use App\Support\Pricing\EstimateEditor;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\ValidationException;
@@ -22,7 +23,7 @@ use Livewire\Attributes\Locked;
 trait SwapsEstimateProducts
 {
     /**
-     * @var array{option: int, version: string, sources: array<int, Source>, products: array<int, array{label: string, version: string}>}|null
+     * @var array{option: int, version: string, selection: list<string>|null, sources: array<int, Source>, products: array<int, array{label: string, version: string}>}|null
      */
     #[Locked]
     public ?array $swapReview = null;
@@ -34,11 +35,24 @@ trait SwapsEstimateProducts
     /** @var list<string> */
     public array $swapReplacements = [''];
 
-    public function openProductSwap(): void
+    public function openProductSwap(bool $selectedOnly = false): void
     {
         $this->authorize('update', $this->estimate);
         $this->resetValidation();
-        $sources = SwapEstimateProducts::sources($this->option);
+        $selection = null;
+        if ($selectedOnly) {
+            $this->validate(['selectedWork' => ['required', 'array', 'list'], 'selectedWork.*' => ['string', 'distinct:strict']]);
+            $selection = $this->selectedWork;
+            $visible = collect(EstimateEditor::sections($this->option, $this->priced, $this->bySubstrate))
+                ->except('archived')->flatten(2)->map(fn (array $row) => $row['part']->scopeKey())->all();
+            if ($this->reviewedScope !== $this->option->scopeVersion() || array_diff($selection, $visible)) {
+                throw ValidationException::withMessages(['selection' => __('The selected work changed. Review your selection and try again.')]);
+            }
+        }
+        $sources = SwapEstimateProducts::sources($this->option, $selection);
+        if ($selectedOnly && $sources === []) {
+            throw ValidationException::withMessages(['selection' => __('The selected work has no products to swap.')]);
+        }
         if ($sources === []) {
             throw ValidationException::withMessages(['productSwap' => __('Add a product to a surface or line item first.')]);
         }
@@ -54,6 +68,7 @@ trait SwapsEstimateProducts
         $this->swapReview = [
             'option' => $this->option->id,
             'version' => $this->option->scopeVersion(),
+            'selection' => $selection,
             'sources' => $sources,
             'products' => $products,
         ];
@@ -124,7 +139,7 @@ trait SwapsEstimateProducts
             ];
         }
 
-        $count = $swap->handle($this->estimate, $review['option'], $swaps, $review['version'], $this->user());
+        $count = $swap->handle($this->estimate, $review['option'], $swaps, $review['version'], $this->user(), $review['selection']);
 
         $this->closeProductSwap();
         $this->changed();

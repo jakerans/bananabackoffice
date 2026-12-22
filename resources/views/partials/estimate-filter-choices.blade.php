@@ -51,7 +51,7 @@
     }"
     x-on:click.outside="open = false; term = ''"
     x-on:focusout="if ($event.relatedTarget && !$el.contains($event.relatedTarget)) { open = false; term = '' }"
-    x-on:keydown.escape.stop="if (open) close()"
+    x-on:keydown.escape="if (open) { $event.preventDefault(); $event.stopPropagation(); close() }"
     x-on:keydown.down.prevent="open ? move($event, 1) : show()"
     x-on:keydown.up.prevent="open ? move($event, -1) : show()">
     <label for="estimate-filter-{{ $field }}" class="mb-1 block">{{ $label }}</label>
@@ -71,13 +71,13 @@
                        class="h-9 w-full min-w-0 outline-none placeholder:text-slate-500" x-on:keydown.enter.prevent="if (visibleKeys.length) toggle(visibleKeys[0])">
             </div>
         @endif
-        <div x-ref="choices" class="min-h-0 max-h-[302px] overflow-auto [scrollbar-gutter:stable] [scrollbar-width:thin]">
+        <div x-ref="choices" class="min-h-0 max-h-[302px] overflow-auto overscroll-contain [scrollbar-gutter:stable] [scrollbar-width:thin]">
             @if ($field !== 'archived')
                 <button type="button" class="flex min-h-[43px] w-full items-center justify-between px-3 font-semibold hover:bg-zinc-100"
                     x-bind:disabled="!visibleKeys.length" x-on:click="toggleAll()" x-bind:aria-pressed="all" data-test="all-{{ $field }}">
                     {{ __('Select All') }}
                     <flux:icon.check-circle x-show="all" variant="mini" />
-                    <span x-show="!all" class="me-0.5 size-4 rounded-full border-[1.5px] border-slate-600"></span>
+                    <span x-show="!all" class="me-0.5 size-4 rounded-full border-2 border-slate-600"></span>
                 </button>
             @endif
             <template x-for="key in visibleKeys" x-bind:key="key">
@@ -86,15 +86,15 @@
                     <span class="truncate" x-text="choices[key]"></span>
                     @if ($field !== 'archived')
                         <flux:icon.check-circle x-show="current.includes(key)" class="shrink-0" variant="mini" />
-                        <span x-show="!current.includes(key)" class="me-0.5 size-4 shrink-0 rounded-full border-[1.5px] border-slate-600"></span>
+                        <span x-show="!current.includes(key)" class="me-0.5 size-4 shrink-0 rounded-full border-2 border-slate-600"></span>
                     @endif
                 </button>
             </template>
             <p class="p-3 text-sm text-(--quote-muted)" x-show="!visibleKeys.length">{{ __('No matches') }}</p>
         </div>
         @if ($field !== 'archived')
-            <div x-show="current.length" class="flex shrink-0 items-center justify-between border-t border-slate-200 px-5 pt-3 pb-1 text-sm font-medium">
-                <button type="button" x-on:click="set([]); term = ''; $refs.picker.focus()">{{ __('Clear') }}</button>
+            <div x-show="current.length" class="flex shrink-0 items-center justify-between border-t border-slate-200 px-5 pt-3.5 pb-1.5 text-sm font-medium">
+                <button type="button" class="px-3" x-on:click="set([]); term = ''; ($refs.query ?? $refs.picker).focus()">{{ __('Clear') }}</button>
                 <button type="button" class="h-[38px] rounded bg-(--quote-blue) px-4 text-white" data-test="done-{{ $field }}" x-on:click="close()">{{ __('Done') }}</button>
             </div>
         @endif

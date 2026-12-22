@@ -20,13 +20,13 @@
         if (!this.hidden.length) this.showHidden = false
         this.$nextTick(() => document.getElementById(id)?.focus())
     }
-}" data-test="estimate-work-order" class="text-sm wrap-anywhere">
+}" data-test="estimate-work-order" class="text-sm wrap-anywhere [--color-slate-500:var(--quote-muted)]">
     <header class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 p-5 sm:min-h-[140px] lg:min-h-[172px] lg:p-9">
         <div class="flex flex-wrap items-start gap-6">
             <img src="{{ asset('images/banana-painting-horizontal.png') }}" alt="{{ __('Banana Painting') }}" class="size-24 object-contain">
             <div class="min-w-0 flex-1">
                 <div class="text-lg font-medium">{{ __('Banana Painting') }} {{ $job->location->name }}</div>
-                <div class="mt-2 flex flex-wrap items-center gap-2 text-slate-500">
+                <div class="mt-3 flex flex-wrap items-center gap-2">
                     <flux:icon.map-pin variant="micro" /> {{ $job->estimate_type->label() }}
                     <flux:icon.calendar-days variant="micro" class="ms-2" />{{ $job->created_at?->timezone(config('app.display_timezone'))->format('M j') }}
                 </div>
@@ -80,15 +80,15 @@
             <div class="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-2 lg:pb-6">
                 <span class="min-w-[96px] sm:min-w-[120px] text-slate-500">{{ __('Total hours') }}</span>
                 <span x-show="total" class="text-lg font-medium tabular-nums" data-test="work-order-hours">{{ EstimateWorkOrder::quantity($work->hours) }} <span class="text-sm font-normal text-slate-500">{{ __('hrs') }}</span></span>
-                <button type="button" class="ml-auto inline-flex items-center gap-1 rounded-md px-1 py-2 text-[13px] text-slate-600 hover:bg-slate-100" x-on:click="total = !total" x-bind:aria-pressed="total" aria-label="{{ __('Show total hours') }}">
-                    <flux:icon.eye-slash variant="micro" x-show="total" /><flux:icon.eye variant="micro" x-show="!total" x-cloak />
+                <button type="button" class="ml-auto inline-flex items-center gap-1 rounded-md py-2 text-[13px] font-medium text-slate-500 hover:bg-slate-100 print:hidden" x-on:click="total = !total" x-bind:aria-pressed="total" aria-label="{{ __('Show total hours') }}">
+                    <flux:icon.eye-slash variant="outline" class="size-4" x-show="total" /><flux:icon.eye variant="outline" class="size-4" x-show="!total" x-cloak />
                     <span x-text="total ? '{{ __('Hide') }}' : '{{ __('Show') }}'"></span>
                 </button>
             </div>
             <dl class="grid grid-cols-[96px_minmax(0,1fr)] sm:grid-cols-[120px_minmax(0,1fr)] gap-x-2 gap-y-2 lg:gap-y-4 pt-3 lg:pt-6">
                 <dt class="text-slate-500">{{ __('Sales Rep') }}</dt><dd>{{ $job->created_by_name }}</dd>
-                <dt class="text-slate-500">{{ __('Job Address') }}</dt><dd class="flex items-start gap-2"><flux:icon.map-pin variant="micro" class="mt-0.5 shrink-0" />{{ $job->proposal?->property?->address ?? $job->lead->property?->address ?? $job->lead->inquiry_address ?? '—' }}</dd>
-                <dt class="text-slate-500">{{ __('Contact') }}</dt><dd class="flex items-start gap-2"><flux:icon.user variant="micro" class="mt-0.5 shrink-0" />{{ $customer }}</dd>
+                <dt class="text-slate-500">{{ __('Job Address') }}</dt><dd class="flex items-start gap-2"><flux:icon.map-pin variant="outline" class="mt-0.5 size-4 shrink-0 text-slate-500" />{{ $job->proposal?->property?->address ?? $job->lead->property?->address ?? $job->lead->inquiry_address ?? '—' }}</dd>
+                <dt class="text-slate-500">{{ __('Contact') }}</dt><dd class="flex items-start gap-2"><flux:icon.user variant="outline" class="mt-0.5 size-4 shrink-0 text-slate-500" />{{ $customer }}</dd>
             </dl>
             @if ($work->dimensions !== [])
                 <dl class="mt-3 lg:mt-6 grid grid-cols-[96px_minmax(0,1fr)] sm:grid-cols-[120px_minmax(0,1fr)] gap-x-2 border-t border-slate-200 pt-3 lg:pt-6" data-test="work-order-dimensions">
@@ -114,38 +114,39 @@
     </div>
 
     <div class="space-y-3 p-4 lg:space-y-5 lg:p-5">
-        <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-3 print:hidden">
             <div class="flex flex-wrap gap-2" role="group" aria-label="{{ __('Work order view') }}">
                 @foreach (['all' => __('All'), 'areas' => __('Areas'), 'substrates' => __('Substrates')] as $key => $name)
-                    <button wire:key="crew-view-{{ $key }}" type="button" x-on:click="view = '{{ $key }}'" x-bind:aria-pressed="view === '{{ $key }}'" class="inline-flex min-h-7 items-center gap-1.5 rounded-full border border-slate-200 px-3 text-[13px] hover:bg-slate-50 aria-pressed:bg-(--quote-pale)">
+                    <button wire:key="crew-view-{{ $key }}" type="button" x-on:click="view = '{{ $key }}'" x-bind:aria-pressed="view === '{{ $key }}'" class="inline-flex min-h-7 items-center gap-1.5 rounded-full border border-(--quote-border) px-3 text-[13px] text-slate-500 hover:bg-slate-50 aria-pressed:bg-[#e7ecf2] aria-pressed:text-(--quote-ink)">
                         @if ($key === 'areas')
                             <flux:icon.cube variant="outline" class="size-4" />
                         @elseif ($key === 'substrates')
-                            <flux:icon.squares-2x2 variant="outline" class="size-4" />
+                            <flux:icon.table-cells variant="outline" class="size-4" />
                         @endif
                         {{ $name }}
                     </button>
                 @endforeach
             </div>
-            <div class="flex flex-wrap items-center gap-x-3 gap-y-2 text-[13px] text-(--quote-muted)">
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-2 text-[13px] font-medium text-(--quote-muted)">
                 <button type="button" x-show="hidden.length" x-cloak x-ref="hiddenItems" data-test="crew-hidden"
                     aria-controls="crew-hidden-items" x-bind:aria-expanded="showHidden" x-on:click="showHidden = !showHidden"
-                    class="inline-flex items-center gap-1 rounded-md px-2 py-1 hover:bg-slate-100 aria-expanded:bg-(--quote-pale)">
+                    x-on:keydown.escape="showHidden = false"
+                    class="inline-flex min-h-7 items-center gap-1 rounded-md px-2 py-1 hover:bg-slate-100 aria-expanded:bg-[#e7ecf2]">
                     <flux:icon.eye-slash class="size-4" /><span>{{ __('Hidden items') }} (<span x-text="hidden.length"></span>)</span>
                 </button>
                 <span x-show="hidden.length" x-cloak aria-hidden="true" class="hidden h-3 border-s border-slate-300 sm:block"></span>
-                <button type="button" class="inline-flex items-center gap-1.5 rounded-md px-2 py-2 hover:bg-slate-100" x-on:click="products = !products" x-bind:aria-pressed="products" data-test="crew-products">
+                <button type="button" class="inline-flex min-h-7 items-center gap-1.5 rounded-md px-2 py-1 hover:bg-slate-100" x-on:click="products = !products" x-bind:aria-pressed="products" data-test="crew-products">
                     <flux:icon.eye-slash variant="outline" class="size-4" x-show="products" /><flux:icon.eye variant="outline" class="size-4" x-show="!products" x-cloak />
                     <span x-text="products ? '{{ __('Hide all products') }}' : '{{ __('Show all products') }}'"></span>
                 </button>
                 <span aria-hidden="true" class="hidden h-3 border-s border-slate-300 sm:block"></span>
                 <flux:dropdown position="bottom" align="end">
-                    <button type="button" data-test="crew-hours-menu" class="group inline-flex items-center gap-1.5 rounded-md px-2 py-2 hover:bg-slate-100">
+                    <button type="button" data-test="crew-hours-menu" class="group inline-flex min-h-7 items-center gap-1.5 rounded-md px-2 py-1 hover:bg-slate-100">
                         <flux:icon.eye variant="outline" class="size-4" />
                         <span x-text="(@js($hourModes))[hourMode]"></span>
-                        <flux:icon.chevron-down variant="micro" class="group-aria-expanded:rotate-180" />
+                        <span aria-hidden="true" class="ms-1 border-x-[5px] border-t-[6px] border-x-transparent group-aria-expanded:rotate-180"></span>
                     </button>
-                    <flux:menu class="estimate-action-menu min-w-[218px]! rounded-xl! [&_svg]:size-4! [&_svg]:text-slate-500!">
+                    <flux:menu class="estimate-action-menu min-w-[218px]! rounded-xl! border-(--quote-border)! p-1.5! shadow-none! [&_svg]:size-4! [&_svg]:text-slate-500!">
                         @foreach ($hourModes as $mode => $label)
                             <flux:menu.item wire:key="crew-mode-{{ $mode }}" :icon="$mode === 'all' ? 'eye' : 'eye-slash'"
                                 x-on:click="hourMode = '{{ $mode }}'" x-bind:class="hourMode === '{{ $mode }}' && 'bg-(--quote-pale)'"
@@ -157,13 +158,13 @@
         </div>
 
         <section id="crew-hidden-items" x-show="showHidden && hidden.length" x-cloak
-            x-on:keydown.escape.stop="showHidden = false; $refs.hiddenItems.focus()" class="overflow-hidden rounded-lg border border-(--quote-border)">
-            <h3 class="flex items-center gap-2 bg-slate-200/75 px-4 py-3 text-[15px] font-medium">
+            x-on:keydown.escape.stop="showHidden = false; $refs.hiddenItems.focus()" class="overflow-hidden rounded-[10px] border border-(--quote-border) print:hidden">
+            <h3 class="flex min-h-11 items-center gap-2 bg-[#e7ecf2] px-4 py-2 text-[15px] font-medium">
                 <flux:icon.eye-slash class="size-4" /><span>{{ __('Hidden items') }} (<span x-text="hidden.length"></span>)</span>
             </h3>
             @foreach ($groups as $key => $heading)
                 <div wire:key="crew-hidden-{{ $key }}" x-show="hidden.some(id => id.startsWith('crew-{{ $key }}-'))" class="p-4">
-                    <h4 class="mb-2 flex items-center gap-2 text-base text-slate-500"><flux:icon :name="$key === 'areas' ? 'cube' : 'squares-2x2'" class="size-4" />{{ $heading }}</h4>
+                    <h4 class="mb-3 flex items-center gap-2 text-base text-slate-500"><flux:icon :name="$key === 'areas' ? 'cube' : 'table-cells'" variant="outline" class="size-4" />{{ $heading }}</h4>
                     @foreach ($work->{$key} as $card)
                         @php($id = 'crew-'.$key.'-'.$loop->index)
                         <div wire:key="hidden-{{ $id }}" x-show="hidden.includes('{{ $id }}')" class="flex items-center justify-between gap-2 text-[15px]">
@@ -181,7 +182,7 @@
         @foreach ($groups as $key => $heading)
             <section wire:key="crew-{{ $key }}" x-show="view === 'all' || view === '{{ $key }}'" class="space-y-3" @if ($key === 'substrates') x-cloak @endif>
                 <h3 class="flex items-center gap-2 text-base font-medium">
-                    <flux:icon :name="$key === 'areas' ? 'cube' : 'squares-2x2'" variant="outline" class="size-4" />{{ $heading }}
+                    <flux:icon :name="$key === 'areas' ? 'cube' : 'table-cells'" variant="outline" class="size-4 text-slate-500" />{{ $heading }}
                 </h3>
                 <div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-2"
                     x-data="{
@@ -207,7 +208,7 @@
                             x-bind:style="{ order: order.indexOf(index) }"
                             x-on:dragover="if (dragging !== null) $event.preventDefault()"
                             x-on:drop.prevent="move(dragging, index); dragging = null"
-                            class="group/card min-w-0 overflow-hidden rounded-lg border border-(--quote-border) text-[15px] hover:bg-(--quote-backdrop)">
+                            class="group/card min-w-0 scroll-mt-28 overflow-hidden rounded-[10px] border border-(--quote-border) text-[15px] hover:bg-(--quote-backdrop) focus-within:bg-(--quote-backdrop)">
                             <div class="relative flex min-h-11 items-center gap-1 bg-(--quote-pale) px-4 py-1">
                                 <h4 class="min-w-0 flex-1 font-medium">
                                     {{ $card['title'] }}
@@ -215,7 +216,7 @@
                                         <span @class(['font-normal text-slate-500' => $key === 'areas'])>({{ str_replace([' × ', ' '], ['×', ''], $card['dimensions']) }})</span>
                                     @endif
                                 </h4>
-                                <div class="flex items-center text-slate-600 pointer-fine:opacity-0 group-hover/card:opacity-100! group-focus-within/card:opacity-100! has-aria-expanded:opacity-100!">
+                                <div class="flex items-center text-slate-500 pointer-fine:opacity-0 group-hover/card:opacity-100! group-focus-within/card:opacity-100! has-aria-expanded:opacity-100! print:hidden">
                                     @if (count($work->{$key}) > 1)
                                         <flux:dropdown position="bottom" align="center">
                                             <button type="button" draggable="true" data-test="move-{{ $id }}"
@@ -236,7 +237,7 @@
                                     @endif
                                     <button type="button" class="rounded-md p-2 hover:bg-slate-200" data-test="hide-{{ $id }}"
                                         x-on:click="hideCard('{{ $id }}')" aria-label="{{ __('Hide card') }}" title="{{ __('Hide card') }}">
-                                        <flux:icon.eye-slash class="size-4" />
+                                        <flux:icon.eye-slash variant="outline" class="size-4" />
                                     </button>
                                     <button type="button" class="hidden rounded-md p-2 hover:bg-slate-200 lg:block" data-test="resize-{{ $id }}"
                                         x-on:click="compact = !compact" x-bind:aria-pressed="compact"
@@ -245,16 +246,19 @@
                                         <flux:icon.arrows-pointing-in class="size-4" x-show="!compact" />
                                         <flux:icon.arrows-pointing-out class="size-4" x-show="compact" x-cloak />
                                     </button>
+                                    <span aria-hidden="true" x-show="hourMode !== 'none'" class="me-0.5 h-4 border-s border-slate-300"></span>
                                 </div>
                                 <span class="text-slate-500" x-show="hourMode !== 'none'">{{ __('hr') }}</span>
                             </div>
                             <div class="divide-y divide-slate-200 border-t border-(--quote-border) px-4">
                                 @foreach ($card['rows'] as $row)
+                                    @php($materialsOnly = ($card['line'] ?? false) && $row['label'] === __('Line item') && $row['products'] !== [])
                                     <div wire:key="{{ $id }}-row-{{ $loop->index }}" class="flex items-start justify-between gap-3 py-4">
-                                        <div class="min-w-0 space-y-1 leading-5">
-                                            @if (! ($card['line'] ?? false) || $row['label'] !== __('Line item') || $row['products'] === [])
-                                                <div class="font-medium">{{ $row['label'] }} @if ($row['detail'])({{ str_replace(' ', '', $row['detail']) }})@endif</div>
-                                            @endif
+                                        <div @class(['min-w-0 leading-[22px]', 'space-y-1' => ! $materialsOnly])
+                                            @if ($materialsOnly) x-bind:class="products && hourMode === 'all' && 'pt-[22px]'" @endif>
+                                            <div class="font-medium" @if ($materialsOnly) x-show="!products" x-cloak @endif>
+                                                {{ $row['label'] }} @if ($row['detail'])({{ str_replace(' ', '', $row['detail']) }})@endif
+                                            </div>
                                             @if ($row['rate'])
                                                 <p>{{ $row['rate'] }}</p>
                                             @endif
@@ -271,7 +275,7 @@
                                                 <div class="estimate-prose">{{ \App\Support\Pricing\EstimateText::html($card['description'], links: false) }}</div>
                                             @endif
                                         </div>
-                                        <div x-show="hourMode === 'all'" class="shrink-0 text-right tabular-nums" data-test="crew-row-hours">
+                                        <div x-show="hourMode === 'all'" class="shrink-0 text-right font-medium tabular-nums" data-test="crew-row-hours">
                                             {{ EstimateWorkOrder::quantity($row['hours']) }}
                                             @if ($row['prep'] > 0)
                                                 <p class="text-xs text-slate-500">{{ __('Prep: :hours', ['hours' => EstimateWorkOrder::quantity($row['prep'])]) }}</p>

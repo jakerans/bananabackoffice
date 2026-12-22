@@ -203,7 +203,8 @@ test('the estimating workspace opens the optional item chooser and a homeowner c
     $openEstimateContact = renderedUpdate($this, $html, 'pages::leads.estimate', 'openEstimateContact', ['edit']);
     $closeEstimateContact = sendLivewireAction(json_decode($openEstimateContact['components'][0]['snapshot'], true), 'closeEstimateContact')->assertOk()->json();
     $this->flushHeaders();
-    checkRenderedPage($this->chrome, 'estimate', $html, compact('chooseItem', 'newArea', 'openEstimateContact', 'closeEstimateContact'));
+    $openEstimateSettings = renderedUpdate($this, $html, 'pages::leads.estimate', 'openEstimateSettings');
+    checkRenderedPage($this->chrome, 'estimate', $html, compact('chooseItem', 'newArea', 'openEstimateContact', 'closeEstimateContact', 'openEstimateSettings'));
 
     checkRenderedPage($this->chrome, 'staff', $html, [
         'openStaffShare' => renderedUpdate($this, $html, 'pages::leads.estimate', 'openStaffShare'),
@@ -214,9 +215,11 @@ test('the estimating workspace opens the optional item chooser and a homeowner c
     $this->flushHeaders();
     checkRenderedPage($this->chrome, 'line', $html, compact('chooseItem', 'newLineItem', 'openLineMedia'));
 
-    checkRenderedPage($this->chrome, 'send', $html, [
-        'openEstimateEmail' => renderedUpdate($this, $html, 'pages::leads.estimate', 'openEstimateEmail'),
-    ]);
+    $openEstimateEmail = renderedUpdate($this, $html, 'pages::leads.estimate', 'openEstimateEmail');
+    $chooseEmailRecipient = sendLivewireAction(json_decode($openEstimateEmail['components'][0]['snapshot'], true), 'chooseEmailRecipient')->assertOk()->json();
+    $closeEstimateContact = sendLivewireAction(json_decode($chooseEmailRecipient['components'][0]['snapshot'], true), 'closeEstimateContact')->assertOk()->json();
+    $this->flushHeaders();
+    checkRenderedPage($this->chrome, 'send', $html, compact('openEstimateEmail', 'chooseEmailRecipient', 'closeEstimateContact'));
 
     checkRenderedPage($this->chrome, 'media', $html, [
         'openEstimateMedia' => renderedUpdate($this, $html, 'pages::leads.estimate', 'openEstimateMedia'),
