@@ -1104,6 +1104,11 @@ return new #[Title('Estimate')] class extends Component {
         $priced = $this->priced;
         $editable = $this->editable;
         $customer = $estimate->lead->displayName() ?? __('Lead #:id', ['id' => $leadId]);
+        $account = $estimate->lead->account;
+        $contactPage = $account && auth()->user()->can('view', $account)
+            ? route('customers.show', ['account' => $account, 'lead' => $leadId]) : null;
+        $editContact = $editable && $contactPage && $estimate->lead->contact_id && auth()->user()->can('update', $account);
+        $swapContact = $editable && ! $estimate->proposal && auth()->user()->can('resolveCustomer', $estimate->lead);
         $title = $this->option->name === 'Option 1' ? $customer : $this->option->name;
         $status = $this->documentStatus;
         $statusColors = [
@@ -1130,7 +1135,7 @@ return new #[Title('Estimate')] class extends Component {
         <div class="min-w-0">
             <h1 class="flex items-center gap-2">
                 @if ($editable)
-                    <button type="button" class="text-start hover:text-blue-700" wire:click="editOption" aria-label="{{ __('Edit name and description') }}" data-test="edit-option">{{ $title }}</button>
+                    <button type="button" class="text-start hover:text-blue-700" wire:click="openEstimateSettings" aria-label="{{ __('Estimate settings for :name', ['name' => $title]) }}" data-test="title-settings">{{ $title }}</button>
                 @else
                     {{ $title }}
                 @endif
@@ -1210,9 +1215,15 @@ return new #[Title('Estimate')] class extends Component {
                         </button>
                         @if ($editable)
                             <div class="quote-tools flex">
-                                <button type="button" class="inline-flex items-center gap-1" wire:click="chooseItem" aria-label="{{ __('Add') }}">
-                                    <flux:icon.plus variant="micro" /><span class="lg:hidden">{{ __('Add') }}</span>
-                                </button>
+                                <flux:dropdown position="bottom" align="end">
+                                    <button type="button" class="inline-flex items-center gap-1" data-test="quick-add" aria-label="{{ __('Add') }}">
+                                        <flux:icon.plus variant="micro" /><span class="lg:hidden">{{ __('Add') }}</span>
+                                    </button>
+                                    <flux:menu class="w-[200px]">
+                                        <flux:menu.item icon="list-bullet" wire:click="chooseItem(false)" data-test="quick-item">{{ __('Item') }}</flux:menu.item>
+                                        <flux:menu.item icon="queue-list" wire:click="chooseItem(true)" data-test="quick-option">{{ __('Option') }}</flux:menu.item>
+                                    </flux:menu>
+                                </flux:dropdown>
                                 <button type="button" class="hidden lg:block" data-test="settings-button" wire:click="openEstimateSettings" aria-label="{{ __('Estimate settings') }}"><flux:icon.cog-6-tooth variant="micro" /></button>
                             </div>
                         @endif
@@ -1250,11 +1261,16 @@ return new #[Title('Estimate')] class extends Component {
                             @endif
                         </dd>
                         <dt>{{ __('Estimator') }}</dt><dd><flux:icon.briefcase variant="micro" />{{ $estimate->created_by_name }}</dd>
-                        <dt>{{ __('Contact') }}</dt><dd><flux:icon.user variant="micro" />{{ $customer }}</dd>
+                        <dt>{{ __('Contact') }}</dt><dd><flux:icon.user variant="micro" />@include('partials.estimate-contact', ['placement' => 'sidebar'])</dd>
                     </dl>
                 </details>
-                <details x-ref="activity" class="rounded-lg border border-slate-200 bg-white p-4" open>
-                    <summary class="cursor-pointer font-semibold">{{ __('Activity') }}</summary>
+                <details x-ref="activity" class="relative rounded-lg border border-slate-200 bg-white p-4" open>
+                    <summary class="cursor-pointer font-semibold">{{ __('Activity') }}
+                        <button type="button" class="absolute end-3 top-2.5 rounded-md p-2 text-slate-500 hover:bg-slate-100"
+                            x-on:click.stop.prevent="$flux.modal('estimate-activity').show()" aria-label="{{ __('Expand activity') }}" data-test="expand-activity">
+                            <flux:icon.arrows-pointing-out variant="micro" />
+                        </button>
+                    </summary>
                     @include('partials.estimate-activity')
                 </details>
                 @include('partials.estimate-dialog-buttons')
@@ -1265,6 +1281,10 @@ return new #[Title('Estimate')] class extends Component {
             </aside>
         </div>
     </div>
+    <flux:modal name="estimate-activity" class="estimate-activity-panel">
+        <h2 class="text-lg font-medium">{{ __('Activity') }}</h2>
+        @include('partials.estimate-activity', ['expanded' => true])
+    </flux:modal>
     @include('partials.estimate-settings')
     @if ($editable)
         @include('partials.estimate-sharing')

@@ -69,12 +69,20 @@
 .quote-layout { margin: 0 auto; max-width: 1000px; display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; align-items: start; }
 .quote-layout.with-details { max-width: 1396px; grid-template-columns: minmax(0,1fr) minmax(320px, 27.6%); }
 .quote-name { min-height: 33px; margin-bottom: 14px; font-size: 24px; font-weight: 600; }
-.quote-tabs button, .quote-tools button { border-radius: 20px; line-height: 18px; font-size: 13px; padding: 4px 12px; border: 1px solid #e0e4e9; background: white; }
+.quote-tabs button, .quote-tools :is([data-test="quick-add"], [data-test="settings-button"]) { border-radius: 20px; line-height: 18px; font-size: 13px; padding: 4px 12px; border: 1px solid #e0e4e9; background: white; }
 .quote-tabs button[aria-pressed="true"] { color: white; background: var(--quote-ink); border-color: var(--quote-ink); }
-.quote-tabs button:hover:not([aria-pressed="true"]), .quote-tools button:hover { background: var(--quote-pale); }
+.quote-tabs button:hover:not([aria-pressed="true"]), .quote-tools :is([data-test="quick-add"], [data-test="settings-button"]):hover { background: var(--quote-pale); }
 .quote-tabs button:nth-child(3) { margin-left: 12px; }
-.quote-tools button:first-child { border-radius: 18px 0 0 18px; }
-.quote-tools button:last-child { border-radius: 0 18px 18px 0; border-left: none; }
+.quote-tools [data-test="quick-add"] { border-radius: 18px 0 0 18px; }
+.quote-tools [data-test="settings-button"] { border-radius: 0 18px 18px 0; border-left: none; }
+dialog.estimate-activity-panel::backdrop { background-color: rgb(0 0 0 / 50%); }
+dialog.estimate-activity-panel {
+    width: min(400px, calc(100vw - 24px));
+    margin: min(102px, 12dvh) 12px 10px auto;
+    height: calc(100dvh - min(102px, 12dvh) - 10px);
+    max-height: none;
+    padding: 16px;
+}
 .quote-layout > aside { padding-top: 44px; display: grid; gap: 16px; }
 @media screen and (min-width: 80rem) {
     .quote-layout > aside { position: sticky; top: 104px; max-height: calc(100dvh - 122px); overflow-y: auto; overscroll-behavior: contain; }
@@ -259,7 +267,7 @@
     .quote-contact > div + div { border: none; border-top: 1px solid #e5e8ed; }
     .quote-contact dd { margin-top: 0; }
     .quote-sum { max-width: none; }
-    .quote-tools button:first-child { border-radius: 18px; padding: 6px 10px; }
+    .quote-tools [data-test="quick-add"] { border-radius: 18px; padding: 6px 10px; }
 }
 .room-breakdown { display: none; }
 .quote-dialog[data-modal="estimate-room"][open] { display: flex; flex-direction: column; }
@@ -425,4 +433,20 @@
     .quote-recipient :is(.quote-sum, li) { break-inside: avoid; }
     .quote-recipient :is(h2, h3, .quote-box > header) { break-after: avoid; }
     .quote-recipient #estimate-terms { break-before: page; }
+}
+
+/* Customer estimate and acceptance */
+.quote-accept button[autofocus]:focus-visible { outline: 2px solid var(--quote-blue); outline-offset: 2px; }
+@media screen and (min-width: 1350px) {
+    .quote-recipient .preview-items > .quote-box > ul > li { padding-block: 19px; }
+    .quote-recipient .preview-items > .quote-box > ul > li > button { min-height: 28px; }
+}
+@media screen and (width >= 40rem) and (height >= 28rem) {
+    .quote-accept:has(.accept-options) { scroll-padding-bottom: 152px; }
+    .quote-accept .accept-actions { position: sticky; bottom: 0; background: white; }
+}
+@media screen and (width < 40rem) {
+    .quote-accept .accept-buttons, .quote-accept [data-test="signing"] footer {
+        padding-bottom: max(12px, env(safe-area-inset-bottom));
+    }
 }

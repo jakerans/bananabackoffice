@@ -1,4 +1,13 @@
-<div x-bind:hidden="!showPicker" x-cloak>
+<div x-bind:hidden="!showPicker" x-cloak
+    x-data="{
+        moveChoice(direction) {
+            const choices = [...this.$root.querySelectorAll('input[type=search], button.quote-choice:enabled')]
+                .filter(choice => choice.offsetHeight)
+            const current = choices.indexOf(document.activeElement)
+            if (current !== -1) choices[(current + direction + choices.length) % choices.length].focus()
+        }
+    }"
+    x-on:keydown.down.prevent="moveChoice(1)" x-on:keydown.up.prevent="moveChoice(-1)">
     <h2 class="quote-heading">{{ $heading }}</h2>
     <div class="quote-content space-y-4 pt-5! pb-8!" data-test="{{ $test }}">
         <div class="flex flex-wrap items-center gap-3">
@@ -8,7 +17,7 @@
                     :aria-label="__('Search')" />
             </div>
             <button type="button" wire:loading.attr="disabled"
-                class="inline-flex min-h-10 items-center gap-2 rounded border border-[#0969ed] px-4 text-sm font-medium text-[#0969ed] hover:bg-blue-50 disabled:opacity-50"
+                class="inline-flex min-h-10 items-center gap-1 rounded border border-[#0969ed] px-3 text-sm font-medium text-[#0969ed] hover:bg-blue-50 disabled:opacity-50"
                 x-on:click="
                     if ($wire.{{ $binding }}) await $wire.$set('{{ $binding }}', '')
                     @if ($test === 'area-template')
@@ -25,7 +34,7 @@
         </div>
         <div>
             <h3 class="mb-2 text-sm font-medium">{{ $test === 'area-template' ? __('Area') : __('Line Item') }}</h3>
-            <div class="grid gap-2 sm:grid-cols-2">
+            <div class="grid items-start gap-2 sm:grid-cols-2">
                 @forelse ($templates as $template)
                     <button type="button" wire:key="{{ $test }}-{{ $template->id }}" wire:loading.attr="disabled"
                         x-show="$el.textContent.toLowerCase().includes(query.trim().toLowerCase())"

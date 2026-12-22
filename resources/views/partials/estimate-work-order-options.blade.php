@@ -2,14 +2,32 @@
 @use('App\Models\EstimateLineItem')
 @use('App\Models\EstimateSurface')
 @use('App\Support\Money')
+@use('App\Support\Projects\EstimateWorkOrder')
 
 @php
     $extras = collect($sections['optional'])->collapse()->reject(fn ($row) => $row['excluded']
         || ($row['part'] instanceof EstimateLineItem && $row['part']->hidden_on_work_order));
+    $lineHours = $this->option->lineItems->mapWithKeys(fn ($item, $index) => [$item->id => $priced->lineItems[$index]->hours]);
+    $optionViews = ['price' => __('Customer/Price'), 'hours' => __('Crew/Hours')];
 @endphp
-<section class="border-t border-slate-200 px-4 pt-7 pb-5 text-sm wrap-anywhere lg:px-5 print:hidden"
-         x-data="{ visible: true }" data-test="work-order-options" aria-label="{{ __('Estimate options') }}">
-    <div class="quote-box bg-(--quote-backdrop)!">
+<section class="border-t border-slate-200 px-4 py-5 text-sm wrap-anywhere lg:px-5 print:hidden"
+         x-data="{ visible: true, optionView: 'price' }" data-test="work-order-options" aria-label="{{ __('Estimate options') }}">
+    <div class="mb-1.5 flex justify-end">
+        <flux:dropdown position="bottom" align="end">
+            <button type="button" class="group inline-flex items-center gap-2 rounded-md px-1.5 py-2 text-[13px] font-medium text-slate-600 hover:bg-slate-100" data-test="crew-option-view">
+                <flux:icon.eye variant="outline" class="size-3.5" />
+                <span x-text="(@js($optionViews))[optionView]">{{ $optionViews['price'] }}</span>
+                <flux:icon.chevron-down variant="micro" class="size-3 group-aria-expanded:rotate-180" />
+            </button>
+            <flux:menu class="estimate-action-menu min-w-[180px]! rounded-xl!">
+                @foreach ($optionViews as $mode => $label)
+                    <flux:menu.item x-on:click="optionView = '{{ $mode }}'" x-bind:class="optionView === '{{ $mode }}' && 'bg-(--quote-pale)'"
+                        data-test="crew-option-{{ $mode }}">{{ $label }}</flux:menu.item>
+                @endforeach
+            </flux:menu>
+        </flux:dropdown>
+    </div>
+    <div class="quote-box">
         <header class="flex items-center justify-between gap-2">
             <h3>{{ __('Options') }}</h3>
             <button type="button" class="inline-flex shrink-0 items-center gap-1 text-slate-600 hover:text-blue-700"
@@ -30,16 +48,25 @@
                         $part instanceof EstimateArea => 'editArea('.$part->id.')',
                         default => 'editLineItem('.$part->id.')',
                     };
-                    $summary = collect($row['surfaces'])->map(fn ($surface) => $surface['part']->rateSnapshot()->customerName())->implode(' · ');
+                    $surfaces = collect($row['surfaces']);
+                    $summary = $surfaces->map(fn ($surface) => $surface['part']->rateSnapshot()->customerName())->implode(' · ');
+                    $crewSummary = $surfaces->map(fn ($surface) => $surface['part']->rateSnapshot()->name)->implode(' · ');
+                    $hours = $part instanceof EstimateLineItem
+                        ? $lineHours[$part->id]
+                        : $surfaces->sum(fn ($surface) => $surface['price']->hours + $surface['price']->prepHours);
                 @endphp
                 <div class="flex items-start gap-2 px-4 py-3" wire:key="order-option-{{ $part->scopeKey() }}">
-                    <button type="button" wire:click="{{ $edit }}" class="min-w-0 flex-1 py-1 text-start text-[15px] font-medium hover:text-blue-700">
+                    <button type="button" wire:click="{{ $edit }}" class="min-w-0 flex-1 py-1 text-start text-[15px] leading-5 hover:text-blue-700">
                         {{ $row['name'] }}
                         @if ($summary)
-                            <span class="block font-normal text-slate-600">{{ $summary }}</span>
+                            <span x-show="optionView === 'price'" class="block">{{ $summary }}</span>
+                            <span x-show="optionView === 'hours'" x-cloak class="block">{{ $crewSummary }}</span>
                         @endif
                     </button>
-                    <span class="py-1 text-end text-[15px] font-medium tabular-nums">{{ Money::format($row['cents'], showCents: true) }}</span>
+                    <span class="py-1 text-end text-[15px] tabular-nums">
+                        <span x-show="optionView === 'price'">{{ Money::format($row['cents'], showCents: true) }}</span>
+                        <span x-show="optionView === 'hours'" x-cloak data-test="crew-option-duration">{{ __(':hours hr', ['hours' => EstimateWorkOrder::quantity($hours)]) }}</span>
+                    </span>
                     @include('partials.estimate-item-menu', ['target' => $part])
                 </div>
             @endforeach

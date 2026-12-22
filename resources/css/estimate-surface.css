@@ -100,7 +100,7 @@ output.substrate-control { overflow: hidden; white-space: nowrap; }
     min-height: 55px;
 }
 .substrate-navigation button { display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 500; font-size: 16px; border-radius: 4px; }
-.substrate-navigation button:is(:hover,:focus) { background: var(--quote-backdrop); }
+.substrate-navigation button:is(:hover,:focus,[aria-current="location"]) { background: var(--quote-backdrop); }
 .substrate-fields [x-ref="advanced"] .substrate-check { min-height: 42px; }
 @media (max-width: 40rem) {
     .substrate-details { height: calc(100dvh - 32px); }

@@ -3,7 +3,7 @@
     <x-confirmation-modal :estimate-dialog="true"
         name="save-estimate-template"
         :title="__('Edit Template')"
-        :description="__('Share areas, measurements, products, options and line items with your location. Remove customer details from names and descriptions first. Notes and customer records stay private.')"
+        :description="__('Your location can reuse this work. Remove customer details from names and descriptions before sharing.')"
         action="saveEstimateTemplate"
         :confirm-label="$updating ? __('Update Template') : __('Confirm')"
         confirm-variant="primary"
@@ -26,14 +26,14 @@
             </div>
             <flux:input :label="__('Estimate Types')" :value="$shortType" readonly />
             @if ($this->reusableDescriptions)
-                <fieldset class="space-y-2">
-                    <legend class="text-sm font-medium">{{ __('Include reusable descriptions') }}</legend>
+                <details class="space-y-2">
+                    <summary class="cursor-pointer text-sm font-medium">{{ __('Include reusable descriptions') }} (<span x-text="$wire.templateDescriptions.length">{{ count($templateDescriptions) }}</span>/{{ count($this->reusableDescriptions) }})</summary>
                     <div class="max-h-48 space-y-3 overflow-y-auto">
                         @foreach ($this->reusableDescriptions as $key => [$name, $text])
                             <flux:checkbox wire:model="templateDescriptions" value="{{ $key }}" :label="$name" :description="\App\Support\Pricing\EstimateText::plain($text)" />
                         @endforeach
                     </div>
-                </fieldset>
+                </details>
             @endif
             @if ($updating)
                 <flux:text>{{ __('This replaces “:name” for future estimates. Existing estimates stay unchanged.', ['name' => $templateReview['name']]) }}</flux:text>

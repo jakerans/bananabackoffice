@@ -4,6 +4,7 @@
 @php
     $agreement = $estimate->proposal?->agreement;
     $timezone = config('app.display_timezone');
+    $placement = ($expanded ?? false) ? 'panel' : 'sidebar';
 @endphp
 <ol class="mt-4 ms-3.5 space-y-4 border-s border-slate-200 ps-6 text-sm wrap-anywhere">
     @if ($agreement && $agreement->estimate_id === $estimate->id && $agreement->lead_id === $estimate->lead_id)
@@ -27,20 +28,20 @@
     @endif
     @foreach ($this->emailHistory as $attempt)
         @if ($attempt->declined_at)
-            <li wire:key="declined-{{ $attempt->id }}" class="relative" data-test="activity-declined">
+            <li wire:key="{{ $placement }}-declined-{{ $attempt->id }}" class="relative" data-test="activity-declined">
                 <flux:icon.x-circle class="absolute top-0 -left-10 size-8 rounded-full bg-red-50 p-1.5 text-red-600" />
                 <p class="font-medium">{{ __('Estimate was Declined') }}</p>
                 <time class="text-xs text-slate-500">{{ $attempt->declined_at->timezone($timezone)->format('M j, Y g:i a') }}</time>
             </li>
         @endif
         @if ($attempt->opened_at)
-            <li wire:key="opened-{{ $attempt->id }}" class="relative">
+            <li wire:key="{{ $placement }}-opened-{{ $attempt->id }}" class="relative">
                 <flux:icon.eye class="absolute top-0 -left-10 size-8 rounded-full bg-slate-100 p-2 text-slate-600" />
                 <p class="font-medium">{{ __('Estimate was Viewed') }}</p>
                 <time class="text-xs text-slate-500" title="{{ __('First link request, including automated email checks') }}">{{ $attempt->opened_at->timezone($timezone)->format('M j, Y g:i a') }}</time>
             </li>
         @endif
-        <li wire:key="delivery-{{ $attempt->id }}" class="relative">
+        <li wire:key="{{ $placement }}-delivery-{{ $attempt->id }}" class="relative">
             <span class="absolute top-0 -left-10 grid size-8 place-items-center rounded-full bg-teal-600 text-xs font-medium text-white">{{ $attempt->sender?->initials() ?? '–' }}</span>
             <p class="font-medium">{{ $attempt->status() }}</p>
             @if ($attempt->message && auth()->user()->can('manageProposals', $estimate->lead))
@@ -65,6 +66,20 @@
     @if ($estimate->proposal)
         <li>{{ __('Presented') }} <span class="text-slate-500">· {{ $status }}</span></li>
     @endif
-    <li>{{ __('Last saved') }}<br><span class="text-slate-500">{{ $estimate->updated_at?->timezone($timezone)->format('M j, Y g:i a') }}</span></li>
-    <li>{{ __('Created by :name', ['name' => $estimate->created_by_name]) }}<br><span class="text-slate-500">{{ $estimate->created_at?->timezone($timezone)->format('M j, Y') }}</span></li>
+    @if ($estimate->updated_at?->gt($estimate->created_at))
+        <li>
+            <div class="font-medium">{{ __('Last saved') }}</div>
+            <div class="text-slate-500" title="{{ __('Current estimate') }}">{{ Money::format($this->option->total_cents, true) }}</div>
+            <time class="text-xs text-slate-500">{{ $estimate->updated_at->timezone($timezone)->format('M j, Y g:i a') }}</time>
+        </li>
+    @endif
+    <li class="relative">
+        <time class="mb-3 block -ms-6 bg-white text-xs text-slate-500">{{ $estimate->created_at?->timezone($timezone)->format('M j, Y') }}</time>
+        <span class="absolute -left-10 grid size-8 place-items-center rounded-full bg-slate-700 text-xs font-medium text-white" title="{{ $estimate->created_by_name }}">{{ \Illuminate\Support\Str::substr(\Illuminate\Support\Str::initials((string) $estimate->created_by_name, true), 0, 2) }}</span>
+        <p class="font-medium"><span class="me-1 inline-block size-2 rounded-full bg-zinc-400"></span>{{ __('Created') }}<span class="sr-only"> {{ __('by :name', ['name' => $estimate->created_by_name]) }}</span></p>
+        @if ($estimate->created_at?->equalTo($estimate->updated_at))
+            <div class="text-slate-500" title="{{ __('Current estimate') }}">{{ Money::format($this->option->total_cents, true) }}</div>
+        @endif
+        <time class="text-xs text-slate-500">{{ $estimate->created_at?->timezone($timezone)->format('h:ia') }}</time>
+    </li>
 </ol>

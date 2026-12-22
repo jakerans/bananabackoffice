@@ -15,7 +15,7 @@
             $descriptions = $descriptions->filter()->unique();
         @endphp
         <div class="quote-content pt-0!" wire:key="overview-{{ $roomId ?? 'new' }}" data-test="room-overview">
-            <div class="-mx-4 flex flex-wrap justify-between gap-3 border-b border-slate-200 px-4 py-2 text-base lg:gap-6">
+            <div class="-mx-4 flex flex-wrap justify-between gap-3 border-b border-slate-200 px-4 py-2 text-base leading-[1.4] lg:gap-6 lg:py-1">
                 <div @class(['min-w-0 flex-1 basis-48 wrap-anywhere', 'lg:max-w-fit' => $descriptions->isEmpty()])>
                     <h2 class="font-medium">{{ $roomDetails['name'] }}</h2>
                     @if ($summary)
@@ -32,7 +32,7 @@
                             },
                             destroy() { this.observer.disconnect() }
                         }">
-                            <div x-ref="description" class="leading-[1.4]" x-bind:class="expanded ? '' : 'max-h-[2.8em] overflow-hidden'">
+                            <div x-ref="description" x-bind:class="{ 'max-h-[2.8em] overflow-hidden': !expanded, 'mask-b-from-50% mask-b-to-100%': truncated && !expanded }">
                                 @foreach ($descriptions as $description)
                                     <div class="estimate-prose">{{ EstimateText::html($description) }}</div>
                                 @endforeach
@@ -94,9 +94,10 @@
                                         $rate = $figure->input->rate;
                                         $status = $roomRows[$index]['attributes']['scope_status'];
                                     @endphp
-                                    <tr wire:key="room-substrate-{{ $index }}-{{ $status }}" class="hover:bg-slate-50">
+                                    <tr wire:key="room-substrate-{{ $index }}-{{ $status }}" class="hover:bg-slate-50 [&>td:not(:last-child)]:cursor-pointer"
+                                        x-on:click="if ($event.target.matches('td:not(:last-child)') && !window.getSelection()?.toString()) $el.querySelector('[data-edit-substrate]').click()">
                                         <td class="ps-4! text-left">
-                                            <button type="button" class="w-full text-left hover:text-(--quote-blue)" wire:click="editRoomSurface({{ $index }})">
+                                            <button type="button" class="w-full text-left hover:text-(--quote-blue)" data-edit-substrate wire:click="editRoomSurface({{ $index }})">
                                                 <span>{{ $rate->customerName() }}</span>
                                                 @if ($status === 'added') <span class="ms-1 text-xs text-(--quote-blue)">{{ __('Added Option') }}</span> @endif
                                                 <span class="block text-sm text-(--quote-muted)">

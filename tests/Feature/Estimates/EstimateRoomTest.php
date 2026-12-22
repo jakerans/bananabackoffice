@@ -72,6 +72,22 @@ test('a rep can create an area and optional counted substrate in one audited sav
         ->and(AuditEvent::query()->where('action', AuditAction::LeadEstimateScopeChanged)->sole()->after()['work'])->toHaveCount(3);
 });
 
+test('room details suggest included customer descriptions without saving a duplicate or exposing crew notes', function () {
+    ($this->startRoom)()->call('editRoomDetails')->set('areaForm.description', '')->call('stageRoomDetails')
+        ->call('editRoomSurface', 0)
+        ->set('surfaceForm.details.area_description', 'Protect floors.')
+        ->set('surfaceForm.details.crew_note', 'Staff only')
+        ->call('stageRoomSurface')->assertHasNoErrors()
+        ->call('duplicateRoomSurface', 0)->call('moveRoomSurface', 1, 'optional')
+        ->call('editRoomSurface', 1)->set('surfaceForm.details.area_description', 'If requested.')
+        ->call('stageRoomSurface')->assertHasNoErrors()
+        ->call('duplicateRoomSurface', 0)->call('editRoomSurface', 2)
+        ->set('surfaceForm.visibility.hide_from_customer', true)->set('surfaceForm.details.area_description', 'Hidden work.')
+        ->call('stageRoomSurface')->assertHasNoErrors()
+        ->call('editRoomDetails')->assertSet('areaForm.description', "Sample Walls Roll\nProtect floors.")
+        ->call('stageRoomDetails')->assertHasNoErrors()->assertSet('roomDetails.description', '');
+});
+
 test('a changed rate on the last staged substrate rolls back the room and all earlier substrates', function () {
     ($this->startRoom)()->call('addRoomSurface', true)
         ->call('selectSurfaceRate', $this->doors->id)

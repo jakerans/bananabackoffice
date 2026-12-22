@@ -10,7 +10,7 @@
      x-bind:class="{ 'show-breakdown': breakdown }">
     <button type="button" x-ref="reviewClose" class="absolute end-3 top-3 z-10 grid size-8 place-items-center rounded bg-white text-slate-500 hover:bg-slate-100"
             wire:click="backToEstimate" wire:loading.attr="disabled" x-init="$nextTick(() => $el.focus())" autofocus aria-label="{{ __('Close') }}" data-test="cancel-review">
-        <flux:icon.x-mark class="size-4" />
+        <flux:icon.x-mark class="size-5 sm:size-4" />
     </button>
 
     <section class="accept-selection min-w-0 px-4 pt-4 pb-5 sm:px-6 lg:row-span-2 lg:pb-6">
@@ -32,7 +32,7 @@
                             aria-label="{{ $chosen ? __('Remove :name', ['name' => $row['title']]) : __('Add :name, :amount', ['name' => $row['title'], 'amount' => $amount]) }}"
                             aria-pressed="{{ $chosen ? 'true' : 'false' }}"
                             title="{{ $chosen ? __('Remove option') : __('Add option') }}"
-                            class="inline-flex min-h-9 items-center gap-1 rounded bg-(--quote-pale) px-2.5 text-[13px] text-slate-600 hover:bg-slate-200 disabled:opacity-60 aria-pressed:bg-(--quote-blue) aria-pressed:text-white sm:min-h-8"
+                            class="relative inline-flex min-h-7 min-w-16 items-center justify-center gap-1 rounded-md bg-(--quote-pale) px-2.5 text-[13px] text-slate-600 before:absolute before:inset-x-0 before:-inset-y-2 hover:bg-slate-200 disabled:opacity-60 aria-pressed:bg-(--quote-blue) aria-pressed:text-white"
                             wire:click="chooseReviewExtra('{{ $row['key'] }}', {{ $chosen ? 'false' : 'true' }})" wire:loading.attr="disabled">
                             @if ($chosen)
                                 <flux:icon.check variant="micro" /> {{ __('Added') }}

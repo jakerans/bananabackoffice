@@ -71,6 +71,18 @@ test('staff who work leads can add a contact to a customer they can see', functi
     'sales consultant' => [fn (Location $lakeview) => User::factory()->withRoleAt(Role::SalesConsultant, $lakeview)->create()],
 ]);
 
+test('an estimate shortcut opens only the requested contact linked to this customer', function () {
+    $location = Location::factory()->create();
+    $rep = User::factory()->withRoleAt(Role::SalesConsultant, $location)->create();
+    $account = customerAt($location, Account::factory()->withPrimaryContact()->create());
+    $link = $account->contactLinks()->sole();
+
+    $this->actingAs($rep)->get(route('customers.show', ['account' => $account, 'edit_contact' => $link->contact_id]))
+        ->assertOk()->assertSee('wire:init="editContact('.$link->id.')"', false);
+    $this->get(route('customers.show', ['account' => $account, 'edit_contact' => Contact::factory()->create()->id]))
+        ->assertOk()->assertDontSee('wire:init="editContact(', false);
+});
+
 test('roles that only see customers cannot change them', function (Role $role) {
     $lakeview = Location::factory()->create();
     $user = User::factory()->withRoleEverywhere($role)->create();

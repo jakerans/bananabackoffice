@@ -136,7 +136,7 @@
             <div role="group" aria-label="{{ __('Signature method') }}" class="flex self-start rounded-lg bg-(--quote-pale) p-0.5 text-[13px]">
                 @foreach (['draw' => 'Draw', 'type' => 'Type'] as $method => $label)
                     <button type="button" data-test="method-{{ $method }}" x-ref="{{ $method }}Button" wire:key="signature-{{ $method }}"
-                            class="min-h-7 min-w-[72px] rounded-md px-3 text-slate-500 aria-pressed:bg-white aria-pressed:text-(--quote-ink) aria-pressed:shadow-sm"
+                            class="min-h-7 min-w-[72px] rounded-md px-3 font-medium text-slate-500 aria-pressed:bg-white aria-pressed:text-(--quote-ink) aria-pressed:shadow-sm"
                             x-bind:aria-pressed="{{ $method === 'type' ? 'typed' : '!typed' }}"
                             x-on:click="chooseMethod(@js($method === 'type'))">{{ __($label) }}</button>
                 @endforeach
@@ -176,9 +176,9 @@
             <p role="alert" x-cloak x-show="!typed && (points > {{ SignAgreement::MOST_POINTS }} || lines.length > {{ SignAgreement::MOST_LINES }})" class="text-sm text-red-700">
                 {{ __('Clear the signature and draw a shorter one.') }}
             </p>
-            <details class="rounded-lg border border-slate-200 bg-(--quote-backdrop) px-4 py-3" data-test="accept-details">
-                <summary class="cursor-pointer">{{ \App\Support\Agreements\AgreementDetails::depositLine($this->details) }}
-                    <span class="font-medium text-(--quote-blue)">{{ __('Estimate and Terms') }}</span>
+            <details class="group rounded-lg border border-slate-200 bg-(--quote-backdrop) px-4 py-3" data-test="accept-details">
+                <summary class="cursor-pointer list-none text-slate-600 [&::-webkit-details-marker]:hidden">{{ \App\Support\Agreements\AgreementDetails::depositLine($this->details) }}
+                    <span class="inline-flex items-center gap-1 align-bottom font-medium text-(--quote-blue)">{{ __('Estimate and Terms') }} <flux:icon.chevron-down variant="micro" class="group-open:rotate-180" /></span>
                 </summary>
                 <x-agreement.summary :details="$this->details" class="mt-4 p-4!" />
                 <x-agreement.wording :wording="$this->wording" :toc="false" class="pt-4" />

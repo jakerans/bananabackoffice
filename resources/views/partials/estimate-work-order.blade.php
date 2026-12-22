@@ -85,13 +85,13 @@
                     <span x-text="total ? '{{ __('Hide') }}' : '{{ __('Show') }}'"></span>
                 </button>
             </div>
-            <dl class="grid grid-cols-[96px_minmax(0,1fr)] sm:grid-cols-[120px_minmax(0,1fr)] gap-x-2 gap-y-2 lg:gap-y-4 pt-3 lg:pt-7">
+            <dl class="grid grid-cols-[96px_minmax(0,1fr)] sm:grid-cols-[120px_minmax(0,1fr)] gap-x-2 gap-y-2 lg:gap-y-4 pt-3 lg:pt-6">
                 <dt class="text-slate-500">{{ __('Sales Rep') }}</dt><dd>{{ $job->created_by_name }}</dd>
                 <dt class="text-slate-500">{{ __('Job Address') }}</dt><dd class="flex items-start gap-2"><flux:icon.map-pin variant="micro" class="mt-0.5 shrink-0" />{{ $job->proposal?->property?->address ?? $job->lead->property?->address ?? $job->lead->inquiry_address ?? '—' }}</dd>
                 <dt class="text-slate-500">{{ __('Contact') }}</dt><dd class="flex items-start gap-2"><flux:icon.user variant="micro" class="mt-0.5 shrink-0" />{{ $customer }}</dd>
             </dl>
             @if ($work->dimensions !== [])
-                <dl class="mt-3 lg:mt-7 grid grid-cols-[96px_minmax(0,1fr)] sm:grid-cols-[120px_minmax(0,1fr)] gap-x-2 border-t border-slate-200 pt-3 lg:pt-7" data-test="work-order-dimensions">
+                <dl class="mt-3 lg:mt-6 grid grid-cols-[96px_minmax(0,1fr)] sm:grid-cols-[120px_minmax(0,1fr)] gap-x-2 border-t border-slate-200 pt-3 lg:pt-6" data-test="work-order-dimensions">
                     <dt class="text-slate-500">{{ __('Dimensions') }}</dt>
                     <dd class="flex flex-wrap items-start gap-x-4 gap-y-2">
                         @foreach ($work->dimensions as $measurement => $amount)
@@ -127,23 +127,25 @@
                     </button>
                 @endforeach
             </div>
-            <div class="flex flex-wrap items-center gap-2 text-[13px]">
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-2 text-[13px] text-(--quote-muted)">
                 <button type="button" x-show="hidden.length" x-cloak x-ref="hiddenItems" data-test="crew-hidden"
                     aria-controls="crew-hidden-items" x-bind:aria-expanded="showHidden" x-on:click="showHidden = !showHidden"
                     class="inline-flex items-center gap-1 rounded-md px-2 py-1 hover:bg-slate-100 aria-expanded:bg-(--quote-pale)">
                     <flux:icon.eye-slash class="size-4" /><span>{{ __('Hidden items') }} (<span x-text="hidden.length"></span>)</span>
                 </button>
+                <span x-show="hidden.length" x-cloak aria-hidden="true" class="hidden h-3 border-s border-slate-300 sm:block"></span>
                 <button type="button" class="inline-flex items-center gap-1.5 rounded-md px-2 py-2 hover:bg-slate-100" x-on:click="products = !products" x-bind:aria-pressed="products" data-test="crew-products">
                     <flux:icon.eye-slash variant="outline" class="size-4" x-show="products" /><flux:icon.eye variant="outline" class="size-4" x-show="!products" x-cloak />
                     <span x-text="products ? '{{ __('Hide all products') }}' : '{{ __('Show all products') }}'"></span>
                 </button>
+                <span aria-hidden="true" class="hidden h-3 border-s border-slate-300 sm:block"></span>
                 <flux:dropdown position="bottom" align="end">
                     <button type="button" data-test="crew-hours-menu" class="group inline-flex items-center gap-1.5 rounded-md px-2 py-2 hover:bg-slate-100">
-                        <flux:icon.eye class="size-4" />
+                        <flux:icon.eye variant="outline" class="size-4" />
                         <span x-text="(@js($hourModes))[hourMode]"></span>
                         <flux:icon.chevron-down variant="micro" class="group-aria-expanded:rotate-180" />
                     </button>
-                    <flux:menu class="estimate-action-menu min-w-52">
+                    <flux:menu class="estimate-action-menu min-w-[218px]! rounded-xl! [&_svg]:size-4! [&_svg]:text-slate-500!">
                         @foreach ($hourModes as $mode => $label)
                             <flux:menu.item wire:key="crew-mode-{{ $mode }}" :icon="$mode === 'all' ? 'eye' : 'eye-slash'"
                                 x-on:click="hourMode = '{{ $mode }}'" x-bind:class="hourMode === '{{ $mode }}' && 'bg-(--quote-pale)'"
@@ -154,7 +156,8 @@
             </div>
         </div>
 
-        <section id="crew-hidden-items" x-show="showHidden && hidden.length" x-cloak class="overflow-hidden rounded-lg border border-(--quote-border)">
+        <section id="crew-hidden-items" x-show="showHidden && hidden.length" x-cloak
+            x-on:keydown.escape.stop="showHidden = false; $refs.hiddenItems.focus()" class="overflow-hidden rounded-lg border border-(--quote-border)">
             <h3 class="flex items-center gap-2 bg-slate-200/75 px-4 py-3 text-[15px] font-medium">
                 <flux:icon.eye-slash class="size-4" /><span>{{ __('Hidden items') }} (<span x-text="hidden.length"></span>)</span>
             </h3>
@@ -212,7 +215,7 @@
                                         <span @class(['font-normal text-slate-500' => $key === 'areas'])>({{ str_replace([' × ', ' '], ['×', ''], $card['dimensions']) }})</span>
                                     @endif
                                 </h4>
-                                <div class="flex items-center text-slate-600 group-hover/card:text-(--quote-ink) group-focus-within/card:text-(--quote-ink)">
+                                <div class="flex items-center text-slate-600 pointer-fine:opacity-0 group-hover/card:opacity-100! group-focus-within/card:opacity-100! has-aria-expanded:opacity-100!">
                                     @if (count($work->{$key}) > 1)
                                         <flux:dropdown position="bottom" align="center">
                                             <button type="button" draggable="true" data-test="move-{{ $id }}"
@@ -248,7 +251,7 @@
                             <div class="divide-y divide-slate-200 border-t border-(--quote-border) px-4">
                                 @foreach ($card['rows'] as $row)
                                     <div wire:key="{{ $id }}-row-{{ $loop->index }}" class="flex items-start justify-between gap-3 py-4">
-                                        <div class="min-w-0 space-y-1">
+                                        <div class="min-w-0 space-y-1 leading-5">
                                             @if (! ($card['line'] ?? false) || $row['label'] !== __('Line item') || $row['products'] === [])
                                                 <div class="font-medium">{{ $row['label'] }} @if ($row['detail'])({{ str_replace(' ', '', $row['detail']) }})@endif</div>
                                             @endif
@@ -279,10 +282,12 @@
                             </div>
                             @if (isset($card['breakdown']))
                                 @php($breakdown = $card['breakdown'])
-                                <div x-show="hourMode !== 'none'" class="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-200 bg-white px-4 py-3 tabular-nums" data-test="crew-card-hours">
+                                <div x-show="hourMode !== 'none'" class="m-1 flex flex-wrap items-center gap-x-4 gap-y-1 rounded border border-(--quote-border) bg-white px-4 py-2.5 font-medium tabular-nums" data-test="crew-card-hours">
                                     <strong class="me-auto font-medium">{{ __('Total') }}</strong>
                                     <span>{{ __('Prep: :hours', ['hours' => EstimateWorkOrder::quantity($breakdown['prep'])]) }}</span>
+                                    <span aria-hidden="true" class="hidden h-3 border-s border-slate-300 sm:block"></span>
                                     <span>{{ __('Painting: :hours', ['hours' => EstimateWorkOrder::quantity($breakdown['painting'])]) }}</span>
+                                    <span aria-hidden="true" class="hidden h-3 border-s border-slate-300 sm:block"></span>
                                     <span>{{ __('Total: :hours', ['hours' => EstimateWorkOrder::quantity($breakdown['prep'] + $breakdown['painting'])]) }}</span>
                                 </div>
                             @endif

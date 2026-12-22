@@ -52,7 +52,7 @@
         </div>
         <div>
             <dt class="border-s-2 border-slate-300 ps-2 text-xs text-slate-500">{{ __('Prepared for') }}</dt>
-            <dd class="mt-2 font-medium">{{ $customer }}</dd>
+            <dd class="mt-2 font-medium">@include('partials.estimate-contact', ['placement' => 'document'])</dd>
         </div>
         <div>
             <dt class="border-s-2 border-slate-300 ps-2 text-xs text-slate-500">{{ __('Job Address') }}</dt>

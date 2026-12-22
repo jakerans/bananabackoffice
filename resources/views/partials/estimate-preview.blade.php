@@ -59,14 +59,13 @@
             @endif
             @if ($customerView)
                 <flux:dropdown position="bottom" align="end" class="hidden min-[1350px]:block">
-                    <button type="button" class="group inline-flex items-center gap-2 rounded px-3 py-3 text-base text-slate-600 hover:bg-slate-50 aria-expanded:bg-slate-50" x-ref="more" data-test="guest-more">
+                    <button type="button" class="group inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-50 aria-expanded:bg-(--quote-pale)" x-ref="more" data-test="guest-more">
                         {{ __('More') }} <flux:icon.chevron-down variant="micro" class="group-aria-expanded:rotate-180" />
                     </button>
-                    <flux:menu class="guest-actions min-w-[198px]!">
-                        <flux:menu.item icon="printer" x-on:click="window.print()" data-test="guest-print">{{ __('Print Estimate') }}</flux:menu.item>
-                        <flux:menu.item icon="document-arrow-down" wire:click="downloadEstimate" wire:loading.attr="disabled" data-test="guest-download">{{ __('Download Estimate') }}</flux:menu.item>
-                        <flux:menu.separator />
-                        <flux:menu.item icon="x-circle" variant="danger" wire:click="requestDecline" wire:loading.attr="disabled" data-test="guest-decline">{{ __('Decline Estimate') }}</flux:menu.item>
+                    <flux:menu class="guest-actions min-w-[198px]! rounded-[10px]! shadow-sm!">
+                        <flux:menu.item x-on:click="window.print()" data-test="guest-print"><flux:icon.printer class="size-4" /> {{ __('Print Estimate') }}</flux:menu.item>
+                        <flux:menu.item wire:click="downloadEstimate" wire:loading.attr="disabled" data-test="guest-download"><flux:icon.document-duplicate class="size-4" /> {{ __('Download Estimate') }}</flux:menu.item>
+                        <flux:menu.item variant="danger" wire:click="requestDecline" wire:loading.attr="disabled" data-test="guest-decline"><flux:icon.x-circle class="size-4" /> {{ __('Decline Estimate') }}</flux:menu.item>
                     </flux:menu>
                 </flux:dropdown>
             @endif
@@ -101,14 +100,14 @@
                         {{ __('More') }} <flux:icon.chevron-down variant="micro" x-bind:class="actions && 'rotate-180'" />
                     </button>
                     <div id="recipient-actions" x-cloak x-show="actions" class="mt-1 grid w-[200px] max-w-full rounded-xl border border-slate-300 p-2 text-[15px]">
-                        <button type="button" class="flex w-full items-center gap-2 rounded-md px-2 py-2.5 text-slate-600 hover:bg-slate-100" x-on:click="$flux.modal('preview-navigation').close(); $nextTick(() => window.print())" data-test="guest-print-mobile">
-                            <flux:icon.printer class="size-5" /> {{ __('Print Estimate') }}
+                        <button type="button" class="flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-2.5 text-slate-600 hover:bg-slate-100" x-on:click="$flux.modal('preview-navigation').close(); $nextTick(() => window.print())" data-test="guest-print-mobile">
+                            <flux:icon.printer class="size-4" /> {{ __('Print Estimate') }}
                         </button>
-                        <button type="button" class="flex w-full items-center gap-2 rounded-md px-2 py-2.5 text-slate-600 hover:bg-slate-100" x-on:click="$flux.modal('preview-navigation').close()" wire:click="downloadEstimate" wire:loading.attr="disabled" data-test="guest-download-mobile">
-                            <flux:icon.document-arrow-down class="size-5" /> {{ __('Download Estimate') }}
+                        <button type="button" class="flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-2.5 text-slate-600 hover:bg-slate-100" x-on:click="$flux.modal('preview-navigation').close()" wire:click="downloadEstimate" wire:loading.attr="disabled" data-test="guest-download-mobile">
+                            <flux:icon.document-duplicate class="size-4" /> {{ __('Download Estimate') }}
                         </button>
-                        <button type="button" class="flex w-full items-center gap-2 rounded-md px-2 py-2.5 text-red-600 hover:bg-red-50" wire:click="requestDecline" wire:loading.attr="disabled" x-ref="mobileDecline" data-test="guest-decline-mobile">
-                            <flux:icon.x-circle class="size-5" /> {{ __('Decline Estimate') }}
+                        <button type="button" class="flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-2.5 text-red-600 hover:bg-red-50" wire:click="requestDecline" wire:loading.attr="disabled" x-ref="mobileDecline" data-test="guest-decline-mobile">
+                            <flux:icon.x-circle class="size-4" /> {{ __('Decline Estimate') }}
                         </button>
                     </div>
                 </div>
@@ -125,7 +124,7 @@
         </nav>
     @endif
     <div x-ref="pages" x-on:scroll.debounce.80ms="syncSection()"
-        class="preview-content mx-auto w-full max-w-[994px] px-3 pt-14 pb-9 max-[1350px]:min-h-0 max-[1350px]:flex-1 max-[1350px]:overflow-y-auto max-[1350px]:pb-6 sm:px-4 lg:px-5 lg:pt-[50px]">
+        class="preview-content mx-auto w-full max-w-[994px] px-3 pt-14 pb-9 max-[1350px]:min-h-0 max-[1350px]:flex-1 max-[1350px]:overflow-y-auto max-[1350px]:pb-6 sm:px-5 lg:pt-[50px]">
         <main class="flex min-w-0 flex-col gap-2 lg:gap-4">
             @if ($customerView && ! $this->canSign)
                 <p class="rounded-lg bg-slate-50 p-4 text-sm" role="status">{{ __('You can review options here. Reply to your estimator to confirm the final price before signing.') }}</p>
@@ -171,7 +170,7 @@
                         <img class="size-24 object-contain" src="{{ asset('images/banana-painting-horizontal.png') }}" alt="{{ __('Banana Painting') }}">
                         <div class="min-w-0 flex-1">
                             <p class="text-lg font-medium">{{ __('Banana Painting') }} {{ $estimate->location->name }}</p>
-                            <p class="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+                            <p class="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm sm:max-lg:flex-col sm:max-lg:items-start sm:max-lg:gap-4">
                                 <span class="inline-flex items-center gap-2">
                                     <flux:icon.map-pin variant="micro" /> {{ $estimate->estimate_type->label() }}
                                 </span>
@@ -229,7 +228,7 @@
 
                     @foreach (['included' => 'Item', 'added' => 'Options Added', 'optional' => 'Options'] as $status => $title)
                         @if ($status === 'optional')
-                            <dl class="quote-sum mt-0! mb-4! w-full text-sm" data-test="sums-{{ $option->id }}">
+                            <dl class="quote-sum mt-0! mb-4! w-full text-sm sm:max-w-[360px]!" data-test="sums-{{ $option->id }}">
                                 <div>
                                     <dt>{{ __('Subtotal') }}</dt>
                                     <dd>{{ Money::format($priced->subtotalCents - $added, showCents: true) }}</dd>
@@ -275,9 +274,9 @@
                                     <p class="text-sm text-slate-600">{{ $editable ? __('Not included in your total. Add any you’d like and your total updates.') : __('These options are outside the total.') }}</p>
                                 @endif
                             </header>
-                            <ul class="divide-y divide-slate-200">
+                            <ul class="mx-4 divide-y divide-slate-200">
                                 @foreach ($rows[$status] as $row)
-                                    <li wire:key="{{ $status }}-{{ $row['key'] }}" class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 p-4 text-[15px]">
+                                    <li wire:key="{{ $status }}-{{ $row['key'] }}" class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 py-4 text-[15px]">
                                         <h3 id="work-{{ $row['key'] }}" class="font-medium">{{ $row['title'] }}</h3>
                                         @if ($row['description'])
                                             <div @class(['estimate-prose row-start-2 whitespace-pre-line text-slate-600 lg:max-w-[600px]', 'max-lg:col-span-2' => $status === 'included'])>{{ \App\Support\Pricing\EstimateText::html($row['description']) }}</div>
@@ -295,14 +294,14 @@
                                                     })
                                                 }"
                                                 aria-label="{{ $status === 'optional' ? __('Add option') : __('Remove') }}"
-                                                @class(['group col-start-2 row-start-2 inline-flex min-h-10 scroll-mt-24 scroll-mb-6 items-center justify-center gap-1.5 justify-self-end rounded-lg px-2.5 py-1 text-[13px] font-medium disabled:opacity-60 sm:min-h-7', 'bg-(--quote-pale) hover:bg-slate-200 sm:min-w-[104px]' => $status === 'optional', 'bg-blue-50 text-blue-700 hover:bg-rose-50 hover:text-rose-700 focus-visible:text-rose-700 sm:min-w-[88px]' => $status === 'added'])
+                                                @class(['group col-start-2 row-start-2 inline-flex min-h-10 scroll-mt-24 scroll-mb-6 items-center justify-center gap-1.5 justify-self-end rounded-lg px-2.5 py-1 text-[13px] font-medium disabled:opacity-60 sm:min-h-7', 'bg-(--quote-pale) hover:bg-slate-200 sm:min-w-[104px]' => $status === 'optional', 'bg-blue-100/70 text-blue-700 hover:bg-rose-50 hover:text-rose-700 sm:min-w-[88px]' => $status === 'added'])
                                                 wire:click="chooseExtra('{{ $row['key'] }}', {{ $status === 'optional' ? 'true' : 'false' }})"
                                                 wire:loading.attr="disabled">
                                                 @if ($status === 'optional')
                                                     <flux:icon.plus variant="micro" /> {{ __('Add option') }}
                                                 @else
-                                                    <span class="inline-flex items-center gap-1 group-hover:hidden group-focus-visible:hidden"><flux:icon.check variant="micro" /> {{ __('Added') }}</span>
-                                                    <span class="hidden items-center gap-1 group-hover:inline-flex group-focus-visible:inline-flex"><flux:icon.minus variant="micro" /> {{ __('Remove') }}</span>
+                                                    <span class="inline-flex items-center gap-1 group-hover:hidden"><flux:icon.check variant="micro" /> {{ __('Added') }}</span>
+                                                    <span class="hidden items-center gap-1 group-hover:inline-flex"><flux:icon.minus variant="micro" /> {{ __('Remove') }}</span>
                                                 @endif
                                             </button>
                                         @endif

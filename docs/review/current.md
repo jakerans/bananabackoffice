@@ -22,6 +22,19 @@ could discard new choices or put archived work back into totals.
 
 ### What changed
 
+[Editor shortcuts and ABQ pricing](../decisions.md#paintscout-editor-shortcuts-and-confirmed-abq-pricing-2026-12-22)
+keep Jacob's confirmed $1,550 calculation. The title opens settings.
+Add offers Item or Option. Prepared for and the sidebar open the permitted
+contact actions. The existing customer editor resolves the contact on
+the linked account. Activity expands beside the draft. Work Order can
+show optional prices or hours without changing the saved scope.
+
+Room descriptions include eligible substrate text when generated. Saving
+the suggestion unchanged leaves it generated. Hidden work, optional work
+and crew notes stay out. Room tables, template search, product ordering,
+customer navigation, review and signing have updated layouts and controls.
+No new migration, dependency or change to the agreement or sales rules.
+
 [On Hold and pricing checks](../decisions.md#paintscout-on-hold-and-template-price-checks-2026-12-22)
 align estimate labels across the editor, lead card, directory and CSV.
 The status badge and Details menu open the existing workflows. Checked
@@ -99,6 +112,18 @@ Choose Filter → Estimate Status. Verify On Hold is checked first. Add
 Viewed, choose Done and Search, then remove only On Hold with ×. Check
 that Viewed becomes the active tab. Open Columns and scroll to Value.
 Keep Cancel and Done in view. Repeat with two rows selected.
+
+Open an editable draft. Click the title, check Estimate Name in settings
+and close. Try + → Item and + → Option. Each should offer Area and Line
+Item. Use the arrow keys in the template search. From a bedroom, click a
+price cell and jump to Advanced. Return to Edit, check the description
+and reset it. Save as Template starts with descriptions excluded.
+
+Open Prepared for and check Edit Contact and Swap or Create Contact as
+a rep who can manage that customer. Check each destination and return
+without saving. Expand Activity and close with Escape. Under Work Order,
+switch Customer/Price to Crew/Hours and back. The optional doors should
+show $272 or one hour and leave the included hours unchanged.
 
 Open a draft and click the status below its ID and then in Details.
 Check the seven choices, Escape and focus. Viewed opens Activity. Sent
@@ -294,7 +319,7 @@ and compare with starting on that lead. Repeat with a two-room template.
 
 ### Evidence and open checks
 
-The local review includes 144 pairs of actual PaintScout v2 captures and
+The local review includes 148 pairs of actual PaintScout v2 captures and
 Chrome renders of Banana's Laravel test pages with recorded Livewire
 responses. New comparisons cover the directory and editor at 2048 × 1050,
 phones at 390 × 844 and tablets at 768 × 1024. Earlier captures include
@@ -351,7 +376,11 @@ the agreement wording, template safeguards, file limits, staff access and
 the sold-job requirement for billing. Exact parity and unaided use remain
 unverified. The pricing review also used a separate unsent test draft.
 
-The latest 25 comparisons cover list selection, archived filters, amount
+Four new pairs show Add, Prepared for, expanded Activity and the optional
+work order menu. They use the unsent test draft. Contact editing follows
+Banana's existing customer pages. PaintScout's chat and promotional panels
+have no Banana equivalent. Earlier unchanged screenshots remain in the
+gallery. The prior 25 comparisons cover list selection, archived filters, amount
 and date ranges, row actions and sorting. A selected test draft was
 downloaded locally from PaintScout to check CSV headings. No PaintScout
 records changed in this pass. Banana's three batch confirmations use

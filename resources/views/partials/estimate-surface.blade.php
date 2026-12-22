@@ -34,7 +34,7 @@
 <flux:modal name="estimate-surface" class="quote-dialog estimate-substrate" :closable="false"
     x-data="{
         step: null, query: '', group: null, changing: false, selecting: false, formula: false,
-        groups: @js($groups), productIndex: null, productSearch: '',
+        groups: @js($groups), productIndex: null, productSearch: '', currentSection: 'hours',
         browseProducts(index = null) {
             this.productIndex = index
             this.productSearch = ''
@@ -198,7 +198,11 @@
             <h2>{{ ($stagingSurface ? $roomIndex : $surfaceForm['id']) !== null ? __('Edit Substrate') : __('Add Substrate') }}</h2>
             <button type="button" class="text-base hover:underline" x-on:click="changeRate()" data-test="surface-change">{{ __('Change Selection') }}</button>
         </header>
-        <div class="substrate-fields">
+        <div class="substrate-fields" x-on:scroll.throttle.60ms="
+            const top = $el.getBoundingClientRect().top + 12
+            const atEnd = $el.scrollTop > 0 && $el.scrollTop + $el.clientHeight >= $el.scrollHeight - 2
+            currentSection = atEnd ? 'advanced' : ['advanced', 'notes', 'materials'].find(key => $refs[key]?.getBoundingClientRect().top <= top) || 'hours'
+        ">
             @if ($rate = $this->chosenRate)
                 @php
                     $preview = $this->surfacePreview;
@@ -323,20 +327,22 @@
                                     $coverage = $counted ? $paint?->coverageEach : ($linear ? $paint?->coverageLength : $paint?->coverageArea);
                                     $coverageUnit = $counted ? 'gal/item' : $workRate->measure->unit().'/gal';
                                 @endphp
-                                <div class="substrate-product relative" wire:key="surface-paint-{{ $index }}-{{ $row['paint_product_id'] }}" wire:sort:item="{{ $index }}"
+                                <div class="substrate-product relative md:ps-11!" wire:key="surface-paint-{{ $index }}-{{ $row['paint_product_id'] }}" wire:sort:item="{{ $index }}"
                                     x-data="{ productFormula: false, editing: false }" data-test="surface-product-{{ $index }}">
                                     @if (count($this->surfaceProducts) > 1)
-                                        <div class="absolute top-6 start-0 hidden flex-col items-center gap-1 md:flex">
-                                            <span wire:sort:handle class="cursor-grab p-1 text-slate-400" title="{{ __('Drag to reorder') }}">
-                                                <flux:icon.bars-3 variant="mini" />
+                                        <div class="col-span-full flex items-center gap-1 md:absolute md:top-6 md:start-0 md:flex-col">
+                                            <span wire:sort:handle class="grid cursor-grab grid-cols-2 gap-[3px] p-2" title="{{ __('Drag to reorder') }}">
+                                                @for ($dot = 0; $dot < 8; $dot++)
+                                                    <span class="size-[3px] rounded-full bg-slate-400"></span>
+                                                @endfor
                                             </span>
                                             @if (! $loop->first)
-                                                <button type="button" aria-label="{{ __('Move product up') }}" wire:click="moveSurfaceProduct({{ $index }}, {{ $index - 1 }})">
+                                                <button type="button" class="rounded p-2 hover:bg-slate-100 md:p-1" aria-label="{{ __('Move product up') }}" wire:click="moveSurfaceProduct({{ $index }}, {{ $index - 1 }})">
                                                     <flux:icon.chevron-up variant="micro" />
                                                 </button>
                                             @endif
                                             @if (! $loop->last)
-                                                <button type="button" aria-label="{{ __('Move product down') }}" wire:click="moveSurfaceProduct({{ $index }}, {{ $index + 1 }})">
+                                                <button type="button" class="rounded p-2 hover:bg-slate-100 md:p-1" aria-label="{{ __('Move product down') }}" wire:click="moveSurfaceProduct({{ $index }}, {{ $index + 1 }})">
                                                     <flux:icon.chevron-down variant="micro" />
                                                 </button>
                                             @endif
@@ -440,7 +446,7 @@
                     @endforeach
                 </section>
 
-                <section x-ref="advanced">
+                <section x-ref="advanced" class="pb-9!">
                     <h3>{{ __('Advanced Options') }}</h3>
                     @foreach ([
                         'hide_from_customer' => [__('Hide From Customer'), __('Hide this substrate’s details. Its price still counts toward the area or option.')],
@@ -511,7 +517,8 @@
         @if ($this->chosenRate)
             <nav class="substrate-navigation" aria-label="{{ __('Substrate sections') }}">
                 @foreach (['hours' => ['calculator', __('Hours/Cost')], 'materials' => ['shopping-cart', __('Materials')], 'notes' => ['document-text', __('Notes')], 'advanced' => ['cog-6-tooth', __('Advanced')]] as $section => [$icon, $label])
-                    <button type="button" data-test="surface-{{ $section }}" x-on:click="$refs.{{ $section }}.scrollIntoView({ block: 'start' })">
+                    <button type="button" data-test="surface-{{ $section }}" x-bind:aria-current="currentSection === '{{ $section }}' ? 'location' : null"
+                        x-on:click="$refs.{{ $section }}.scrollIntoView({ block: 'start' }); currentSection = '{{ $section }}'">
                         <flux:icon :name="$icon" variant="micro" /> {{ $label }}
                     </button>
                 @endforeach

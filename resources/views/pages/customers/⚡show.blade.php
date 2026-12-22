@@ -1040,6 +1040,9 @@ return new #[Title('Customer details')] class extends AddressCapturePage {
 
                             @can('update', $account)
                                 <div class="mt-1 flex flex-wrap gap-2">
+                                    @if (request()->integer('edit_contact') === $contact->id)
+                                        <span wire:init="editContact({{ $link->id }})"></span>
+                                    @endif
                                     <flux:button size="xs" wire:click="editContact({{ $link->id }})" data-test="edit-contact">{{ __('Edit') }}</flux:button>
 
                                     @unless ($link->is_primary)

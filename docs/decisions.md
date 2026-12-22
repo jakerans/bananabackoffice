@@ -5435,6 +5435,20 @@ totals before previewing changes. Keep the reviewed amount with the
 customer’s signature form and compare it with the final selected work
 inside the sale transaction. A mismatch must leave the sale unrecorded.
 
+### PaintScout editor shortcuts and confirmed ABQ pricing (2026-12-22)
+
+Jacob confirmed the ABQ calculation for the two-room example. Keep the
+$894 bedroom and $656 hall at $1,550 through delivery, review and signing.
+Adding the optional doors changes the total to $1,822. Removing them
+restores $1,550. The separate $303 custom line belongs to the other draft.
+Keep the rounding rules that produce these amounts from the work.
+
+Follow the observed editor shortcuts for Item and Option, contact actions,
+expanded Activity and Customer/Price or Crew/Hours on the work order.
+Use existing customer permissions and forms. Optional work stays out of
+the crew copy until selected. Keep the template sharing review and explicit
+agreement consent. No new delivery channels or access grants.
+
 ## Future decisions already constrained by the brief
 
 - New estimates have one base scope and any number of selectable extras.

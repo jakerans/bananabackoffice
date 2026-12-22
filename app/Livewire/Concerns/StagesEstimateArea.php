@@ -14,6 +14,7 @@ use App\Models\EstimateSurface;
 use App\Models\ProductionRate;
 use App\Support\Pricing\Decimal;
 use App\Support\Pricing\EstimateInput;
+use App\Support\Pricing\EstimateText;
 use App\Support\Pricing\PricedArea;
 use App\Support\Pricing\PricedSurface;
 use App\Support\Pricing\PricingEngine;
@@ -27,6 +28,7 @@ use Livewire\Attributes\Locked;
  * @property-read PricedArea $roomPrice
  * @property-read PricedSurface|null $surfacePreview
  * @property-read string $roomSummary
+ * @property-read string $generatedRoomDescription
  * @property-read Estimate $estimate
  * @property-read EstimateOption $option
  * @property-read ProductionRate|null $chosenRate
@@ -112,16 +114,33 @@ trait StagesEstimateArea
         Flux::modal('estimate-room')->close();
     }
 
-    #[Computed]
-    public function roomSummary(): string
+    /** @return \Illuminate\Support\Collection<int, PricedSurface> */
+    private function includedRoomSurfaces(): \Illuminate\Support\Collection
     {
         if ($this->roomDetails === []) {
-            return '';
+            return collect();
         }
 
         return collect($this->roomPrice->surfaces)
-            ->filter(fn ($row, $index) => $row->isCounted && ! in_array($this->roomRows[$index]['attributes']['scope_status'], ['archived', 'deleted'], true))
-            ->map(fn ($row) => $row->input->rate->customerName())->implode(', ');
+            ->filter(fn ($row, $index) => $row->isCounted && ! in_array($this->roomRows[$index]['attributes']['scope_status'], ['archived', 'deleted'], true));
+    }
+
+    #[Computed]
+    public function roomSummary(): string
+    {
+        return $this->includedRoomSurfaces()->map(fn ($row) => $row->input->rate->customerName())->implode(', ');
+    }
+
+    #[Computed]
+    public function generatedRoomDescription(): string
+    {
+        $included = $this->includedRoomSurfaces()
+            ->reject(fn ($row, $index) => $this->roomSurface($index)->visibility()['hide_from_customer']);
+
+        return $included
+            ->map(fn ($row) => EstimateText::plain($row->input->areaDescription))
+            ->prepend($included->map(fn ($row) => $row->input->rate->customerName())->implode(', '))
+            ->filter()->unique()->implode("\n");
     }
 
     public function editRoomDetails(): void
@@ -129,7 +148,7 @@ trait StagesEstimateArea
         $this->authorizeRoom();
         $this->areaForm = array_diff_key($this->roomDetails, ['notes' => true]);
         if (blank($this->areaForm['description'] ?? null)) {
-            $this->areaForm['description'] = $this->roomSummary;
+            $this->areaForm['description'] = $this->generatedRoomDescription;
         }
         $this->resetValidation();
         Flux::modal('estimate-area')->show();
@@ -142,7 +161,7 @@ trait StagesEstimateArea
         $first = $this->roomDetails === [];
         $this->asForm('areaForm', function () use ($areas): void {
             $input = array_intersect_key($this->areaForm, self::NO_AREA + ['description' => '']);
-            if (($input['description'] ?? null) === $this->roomSummary) {
+            if (($input['description'] ?? null) === $this->generatedRoomDescription) {
                 $input['description'] = '';
             }
             $input['id'] = $this->roomId;
