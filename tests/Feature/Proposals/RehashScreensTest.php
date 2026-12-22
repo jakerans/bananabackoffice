@@ -194,7 +194,7 @@ test('a lead run with nothing presented says when it goes to rehash', function (
 
     proposalsCard($this->sam, $other->fresh())
         ->assertSeeHtml('data-test="pending-ownership"')
-        ->assertSee('Nothing is pending on this lead. After Fri, Oct 16 it goes to the Contact Center for rehash, unless an estimate is marked presented, a return visit is booked or it is marked lost.');
+        ->assertSee('No estimates are on hold for this lead. After Fri, Oct 16 it goes to the Contact Center for rehash, unless an estimate is marked presented, a return visit is booked or it is marked lost.');
 });
 
 /*

@@ -16,6 +16,11 @@ trait ManagesEstimateSelection
     #[Locked]
     public ?array $bulkReview = null;
 
+    public function dismissSelectionError(): void
+    {
+        $this->resetValidation('bulkAction');
+    }
+
     /** @param array<mixed> $ids */
     public function reviewBulk(array $ids, string $action): void
     {

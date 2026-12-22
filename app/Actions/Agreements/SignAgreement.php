@@ -25,6 +25,7 @@ use App\Models\Proposal;
 use App\Models\User;
 use App\Support\Agreements\AgreementDetails;
 use App\Support\Money;
+use App\Support\Pricing\EstimatePricing;
 use App\Support\Sales\VisitContext;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Gate;
@@ -61,6 +62,7 @@ class SignAgreement
 
     public function __construct(
         private ChangeEstimateScope $changeScope,
+        private EstimatePricing $pricing,
         private ChangeLeadLifecycle $changeLeadLifecycle,
         private CloseOutAppointment $closeOutAppointment,
         private PresentEstimate $presentEstimate,
@@ -117,6 +119,7 @@ class SignAgreement
         ?EstimateEmail $delivery = null,
         array $selected = [],
         bool $typed = false,
+        ?int $reviewedTotalCents = null,
     ): Agreement {
         Gate::forUser($actor)->authorize('manageProposals', $lead);
 
@@ -137,7 +140,7 @@ class SignAgreement
         $lines = $typed ? [] : self::signatureLines($signature);
         $agreement = null;
 
-        $this->changeLeadLifecycle->handle($lead, $expectedVersion, function () use ($lead, $estimate, $option, $signerName, $lines, $actor, $ip, $userAgent, $reviewedScope, $appointmentId, $reviewedVersion, $delivery, $selected, $typed, &$agreement): bool {
+        $this->changeLeadLifecycle->handle($lead, $expectedVersion, function () use ($lead, $estimate, $option, $signerName, $lines, $actor, $ip, $userAgent, $reviewedScope, $appointmentId, $reviewedVersion, $delivery, $selected, $typed, $reviewedTotalCents, &$agreement): bool {
             $wording = AgreementWording::current() ?? throw ValidationException::withMessages([
                 'signature' => __('There is no agreement wording yet. The Owner adds it in Pricing Settings.'),
             ]);
@@ -186,6 +189,11 @@ class SignAgreement
 
             if ($option->total_cents <= 0) {
                 throw ValidationException::withMessages(['signature' => __('This option has no price yet.')]);
+            }
+
+            if (($delivery !== null && $reviewedTotalCents !== $option->total_cents)
+                || $this->pricing->price($estimate, $option)->totalCents !== $option->total_cents) {
+                throw ValidationException::withMessages(['signature' => __('The total has changed. Review the updated estimate before signing.')]);
             }
 
             if (($estimate->appointment_id !== null || $appointmentId !== null) && VisitContext::estimateVisit($lead, $estimate, $appointment->id) !== $appointment->id) {

@@ -70,7 +70,7 @@ test('the salesperson marks an estimate presented from the card, at an appointme
         ->assertSee('Residential Exterior estimate, $3,200 to $8,450.')
         ->call('present')
         ->assertHasNoErrors()
-        ->assertSeeInOrder(['Residential Exterior estimate', '$3,200 to $8,450', 'Pending', 'Presented at: Thu, Oct 8, 2026 at 3:00 PM EDT', 'Marked presented by Sam Sales'])
+        ->assertSeeInOrder(['Residential Exterior estimate', '$3,200 to $8,450', 'On Hold', 'Presented at: Thu, Oct 8, 2026 at 3:00 PM EDT', 'Marked presented by Sam Sales'])
         ->assertDontSee('Not presented yet')
         ->assertDontSeeHtml('data-test="mark-presented"')
         ->assertDontSeeHtml('data-test="no-proposal-yet"')
@@ -145,7 +145,7 @@ test('a proposal recorded by hand before estimates is still listed, marked so, a
     $proposal = addProposal($this->lead->fresh(), $this->sam);
 
     proposalsCard($this->sam, $this->lead->fresh())
-        ->assertSeeInOrder(['Whole exterior', '$8,450', 'Pending', 'Recorded by hand'])
+        ->assertSeeInOrder(['Whole exterior', '$8,450', 'On Hold', 'Recorded by hand'])
         ->assertDontSeeHtml('data-test="mark-presented"')
         ->call('openEdit', $proposal->id)
         ->assertSeeHtml('data-test="edit-proposal-name"')

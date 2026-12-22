@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Actions\Estimates\EmailEstimate;
 use App\Enums\AgreementEmailOutcome;
+use App\Support\Pricing\EstimatePricing;
 use Carbon\CarbonInterface;
 use Database\Factories\EstimateEmailFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -84,6 +85,9 @@ class EstimateEmail extends Model
                 ->where('outcome', AgreementEmailOutcome::Sent)->exists(), 410);
         $option = $estimate->options->sole()->setRelation('estimate', $estimate);
         abort_unless($this->version === EmailEstimate::version($estimate, $option), 410);
+        $quoted = $this->message['total'] ?? $option->total_cents;
+        abort_unless($quoted === $option->total_cents && $quoted > 0
+            && $quoted === app(EstimatePricing::class)->price($estimate, $option)->totalCents, 410);
 
         return $estimate;
     }

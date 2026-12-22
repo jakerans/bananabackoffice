@@ -45,7 +45,7 @@ beforeEach(function () {
 });
 
 test('a pending proposal offers each action only to the people who may take it', function (Closure $person, array $offered) {
-    $card = proposalsCard($person($this), $this->lead)->assertSee('Pending');
+    $card = proposalsCard($person($this), $this->lead)->assertSee('On Hold');
 
     foreach (['proposal-sold', 'proposal-lost', 'proposal-pending', 'edit-proposal', 'mark-lead-lost', 'proposal-added-in-error-button'] as $action) {
         in_array($action, $offered, true)
@@ -141,14 +141,14 @@ test('lost asks for the reason and the objection, and for the competitor only wh
 test('still pending writes the objection down and leaves the proposal open', function () {
     proposalsCard($this->sam, $this->lead)
         ->call('openResult', $this->proposal->id, 'pending')
-        ->assertSee('Still pending: what is holding it up?')
+        ->assertSee('Why is this estimate on hold?')
         ->call('saveResult')
         ->assertHasErrors('objectionId')
         ->set('result.objectionId', (string) $this->thinking->id)
         ->assertSee('Note (optional)')
         ->call('saveResult')
         ->assertHasNoErrors()
-        ->assertSee('Pending')
+        ->assertSee('On Hold')
         ->assertSee('Main objection: Wants to think it over.')
         ->assertSeeHtml('data-test="proposal-sold"');
 
@@ -156,7 +156,7 @@ test('still pending writes the objection down and leaves the proposal open', fun
 });
 
 test('the card says whether a return visit is booked for what is still pending', function () {
-    proposalsCard($this->sam, $this->lead)->assertSee('No return visit is booked for what is still pending.');
+    proposalsCard($this->sam, $this->lead)->assertSee('No return visit is booked for estimates on hold.');
 
     bookAppointment($this->lead, $this->sam, $this->sam, '2026-10-12', '10:00');
 
@@ -218,7 +218,7 @@ test('a manager corrects a result from the card, and the lead goes back to appoi
         ->call('correct')
         ->assertHasNoErrors()
         ->assertDispatched('lead-appointment-changed')
-        ->assertSee('Pending')
+        ->assertSee('On Hold')
         ->assertDontSee('Sold for')
         ->assertSeeHtml('data-test="proposal-sold"');
 
@@ -259,7 +259,7 @@ test('the lead is marked lost from the card, and a manager undoes it there', fun
         ->call('undoLost')
         ->assertHasNoErrors()
         ->assertDontSeeHtml('data-test="lead-lost"')
-        ->assertSee('Pending')
+        ->assertSee('On Hold')
         ->assertSeeHtml('data-test="proposal-sold"');
 
     expect($this->lead->fresh()->status)->toBe(LeadStatus::AppointmentRun);

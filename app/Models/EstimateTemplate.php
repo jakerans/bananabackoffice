@@ -15,7 +15,7 @@ use Illuminate\Validation\ValidationException;
  * @property int $price_book_id
  * @property EstimateType $estimate_type
  * @property string $name
- * @property array{areas: list<array<string, mixed>>, items: list<array<string, mixed>>} $scope
+ * @property array{areas: list<array<string, mixed>>, items: list<array<string, mixed>>, closets_out?: bool} $scope
  * @property int $revision
  * @property int|null $created_by
  */

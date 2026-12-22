@@ -252,6 +252,20 @@ test('choosing a lifecycle status under Mine preserves the rep in both the expor
     $page->call('applyFilters')->assertSee('$1,550.00')->assertDontSeeHtml('data-test="estimate-'.$other->id.'"');
 });
 
+test('On Hold matches the open sales result in the directory, editor and CSV', function () {
+    $proposal = Proposal::factory()->forLead($this->lead)->create([
+        'estimate_id' => $this->estimate->id, 'result' => 'pending',
+    ]);
+    $page = Livewire::actingAs($this->rep)->test('pages::leads.estimates')
+        ->call('changeView', 'pending')->assertSee('On Hold')->assertSee('Sample Owner')
+        ->assertDontSee('Pending')->call('exportFiltered')->assertFileDownloaded();
+    $rows = explode("\n", base64_decode($page->effects['download']['content']));
+    expect(str_getcsv($rows[1], escape: '')[1])->toBe('On Hold');
+    Livewire::actingAs($this->rep)->test('pages::leads.estimate', ['lead' => $this->lead, 'estimate' => $this->estimate])
+        ->assertSet('documentStatus', 'On Hold')->assertSee('On Hold');
+    expect($proposal->fresh()->result->value)->toBe('pending');
+});
+
 test('a corrected presentation is still protected from single and bulk removal', function () {
     Proposal::factory()->forLead($this->lead)->create([
         'estimate_id' => $this->estimate->id, 'estimate_option_id' => $this->estimate->options->sole()->id,
@@ -266,7 +280,8 @@ test('a rep can download checked visible estimates and export all filtered pages
     $second = estimateFor($this->lead, $this->rep, ['Second' => '1853']);
     $hidden = Estimate::factory()->create();
     $page = Livewire::actingAs($this->rep)->test('pages::leads.estimates');
-    $page->call('exportSelected', [$hidden->id])->assertHasErrors('bulkAction')->assertNoFileDownloaded();
+    $page->call('exportSelected', [$hidden->id])->assertHasErrors('bulkAction')->assertNoFileDownloaded()
+        ->assertSeeHtml('data-test="selection-error"');
     $page->call('exportSelected', [$second->id])->assertFileDownloaded();
     $csv = base64_decode($page->effects['download']['content']);
     $rows = array_slice(explode("\n", trim($csv)), 1);

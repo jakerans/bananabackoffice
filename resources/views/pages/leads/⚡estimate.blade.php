@@ -17,6 +17,7 @@ use App\Actions\Pricing\SavePaintProduct;
 use App\Actions\QuickBooks\SyncEstimateToQuickBooks;
 use App\Enums\AreaShape;
 use App\Enums\EstimateType;
+use App\Enums\LeadStatus;
 use App\Enums\LineItemPricing;
 use App\Enums\Permission;
 use App\Enums\ProposalResult;
@@ -706,7 +707,8 @@ return new #[Title('Estimate')] class extends Component {
     #[Computed]
     public function closetCount(): int
     {
-        return $this->option->areas->where('is_closet', true)->count() + $this->option->lineItems->where('is_closet', true)->count();
+        return $this->option->areas->concat($this->option->lineItems)
+            ->where('scope_status', '!=', 'archived')->where('is_closet', true)->count();
     }
 
     /**
@@ -1104,11 +1106,21 @@ return new #[Title('Estimate')] class extends Component {
         $customer = $estimate->lead->displayName() ?? __('Lead #:id', ['id' => $leadId]);
         $title = $this->option->name === 'Option 1' ? $customer : $this->option->name;
         $status = $this->documentStatus;
-        $statusColor = match ($status) {
-            __('Sent') => 'bg-amber-400',
-            __('Viewed') => 'bg-sky-600',
-            default => 'bg-zinc-400',
-        };
+        $statusColors = [
+            __('Draft') => 'bg-zinc-400', __('Sent') => 'bg-amber-400',
+            __('On Hold') => 'bg-zinc-400', __('Viewed') => 'bg-sky-600',
+            __('Accepted') => 'bg-green-600', __('Declined') => 'bg-red-600',
+            __('Invoiced') => 'bg-teal-500',
+        ];
+        $statusColor = $statusColors[$status];
+        $project = $estimate->proposal?->project;
+        $payments = $project && auth()->user()->can('view', $project) && auth()->user()->can('recordPayments', $project)
+            ? route('projects.show', $project).'#project-step-payments' : null;
+        $canReport = $editable && auth()->user()->can('manageProposals', $estimate->lead)
+            && ($estimate->proposal === null
+                ? $estimate->lead->status !== LeadStatus::Lost
+                : $estimate->proposal->isOpen() && ($estimate->lead->isWithSales() || $estimate->lead->status === LeadStatus::Sold));
+        $canPresent = $canReport && ! $estimate->proposal && $estimate->lead->appointments()->wereRun()->exists();
         $preview = route('leads.estimate.present', [$leadId, $estimateId, 'appointment' => $visitId, ...$directoryContext]);
         $tabs = ['estimate' => __('Estimate'), 'work-order' => __('Work Order'), 'archived' => __('Archived'), 'notes' => __('Notes')];
         $shortType = $estimate->estimate_type === \App\Enums\EstimateType::ResidentialInterior ? __('Interior') : __('Exterior');
@@ -1163,7 +1175,7 @@ return new #[Title('Estimate')] class extends Component {
                         @endif
                     </flux:callout>
                 @elseif ($estimate->proposal !== null)
-                    <flux:text class="text-sm" data-test="estimate-presented">{{ __('Presented, and pending. Its price on the lead follows any change made here.') }}</flux:text>
+                    <flux:text class="text-sm" data-test="estimate-presented">{{ __('On Hold. Changes here update the price on the lead.') }}</flux:text>
                 @endif
 
                 @if ($this->options->count() > 1)
@@ -1226,7 +1238,7 @@ return new #[Title('Estimate')] class extends Component {
                 <details open class="rounded-lg border border-slate-200 bg-white p-4">
                     <summary class="cursor-pointer font-semibold text-slate-800">{{ __('Details') }}</summary>
                     <dl class="mt-3 grid grid-cols-[32%_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5 text-sm">
-                        <dt>{{ __('Status') }}</dt><dd><span class="size-2.5 rounded-full {{ $statusColor }}"></span>{{ $status }}</dd>
+                        <dt>{{ __('Status') }}</dt><dd>@include('partials.estimate-status', ['inDetails' => true])</dd>
                         <dt>{{ __('Type') }}</dt><dd><flux:icon.home variant="micro" />{{ $shortType }}</dd>
                         @include('partials.estimate-template-field')
                         <dt>{{ __('Presentation') }}</dt>
@@ -1241,7 +1253,7 @@ return new #[Title('Estimate')] class extends Component {
                         <dt>{{ __('Contact') }}</dt><dd><flux:icon.user variant="micro" />{{ $customer }}</dd>
                     </dl>
                 </details>
-                <details class="rounded-lg border border-slate-200 bg-white p-4" open>
+                <details x-ref="activity" class="rounded-lg border border-slate-200 bg-white p-4" open>
                     <summary class="cursor-pointer font-semibold">{{ __('Activity') }}</summary>
                     @include('partials.estimate-activity')
                 </details>
@@ -1256,6 +1268,14 @@ return new #[Title('Estimate')] class extends Component {
     @include('partials.estimate-settings')
     @if ($editable)
         @include('partials.estimate-sharing')
+        <flux:modal name="estimate-hold" class="quote-dialog quote-share">
+            <h2 class="quote-heading">{{ __('On Hold') }}</h2>
+            <div class="quote-content">{{ __('Record a completed visit before marking this estimate as presented. It will then appear under On Hold until the customer decides.') }}</div>
+            <footer class="quote-footer">
+                <flux:modal.close><flux:button variant="ghost">{{ __('Back') }}</flux:button></flux:modal.close>
+                <flux:button :href="route('leads.show', $leadId)" wire:navigate>{{ __('Open lead') }}</flux:button>
+            </footer>
+        </flux:modal>
         @include('partials.estimate-send')
         @include('partials.estimate-media-dialogs')
         @include('partials.estimate-template-dialogs')

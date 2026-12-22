@@ -51,8 +51,20 @@ beforeEach(function () {
     $this->choices = [$this->doors->scopeKey()];
     $this->accept = fn (EstimateEmail $delivery): Agreement => app(SignEmailedEstimate::class)->handle(
         $delivery, $this->choices, 'Pat Customer', true, [array_map(fn (int $step): array => [$step / 10, 0.5], range(0, 9))],
-        '127.0.0.1', 'Test browser',
+        '127.0.0.1', 'Test browser', 129900,
     );
+});
+
+test('the amount shown at signature must match the final selected work or the whole sale rolls back', function () {
+    runAppointment($this->lead, $this->rep);
+    $delivery = ($this->sendQuote)();
+    expect(fn () => app(SignEmailedEstimate::class)->handle(
+        $delivery, $this->choices, 'Pat Customer', true, [], null, null, 129899, typed: true,
+    ))->toThrow(ValidationException::class, 'The total has changed.');
+    expect($this->doors->refresh()->scope_status)->toBe('optional')
+        ->and($this->estimate->fresh()->options->sole()->total_cents)->toBe(100900)
+        ->and(Agreement::count())->toBe(0)
+        ->and(Project::count())->toBe(0);
 });
 
 test('a guest can sign the selected work once after the original visit', function (bool $pending) {

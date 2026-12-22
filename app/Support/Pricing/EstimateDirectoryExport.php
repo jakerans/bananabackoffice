@@ -179,7 +179,7 @@ final class EstimateDirectoryExport
         $type = in_array($estimate->estimate_type, [EstimateType::ResidentialInterior, EstimateType::CommercialInterior], true) ? 'Interior' : 'Exterior';
         $job = self::job($estimate);
         $row = [
-            'Number' => $estimate->id, 'Status' => ucfirst($state),
+            'Number' => $estimate->id, 'Status' => $state === ProposalResult::Pending->value ? ProposalResult::ON_HOLD : ucfirst($state),
             'Date' => $created?->format('m/d/Y'), 'Std Date' => $created?->toDateString(),
             'Creation Date' => $created?->format('m/d/Y'), 'Std Creation Date' => $created?->toDateString(),
             'Acceptance Date' => $accepted?->format('m/d/Y'), 'Std Acceptance Date' => $accepted?->toDateString(),

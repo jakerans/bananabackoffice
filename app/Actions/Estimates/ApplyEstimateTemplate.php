@@ -81,7 +81,7 @@ class ApplyEstimateTemplate
             $option->forceFill([
                 'estimate_template_id' => $template->id,
                 'quickbooks_synced_at' => null,
-                'closets_out' => false,
+                'closets_out' => $scope['closets_out'] ?? false,
             ])->save();
 
             $this->audit->handle(AuditAction::LeadEstimateTemplateApplied, $locked->lead, actor: $actor,

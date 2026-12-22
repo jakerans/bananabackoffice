@@ -76,6 +76,7 @@ class SignEmailedEstimate
         mixed $signature,
         ?string $ip,
         ?string $userAgent,
+        int $reviewedTotalCents,
         bool $typed = false,
     ): Agreement {
         $delivery = $delivery->fresh() ?? abort(410);
@@ -84,6 +85,7 @@ class SignEmailedEstimate
         return $this->signAgreement->handle(
             $estimate->lead, $estimate, $estimate->options->sole(), $signerName, $agreed, $signature,
             $delivery->sender ?? abort(410), $ip, $userAgent, delivery: $delivery, selected: $selected, typed: $typed,
+            reviewedTotalCents: $reviewedTotalCents,
         );
     }
 }

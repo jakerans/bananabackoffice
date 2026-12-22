@@ -4,6 +4,7 @@ namespace App\Livewire\Concerns;
 
 use App\Actions\Estimates\EmailEstimate;
 use App\Enums\AgreementEmailOutcome;
+use App\Enums\ProposalResult;
 use App\Models\Estimate;
 use App\Models\EstimateEmail;
 use App\Models\EstimateOption;
@@ -43,7 +44,11 @@ trait ComposesEstimate
     public function documentStatus(): string
     {
         if ($this->estimate->proposal !== null) {
-            return $this->estimate->proposal->result->label();
+            return match ($this->estimate->proposal->result) {
+                ProposalResult::Pending => __(ProposalResult::ON_HOLD),
+                ProposalResult::Sold => __('Accepted'),
+                ProposalResult::Lost => __('Declined'),
+            };
         }
 
         $sent = $this->emailHistory->first(fn (EstimateEmail $email): bool => $email->outcome === AgreementEmailOutcome::Sent);

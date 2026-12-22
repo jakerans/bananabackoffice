@@ -48,7 +48,7 @@ return new #[Title('Estimates')] class extends Component {
 
     public const array TABS = [
         'all' => 'All', 'mine' => 'Mine', 'draft' => 'Draft', 'sent' => 'Sent',
-        'pending' => 'Pending', 'viewed' => 'Viewed', 'accepted' => 'Accepted', 'declined' => 'Declined',
+        'pending' => ProposalResult::ON_HOLD, 'viewed' => 'Viewed', 'accepted' => 'Accepted', 'declined' => 'Declined',
     ];
 
     public const array STATUS_FILTERS = [...self::TABS, 'invoiced' => 'Invoiced'];
@@ -737,6 +737,17 @@ return new #[Title('Estimates')] class extends Component {
 <section class="estimate-directory min-w-0" data-test="estimate-directory" x-data="{
         hidden: ['phone', 'accepted_at', 'archived', 'job', 'hours', 'added', 'additional', 'balance', 'paid'],
         pending: [], showFilters: false, columns: false, checked: [],
+        columnRoom: 0,
+        measureColumns() {
+            this.columnRoom = window.innerHeight - this.$refs.columnButton.closest('thead').getBoundingClientRect().bottom
+                - (this.checked.length ? this.$refs.selectionBar.offsetHeight : 0) - 12;
+        },
+        toggleColumns() {
+            this.pending = [...this.hidden];
+            this.measureColumns();
+            this.columns = !this.columns;
+            if (this.columns) this.$nextTick(() => this.$refs.columnList.scrollTop = 0);
+        },
         get selected() {
             return this.checked.map(id => document.querySelector('[data-test=select-estimate-' + id + ']'));
         },
@@ -745,6 +756,7 @@ return new #[Title('Estimates')] class extends Component {
         get allArchived() { return this.selected.every(row => row?.dataset.archived === '1'); }
     }"
     x-on:estimate-selection-cleared.window="checked = []"
+    x-on:resize.window="if (columns) measureColumns()"
     x-on:estimate-filters-applied.window="showFilters = false; checked = []"
     x-bind:class="{ 'pb-36': checked.length }">
     <header class="flex min-h-[49px] items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 lg:px-8">
@@ -860,7 +872,7 @@ return new #[Title('Estimates')] class extends Component {
                                     @if (! in_array($column, $this::SORTS, true))
                                         {{ __($label) }}
                                     @else
-                                        <button type="button" class="inline-flex min-h-10 items-center gap-1" wire:click="orderBy('{{ $column }}')">
+                                        <button type="button" @class(['inline-flex min-h-10 items-center gap-1', 'flex-row-reverse' => $column === 'value']) wire:click="orderBy('{{ $column }}')">
                                             {{ __($label) }}
                                             @if ($sort === $column)
                                                 <flux:icon.chevron-down variant="micro" :class="$direction === 'asc' ? 'rotate-180' : ''" />
@@ -871,7 +883,7 @@ return new #[Title('Estimates')] class extends Component {
                             @endforeach
                             <th scope="col" class="w-12 px-3">
                                 <button type="button" data-test="estimate-columns" aria-label="{{ __('Columns') }}" class="flex min-h-10 items-center gap-1 px-3 aria-expanded:text-(--quote-blue)"
-                                        x-ref="columnButton" x-on:click="pending = [...hidden]; columns = !columns" x-bind:aria-expanded="columns">
+                                        x-ref="columnButton" x-on:click="toggleColumns()" x-bind:aria-expanded="columns">
                                     <flux:icon.view-columns variant="mini" /><flux:icon.chevron-down variant="micro" />
                                 </button>
                             </th>
@@ -901,11 +913,11 @@ return new #[Title('Estimates')] class extends Component {
                                 <td x-show="!hidden.includes('id')">{{ $estimate->id }}</td>
                                 <td x-show="!hidden.includes('status')">
                                     <span @class(['inline-flex items-center gap-2 before:size-2 before:rounded-full before:bg-current',
-                                        'text-zinc-500' => $state === 'draft',
+                                        'text-zinc-500' => in_array($state, ['draft', 'pending'], true),
                                         'opacity-75 before:hidden' => $archivedRow,
-                                        'text-sky-700' => in_array($state, ['sent', 'viewed'], true),
+                                        'text-sky-700' => $state === 'viewed',
                                         'text-teal-700' => $state === 'accepted',
-                                        'text-amber-800' => $state === 'pending',
+                                        'text-amber-800' => $state === 'sent',
                                         'text-rose-700' => $state === 'declined',
                                     ])>
                                         @if ($archivedRow)
@@ -977,8 +989,10 @@ return new #[Title('Estimates')] class extends Component {
             </div>
             <div x-cloak x-show="columns" x-trap="columns" x-on:keydown.escape.stop="columns = false"
                     x-on:click.outside="if (!$refs.columnButton.contains($event.target)) columns = false"
-                    class="absolute end-4 top-14 z-20 w-[min(250px,calc(100vw-60px))] rounded-md border border-slate-200 bg-white py-2 text-base shadow-lg">
-                <div class="max-h-[min(640px,62dvh)] space-y-px overflow-y-auto px-4 [scrollbar-gutter:stable] [scrollbar-width:thin]">
+                    x-bind:class="columnRoom >= 260 ? 'absolute end-6 top-14' : 'fixed end-4 top-1/2 -translate-y-1/2'"
+                    class="z-40 flex w-[min(250px,calc(100vw-60px))] flex-col rounded border border-slate-200 bg-white text-base shadow-md"
+                    x-bind:style="{ maxHeight: columnRoom >= 260 ? columnRoom + 'px' : '90dvh' }">
+                <div x-ref="columnList" class="min-h-0 max-h-[385px] space-y-1.5 overflow-y-auto px-4 py-1 [scrollbar-gutter:stable] [scrollbar-width:thin]">
                     @foreach ($this::COLUMNS as $key => $label)
                         <button type="button" class="flex h-9 w-full items-center justify-between rounded px-3 hover:bg-zinc-100 aria-pressed:bg-zinc-100"
                                 x-bind:aria-pressed="!pending.includes('{{ $key }}')" x-on:click="pending = pending.includes('{{ $key }}') ? pending.filter(c => c !== '{{ $key }}') : [...pending, '{{ $key }}']">
@@ -988,7 +1002,7 @@ return new #[Title('Estimates')] class extends Component {
                         </button>
                     @endforeach
                 </div>
-                <div class="flex justify-between border-t border-slate-200 px-5 py-3 text-sm font-medium">
+                <div class="flex shrink-0 justify-between border-t border-slate-200 px-5 py-3.5 text-sm font-medium">
                     <button type="button" x-on:click="columns = false">{{ __('Cancel') }}</button>
                     <button type="button" class="h-[38px] rounded bg-(--quote-blue) px-4 text-white disabled:opacity-50"
                             x-bind:disabled="pending.length === {{ count($this::COLUMNS) }}" x-on:click="hidden = [...pending]; columns = false">{{ __('Done') }}</button>

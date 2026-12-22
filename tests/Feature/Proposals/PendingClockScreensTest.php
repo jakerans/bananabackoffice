@@ -73,7 +73,7 @@ test('the card says when a proposal is on its last day and when everything pendi
 
     proposalsCard($this->sam, $this->lead)
         ->assertSee('Expired 3 days ago, Thu, Oct 15')
-        ->assertSee('Everything pending on this lead has expired. It is due to go to the Contact Center for rehash');
+        ->assertSee('All estimates on hold for this lead have expired. It is due to go to the Contact Center for rehash');
 });
 
 test('a proposal with a result has no clock, and a lead with a return visit booked is not leaving', function () {

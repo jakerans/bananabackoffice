@@ -1,8 +1,3 @@
-@php
-    $project = $estimate->proposal?->project;
-    $payments = $project && auth()->user()->can('view', $project) && auth()->user()->can('recordPayments', $project)
-        ? route('projects.show', $project).'#project-step-payments' : null;
-@endphp
 @if ($editable || $payments)
     <flux:dropdown position="bottom" align="end">
         <flux:button size="sm" icon="chevron-down" :aria-label="__('Estimate actions')" data-test="action-list" />

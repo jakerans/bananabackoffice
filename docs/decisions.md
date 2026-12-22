@@ -5413,6 +5413,28 @@ uses the staged criteria across pages. A status group matches any checked
 choice. Combine groups using AND. Keep the actual Pending sales state.
 Invoiced describes a visible current invoice and does not change a sale.
 
+## PaintScout On Hold and template price checks (2026-12-22)
+
+Jacob requested PaintScout’s On Hold wording, a resolution of the two-room
+price discrepancy and further interaction matching. On Hold is the label
+for the existing Pending result in the estimate directory, export, editor
+and lead’s Estimates card. Keep the stored result, validity rules, follow-up,
+sales reporting and permissions unchanged. Opening a status never records
+delivery, a view, a presentation, a sale, a loss or an invoice. Use the
+existing authorized action or review form for each step.
+
+The ABQ rule above still applies. The unsent PaintScout draft confirms
+$894 and $656 before a separate $303 custom line. The base is $1,550.
+Including the $272 doors instead of the custom line yields $1,822. Both
+totals hold through simulated signing. Keep excluded closets excluded on
+template reuse. Older templates did not record this choice and retain
+their previous default. Current catalog pricing and override rules stand.
+
+Check an invitation’s original base against the saved and recalculated
+totals before previewing changes. Keep the reviewed amount with the
+customer’s signature form and compare it with the final selected work
+inside the sale transaction. A mismatch must leave the sale unrecorded.
+
 ## Future decisions already constrained by the brief
 
 - New estimates have one base scope and any number of selectable extras.

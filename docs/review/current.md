@@ -22,6 +22,18 @@ could discard new choices or put archived work back into totals.
 
 ### What changed
 
+[On Hold and pricing checks](../decisions.md#paintscout-on-hold-and-template-price-checks-2026-12-22)
+align estimate labels across the editor, lead card, directory and CSV.
+The status badge and Details menu open the existing workflows. Checked
+filters move up on reopen. Columns scroll above Cancel and Done. A stale
+row action shows an error even with no boxes checked. No new migration or
+dependency. The underlying sales result and reports remain Pending.
+
+Templates preserve excluded closets. The original email total must agree
+with the work before a customer can review it. Signing checks the final
+price in the sale transaction. Emailed signing also compares the amount
+shown when the signature form opened.
+
 [Selection, filters and CSV](../decisions.md#paintscout-estimate-selection-filters-and-csv-exports-2026-12-22)
 add a selection bar, archive views, multi-select menus, calendar ranges,
 additional columns and two export paths. Each rep may export the estimates
@@ -81,6 +93,24 @@ still use the existing policies and actions. Show Total is a temporary
 display preference.
 
 ### Review walkthrough
+
+In Sales → Estimates, search for the test contact and select On Hold.
+Choose Filter → Estimate Status. Verify On Hold is checked first. Add
+Viewed, choose Done and Search, then remove only On Hold with ×. Check
+that Viewed becomes the active tab. Open Columns and scroll to Value.
+Keep Cancel and Done in view. Repeat with two rows selected.
+
+Open a draft and click the status below its ID and then in Details.
+Check the seven choices, Escape and focus. Viewed opens Activity. Sent
+opens an email draft. Before a completed visit, On Hold explains the
+requirement. After a completed visit it opens Mark presented. Once
+presented, On Hold opens the objection form and Declined opens the loss
+review. Cancel each form. Check the lead and CSV for On Hold.
+
+Save a template with an excluded closet, reuse it, then include the closet
+and reapply. Its charge should disappear again. For the two-room example
+below, verify $1,550 after reload and $1,822 with the doors. Do this only
+in the isolated test environment. Leave the live customer link unsigned.
 
 Use synthetic records with external delivery disabled. Ask a PaintScout
 rep to price a bedroom and hall, make doors optional, reuse both rooms
@@ -264,7 +294,7 @@ and compare with starting on that lead. Repeat with a two-room template.
 
 ### Evidence and open checks
 
-The local review includes 135 pairs of actual PaintScout v2 captures and
+The local review includes 144 pairs of actual PaintScout v2 captures and
 Chrome renders of Banana's Laravel test pages with recorded Livewire
 responses. New comparisons cover the directory and editor at 2048 × 1050,
 phones at 390 × 844 and tablets at 768 × 1024. Earlier captures include
@@ -285,11 +315,15 @@ and rounds prices upward. The extra half hour adds $89 and rounding
 $359.04 and $299.20 adds $1.76. Another draft using the template
 showed $1,550 immediately. A template alone does not explain the change.
 
+The unsent draft showed $894 and $656 plus a separate $303 custom line,
+totaling $1,853. Doors at $272 stayed outside the total. Isolated agreement
+tests used the two rooms without the custom line. They recorded $1,550
+and $1,822 with doors. A one-cent discrepancy rolled back the sale.
 Banana consistently uses the five-hour $1,550 base. The test delivery
 and signed agreement include the same price for the same selection.
 The approved live comparison stopped at the blank Draw and Type form.
 No PaintScout name, consent, signature or final submission was entered.
-The local review has 25 additional Banana-only screens. Live outcomes
+The local review has 27 additional Banana-only screens. Live outcomes
 and unaided use by an experienced rep remain unverified.
 
 Chrome checks at 320, 390, 768 and 1280 px cover the workspace, room
@@ -310,8 +344,8 @@ up to 30 days. A changed version or successful resend invalidates them.
 First open in Activity can include an email scanner. A changed selection
 on a QuickBooks-connected quote requires the rep to confirm tax and resend.
 SMS, automated follow-ups and CompanyCam await providers and operating
-rules. Remaining differences include the booked visit requirement, Pending
-status, location and staff controls,
+rules. Remaining differences include the booked visit requirement,
+status changes that require reviewed actions, location and staff controls,
 catalog and hourly-rate permissions, closet settings,
 the agreement wording, template safeguards, file limits, staff access and
 the sold-job requirement for billing. Exact parity and unaided use remain

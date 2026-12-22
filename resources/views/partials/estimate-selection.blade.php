@@ -1,4 +1,4 @@
-<div x-cloak x-show="checked.length" data-test="selection-bar"
+<div x-cloak x-show="checked.length" data-test="selection-bar" x-ref="selectionBar"
      class="fixed inset-x-0 bottom-0 z-30 bg-(--quote-blue) px-3 text-base font-medium text-white">
     <div class="mx-auto grid min-h-[60px] max-w-[1590px] grid-cols-2 items-center gap-1 py-1 md:grid-cols-[1fr_auto_1fr]">
         <span aria-live="polite" class="max-md:text-sm" x-text="checked.length + (checked.length === 1 ? ' Estimate selected' : ' Estimates selected')"></span>
@@ -19,10 +19,15 @@
         <button type="button" data-test="deselect-all" class="min-h-10 justify-self-end max-md:text-sm"
             x-on:click="selected[0]?.focus({ preventScroll: true }); checked = []">{{ __('Deselect All') }}</button>
     </div>
-    @if (! $bulkReview)
-        <div class="bg-white"><flux:error name="bulkAction" /></div>
-    @endif
 </div>
+
+@if (! $bulkReview && $errors->has('bulkAction'))
+    <div role="alert" data-test="selection-error" class="fixed inset-x-0 z-40 border-t border-red-200 bg-white px-4 py-3 text-center"
+        x-bind:style="{ bottom: checked.length ? $refs.selectionBar.offsetHeight + 'px' : '0' }">
+        <flux:error name="bulkAction" />
+        <button type="button" class="ms-3 text-sm underline" wire:click="dismissSelectionError">{{ __('Dismiss') }}</button>
+    </div>
+@endif
 
 @php
     $operation = $bulkReview['action'] ?? 'archive';

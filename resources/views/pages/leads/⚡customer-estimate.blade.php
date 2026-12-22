@@ -34,6 +34,9 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
     public bool $signing = false;
 
     #[Locked]
+    public ?int $reviewedTotalCents = null;
+
+    #[Locked]
     public bool $accepted = false;
 
     #[Locked]
@@ -205,6 +208,7 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
         $this->reset('signerName', 'agreed');
         $this->reviewSelection = $this->selected;
         $this->signing = $this->rows['optional'] === [] && $this->rows['added'] === [];
+        $this->reviewedTotalCents = $this->signing ? $this->reviewPrice->totalCents : null;
         Flux::modal('accept-estimate')->show();
     }
 
@@ -220,19 +224,20 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
         abort_unless(! $this->signing && $this->canAccept, 403);
         $this->reset('signerName', 'agreed');
         $this->signing = true;
+        $this->reviewedTotalCents = $this->reviewPrice->totalCents;
     }
 
     public function backToOptions(): void
     {
         abort_unless($this->signing && $this->reviewSelection !== null, 403);
         $this->resetValidation();
-        $this->reset('signing', 'signerName', 'agreed');
+        $this->reset('signing', 'reviewedTotalCents', 'signerName', 'agreed');
     }
 
     public function backToEstimate(): void
     {
         $this->resetValidation();
-        $this->reset('reviewSelection', 'signing', 'signerName', 'agreed');
+        $this->reset('reviewSelection', 'signing', 'reviewedTotalCents', 'signerName', 'agreed');
         Flux::modal('accept-estimate')->close();
     }
 
@@ -251,13 +256,13 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
         abort_unless(! $this->accepted && $this->signing && $this->reviewSelection !== null && $this->canAccept, 403);
         try {
             $action->handle($this->delivery, $this->reviewSelection, $this->signerName, $this->agreed,
-                $signature, request()->ip(), request()->userAgent(), $typed);
+                $signature, request()->ip(), request()->userAgent(), $this->reviewedTotalCents ?? abort(409), $typed);
         } catch (ValidationException $exception) {
             $errors = array_intersect_key($exception->errors(), array_flip(['signerName', 'agreed', 'signature']));
             throw ValidationException::withMessages($errors ?: ['signature' => __('We could not confirm this estimate. Please contact your estimator.')]);
         }
         $this->accepted = true;
-        $this->reset('reviewSelection', 'signing', 'signerName', 'agreed');
+        $this->reset('reviewSelection', 'signing', 'reviewedTotalCents', 'signerName', 'agreed');
         $this->js('window.scrollTo(0, 0)');
     }
 }; ?>

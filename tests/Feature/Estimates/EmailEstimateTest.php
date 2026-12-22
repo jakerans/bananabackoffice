@@ -55,6 +55,13 @@ beforeEach(function () {
         UploadedFile::fake()->create($audience.'.pdf', 20, 'application/pdf'), 'update', $this->rep);
 });
 
+test('a different emailed total closes the link before any trial selection or signature', function () {
+    $delivery = ($this->send)();
+    $delivery->forceFill(['message' => [...$delivery->message, 'total' => $delivery->message['total'] - 1]])->save();
+    $this->get($delivery->customerUrl())->assertGone();
+    expect($delivery->fresh()->opened_at)->toBeNull();
+});
+
 test('a reviewed send uses the customer mailer and includes only the quoted work and explicitly shared files', function () {
     foreach (['private', 'customer', 'crew', 'both'] as $audience) {
         ($this->attach)($audience);

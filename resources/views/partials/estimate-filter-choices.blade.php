@@ -1,12 +1,14 @@
 <div class="relative min-w-0" wire:key="estimate-filter-{{ $field }}"
     x-data="{
-        open: false, term: '', choices: @js($choices),
+        open: false, term: '', choices: @js($choices), pinned: [],
         get current() {
             const raw = $wire.filters.{{ $field }};
             return !raw || raw === 'all' || raw === 'mine' ? [] : raw.split(',');
         },
         get visibleKeys() {
-            return Object.keys(this.choices).filter(k => this.choices[k].toLowerCase().includes(this.term.toLowerCase().trim()));
+            return Object.keys(this.choices)
+                .filter(k => this.choices[k].toLowerCase().includes(this.term.toLowerCase().trim()))
+                .sort((a, b) => Number(this.pinned.includes(b)) - Number(this.pinned.includes(a)));
         },
         get all() {
             return this.visibleKeys.length > 0 && this.visibleKeys.every(k => this.current.includes(k));
@@ -30,11 +32,15 @@
             this.term = '';
             this.$refs.picker.focus({ preventScroll: true });
         },
-        show() {
+        show(keyboard = true) {
             if (this.open) return this.close();
+            this.pinned = '{{ $field }}' === 'archived' ? [] : [...this.current];
             this.open = true;
             this.$nextTick(() => requestAnimationFrame(() => {
-                if (this.open) this.$refs.list.querySelector('input, button:not(:disabled)')?.focus({ preventScroll: true });
+                if (!this.open) return;
+                this.$refs.choices.scrollTop = 0;
+                const target = this.$refs.query ?? (keyboard ? this.$refs.choices.querySelector('button:not(:disabled)') : null);
+                target?.focus({ preventScroll: true });
             }));
         },
         move(event, direction) {
@@ -50,8 +56,8 @@
     x-on:keydown.up.prevent="open ? move($event, -1) : show()">
     <label for="estimate-filter-{{ $field }}" class="mb-1 block">{{ $label }}</label>
     <button type="button" x-ref="picker" id="estimate-filter-{{ $field }}" data-test="filter-{{ $field }}"
-        class="flex h-[38px] w-full items-center justify-between gap-2 rounded border border-(--quote-border) px-2 text-start text-base aria-expanded:border-slate-400 aria-expanded:ring-1 aria-expanded:ring-slate-400 focus-visible:ring-(--quote-blue)"
-        x-bind:aria-expanded="open" x-on:click="show()" aria-controls="filter-choices-{{ $field }}">
+        class="flex h-[38px] w-full items-center justify-between gap-2 rounded border border-(--quote-border) px-2 text-start text-base aria-expanded:border-(--quote-blue) aria-expanded:ring-1 aria-expanded:ring-(--quote-blue)"
+        x-bind:aria-expanded="open" x-on:click="show($event.detail === 0)" aria-controls="filter-choices-{{ $field }}">
         <span class="truncate" x-bind:class="current.length ? '' : 'text-[#8999ae]'"
             x-text="current.map(k => choices[k]).join(', ') || @js($placeholder)"></span>
         <flux:icon.chevron-down variant="micro" class="shrink-0 text-slate-400" x-bind:class="{ 'rotate-180': open }" />
@@ -65,7 +71,7 @@
                        class="h-9 w-full min-w-0 outline-none placeholder:text-slate-500" x-on:keydown.enter.prevent="if (visibleKeys.length) toggle(visibleKeys[0])">
             </div>
         @endif
-        <div class="min-h-0 overflow-auto [scrollbar-gutter:stable]">
+        <div x-ref="choices" class="min-h-0 max-h-[302px] overflow-auto [scrollbar-gutter:stable] [scrollbar-width:thin]">
             @if ($field !== 'archived')
                 <button type="button" class="flex min-h-[43px] w-full items-center justify-between px-3 font-semibold hover:bg-zinc-100"
                     x-bind:disabled="!visibleKeys.length" x-on:click="toggleAll()" x-bind:aria-pressed="all" data-test="all-{{ $field }}">

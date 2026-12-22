@@ -17,6 +17,9 @@ enum ProposalResult: string
     /** The customer will not buy it, for a recorded reason. */
     case Lost = 'lost';
 
+    /** Estimating uses PaintScout's wording for the open sales result. */
+    public const string ON_HOLD = 'On Hold';
+
     public function label(): string
     {
         return match ($this) {

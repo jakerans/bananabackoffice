@@ -81,7 +81,7 @@ class SaveEstimateTemplate
      * internal prices, hourly overrides, payment terms or previous approvals.
      *
      * @param  array<mixed>  $descriptions
-     * @return array{areas: list<array<string, mixed>>, items: list<array<string, mixed>>}
+     * @return array{areas: list<array<string, mixed>>, items: list<array<string, mixed>>, closets_out: bool}
      */
     private function capture(EstimateOption $option, array $descriptions): array
     {
@@ -140,7 +140,7 @@ class SaveEstimateTemplate
             throw ValidationException::withMessages(['template' => __('Add an area or line item before saving a template.')]);
         }
 
-        return ['areas' => $areas, 'items' => $items];
+        return ['areas' => $areas, 'items' => $items, 'closets_out' => $option->closets_out];
     }
 
     private function status(string $status): string

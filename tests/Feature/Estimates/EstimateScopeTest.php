@@ -35,6 +35,26 @@ beforeEach(function () {
     $this->scope = app(ChangeEstimateScope::class);
 });
 
+test('the status menu opens only the matching lead review and never records a decision on navigation', function () {
+    runAppointment($this->lead->fresh(), $this->rep);
+    $estimate = $this->estimate;
+    $lead = $this->lead->fresh();
+    $this->actingAs($this->rep)->get(route('leads.estimate', [$lead, $estimate]))
+        ->assertOk()->assertSee('present_estimate='.$estimate->id)->assertDontSee('decline_estimate=');
+    $this->get(route('leads.show', [$lead, 'present_estimate' => $estimate->id]))
+        ->assertOk()->assertSeeHtml('wire:init="openPresent('.$estimate->id.')"');
+    expect($estimate->fresh()->proposal)->toBeNull();
+
+    $proposal = presentEstimate($estimate, $this->rep);
+    foreach (['hold' => 'pending', 'decline' => 'lost'] as $action => $result) {
+        $this->get(route('leads.show', [$lead, $action.'_estimate' => $estimate->id]))->assertOk()
+            ->assertSeeHtml("wire:init=\"openResult({$proposal->id}, '$result')\"");
+    }
+    $this->get(route('leads.show', [$lead, 'decline_estimate' => $estimate->id + 1]))->assertOk()
+        ->assertDontSeeHtml('wire:init="openResult(');
+    expect($proposal->fresh()->result->value)->toBe('pending');
+});
+
 test('only explicitly saved selections update the pending price and invalidate the previous tax response', function () {
     $extra = app(SaveEstimateLineItem::class)->handle($this->estimate, $this->option, null, [
         'name' => 'Doors', 'pricing' => 'price', 'price' => '290', 'scope_status' => 'optional',

@@ -1,7 +1,10 @@
 <?php
 
+use App\Actions\Agreements\SignEmailedEstimate;
+use App\Actions\Estimates\ChangeEstimateClosets;
 use App\Actions\Estimates\EmailEstimate;
 use App\Actions\Estimates\SaveEstimateArea;
+use App\Actions\Estimates\SaveEstimateLineItem;
 use App\Actions\Estimates\SaveEstimateSurface;
 use App\Actions\Estimates\SaveEstimateTemplate;
 use App\Actions\Estimates\StartEstimate;
@@ -9,6 +12,7 @@ use App\Enums\EstimateType;
 use App\Enums\RateCalculation;
 use App\Enums\RateMeasure;
 use App\Enums\Role;
+use App\Models\AgreementWording;
 use App\Models\AreaTemplate;
 use App\Models\Estimate;
 use App\Models\LineItemTemplate;
@@ -53,7 +57,7 @@ test('new estimate filters by type and price book and rejects retired or unrelat
     expect(Estimate::query()->sole()->options->sole()->areas)->toBeEmpty();
 });
 
-test('a two-room template keeps the same rounded quote through delivery, trial doors and reload', function () {
+test('a two-room template keeps the rounded quote through delivery, trial doors, reload and signing', function (bool $includeDoors, int $total) {
     config([
         'mail.customers.enabled' => true,
         'mail.customers.to_anyone' => false,
@@ -61,6 +65,7 @@ test('a two-room template keeps the same rounded quote through delivery, trial d
         'mail.mailers.customers.transport' => 'array',
     ]);
     $this->lead->forceFill(['inquiry_email' => 'homeowner@example.org'])->save();
+    AgreementWording::factory()->create();
     $this->book->forceFill(['hourly_rate_cents' => 17800])->save();
     $walls = ProductionRate::sole();
     $walls->forceFill(['value_1' => '160'])->save();
@@ -100,6 +105,8 @@ test('a two-room template keeps the same rounded quote through delivery, trial d
         ->and($price->optionalCents)->toBe(27200)
         ->and($option->total_cents)->toBe(155000);
 
+    $this->travelTo($this->lead->standingAppointment()->starts_at->copy()->addMinutes(15));
+    runAppointment($this->lead, $this->rep);
     $delivery = app(EmailEstimate::class)->handle($estimate, $option->id, EmailEstimate::version($estimate, $option), 'Review', 'Thanks', $this->rep);
     expect($delivery->message['total'])->toBe(155000);
     $url = $delivery->customerUrl();
@@ -114,6 +121,41 @@ test('a two-room template keeps the same rounded quote through delivery, trial d
     $this->get($url)->assertOk()->assertSee('$1,550.00')->assertDontSee('$1,822.00');
     $this->assertGuest();
     expect($option->refresh()->selectedExtras())->toBe([])->and($option->total_cents)->toBe(155000);
+    $agreement = app(SignEmailedEstimate::class)->handle(
+        $delivery, $includeDoors ? [$extra] : [], 'Test Customer', true, [], null, null, $total, typed: true,
+    );
+    expect($agreement->total_cents)->toBe($total)
+        ->and($option->refresh()->total_cents)->toBe($total)
+        ->and($delivery->fresh()->message['total'])->toBe(155000);
+})->with(['base only' => [false, 155000], 'with doors' => [true, 182200]]);
+
+test('reusing a template keeps excluded closets out of the price and counts only the current closets', function () {
+    $type = EstimateType::ResidentialInterior->value;
+    $source = app(StartEstimate::class)->handle($this->lead, $type, $this->rep);
+    $original = $source->options->sole();
+    $room = app(SaveEstimateArea::class)->handle($source, $original, null, [
+        'name' => 'Hall closet', 'shape' => 'room', 'width' => '2', 'length' => '2', 'height' => '8', 'is_closet' => true,
+    ], $this->rep);
+    app(SaveEstimateSurface::class)->handle($source, $room, null, [
+        'production_rate_id' => ProductionRate::sole()->id, 'coats' => 1,
+    ], $this->rep);
+    $lines = app(SaveEstimateLineItem::class);
+    $lines->handle($source, $original, null, ['name' => 'Hall', 'pricing' => 'price', 'price' => '100'], $this->rep);
+    $lines->handle($source, $original, null, [
+        'name' => 'Closet doors', 'pricing' => 'price', 'price' => '75', 'is_closet' => true,
+    ], $this->rep);
+    app(ChangeEstimateClosets::class)->handle($source, $original, true, $this->rep);
+    $template = app(SaveEstimateTemplate::class)->handle($source, $original->id, $original->refresh()->scopeVersion(), 'Hall and closets', $this->rep);
+
+    $estimate = app(StartEstimate::class)->handle($this->lead, $type, $this->rep, template: $template->selection());
+    expect($estimate->options()->sole()->total_cents)->toBe(10000);
+    $page = Livewire::actingAs($this->rep)->test('pages::leads.estimate', ['lead' => $this->lead, 'estimate' => $estimate])
+        ->assertSee('Put the 2 closets back')->call('setClosetsOut', false)->assertHasNoErrors();
+    expect($estimate->options()->sole()->total_cents)->toBe(22500);
+
+    $page->call('reviewEstimateTemplate', $template->selection())->call('applyEstimateTemplate')
+        ->assertHasNoErrors()->assertSee('Put the 2 closets back');
+    expect($estimate->options()->sole()->total_cents)->toBe(10000);
 });
 
 test('a room starter opens once for measurements without adding unconfirmed work', function () {

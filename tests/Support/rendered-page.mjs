@@ -288,9 +288,16 @@ async function check(frame, scenario, fixtures) {
                 await until(() => control('filter-type').innerText.trim() === 'Interior', 'could not remove Exterior')
                 control('filter-status').click()
                 await until(() => visible(control('filter-status-viewed')), 'missing status choices')
+                assert(control('filter-status-pending').innerText.trim() === 'On Hold', 'open estimates have the wrong label')
+                control('filter-status-pending').click()
+                await until(() => control('filter-status').innerText.trim() === 'On Hold', 'On Hold did not stage')
+                control('filter-status-pending').click()
                 control('filter-status-draft').click()
                 control('filter-status-viewed').click()
                 await until(() => control('filter-status').innerText.includes('Draft, Viewed'), 'status choices did not combine')
+                control('done-status').click()
+                control('filter-status').click()
+                await until(() => visible(control('filter-status-viewed')) && control('filter-status-draft').nextElementSibling === control('filter-status-viewed'), 'selected statuses did not move up on reopen')
                 control('done-status').click()
                 control('filter-archived').click()
                 await until(() => visible(control('filter-archived-only')), 'archive choices missing')
@@ -311,6 +318,13 @@ async function check(frame, scenario, fixtures) {
                     columns.focus()
                     columns.click()
                     await until(() => visible(chooser), 'column picker did not open')
+                    const box = chooser.getBoundingClientRect()
+                    assert(box.top >= 0 && box.bottom <= doc.documentElement.clientHeight, 'column actions outside viewport')
+                    const list = chooser.firstElementChild
+                    assert(list.scrollHeight > list.clientHeight, 'columns should scroll above the footer')
+                    list.scrollTop = list.scrollHeight
+                    assert(actions[actions.length - 1].getBoundingClientRect().bottom <= box.bottom, 'Done scrolled out of reach')
+                    list.scrollTop = 0
                     actions[0].click()
                     actions[actions.length - (apply ? 1 : 2)].click()
                     await until(() => !visible(chooser) && Boolean(visible(first)) !== apply, 'column selection did not apply or cancel')
@@ -539,6 +553,22 @@ async function check(frame, scenario, fixtures) {
                 await until(() => links.clientWidth === expanded, 'navigation did not expand')
             }
             assert(Boolean(visible(control('document-switcher'))) === (Number(frame.width) < 1024), 'wrong switcher')
+            if (Number(frame.width) >= 1280) {
+                const statuses = control('status-menu-document')
+                control('status-document').click()
+                await until(() => visible(statuses), 'status menu did not open')
+                const items = Array.from(statuses.querySelectorAll('[data-flux-menu-item]'))
+                assert(items.map(item => item.innerText.trim()).join('|') === 'Draft|Sent|On Hold|Viewed|Accepted|Declined|Invoiced', 'wrong status choices')
+                items[2].click()
+                await until(() => visible(find('dialog[data-modal="estimate-hold"][open]')), 'On Hold bypassed the required visit')
+                find('dialog[open]').requestClose()
+                await until(() => !find('dialog[open]'), 'hold dialog did not close')
+                control('status-details').click()
+                const sidebar = control('status-menu-details')
+                await until(() => visible(sidebar), 'sidebar status did not open')
+                sidebar.querySelectorAll('[data-flux-menu-item]')[3].click()
+                await until(() => doc.activeElement?.innerText?.trim() === 'Activity', 'Viewed did not focus activity')
+            }
             if (Number(frame.width) < 1024) {
                 const add = find('.quote-tools button')
                 assert(visible(add) && add.getBoundingClientRect().left >= control('toggle-details').getBoundingClientRect().right, 'add button displaced')

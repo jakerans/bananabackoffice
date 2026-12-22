@@ -28,6 +28,7 @@ use App\Models\Objection;
 use App\Models\Proposal;
 use App\Models\Subcontractor;
 use App\Models\User;
+use App\Support\Pricing\EstimatePricing;
 use App\Support\Projects\HandoffDraft;
 use App\Support\Projects\WorkFromEstimate;
 use Dom\HTMLDocument;
@@ -90,6 +91,15 @@ beforeEach(function () {
 
     $this->travelTo('2026-10-08 19:30:00');
     $this->lead = $this->lead->fresh();
+});
+
+test('a saved price that disagrees with the scope cannot be signed or advance the visit', function () {
+    $this->frontOnly->forceFill(['total_cents' => 319999])->save();
+    expect(fn () => signFor($this->estimate, $this->frontOnly->id, $this->sam))
+        ->toThrow(ValidationException::class, 'The total has changed.');
+    expect(Agreement::query()->exists())->toBeFalse()
+        ->and(Proposal::query()->exists())->toBeFalse()
+        ->and($this->appointment->fresh()->state)->toBe(AppointmentState::Booked);
 });
 
 test('signing during the appointment marks it run, sells the estimate for that option and keeps what the customer signed', function () {
@@ -489,6 +499,7 @@ test('the signature and emailed copy keep the promised work and omit the present
     $included = EstimateLineItem::factory()->for($this->frontOnly, 'option')->create(['name' => 'Front entry finish', 'description' => 'Two finish coats on the door.']);
     EstimateLineItem::factory()->for($this->frontOnly, 'option')->create(['name' => 'Closet finish', 'is_closet' => true]);
     $this->frontOnly->forceFill(['closets_out' => true, 'description' => 'Refresh the street-facing entrance.'])->save();
+    app(EstimatePricing::class)->refreshTotals($this->estimate);
 
     $agreement = signFor($this->estimate, $this->frontOnly->id, $this->sam)->fresh();
     expect($agreement->details['scope'])->toMatchArray($scope);

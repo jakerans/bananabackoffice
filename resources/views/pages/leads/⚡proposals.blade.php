@@ -469,7 +469,7 @@ return new class extends Component {
         $this->saved('proposal-result', match ($this->proposalResult) {
             ProposalResult::Sold->value => __('Sold: :name. The lead now shows Sold.', ['name' => $proposal->name]),
             ProposalResult::Lost->value => __('Marked as lost: :name.', ['name' => $proposal->name]),
-            default => __('Still pending: :name. The objection is recorded.', ['name' => $proposal->name]),
+            default => __('On Hold: :name. The objection is recorded.', ['name' => $proposal->name]),
         });
     }
 
@@ -480,7 +480,7 @@ return new class extends Component {
         $proposal = $this->open($proposalId);
 
         if (! $proposal->isOpen()) {
-            abort(409, __('Only an estimate that is still pending can be changed. Reload the page.'));
+            abort(409, __('Only an estimate on hold can be changed. Reload the page.'));
         }
 
         $this->proposalName = $proposal->name;
@@ -510,7 +510,7 @@ return new class extends Component {
         $this->authorize('manageAppointment', $this->lead);
 
         if (! $this->open($proposalId)->isOpen()) {
-            abort(409, __('Only an estimate that is still pending can be marked. Reload the page.'));
+            abort(409, __('Only an estimate on hold can be marked. Reload the page.'));
         }
 
         $this->addedInErrorNote = '';
@@ -556,7 +556,7 @@ return new class extends Component {
 
         $correctProposalResult->handle($this->lead, $this->chosen(), $this->correctionNote, Auth::user(), $this->knownLifecycleVersion);
 
-        $this->saved('correct-proposal-result', __('Corrected. The estimate is pending again.'));
+        $this->saved('correct-proposal-result', __('Corrected. The estimate is back on hold.'));
     }
 
     public function openLost(): void
@@ -846,10 +846,10 @@ return new class extends Component {
             @php($somethingPending = $this->proposals->contains(fn (Proposal $proposal): bool => $proposal->isOpen()))
             <flux:text data-test="pending-ownership">
                 {{ match (true) {
-                    $somethingPending && $ownedUntil->lessThan(ProposalValidity::today($lead->location)) => __('Everything pending on this lead has expired. It is due to go to the Contact Center for rehash, unless a return visit is booked or it is sold or lost.'),
+                    $somethingPending && $ownedUntil->lessThan(ProposalValidity::today($lead->location)) => __('All estimates on hold for this lead have expired. It is due to go to the Contact Center for rehash, unless a return visit is booked or it is sold or lost.'),
                     $somethingPending => __('After :day this lead goes to the Contact Center for rehash, unless a return visit is booked or it is sold or lost.', ['day' => $ownedUntil->format('D, M j')]),
-                    $ownedUntil->lessThan(ProposalValidity::today($lead->location)) => __('Nothing is pending on this lead. It is due to go to the Contact Center for rehash, unless an estimate is marked presented, a return visit is booked or it is marked lost.'),
-                    default => __('Nothing is pending on this lead. After :day it goes to the Contact Center for rehash, unless an estimate is marked presented, a return visit is booked or it is marked lost.', ['day' => $ownedUntil->format('D, M j')]),
+                    $ownedUntil->lessThan(ProposalValidity::today($lead->location)) => __('No estimates are on hold for this lead. It is due to go to the Contact Center for rehash, unless an estimate is marked presented, a return visit is booked or it is marked lost.'),
+                    default => __('No estimates are on hold for this lead. After :day it goes to the Contact Center for rehash, unless an estimate is marked presented, a return visit is booked or it is marked lost.', ['day' => $ownedUntil->format('D, M j')]),
                 } }}
             </flux:text>
         @endif
@@ -901,7 +901,7 @@ return new class extends Component {
                             @elseif ($proposal->result === ProposalResult::Lost)
                                 <flux:badge size="sm" color="rose">{{ __('Lost: :reason', ['reason' => $proposal->loss_reason_name ?? __('no reason recorded')]) }}</flux:badge>
                             @else
-                                <flux:badge size="sm" color="amber">{{ __('Pending') }}</flux:badge>
+                                <flux:badge size="sm" color="amber">{{ __('On Hold') }}</flux:badge>
                             @endif
 
                             @if ($estimate === null)
@@ -995,7 +995,7 @@ return new class extends Component {
                                     @if ($proposal->result_note !== null)
                                         &ldquo;{{ $proposal->result_note }}&rdquo;
                                     @endif
-                                    {{ $proposal->result === ProposalResult::Pending && $proposal->objection_name === null ? __('Put back to pending by') : __('Recorded by') }} {{ $proposal->result_by_name ?? __('Unknown') }} &middot; <x-local-time :at="$proposal->result_at" />
+                                    {{ $proposal->result === ProposalResult::Pending && $proposal->objection_name === null ? __('Put back on hold by') : __('Recorded by') }} {{ $proposal->result_by_name ?? __('Unknown') }} &middot; <x-local-time :at="$proposal->result_at" />
                                 </span>
                             @endif
                         @else
@@ -1006,15 +1006,23 @@ return new class extends Component {
                             @can('manageProposals', $lead)
                                 {{-- Presented at a run appointment whose report did not say so. --}}
                                 @if ($proposal === null && $this->runAppointments->isNotEmpty() && $lead->status !== LeadStatus::Lost)
+                                    @if (request()->integer('present_estimate') === $estimate->id)
+                                        <span wire:init="openPresent({{ $estimate->id }})"></span>
+                                    @endif
                                     <flux:button size="sm" wire:click="openPresent({{ $estimate->id }})" data-test="mark-presented">{{ __('Mark presented') }}</flux:button>
                                 @endif
 
                                 @if ($proposal !== null)
                                     {{-- A result is given while the Lead is with Sales. In the Rehash queue it is booked again or marked lost. --}}
                                     @if ($proposal->isOpen() && ($lead->isWithSales() || $lead->status === LeadStatus::Sold))
+                                        @if (request()->integer('hold_estimate') === $proposal->estimate_id)
+                                            <span wire:init="openResult({{ $proposal->id }}, 'pending')"></span>
+                                        @elseif (request()->integer('decline_estimate') === $proposal->estimate_id)
+                                            <span wire:init="openResult({{ $proposal->id }}, 'lost')"></span>
+                                        @endif
                                         <flux:button size="sm" variant="primary" wire:click="openResult({{ $proposal->id }}, 'sold')" data-test="proposal-sold">{{ __('Sold') }}</flux:button>
                                         <flux:button size="sm" wire:click="openResult({{ $proposal->id }}, 'lost')" data-test="proposal-lost">{{ __('Lost') }}</flux:button>
-                                        <flux:button size="sm" wire:click="openResult({{ $proposal->id }}, 'pending')" data-test="proposal-pending">{{ $proposal->follow_up_on === null ? __('Still pending') : __('Record callback') }}</flux:button>
+                                        <flux:button size="sm" wire:click="openResult({{ $proposal->id }}, 'pending')" data-test="proposal-pending">{{ $proposal->follow_up_on === null ? __('On Hold') : __('Record callback') }}</flux:button>
                                     @endif
 
                                     @if ($proposal->isOpen() && $lead->status !== LeadStatus::Lost)
@@ -1044,7 +1052,7 @@ return new class extends Component {
         @if ($lead->isWithSales() && $this->proposals->contains(fn (Proposal $proposal): bool => $proposal->isOpen()))
             <flux:text data-test="return-visit-check">
                 {{ $this->returnVisit === null
-                    ? __('No return visit is booked for what is still pending.')
+                    ? __('No return visit is booked for estimates on hold.')
                     : __('A return visit is booked for :when.', ['when' => $when($this->returnVisit)]) }}
             </flux:text>
         @endif
@@ -1149,14 +1157,14 @@ return new class extends Component {
                             {{ match ($proposalResult) {
                                 ProposalResult::Sold->value => __('Mark this estimate sold?'),
                                 ProposalResult::Lost->value => __('Mark this estimate lost?'),
-                                default => __('Still pending: what is holding it up?'),
+                                default => __('Why is this estimate on hold?'),
                             } }}
                         </flux:heading>
                         <flux:subheading>
                             {{ $chosen === null ? '' : $chosen->name.', '.$chosen->price().'. ' }}{{ match ($proposalResult) {
                                 ProposalResult::Sold->value => __('The lead will show Sold. Its other estimates stay as they are.'),
                                 ProposalResult::Lost->value => __('Only this estimate is lost. To say the customer will not buy at all, mark the lead lost.'),
-                                default => __('It stays pending, with the reason written down.'),
+                                default => __('The estimate stays on hold with the reason recorded.'),
                             } }}
                         </flux:subheading>
                     </div>
@@ -1214,7 +1222,7 @@ return new class extends Component {
                         wire:model="proposalValidUntil"
                         type="date"
                         :label="__('Valid until')"
-                        :description="$this->manages ? __('The lead stays with its salesperson until its last pending estimate expires.') : __('You can move it up to :days days ahead. A manager can set a later day.', ['days' => ProposalValidity::SALESPERSON_MAX_DAYS])"
+                        :description="$this->manages ? __('The lead stays with its salesperson until its last estimate on hold expires.') : __('You can move it up to :days days ahead. A manager can set a later day.', ['days' => ProposalValidity::SALESPERSON_MAX_DAYS])"
                         class="max-w-52"
                         data-test="edit-proposal-valid-until"
                     />
@@ -1239,7 +1247,7 @@ return new class extends Component {
 
                     <div>
                         <flux:heading size="lg">{{ __('Mark this lead lost?') }}</flux:heading>
-                        <flux:subheading>{{ __('The customer will not buy. Every estimate still pending becomes lost with this reason, and the lead is finished. A manager can undo it.') }}</flux:subheading>
+                        <flux:subheading>{{ __('The customer will not buy. Every estimate on hold becomes lost with this reason, and the lead is finished. A manager can undo it.') }}</flux:subheading>
                     </div>
 
                     <x-proposal.result-fields model="result" result="lost" :values="$result" :reasons="$this->lossReasons" :objections="$this->objections" />
@@ -1271,9 +1279,9 @@ return new class extends Component {
             <x-confirmation-modal
                 name="correct-proposal-result"
                 :title="__('Correct this result?')"
-                :description="($chosen === null ? '' : $chosen->name.'. ').__('The estimate goes back to pending, to be answered again. If it was the only sale, the lead goes back to Appointment run.')"
+                :description="($chosen === null ? '' : $chosen->name.'. ').__('The estimate goes back on hold, to be answered again. If it was the only sale, the lead goes back to Appointment run.')"
                 action="correct"
-                :confirm-label="__('Back to pending')"
+                :confirm-label="__('Back on hold')"
                 confirm-variant="primary"
                 :error="['stale']"
             >
@@ -1283,7 +1291,7 @@ return new class extends Component {
             <x-confirmation-modal
                 name="undo-lead-lost"
                 :title="__('This lead is not lost?')"
-                :description="__('It goes back to its salesperson as Appointment run, and the estimates that were lost with it are pending again.')"
+                :description="__('It goes back to its salesperson as Appointment run, and the estimates that were lost with it are on hold again.')"
                 action="undoLost"
                 :confirm-label="__('Undo')"
                 confirm-variant="primary"
