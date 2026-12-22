@@ -360,7 +360,7 @@ return new #[Title('Estimate')] class extends Component {
     public function createSurfaceProduct(SavePaintProduct $save, ?int $index = null): void
     {
         $this->createEstimateProduct($save, function (int $id) use ($index): void {
-            $this->chooseSurfaceProduct($id, $index);
+            $this->selectSurfaceProduct($id, $index, $this->customPaint['color'] ?? null);
         });
         $this->dispatch('surface-product-created');
     }
@@ -370,6 +370,10 @@ return new #[Title('Estimate')] class extends Component {
         $this->authorizeLineItem();
         $this->createEstimateProduct($save, function (int $id) use ($index): void {
             $this->chooseLineMaterial($id, $index);
+            if (filled($this->customPaint['color'] ?? null)) {
+                $index ??= array_key_last($this->lineItemForm['materials']);
+                $this->lineItemForm['materials'][$index]['color'] = trim($this->customPaint['color']);
+            }
         });
         $this->dispatch('line-product-created');
     }
@@ -380,6 +384,7 @@ return new #[Title('Estimate')] class extends Component {
         $this->authorize(Permission::ManagePricing);
         $this->authorize('update', $this->estimate);
         $this->asForm('customPaint', function () use ($save, $select): void {
+            validator($this->customPaint, ['color' => ['nullable', 'string', 'max:150']])->validate();
             DB::transaction(function () use ($save, $select): void {
                 $estimate = Estimate::query()->lockForUpdate()->findOrFail($this->estimate->id);
                 $this->authorize('update', $estimate);
@@ -736,6 +741,7 @@ return new #[Title('Estimate')] class extends Component {
                 'paint_product_id' => $row['paint_product_id'],
                 'quantity' => $row['quantity'],
                 'unit_price' => number_format($row['unit_price_cents'] / 100, 2, '.', ''),
+                'color' => $row['color'] ?? '',
             ], $item->materials ?? []),
             'line_item_template_id' => (string) $item->line_item_template_id,
             'name' => $item->name,
@@ -799,6 +805,7 @@ return new #[Title('Estimate')] class extends Component {
         $this->lineItemForm['materials'][$index] = [
             'paint_product_id' => $paint->id,
             'quantity' => $rows[$index]['quantity'] ?? '1',
+            'color' => $rows[$index]['color'] ?? '',
             'unit_price' => number_format($paint->price_cents / 100, 2, '.', ''),
         ];
         $this->resetValidation('lineItemForm.materials*');

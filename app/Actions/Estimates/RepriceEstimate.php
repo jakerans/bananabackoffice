@@ -115,7 +115,7 @@ class RepriceEstimate
 
                         continue;
                     }
-                    $materials[$index] = EstimateLineItem::materialSnapshot($paint, $material['quantity']);
+                    $materials[$index] = EstimateLineItem::materialSnapshot($paint, $material['quantity']) + array_intersect_key($material, ['color' => true]);
                 }
                 if ($materials != ($item->materials ?? [])) {
                     $item->materials = $materials;

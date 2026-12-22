@@ -305,16 +305,24 @@ trait StagesEstimateArea
 
     public function chooseSurfaceProduct(int $id, ?int $index = null): void
     {
+        $this->selectSurfaceProduct($id, $index, null);
+    }
+
+    private function selectSurfaceProduct(int $id, ?int $index, ?string $color): void
+    {
         $this->authorize('update', $this->estimate);
         abort_unless($this->paints->contains('id', $id), 404);
         $rows = $this->surfaceProducts();
         if ($index !== null) {
             abort_unless(isset($rows[$index]), 404);
             $rows[$index]['paint_product_id'] = (string) $id;
+            if (filled($color)) {
+                $rows[$index]['color'] = trim($color);
+            }
         } elseif (blank($rows[0]['paint_product_id'])) {
-            $rows[0] = ['paint_product_id' => (string) $id, 'color' => $rows[0]['color'] ?? ''];
+            $rows[0] = ['paint_product_id' => (string) $id, 'color' => filled($color) ? trim($color) : ($rows[0]['color'] ?? '')];
         } else {
-            $rows[] = ['paint_product_id' => (string) $id, 'color' => ''];
+            $rows[] = ['paint_product_id' => (string) $id, 'color' => trim((string) $color)];
         }
         $this->setSurfaceProducts($rows);
     }

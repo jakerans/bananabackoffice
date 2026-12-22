@@ -41,6 +41,12 @@
                                 aria-label="{{ __('Change product :name', ['name' => $name]) }}">{{ $name }}</button>
                             <flux:error :name="$field" />
                             <flux:error :name="$field.'.paint_product_id'" />
+                            @if (filled($row['color'] ?? null) || $errors->has($field.'.color'))
+                                <label class="mt-1 block">{{ __('Color') }}
+                                    <input type="text" class="substrate-control" wire:model="{{ $field }}.color" maxlength="150">
+                                </label>
+                                <flux:error :name="$field.'.color'" />
+                            @endif
                         </td>
                         <td>
                             <label><span>{{ __('Qty/Vol') }}</span>

@@ -136,6 +136,7 @@
 .quote-confirmation:has([data-test="confirm-apply-estimate-template"]) form > .pe-9 [data-flux-subheading] { background: #fdf1ee; color: #9e311c; padding: 16px; border-radius: 4px; margin-right: -36px; }
 .quote-dialog.quote-send { margin: auto; width: min(800px, calc(100% - 32px)); border-radius: 16px; }
 .quote-dialog.quote-share { max-width: 728px; }
+.quote-line:has(.selecting-product) [data-flux-modal-close] { display: none; }
 .quote-line form.quote-wide {
     display: grid;
     max-height: calc(100dvh - 66px);

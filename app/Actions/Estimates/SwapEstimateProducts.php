@@ -141,7 +141,7 @@ class SwapEstimateProducts
                 $materials = $item->materials ?? [];
                 foreach ($materials as $index => $material) {
                     if ($replacement = $lineUpdates[$item->id][$material['paint_product_id']] ?? null) {
-                        $materials[$index] = EstimateLineItem::materialSnapshot($replacement, $material['quantity']);
+                        $materials[$index] = EstimateLineItem::materialSnapshot($replacement, $material['quantity']) + array_intersect_key($material, ['color' => true]);
                     }
                 }
                 $item->forceFill(['materials' => $materials])->save();

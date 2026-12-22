@@ -1,4 +1,4 @@
-<div x-show="page === 'products'" x-cloak class="grid max-h-[calc(100dvh-96px)] grid-rows-[auto_minmax(0,1fr)_auto]" data-test="{{ $target }}-product-picker">
+<div x-show="page === 'products'" x-bind:class="{ 'selecting-product': page === 'products' || page === 'custom' }" x-cloak class="grid max-h-[calc(100dvh-96px)] grid-rows-[auto_minmax(0,1fr)_auto]" data-test="{{ $target }}-product-picker">
     <header class="quote-heading relative">
         <h2>{{ __('Select Product') }}</h2>
         <button type="button" class="absolute inset-y-0 end-4 grid w-8 place-items-center text-zinc-500" x-on:click="step = 'details'" aria-label="{{ __('Close product picker') }}">
@@ -14,7 +14,7 @@
             </label>
             @can(\App\Enums\Permission::ManagePricing)
                 <button type="button" class="substrate-outline" data-test="{{ $target === 'surface' ? 'new-custom-product' : 'new-line-product' }}"
-                    x-on:click="$wire.customPaint = { name: productSearch }; step = 'custom'; $nextTick(() => $refs.customName.focus())">{{ __('+ Custom Product') }}</button>
+                    x-on:click="$wire.customPaint = { name: productSearch }; step = 'custom'; $nextTick(() => requestAnimationFrame(() => $refs.customName.focus()))">{{ __('+ Custom Product') }}</button>
             @endcan
         </div>
         <h3 class="mt-4 mb-5">{{ __('Product') }}</h3>
@@ -36,21 +36,37 @@
 
 @can(\App\Enums\Permission::ManagePricing)
     <form x-show="page === 'custom'" x-cloak x-on:submit.prevent="$wire.{{ $target === 'surface' ? 'createSurfaceProduct' : 'createLineProduct' }}(productIndex)" data-test="{{ $target === 'surface' ? 'custom-product' : 'custom-line-product' }}">
-        <h2 class="quote-heading">{{ __('Custom Product') }}</h2>
-        <div class="quote-content grid gap-5 sm:grid-cols-2">
-            <p class="sm:col-span-2">{{ __('Saving adds this product to :book for :type, even if you cancel this edit.', ['book' => $estimate->priceBook?->label(), 'type' => $estimate->estimate_type->label()]) }}</p>
-            <label class="substrate-field">{{ __('Name') }}
+        <header class="quote-heading relative">
+            <h2>{{ __('Add Product') }}</h2>
+            <button type="button" class="absolute inset-y-0 end-4 grid w-8 place-items-center text-zinc-500" x-on:click="step = 'details'" wire:loading.attr="disabled" aria-label="{{ __('Close product editor') }}">
+                <flux:icon.x-mark class="size-5" />
+            </button>
+        </header>
+        <div class="quote-content grid gap-5 sm:grid-cols-6">
+            <label class="substrate-field sm:col-span-3">{{ __('Label or Name') }}
                 <input class="substrate-control" x-ref="customName" wire:model="customPaint.name" maxlength="150" required>
                 <flux:error name="customPaint.name" />
             </label>
-            <flux:input wire:model="customPaint.price" :label="__('Unit Price ($/gal)')" inputmode="decimal" required />
-            <flux:input wire:model="customPaint.coverage_area" :label="__('Coverage (sq ft/gal)')" inputmode="decimal" />
-            <flux:input wire:model="customPaint.coverage_length" :label="__('Coverage (ft/gal)')" inputmode="decimal" />
-            <flux:input wire:model="customPaint.coverage_each" :label="__('Coverage (gal/item)')" inputmode="decimal" />
+            <label class="substrate-field sm:col-span-3">{{ __('Color') }}
+                <input class="substrate-control" type="text" wire:model="customPaint.color" maxlength="150">
+                <flux:error name="customPaint.color" />
+            </label>
+            @foreach (['coverage_area' => __('Coverage (sqft/gal)'), 'coverage_length' => __('Coverage (lnft/gal)'), 'coverage_each' => __('Coverage (gal/item)'), 'price' => __('Price ($/gal)')] as $field => $label)
+                <label class="substrate-field sm:col-span-2">{{ $label }}
+                    <input class="substrate-control" type="text" wire:model="customPaint.{{ $field }}" inputmode="decimal" @required($field === 'price') placeholder="{{ $field === 'price' ? '' : '0' }}">
+                    <flux:error :name="'customPaint.'.$field" />
+                </label>
+            @endforeach
+            <label class="substrate-field sm:col-span-2">{{ __('Unit') }}
+                <input class="substrate-control" type="text" value="gal" readonly>
+            </label>
         </div>
-        <footer class="quote-footer">
+        <footer class="quote-footer flex-wrap">
             <button type="button" x-on:click="step = 'products'" wire:loading.attr="disabled">{{ __('Back') }}</button>
-            <button class="substrate-confirm" type="submit" wire:loading.attr="disabled">{{ __('Save to price book and select') }}</button>
+            <p class="order-last w-full text-sm text-slate-600 sm:order-none sm:w-auto sm:min-w-0 sm:flex-1 sm:text-center">
+                {{ __('Save adds the product to :book for :type. Color stays on this estimate.', ['book' => $estimate->priceBook?->label(), 'type' => $estimate->estimate_type->label()]) }}
+            </p>
+            <button class="substrate-confirm" type="submit" wire:loading.attr="disabled">{{ __('Save') }}</button>
         </footer>
     </form>
 @endcan

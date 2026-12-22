@@ -31,7 +31,7 @@ use Illuminate\Validation\ValidationException;
  * @phpstan-import-type Draft from SaveEstimateMedia
  * @phpstan-import-type Material from EstimateLineItem
  *
- * @phpstan-type MaterialInput array{paint_product_id: int|string, quantity: string, unit_price?: string|null}
+ * @phpstan-type MaterialInput array{paint_product_id: int|string, quantity: string, unit_price?: string|null, color?: string|null}
  */
 class SaveEstimateLineItem
 {
@@ -82,7 +82,8 @@ class SaveEstimateLineItem
                 'hours_each' => ['exclude_unless:pricing,quantity', 'nullable', ...ChangeEstimate::MEASUREMENT_RULES],
                 'price_each' => ['exclude_unless:pricing,quantity', 'nullable', 'string', 'max:20'],
                 'materials' => ['sometimes', 'array', 'list'],
-                'materials.*' => ['array:paint_product_id,quantity,unit_price'],
+                'materials.*' => ['array:paint_product_id,quantity,unit_price,color'],
+                'materials.*.color' => ['nullable', 'string', 'max:150'],
                 'materials.*.paint_product_id' => ['required', 'integer', 'min:1'],
                 'materials.*.quantity' => ['required', ...ChangeEstimate::MEASUREMENT_RULES],
                 'materials.*.unit_price' => ['nullable', 'string', 'max:20'],
@@ -197,6 +198,13 @@ class SaveEstimateLineItem
                 $material['unit_price_cents'] = $cents;
             }
             $material['quantity'] = $quantity;
+            if (array_key_exists('color', $row)) {
+                if (filled($row['color'])) {
+                    $material['color'] = trim($row['color']);
+                } else {
+                    unset($material['color']);
+                }
+            }
             $materials[] = $material;
         }
 

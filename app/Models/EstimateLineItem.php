@@ -15,7 +15,7 @@ use Illuminate\Support\Carbon;
  * A line of an estimate's option outside its areas, such as a trip charge
  * or color samples (docs/slice-31-estimating-plan.md, step 31c).
  *
- * @phpstan-type Material array{paint_product_id: int, name: string, quantity: string, unit_price_cents: int}
+ * @phpstan-type Material array{paint_product_id: int, name: string, quantity: string, unit_price_cents: int, color?: string}
  *
  * @property int $id
  * @property string $scope_status

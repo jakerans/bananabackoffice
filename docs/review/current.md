@@ -140,6 +140,11 @@ they hesitate. Then check these paths on desktop and tablet.
     Cancel and reopen. Repeat and confirm the room. Only pricing staff
     can add a catalog product. Use a disposable local book to test that
     separate save, which persists even when the room is canceled.
+    Open Add Product from the line material picker too. Enter a name,
+    color, coverage and price per gallon. Verify that the job color stays
+    off the price book entry. Save and reopen the line, swap the product
+    and reprice. Verify the color on Work Order and that the price still
+    uses the selected product. Test Back without saving another product.
 15. Under Notes edit both descriptions and Crew Note. Under Advanced try
     each visibility setting. Compare Area View, Substrate View, Preview
     and Work Order. Check the customer and crew quantities separately.
@@ -185,7 +190,7 @@ they hesitate. Then check these paths on desktop and tablet.
 
 ### Evidence and open checks
 
-The desktop review includes 85 pairs of actual PaintScout v2 captures and
+The desktop review includes 87 pairs of actual PaintScout v2 captures and
 Chrome renders of Banana's Laravel test pages with recorded Livewire
 responses at 1440 × 1100 and 1152 × 880. The first comparison uses an archived PaintScout
 test draft and an editable Banana estimate. The second uses a synthetic

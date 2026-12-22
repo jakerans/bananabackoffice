@@ -71,7 +71,7 @@ test('swapping surface and line products together preserves optional quantities 
     $line = fn () => app(SaveEstimateLineItem::class)->handle($this->estimate, $this->option, null, [
         'name' => 'Porch trim', 'pricing' => 'price', 'price' => '20', 'scope_status' => 'optional',
         'materials' => [
-            ['paint_product_id' => $this->source->id, 'quantity' => '0.5'],
+            ['paint_product_id' => $this->source->id, 'quantity' => '0.5', 'color' => 'Grey'],
             ['paint_product_id' => $this->target->id, 'quantity' => '1.25'],
         ],
     ], $this->rep);
@@ -88,7 +88,7 @@ test('swapping surface and line products together preserves optional quantities 
         ->call('swapProducts')->assertHasNoErrors();
 
     expect($item->fresh()->materials)->toEqual([
-        ['paint_product_id' => $this->target->id, 'name' => 'Exterior satin', 'quantity' => '0.5', 'unit_price_cents' => 6000],
+        ['paint_product_id' => $this->target->id, 'name' => 'Exterior satin', 'quantity' => '0.5', 'color' => 'Grey', 'unit_price_cents' => 6000],
         ['paint_product_id' => $this->source->id, 'name' => 'Exterior flat', 'quantity' => '1.25', 'unit_price_cents' => 3000],
     ])->and($item->fresh()->scope_status)->toBe('optional')
         ->and($this->walls->fresh()->paint_product_id)->toBe($this->target->id)

@@ -125,7 +125,7 @@ test('repricing refreshes standalone line materials but keeps retired products a
     $line = fn () => app(SaveEstimateLineItem::class)->handle($estimate, $option, null, [
         'name' => 'Trim', 'pricing' => 'price', 'price' => '20',
         'materials' => [
-            ['paint_product_id' => $this->paint->id, 'quantity' => '0.5'],
+            ['paint_product_id' => $this->paint->id, 'quantity' => '0.5', 'color' => 'Sky'],
             ['paint_product_id' => $primer->id, 'quantity' => '1'],
         ],
     ], $this->sam);
@@ -140,6 +140,7 @@ test('repricing refreshes standalone line materials but keeps retired products a
     expect($result['kept'])->toBe(1)->and($result['changed'])->toBe(1)
         ->and($option->fresh()->total_cents)->toBe(6900)
         ->and(array_column($item->fresh()->materials, 'unit_price_cents'))->toBe([5000, 2400])
+        ->and($item->fresh()->materials[0]['color'])->toBe('Sky')
         ->and($archived->fresh()->materials)->toEqual($archived->materials);
 });
 

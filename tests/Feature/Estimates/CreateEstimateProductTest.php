@@ -29,10 +29,13 @@ test('only pricing staff can add an audited product to the current price book fr
     expect(PaintProduct::count())->toBe(0);
     $page = $open($owner)->assertSee('Custom Product')->set('customPaint.price', '-10')
         ->call('createSurfaceProduct')->assertHasErrors('customPaint.price')
-        ->set('customPaint.price', '44.90')->call('createSurfaceProduct', null)
+        ->set('customPaint.price', '44.90')->set('customPaint.color', str_repeat('x', 151))
+        ->call('createSurfaceProduct')->assertHasErrors('customPaint.color')
+        ->set('customPaint.color', ' Fog ')->call('createSurfaceProduct', null)
         ->assertHasNoErrors()->assertDispatched('surface-product-created');
     $paint = PaintProduct::sole();
-    $page->assertSet('surfaceForm.paint_product_id', (string) $paint->id);
+    $page->assertSet('surfaceForm.paint_product_id', (string) $paint->id)
+        ->assertSet('surfaceForm.details.color', 'Fog');
     expect($paint->price_book_id)->toBe($estimate->price_book_id)
         ->and($paint->price_cents)->toBe(4490)
         ->and($paint->estimate_types)->toBe([$estimate->estimate_type->value])

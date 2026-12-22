@@ -5326,6 +5326,13 @@ on validation or conflicting scope. Crew card layout, temporary hiding
 and hour display are view controls only. Hidden on Work Order on the
 line itself continues to govern saved crew scope and Production.
 
+The observed Add Product form has a color field. Use the existing
+per-job substrate color and an optional color on the line material.
+Keep it through product swaps and repricing. Keep line colors off shared
+templates and out of the catalog. This does not approve a project color
+or change the existing gallon unit for new estimate paints. The catalog
+save remains a separate, audited action for pricing staff.
+
 ## Future decisions already constrained by the brief
 
 - New estimates have one base scope and any number of selectable extras.

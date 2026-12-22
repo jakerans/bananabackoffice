@@ -100,9 +100,16 @@ test('line product selection requires a live draft and a paint offered in the ma
 test('a new catalog material can be saved and selected only by pricing staff', function () {
     $owner = User::factory()->withRoleEverywhere(Role::Owner)->create();
     $draft = fn (User $actor) => ($this->page)($actor)->call('newLineItem')
-        ->set('customPaint', ['name' => 'Deep base', 'price' => '51.25']);
+        ->set('customPaint', ['name' => 'Deep base', 'price' => '51.25', 'color' => 'Navy']);
     $draft($this->rep)->call('createLineProduct')->assertForbidden();
-    $draft($owner)->call('createLineProduct')->assertHasNoErrors()
-        ->assertDispatched('line-product-created')->assertSet('lineItemForm.materials.0.unit_price', '51.25');
+    $editor = $draft($owner)->call('createLineProduct')->assertHasNoErrors()
+        ->assertDispatched('line-product-created')->assertSet('lineItemForm.materials.0.unit_price', '51.25')
+        ->assertSet('lineItemForm.materials.0.color', 'Navy');
     expect(PaintProduct::where('name', 'Deep base')->count())->toBe(1)->and(EstimateLineItem::count())->toBe(0);
+    $editor->set('lineItemForm.name', 'Rails')->set('lineItemForm.hours', '1')
+        ->set('lineItemForm.materials.0.color', str_repeat('a', 151))->call('saveLineItem')
+        ->assertHasErrors('lineItemForm.materials.0.color')
+        ->set('lineItemForm.materials.0.color', 'Navy')->call('saveLineItem')->assertHasNoErrors()
+        ->call('editLineItem', EstimateLineItem::sole()->id)->assertSet('lineItemForm.materials.0.color', 'Navy');
+    $this->get(route('leads.estimate', $this->params + ['view' => 'work-order']))->assertOk()->assertSee('Deep base (Navy)');
 });

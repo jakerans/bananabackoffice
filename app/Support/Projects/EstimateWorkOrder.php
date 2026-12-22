@@ -119,6 +119,9 @@ final readonly class EstimateWorkOrder
             $paints = [];
             foreach ($item->input->materials as $material) {
                 $name = $material['name'];
+                if (filled($material['color'] ?? null)) {
+                    $name .= ' ('.$material['color'].')';
+                }
                 $gallons = (float) $material['quantity'];
                 $paints[] = ['name' => $name, 'gallons' => $gallons];
                 if ($gallons > 0) {
