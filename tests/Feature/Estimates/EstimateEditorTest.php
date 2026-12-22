@@ -3,6 +3,7 @@
 use App\Enums\Role;
 use App\Models\Location;
 use App\Models\User;
+use Dom\HTMLDocument;
 use Livewire\Livewire;
 
 beforeEach(function () {
@@ -29,15 +30,22 @@ test('a rep can build a separate optional line and carry only selected work into
         ->call('saveLineItem')->assertHasNoErrors()
         ->assertSee('Paint doors')
         ->set('tab', 'work-order')
-        ->assertSee('Total hours')->assertDontSee('Paint doors');
+        ->assertSee('Total hours');
+    $document = HTMLDocument::createFromString($page->html(), LIBXML_NOERROR);
+    expect($document->querySelector('[data-test="estimate-work-order"]')->textContent)->not->toContain('Paint doors');
+    expect($document->querySelector('[data-test="work-order-options"]')->textContent)->toContain('Paint doors', '$290.00');
     $doors = $this->option->lineItems()->where('name', 'Paint doors')->sole();
     expect($doors->scope_status)->toBe('optional')
         ->and($this->option->refresh()->total_cents)->toBe(100900);
 
     $page->set('tab', 'estimate')->call('moveWork', 'added', $doors->scopeKey())
         ->assertHasNoErrors()->assertSee('Options Added')->assertSee('$1,299')
-        ->set('tab', 'work-order')->assertSee('Paint doors')
-        ->set('tab', 'notes')->assertSee('Add Note')
+        ->set('tab', 'work-order')->assertSee('Paint doors');
+    $document = HTMLDocument::createFromString($page->html(), LIBXML_NOERROR);
+    expect($document->querySelector('[data-test="estimate-work-order"]')->textContent)->toContain('Paint doors');
+    expect($document->querySelector('[data-test="work-order-options"]')->textContent)->not->toContain('Paint doors');
+
+    $page->set('tab', 'notes')->assertSee('Add Note')
         ->set('tab', 'estimate')->call('moveWork', 'archived', $doors->scopeKey())
         ->assertDontSee('Paint doors')->set('tab', 'archived')->assertSee('Paint doors')
         ->call('moveWork', 'included', $doors->scopeKey())->assertDontSee('Paint doors');

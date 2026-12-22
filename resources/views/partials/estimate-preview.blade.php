@@ -28,6 +28,7 @@
              }
          }
      }"
+     x-on:estimate-decline-cancelled.window="($refs.mobileDecline?.getClientRects().length ? $refs.mobileDecline : $refs.more)?.focus()"
      x-on:scroll.window.debounce.80ms="syncSection()"
      x-on:hashchange.window="terms = location.hash === '#estimate-terms' || location.hash.startsWith('#agreement-section-')">
     <header class="sticky top-0 z-20 border-b border-slate-200 bg-white">
@@ -49,11 +50,17 @@
                 </button>
             @endif
             @if ($customerView)
-                <flux:modal.trigger name="preview-navigation">
-                    <button type="button" class="hidden items-center gap-2 px-2 py-3 text-base hover:underline min-[1350px]:inline-flex">
-                        {{ __('More') }} <flux:icon.chevron-down variant="micro" />
+                <flux:dropdown position="bottom" align="end" class="hidden min-[1350px]:block">
+                    <button type="button" class="group inline-flex items-center gap-2 rounded px-3 py-3 text-base text-slate-600 hover:bg-slate-50 aria-expanded:bg-slate-50" x-ref="more" data-test="guest-more">
+                        {{ __('More') }} <flux:icon.chevron-down variant="micro" class="group-aria-expanded:rotate-180" />
                     </button>
-                </flux:modal.trigger>
+                    <flux:menu class="guest-actions min-w-[198px]!">
+                        <flux:menu.item icon="printer" x-on:click="window.print()" data-test="guest-print">{{ __('Print Estimate') }}</flux:menu.item>
+                        <flux:menu.item icon="document-arrow-down" wire:click="downloadEstimate" wire:loading.attr="disabled" data-test="guest-download">{{ __('Download Estimate') }}</flux:menu.item>
+                        <flux:menu.separator />
+                        <flux:menu.item icon="x-circle" variant="danger" wire:click="requestDecline" wire:loading.attr="disabled" data-test="guest-decline">{{ __('Decline Estimate') }}</flux:menu.item>
+                    </flux:menu>
+                </flux:dropdown>
             @endif
         </div>
         @if ($entry['stale'] || $errors->any())
@@ -71,6 +78,19 @@
             <a x-on:click.prevent="$flux.modal('preview-navigation').close(); navigateTo($el.hash)" href="#estimate" x-bind:aria-current="terms ? null : 'location'" class="block rounded-md px-4 py-2.5 text-base text-slate-600 hover:bg-slate-100 aria-[current=location]:font-semibold aria-[current=location]:text-slate-800">{{ __('Estimate') }}</a>
             @if ($this->wording)
                 <a x-on:click.prevent="$flux.modal('preview-navigation').close(); navigateTo($el.hash)" href="#estimate-terms" x-bind:aria-current="terms ? 'location' : null" class="block rounded-md px-4 py-2.5 text-base text-slate-600 hover:bg-slate-100 aria-[current=location]:font-semibold aria-[current=location]:text-slate-800">{{ __('Terms') }}</a>
+            @endif
+            @if ($customerView)
+                <flux:separator class="my-2" />
+                <button type="button" class="flex w-full items-center gap-2 rounded-md px-4 py-2.5 text-slate-600 hover:bg-slate-100" x-on:click="$flux.modal('preview-navigation').close(); $nextTick(() => window.print())" data-test="guest-print-mobile">
+                    <flux:icon.printer class="size-5" /> {{ __('Print Estimate') }}
+                </button>
+                <button type="button" class="flex w-full items-center gap-2 rounded-md px-4 py-2.5 text-slate-600 hover:bg-slate-100" x-on:click="$flux.modal('preview-navigation').close()" wire:click="downloadEstimate" wire:loading.attr="disabled" data-test="guest-download-mobile">
+                    <flux:icon.document-arrow-down class="size-5" /> {{ __('Download Estimate') }}
+                </button>
+                <flux:separator class="my-2" />
+                <button type="button" class="flex w-full items-center gap-2 rounded-md px-4 py-2.5 text-red-600 hover:bg-red-50" wire:click="requestDecline" wire:loading.attr="disabled" x-ref="mobileDecline" data-test="guest-decline-mobile">
+                    <flux:icon.x-circle class="size-5" /> {{ __('Decline Estimate') }}
+                </button>
             @endif
         </nav>
     </flux:modal>

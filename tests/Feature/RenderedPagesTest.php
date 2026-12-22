@@ -235,9 +235,16 @@ test('the estimating workspace opens the optional item chooser and a homeowner c
     checkRenderedPage($this->chrome, 'activity', $activity);
     auth()->logout();
     $customer = $this->get($delivery->customerUrl())->assertOk()->getContent();
-    checkRenderedPage($this->chrome, 'customer', $customer, [
-        'reviewAgreement' => renderedUpdate($this, $customer, 'pages::leads.customer-estimate', 'reviewAgreement'),
-    ]);
+    $reviewAgreement = renderedUpdate($this, $customer, 'pages::leads.customer-estimate', 'reviewAgreement');
+    $chooseReviewExtra = sendLivewireAction(json_decode($reviewAgreement['components'][0]['snapshot'], true), 'chooseReviewExtra', [$extra->scopeKey(), true])->assertOk()->json();
+    $continueToSignature = sendLivewireAction(json_decode($chooseReviewExtra['components'][0]['snapshot'], true), 'continueToSignature')->assertOk()->json();
+    $backToEstimate = sendLivewireAction(json_decode($continueToSignature['components'][0]['snapshot'], true), 'backToEstimate')->assertOk()->json();
+    $backToOptions = sendLivewireAction(json_decode($continueToSignature['components'][0]['snapshot'], true), 'backToOptions')->assertOk()->json();
+    $requestDecline = renderedUpdate($this, $customer, 'pages::leads.customer-estimate', 'requestDecline');
+    $cancelDecline = sendLivewireAction(json_decode($requestDecline['components'][0]['snapshot'], true), 'cancelDecline')->assertOk()->json();
+    checkRenderedPage($this->chrome, 'customer', $customer, compact(
+        'reviewAgreement', 'chooseReviewExtra', 'continueToSignature', 'backToOptions', 'backToEstimate', 'requestDecline', 'cancelDecline',
+    ));
 });
 
 test('a rep can review the affected work and add another product swap on a tablet', function () {

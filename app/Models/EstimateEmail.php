@@ -25,6 +25,7 @@ use Illuminate\Support\Facades\URL;
  * @property string $version
  * @property CarbonInterface $created_at
  * @property CarbonInterface|null $opened_at
+ * @property CarbonInterface|null $declined_at
  * @property-read User|null $sender
  * @property-read Estimate $estimate
  */
@@ -38,7 +39,12 @@ class EstimateEmail extends Model
     /** @return array<string, string> */
     protected function casts(): array
     {
-        return ['outcome' => AgreementEmailOutcome::class, 'opened_at' => 'datetime', 'message' => 'encrypted:array'];
+        return [
+            'outcome' => AgreementEmailOutcome::class,
+            'opened_at' => 'datetime',
+            'declined_at' => 'datetime',
+            'message' => 'encrypted:array',
+        ];
     }
 
     /** @return BelongsTo<Estimate, $this> */
@@ -66,7 +72,7 @@ class EstimateEmail extends Model
     /** Check again on every interaction, including downloads and signing. */
     public function reviewableEstimate(): Estimate
     {
-        abort_unless($this->outcome === AgreementEmailOutcome::Sent && $this->expiresAt()->isFuture()
+        abort_unless($this->outcome === AgreementEmailOutcome::Sent && $this->declined_at === null && $this->expiresAt()->isFuture()
             && $this->sender?->isActive() && filled($this->to_address), 410);
 
         $estimate = $this->estimate()->with(['lead.property', 'location', 'proposal.property', 'discounts',

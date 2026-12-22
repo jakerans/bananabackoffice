@@ -28,7 +28,7 @@
     @endforeach
 
     @foreach ($read['sections'] as $section)
-        <section id="agreement-section-{{ $section['number'] }}" class="flex scroll-mt-24 flex-col gap-2" data-test="agreement-section-{{ $section['number'] }}">
+        <section @if ($toc) id="agreement-section-{{ $section['number'] }}" @endif class="flex scroll-mt-24 flex-col gap-2" data-test="agreement-section-{{ $section['number'] }}">
             <flux:heading level="3">{{ $section['number'] }}. {{ $section['title'] }}</flux:heading>
             @foreach ($section['blocks'] as $block)
                 @include('components.agreement.wording-block', ['block' => $block])

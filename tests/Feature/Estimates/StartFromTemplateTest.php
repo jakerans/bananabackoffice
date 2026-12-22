@@ -1,14 +1,24 @@
 <?php
 
+use App\Actions\Estimates\EmailEstimate;
+use App\Actions\Estimates\SaveEstimateArea;
+use App\Actions\Estimates\SaveEstimateSurface;
+use App\Actions\Estimates\SaveEstimateTemplate;
+use App\Actions\Estimates\StartEstimate;
 use App\Enums\EstimateType;
+use App\Enums\RateCalculation;
+use App\Enums\RateMeasure;
 use App\Enums\Role;
 use App\Models\AreaTemplate;
 use App\Models\Estimate;
 use App\Models\LineItemTemplate;
 use App\Models\Location;
+use App\Models\PaintProduct;
 use App\Models\PriceBook;
 use App\Models\ProductionRate;
 use App\Models\User;
+use App\Support\Pricing\EstimatePricing;
+use Livewire\Drawer\Utils;
 use Livewire\Livewire;
 
 beforeEach(function () {
@@ -41,6 +51,69 @@ test('new estimate filters by type and price book and rejects retired or unrelat
     expect(Estimate::query()->count())->toBe(0);
     $entry->call('start')->assertRedirect();
     expect(Estimate::query()->sole()->options->sole()->areas)->toBeEmpty();
+});
+
+test('a two-room template keeps the same rounded quote through delivery, trial doors and reload', function () {
+    config([
+        'mail.customers.enabled' => true,
+        'mail.customers.to_anyone' => false,
+        'mail.customers.test_domains' => ['example.org'],
+        'mail.mailers.customers.transport' => 'array',
+    ]);
+    $this->lead->forceFill(['inquiry_email' => 'homeowner@example.org'])->save();
+    $this->book->forceFill(['hourly_rate_cents' => 17800])->save();
+    $walls = ProductionRate::sole();
+    $walls->forceFill(['value_1' => '160'])->save();
+    $doors = ProductionRate::factory()->create([
+        'price_book_id' => $this->book->id, 'measure' => RateMeasure::Count,
+        'calculation' => RateCalculation::HoursPerUnit, 'value_1' => '0.5',
+    ]);
+    $paint = PaintProduct::factory()->create([
+        'price_book_id' => $this->book->id, 'price_cents' => 18700, 'coverage_area' => '200', 'coverage_each' => '0.25',
+    ]);
+    $type = EstimateType::ResidentialInterior->value;
+    $source = app(StartEstimate::class)->handle($this->lead, $type, $this->rep);
+    $original = $source->options->sole();
+    foreach (['Bedroom' => ['12', '12'], 'Hall' => ['5', '15']] as $name => [$width, $length]) {
+        $room = app(SaveEstimateArea::class)->handle($source, $original, null, [
+            'name' => $name, 'shape' => 'room', 'width' => $width, 'length' => $length, 'height' => '8',
+        ], $this->rep);
+        app(SaveEstimateSurface::class)->handle($source, $room, null, [
+            'production_rate_id' => $walls->id, 'paint_product_id' => $paint->id, 'coats' => 1,
+        ], $this->rep);
+        if ($name === 'Bedroom') {
+            app(SaveEstimateSurface::class)->handle($source, $room, null, [
+                'production_rate_id' => $doors->id, 'paint_product_id' => $paint->id, 'coats' => 1,
+                'quantity' => '2', 'scope_status' => 'optional',
+            ], $this->rep);
+        }
+    }
+    expect($original->refresh()->total_cents)->toBe(155000);
+    $template = app(SaveEstimateTemplate::class)->handle($source, $original->id, $original->scopeVersion(), 'Bedroom and Hall', $this->rep);
+
+    $estimate = app(StartEstimate::class)->handle($this->lead, $type, $this->rep, template: $template->selection());
+    $option = $estimate->options()->sole();
+    $price = app(EstimatePricing::class)->price($estimate, $option);
+    expect($price->hours)->toBe(5.0)
+        ->and($price->areas[0]->totalCents())->toBe(89400)
+        ->and($price->areas[1]->totalCents())->toBe(65600)
+        ->and($price->optionalCents)->toBe(27200)
+        ->and($option->total_cents)->toBe(155000);
+
+    $delivery = app(EmailEstimate::class)->handle($estimate, $option->id, EmailEstimate::version($estimate, $option), 'Review', 'Thanks', $this->rep);
+    expect($delivery->message['total'])->toBe(155000);
+    $url = $delivery->customerUrl();
+    $preview = $this->get($url)->assertOk()->assertSee('$1,550.00')->assertSee('$894.00')->assertSee('$656.00')->assertSee('$272.00');
+    $snapshot = Utils::extractAttributeDataFromHtml($preview->getContent(), 'wire:snapshot');
+    $extra = $option->areas->first()->surfaces->sole('scope_status', 'optional')->scopeKey();
+    $added = sendLivewireAction($snapshot, 'chooseExtra', [$extra, true])->assertOk();
+    expect($added->json('components.0.effects.html'))->toContain('$1,822.00', 'Options Added');
+    $removed = sendLivewireAction(json_decode($added->json('components.0.snapshot'), true), 'chooseExtra', [$extra, false])->assertOk();
+    expect($removed->json('components.0.effects.html'))->toContain('$1,550.00')->not->toContain('$1,822.00');
+    $this->flushHeaders();
+    $this->get($url)->assertOk()->assertSee('$1,550.00')->assertDontSee('$1,822.00');
+    $this->assertGuest();
+    expect($option->refresh()->selectedExtras())->toBe([])->and($option->total_cents)->toBe(155000);
 });
 
 test('a room starter opens once for measurements without adding unconfirmed work', function () {

@@ -138,10 +138,15 @@ return new #[Title('Signed agreement')] #[Layout('layouts::presentation')] class
 
         <section class="flex flex-col gap-3 rounded-2xl border border-zinc-200 bg-card p-6 sm:p-8" data-test="agreement-signature">
             <flux:heading size="lg" level="2">{{ __('Accepted and signed') }}</flux:heading>
-            <svg viewBox="0 0 {{ Agreement::SIGNATURE_WIDTH }} {{ Agreement::SIGNATURE_HEIGHT }}" class="w-full max-w-xl border-b-2 border-zinc-300 text-ink" role="img" aria-label="{{ __('Signature of :name', ['name' => $agreement->signer_name]) }}">
-                <path d="{{ $agreement->signaturePath() }}" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-            <flux:text class="text-base text-ink">{{ $agreement->signer_name }}</flux:text>
+            @if ($agreement->hasTypedSignature())
+                <span class="block break-words font-serif text-xl italic" data-test="typed-signature">{{ $agreement->signer_name }}</span>
+                <span class="text-xs text-slate-600">{{ __('Typed signature') }}</span>
+            @else
+                <svg viewBox="0 0 {{ Agreement::SIGNATURE_WIDTH }} {{ Agreement::SIGNATURE_HEIGHT }}" class="w-full max-w-xl border-b-2 border-zinc-300 text-ink" role="img" aria-label="{{ __('Signature of :name', ['name' => $agreement->signer_name]) }}">
+                    <path d="{{ $agreement->signaturePath() }}" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <flux:text class="text-base text-ink">{{ $agreement->signer_name }}</flux:text>
+            @endif
             <flux:text class="text-sm">
                 {{ __('Signed on :when, version :version of the wording.', ['when' => $agreement->signed_at->copy()->timezone($agreement->timezone())->format('M j, Y \a\t g:i A T'), 'version' => $agreement->wording->version]) }}
             </flux:text>

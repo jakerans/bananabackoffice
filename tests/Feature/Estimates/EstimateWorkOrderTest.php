@@ -55,6 +55,27 @@ test('the two work order views count only included work, including prep and chos
         ->and($work->substrates[0]['rows'][0]['label'])->toBe('Bedroom');
 });
 
+test('the rep can edit options alongside the work order without listing hidden work or notes', function () {
+    $this->option->forceFill(['closets_out' => true])->save();
+    $room = EstimateArea::factory()->for($this->option, 'option')->create(['name' => 'Bedroom']);
+    $doors = EstimateSurface::factory()->for($room, 'area')->create(['scope_status' => 'optional']);
+    $doors->forceFill(['rate' => [...$doors->rate, 'customer_label' => 'Paint doors']])->save();
+    $line = EstimateLineItem::factory()->for($this->option, 'option')->create([
+        'name' => 'Patch drywall', 'scope_status' => 'optional', 'crew_note' => 'Private instructions', 'client_note' => 'Customer request',
+    ]);
+    foreach ([['hidden_on_work_order' => true], ['is_closet' => true]] as $excluded) {
+        EstimateLineItem::factory()->for($this->option, 'option')->create([...$excluded, 'scope_status' => 'optional', 'name' => 'Excluded work']);
+    }
+
+    Livewire::actingAs($this->rep)->test('pages::leads.estimate', ['lead' => $this->lead, 'estimate' => $this->estimate])
+        ->set('tab', 'work-order')
+        ->assertSeeInOrder(['Options', 'Bedroom', 'Paint doors', 'Patch drywall', 'Add Option'])
+        ->assertDontSee('Excluded work')->assertDontSee('Private instructions')->assertDontSee('Customer request')
+        ->call('editArea', $room->id, $doors->id)->assertSet('roomFocus', $doors->id)
+        ->call('cancelRoom')->call('editLineItem', $line->id)->assertSet('lineItemForm.name', 'Patch drywall')
+        ->call('chooseItem', true)->assertSet('addingOption', true)->assertDispatched('modal-show', name: 'estimate-add-item');
+});
+
 test('both crew views share line materials and combine them with surface paint without prices or excluded work', function () {
     $this->option->forceFill(['closets_out' => true])->save();
     $room = EstimateArea::factory()->for($this->option, 'option')->create();

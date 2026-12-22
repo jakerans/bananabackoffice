@@ -87,7 +87,9 @@ class AuditEvent extends Model
      */
     public function madeBy(): string
     {
-        $actor = $this->actor_name ?? __('The command line');
+        $actor = $this->actor_name ?? ($this->action === AuditAction::LeadEstimateInvitationDeclined
+            ? __('Customer estimate link')
+            : __('The command line'));
 
         return $this->wasImpersonated()
             ? __(':owner, impersonating :staff', ['owner' => $this->impersonator_name, 'staff' => $actor])

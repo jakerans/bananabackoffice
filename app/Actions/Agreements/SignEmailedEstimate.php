@@ -76,13 +76,14 @@ class SignEmailedEstimate
         mixed $signature,
         ?string $ip,
         ?string $userAgent,
+        bool $typed = false,
     ): Agreement {
         $delivery = $delivery->fresh() ?? abort(410);
         $estimate = $delivery->reviewableEstimate();
 
         return $this->signAgreement->handle(
             $estimate->lead, $estimate, $estimate->options->sole(), $signerName, $agreed, $signature,
-            $delivery->sender ?? abort(410), $ip, $userAgent, delivery: $delivery, selected: $selected,
+            $delivery->sender ?? abort(410), $ip, $userAgent, delivery: $delivery, selected: $selected, typed: $typed,
         );
     }
 }

@@ -5333,6 +5333,38 @@ templates and out of the catalog. This does not approve a project color
 or change the existing gallon unit for new estimate paints. The catalog
 save remains a separate, audited action for pricing staff.
 
+## PaintScout template totals and customer decisions (2026-12-22)
+
+Jacob requested another comparison of template pricing and customer
+acceptance. He authorized opening the options review and blank signature
+form on the synthetic PaintScout delivery. Stop there. No live signature,
+acceptance, decline or new message was authorized.
+
+Keep ABQ whole-hour labor and upward price rounding throughout Banana.
+At the same $178 rate, the two-room example reproduces both observed
+totals. Half hours and unrounded prices yield $1,459.24. Whole hours
+and upward price rounding yield $1,550. The location settings and test
+support that explanation. They do not establish where PaintScout picks
+its rounding rules. Never change a customer's base price when toggling
+an option. Estimators can edit optional items below the draft Work Order.
+These are outside crew totals, crew copies and Production until selected.
+
+The emailed estimate offers Print, Download and Decline. The first two
+use the current customer selection. Accept Estimate offers a final trial
+selection and breakdown. Back keeps these choices in the review. Close
+discards changes made in that dialog.
+
+Jacob approved both Draw and Type for emailed agreements. Require the
+customer's full name and explicit consent in both cases. Keep the method
+in the signed details and audit event. Typed signatures preserve the
+name without fabricated pen strokes. Existing drawings and in-person
+signing are unchanged. The same eligibility, tax, version and transaction
+checks apply to both methods. Use Banana's agreement and deposit policy.
+
+Jacob approved recording a confirmed decline in Activity and closing
+only that invitation. Record the event in the audit log. Staff retain
+the sales decision. A decline never marks the job lost.
+
 ## Future decisions already constrained by the brief
 
 - New estimates have one base scope and any number of selectable extras.

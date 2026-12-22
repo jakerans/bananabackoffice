@@ -17,6 +17,8 @@ use App\Support\Pricing\EstimateText;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\View;
+use Illuminate\View\View as BladeView;
 use Livewire\Drawer\Utils;
 use Livewire\Livewire;
 
@@ -161,12 +163,27 @@ test('an emailed link lets a guest try options and sign the reviewed amount once
     expect($add->json('components.0.effects.html'))->toContain('$1,299.00', 'Options Added')
         ->and($this->doors->fresh()->scope_status)->toBe('optional');
     $review = sendLivewireAction(json_decode($add->json('components.0.snapshot'), true), 'reviewAgreement')->assertOk();
-    expect($review->json('components.0.effects.html'))->toContain('signature-pad', '$1,299');
-    $signing = json_decode($review->json('components.0.snapshot'), true);
+    expect($review->json('components.0.effects.html'))->toContain('review-options', 'Options Added', '$1,299.00')->not->toContain('signature-pad');
+    $reviewing = json_decode($review->json('components.0.snapshot'), true);
+    sendLivewireAction($reviewing, 'sign', [[]])->assertForbidden();
+    $removed = sendLivewireAction($reviewing, 'chooseReviewExtra', [$this->doors->scopeKey(), false])->assertOk();
+    expect($removed->json('components.0.effects.html'))->toContain('data-test="review-total">$1,009.00', 'data-test="preview-total">$1,299.00');
+    $cancel = sendLivewireAction(json_decode($removed->json('components.0.snapshot'), true), 'backToEstimate')->assertOk();
+    expect($cancel->json('components.0.effects.html'))->toContain('$1,299.00')->not->toContain('review-options', 'signature-pad');
+    sendLivewireAction(json_decode($cancel->json('components.0.snapshot'), true), 'continueToSignature')->assertForbidden();
+
+    $review = sendLivewireAction($snapshot, 'reviewAgreement')->assertOk();
+    $selected = sendLivewireAction(json_decode($review->json('components.0.snapshot'), true), 'chooseReviewExtra', [$this->doors->scopeKey(), true])->assertOk();
+    $confirm = sendLivewireAction(json_decode($selected->json('components.0.snapshot'), true), 'continueToSignature')->assertOk();
+    expect($confirm->json('components.0.effects.html'))->toContain('signature-pad', 'data-test="signature-price">$1,299.00')
+        ->and($this->doors->fresh()->scope_status)->toBe('optional');
+    $signing = json_decode($confirm->json('components.0.snapshot'), true);
+    sendLivewireAction($signing, 'chooseReviewExtra', [$this->doors->scopeKey(), false])->assertForbidden();
     $signature = [array_map(fn (int $x) => [$x / 20, 0.4], range(1, 14))];
     $accepted = sendLivewireAction($signing, 'sign', [$signature], ['signerName' => 'Test Homeowner', 'agreed' => true])->assertOk();
     expect($accepted->json('components.0.effects.html'))->toContain('Estimate accepted')
         ->and(Agreement::sole()->total_cents)->toBe(129900)
+        ->and(Agreement::sole()->details['signature_method'])->toBe('drawn')
         ->and($this->doors->fresh()->scope_status)->toBe('added');
     sendLivewireAction($signing, 'sign', [$signature])->assertStatus(410);
     $this->get($delivery->customerUrl())->assertStatus(410);
@@ -174,6 +191,60 @@ test('an emailed link lets a guest try options and sign the reviewed amount once
     $this->flushHeaders();
     ($this->page)()->assertSee('Estimate was Accepted')->assertSee('Estimate was Viewed')
         ->assertSee(route('leads.agreement', [$lead, Agreement::sole()]));
+});
+
+test('an emailed estimate records a typed signature only after review and explicit consent', function () {
+    $lead = $this->params['lead'];
+    $this->travelTo($lead->standingAppointment()->starts_at->addHour());
+    $visit = runAppointment($lead, $this->rep);
+    $this->params['estimate']->forceFill(['appointment_id' => $visit->id])->save();
+    $delivery = ($this->send)();
+    $snapshot = Utils::extractAttributeDataFromHtml($this->get($delivery->customerUrl())->assertOk()->getContent(), 'wire:snapshot');
+    $review = sendLivewireAction($snapshot, 'reviewAgreement')->assertOk();
+    $reviewing = json_decode($review->json('components.0.snapshot'), true);
+    sendLivewireAction($reviewing, 'signTyped')->assertForbidden();
+    $confirm = sendLivewireAction($reviewing, 'continueToSignature')->assertOk();
+    $signing = json_decode($confirm->json('components.0.snapshot'), true);
+    $name = ['signerName' => 'Test Homeowner'];
+    $missing = sendLivewireAction($signing, 'signTyped', [], $name)->assertOk();
+    expect($missing->json('components.0.effects.html'))->toContain('read and agree');
+    $blank = sendLivewireAction($signing, 'signTyped', [], ['signerName' => '  ', 'agreed' => true])->assertOk();
+    expect($blank->json('components.0.effects.html'))->toContain('full name')
+        ->and(Agreement::count())->toBe(0);
+
+    $accepted = sendLivewireAction($signing, 'signTyped', [], $name + ['agreed' => true])->assertOk();
+    $agreement = Agreement::sole();
+    expect($accepted->json('components.0.effects.html'))->toContain('Estimate accepted')
+        ->and($agreement->hasTypedSignature())->toBeTrue()
+        ->and($agreement->signer_name)->toBe('Test Homeowner')
+        ->and($agreement->signature)->toBe([])
+        ->and($agreement->total_cents)->toBe(100900)
+        ->and(AuditEvent::where('action', AuditAction::LeadAgreementSigned)->sole()->after()['signature_method'])->toBe('typed');
+    sendLivewireAction($signing, 'signTyped', [], $name + ['agreed' => true])->assertStatus(410);
+    $this->flushHeaders();
+    ($this->page)()->assertSee('Typed signature')->assertSee('Test Homeowner');
+    $this->get(route('leads.agreement', [$lead, $agreement]))->assertOk()->assertSee('Typed signature')->assertSee('Test Homeowner');
+});
+
+test('a guest can download a customer PDF with trial options without changing the saved estimate', function () {
+    $delivery = ($this->send)();
+    $response = $this->get($delivery->customerUrl())->assertOk()
+        ->assertSee('guest-print')->assertSee('guest-download')->assertSee('guest-more');
+    $snapshot = Utils::extractAttributeDataFromHtml($response->getContent(), 'wire:snapshot');
+    $add = sendLivewireAction($snapshot, 'chooseExtra', [$this->doors->scopeKey(), true])->assertOk();
+    View::composer('partials.estimate-pdf', function (BladeView $view) {
+        $this->documentData = $view->getData();
+    });
+    $download = sendLivewireAction(json_decode($add->json('components.0.snapshot'), true), 'downloadEstimate')
+        ->assertOk()->json('components.0.effects.download');
+
+    expect($download['name'])->toBe('banana-estimate-'.$this->params['estimate']->id.'.pdf')
+        ->and($download['contentType'])->toBe('application/pdf')
+        ->and(base64_decode($download['content'], true))->toStartWith('%PDF-')
+        ->and(view('partials.estimate-pdf', $this->documentData)->render())->toContain('Doors', '$1,299.00')
+        ->not->toContain('Internal only', 'Crew only', 'Not included in your total.')
+        ->and($this->doors->fresh()->scope_status)->toBe('optional');
+    $this->assertGuest();
 });
 
 test('the emailed view never makes a booked visit run or lets a guest skip review', function () {
@@ -216,5 +287,52 @@ test('a stale delivery is rejected even in a previously opened customer tab', fu
         'wording' => AgreementWording::factory()->create(['version' => 2]),
     };
     sendLivewireAction($snapshot, 'chooseExtra', [$this->doors->scopeKey(), true])->assertStatus(410);
+    sendLivewireAction($snapshot, 'downloadEstimate')->assertStatus(410);
     $this->get($delivery->customerUrl())->assertStatus(410);
 })->with(['sender', 'scope', 'address', 'archived', 'wording']);
+
+test('a confirmed guest decline closes the invitation once and records activity without deciding the sale', function () {
+    $delivery = ($this->send)();
+    $response = $this->get($delivery->customerUrl())->assertOk()->assertSee('guest-decline')->assertSee('guest-decline-mobile');
+    $snapshot = Utils::extractAttributeDataFromHtml($response->getContent(), 'wire:snapshot');
+    sendLivewireAction($snapshot, 'confirmDecline')->assertForbidden();
+    $prompt = sendLivewireAction($snapshot, 'requestDecline')->assertOk();
+    $confirming = json_decode($prompt->json('components.0.snapshot'), true);
+    $cancel = sendLivewireAction($confirming, 'cancelDecline')->assertOk();
+    sendLivewireAction(json_decode($cancel->json('components.0.snapshot'), true), 'confirmDecline')->assertForbidden();
+    expect($delivery->refresh()->declined_at)->toBeNull();
+
+    $prompt = sendLivewireAction($snapshot, 'requestDecline')->assertOk();
+    $confirming = json_decode($prompt->json('components.0.snapshot'), true);
+    $declined = sendLivewireAction($confirming, 'confirmDecline')->assertOk();
+    expect($declined->json('components.0.effects.html'))->toContain('estimate-declined')->not->toContain('Living room');
+    sendLivewireAction($confirming, 'confirmDecline')->assertStatus(410);
+    sendLivewireAction($snapshot, 'downloadEstimate')->assertStatus(410);
+    $this->get($delivery->customerUrl())->assertStatus(410);
+    $event = AuditEvent::where('action', AuditAction::LeadEstimateInvitationDeclined)->sole();
+    expect($event->madeBy())->toBe('Customer estimate link')
+        ->and($event->after())->toBe(['estimate' => $delivery->estimate_id, 'delivery' => $delivery->id])
+        ->and($delivery->refresh()->declined_at)->not->toBeNull()
+        ->and($delivery->outcome)->toBe(AgreementEmailOutcome::Sent)
+        ->and($this->params['estimate']->fresh()->proposal)->toBeNull()
+        ->and($this->params['lead']->standingAppointment())->not->toBeNull()
+        ->and($this->doors->fresh()->scope_status)->toBe('optional')
+        ->and(Agreement::count())->toBe(0);
+    $this->flushHeaders();
+    ($this->page)()->assertSee('Estimate was Declined')->assertSee('Estimate was Viewed')
+        ->call('currentEstimateLink')->assertReturned(null);
+});
+
+test('a stale guest decline cannot close a replacement invitation', function () {
+    $first = ($this->send)();
+    $response = $this->get($first->customerUrl())->assertOk();
+    $snapshot = Utils::extractAttributeDataFromHtml($response->getContent(), 'wire:snapshot');
+    $prompt = sendLivewireAction($snapshot, 'requestDecline')->assertOk();
+    $this->travel(6)->minutes();
+    $replacement = ($this->send)();
+    sendLivewireAction(json_decode($prompt->json('components.0.snapshot'), true), 'confirmDecline')->assertStatus(410);
+    $this->get($replacement->customerUrl())->assertOk();
+    expect($first->refresh()->declined_at)->toBeNull()
+        ->and($replacement->refresh()->declined_at)->toBeNull()
+        ->and(AuditEvent::where('action', AuditAction::LeadEstimateInvitationDeclined)->count())->toBe(0);
+});

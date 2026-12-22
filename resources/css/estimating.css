@@ -268,6 +268,15 @@
     .quote-choice { padding: 12px; }
 }
 
+.quote-dialog.quote-accept {
+    width: min(635px, calc(100vw - 24px));
+    margin: auto;
+    border: 1px solid var(--quote-border);
+    border-radius: 16px;
+    overscroll-behavior: contain;
+}
+.quote-dialog.quote-accept:has(.accept-options) { width: min(960px, calc(100vw - 24px)); }
+.quote-accept button[autofocus]:focus:not(:focus-visible) { outline: none; }
 .quote-customer [data-test="agreement-summary"],
 .quote-customer [data-test="signing"] {
     background: white;
@@ -275,29 +284,57 @@
     border-color: var(--quote-border);
 }
 .quote-customer [data-test="signature-pad"] {
-    background: var(--quote-pale);
+    background: white;
     border: 1px solid var(--quote-border);
-    border-radius: 4px;
+    border-radius: 10px;
 }
-.quote-customer [data-test="sign-agreement"] {
-    width: 100%;
+.quote-accept [data-test="sign-agreement"]:disabled {
+    background: #b2bbce;
+    color: white;
+    cursor: not-allowed;
 }
+.guest-actions [data-flux-menu-item] { min-height: 36px; color: var(--quote-ink); font-size: 14px; font-weight: 400; }
+.guest-actions [data-test="guest-decline"] { color: #d5483f; }
+.guest-actions [data-flux-menu-item] svg { color: inherit; }
+.quote-dialog[data-modal="decline-estimate"] { max-width: 560px; margin: auto; border-radius: 12px; }
 .recipient-sections { display: none; }
 .quote-recipient { min-height: 100dvh; background: var(--quote-backdrop); }
 .quote-recipient #estimate-terms { background: white; border-radius: 8px; }
 @media (min-width: 1350px) {
-    .quote-recipient > header > div:first-child { max-width: none; min-height: 66px; padding-inline: 24px; gap: 16px; }
+    .quote-recipient > header > div:first-child { max-width: none; min-height: 66px; padding-inline: 24px; gap: 12px; }
     .quote-recipient [data-test="preview-menu"] { display: none; }
     .quote-recipient [role="status"] { display: flex; align-items: center; gap: 12px; font-size: 18px; }
-    .recipient-sections { position: fixed; top: 82px; left: calc(50% - 570px); display: grid; width: 170px; font-size: 16px; }
+    .recipient-sections { position: fixed; top: 82px; left: calc(50% - 588px); display: grid; width: 170px; font-size: 16px; }
     .recipient-sections a { padding: 10px 16px; color: var(--quote-muted); border-radius: 6px; }
     .recipient-sections a:hover { background: var(--quote-pale); }
     .recipient-sections a[aria-current] { color: var(--quote-ink); font-weight: 600; }
-    .quote-recipient .preview-content { margin-inline: calc(50% - 390px) 0; padding-top: 16px; }
+    .quote-recipient .preview-content { margin-inline: calc(50% - 408px) 0; padding-top: 16px; }
+    .quote-recipient .quote-box li { padding-block: 17px; }
+    .quote-recipient .quote-box li button { min-height: 32px; }
+    .quote-recipient #estimate { padding-bottom: 14px; }
 }
 
 /* Keep the line draft open for focus restoration behind the file picker. */
 .quote-workspace:has(dialog[data-modal="estimate-media"][open]) dialog[data-modal="estimate-line-item"],
 .quote-workspace:has(dialog[data-modal="estimate-media"][open]) dialog[data-modal="estimate-line-item"]::backdrop {
     opacity: 0;
+}
+
+@media print {
+    .quote-recipient, .quote-recipient .preview-content, .quote-recipient .preview-content > main {
+        display: block;
+        height: auto;
+        min-height: 0;
+        overflow: visible;
+        margin: 0;
+        padding: 0;
+        background: white;
+    }
+    .quote-customer > [data-flux-modal], .quote-customer .quote-accept::backdrop,
+    .quote-recipient :is(button, dialog, ui-menu, .recipient-sections), .quote-recipient > header,
+    .quote-recipient dialog::backdrop { display: none !important; }
+    .quote-recipient .quote-box { overflow: visible; }
+    .quote-recipient :is(.quote-sum, li) { break-inside: avoid; }
+    .quote-recipient :is(h2, h3, .quote-box > header) { break-after: avoid; }
+    .quote-recipient #estimate-terms { break-before: page; }
 }

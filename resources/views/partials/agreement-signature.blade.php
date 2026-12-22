@@ -1,8 +1,13 @@
 <section
     id="sign-to-accept"
-    class="flex scroll-mt-6 flex-col gap-5 rounded-2xl border border-zinc-200 bg-card p-6 sm:p-8"
+    @class([
+        'flex scroll-mt-6 flex-col',
+        'gap-3 p-4 pb-0' => $online ?? false,
+        'gap-5 rounded-2xl border border-zinc-200 bg-card p-6 sm:p-8' => ! ($online ?? false),
+    ])
     data-test="signing"
     x-data="{
+        typed: false,
         lines: [],
         drawing: false,
         watcher: null,
@@ -44,6 +49,7 @@
             this.drawing = false;
         },
         clear() {
+            this.stop();
             this.lines = [];
             this.draw();
         },
@@ -66,33 +72,71 @@
         },
     }"
 >
-    @if ($online ?? false)
-        <h2 class="text-lg font-semibold">{{ __('Accept Estimate - :amount', ['amount' => \App\Support\Money::format($this->details['total_cents'], showCents: true)]) }}</h2>
-    @else
+    @unless ($online ?? false)
         <flux:heading size="lg" level="2">{{ __('Sign to accept') }}</flux:heading>
-    @endif
+    @endunless
 
-    <flux:input wire:model="signerName" :label="__('Your full name')" autocomplete="off" class="max-w-md" data-test="signer-name" />
+    @if ($online ?? false)
+        <div x-show="!typed">
+            <input type="text" wire:model="signerName" maxlength="200" autocomplete="name" aria-label="{{ __('Your full name') }}"
+                   placeholder="{{ __('Your full name') }}" class="min-h-10 w-full rounded-md border border-(--quote-border) px-3 text-base" data-test="signer-name">
+        </div>
+        <flux:error name="signerName" />
+    @else
+        <flux:input wire:model="signerName" :label="__('Your full name')" autocomplete="off" class="max-w-md" data-test="signer-name" />
+    @endif
 
     <flux:checkbox wire:model="agreed" :label="__('I have read and agree to the :title, and accept this option at this price.', ['title' => $this->wording->title])" data-test="signer-agrees" />
 
-    <div class="flex flex-col gap-2">
-        <div class="flex items-end justify-between gap-3">
-            <flux:label>{{ __('Sign here') }}</flux:label>
-            <flux:button size="sm" variant="ghost" x-on:click="clear()" data-test="clear-signature">{{ __('Clear') }}</flux:button>
+    <div @class(['flex flex-col gap-2', 'order-first' => $online ?? false])>
+        @if ($online ?? false)
+            <div role="group" aria-label="{{ __('Signature method') }}" class="flex self-start rounded-lg bg-(--quote-pale) p-0.5 text-[13px]">
+                @foreach (['draw' => 'Draw', 'type' => 'Type'] as $method => $label)
+                    <button type="button" data-test="method-{{ $method }}"
+                            class="min-h-7 min-w-[72px] rounded-md px-3 text-slate-500 aria-pressed:bg-white aria-pressed:text-(--quote-ink) aria-pressed:shadow-sm"
+                            x-bind:aria-pressed="{{ $method === 'type' ? 'typed' : '!typed' }}"
+                            x-on:click="typed = @js($method === 'type'); if (typed) $nextTick(() => $refs.typedName.focus())">{{ __($label) }}</button>
+                @endforeach
+            </div>
+            <div x-cloak x-show="typed">
+                <input type="text" x-ref="typedName" wire:model="signerName" maxlength="200" autocomplete="name"
+                    aria-label="{{ __('Type your full name to sign') }}" placeholder="{{ __('Type your full name to sign') }}"
+                    class="h-[168px] w-full rounded-lg border border-(--quote-border) px-4 font-serif text-2xl italic sm:text-3xl" data-test="typed-name">
+            </div>
+        @else
+            <div class="flex items-end justify-between gap-3">
+                <flux:label>{{ __('Sign here') }}</flux:label>
+                <flux:button size="sm" variant="ghost" x-on:click="clear()" data-test="clear-signature">{{ __('Clear') }}</flux:button>
+            </div>
+        @endunless
+        <div class="relative" x-show="!typed">
+            <canvas
+                x-ref="pad"
+                x-on:pointerdown.prevent="start($event)"
+                x-on:pointermove.prevent="move($event)"
+                x-on:pointerup="stop()"
+                x-on:pointercancel="stop()"
+                class="block w-full touch-none rounded-xl border-2 border-dashed border-zinc-300 bg-white text-ink"
+                style="aspect-ratio: {{ \App\Models\Agreement::SIGNATURE_WIDTH }} / {{ \App\Models\Agreement::SIGNATURE_HEIGHT }}"
+                role="img"
+                aria-label="{{ __('Signature box: sign with a finger or a stylus') }}"
+                data-test="signature-pad"
+            ></canvas>
+            @if ($online ?? false)
+                <div class="pointer-events-none absolute inset-x-6 bottom-4 border-t border-slate-200 pt-1 text-[13px] text-slate-500">{{ __('Sign here') }}</div>
+            @endif
         </div>
-        <canvas
-            x-ref="pad"
-            x-on:pointerdown.prevent="start($event)"
-            x-on:pointermove.prevent="move($event)"
-            x-on:pointerup="stop()"
-            x-on:pointercancel="stop()"
-            class="block w-full touch-none rounded-xl border-2 border-dashed border-zinc-300 bg-white text-ink"
-            style="aspect-ratio: {{ \App\Models\Agreement::SIGNATURE_WIDTH }} / {{ \App\Models\Agreement::SIGNATURE_HEIGHT }}"
-            role="img"
-            aria-label="{{ __('Signature box: sign with a finger or a stylus') }}"
-            data-test="signature-pad"
-        ></canvas>
+        @if ($online ?? false)
+            <button type="button" class="min-h-8 self-start rounded px-2 text-[13px] text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+                    x-on:click="typed ? $wire.signerName = '' : clear()" x-bind:disabled="typed ? !$wire.signerName : !lines.length" data-test="clear-signature">{{ __('Clear signature') }}</button>
+            <details class="rounded-lg border border-slate-200 bg-(--quote-backdrop) px-4 py-3" data-test="accept-details">
+                <summary class="cursor-pointer">{{ \App\Support\Agreements\AgreementDetails::depositLine($this->details) }}
+                    <span class="font-medium text-(--quote-blue)">{{ __('Estimate and Terms') }}</span>
+                </summary>
+                <x-agreement.summary :details="$this->details" class="mt-4 p-4!" />
+                <x-agreement.wording :wording="$this->wording" :toc="false" class="pt-4" />
+            </details>
+        @endif
     </div>
 
     {{-- The name and the tick show their own; everything else signing refused is listed here. --}}
@@ -107,10 +151,25 @@
         </div>
     @endif
 
-    <div class="flex flex-wrap justify-end gap-2">
-        <flux:button variant="primary" class="h-auto! min-h-11 max-w-full whitespace-normal! py-2 text-center"
-            x-on:click="$wire.sign(JSON.parse(JSON.stringify(lines)))" data-test="sign-agreement">
-            {{ ($online ?? false) ? __('Accept Estimate') : __('Sign and accept :amount', ['amount' => \App\Support\Money::format($this->details['total_cents'], showCents: true)]) }}
-        </flux:button>
-    </div>
+    @if ($online ?? false)
+        <footer class="-mx-4 mt-1 flex flex-wrap items-center justify-end gap-3 border-t border-(--quote-border) p-3">
+            <button type="button" class="me-auto min-h-9 rounded px-2 text-slate-600 hover:bg-slate-50"
+                    wire:click="{{ $this->rows['optional'] || $this->rows['added'] ? 'backToOptions' : 'backToEstimate' }}" wire:loading.attr="disabled" data-test="back-accept">
+                {{ __('Back') }}
+            </button>
+            <span class="text-slate-500">{{ __('Total') }} <strong class="font-medium text-(--quote-ink)" data-test="signature-price">{{ \App\Support\Money::format($this->details['total_cents'], showCents: true) }}</strong></span>
+            <button type="button" class="min-h-9 rounded-md px-3 font-medium" disabled data-test="sign-agreement"
+                    x-bind:disabled="!$wire.agreed || !$wire.signerName.trim() || (!typed && (!lines.length || drawing))"
+                    x-on:click="typed ? $wire.signTyped() : $wire.sign(JSON.parse(JSON.stringify(lines)))" wire:loading.attr="disabled">
+                {{ __('Accept Estimate') }}
+            </button>
+        </footer>
+    @else
+        <div class="flex flex-wrap justify-end gap-2">
+            <flux:button variant="primary" class="h-auto! min-h-11 max-w-full whitespace-normal! py-2 text-center"
+                x-on:click="$wire.sign(JSON.parse(JSON.stringify(lines)))" data-test="sign-agreement">
+                {{ __('Sign and accept :amount', ['amount' => \App\Support\Money::format($this->details['total_cents'], showCents: true)]) }}
+            </flux:button>
+        </div>
+    @endif
 </section>

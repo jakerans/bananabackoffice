@@ -12,15 +12,27 @@
             <p class="font-medium">{{ __('Estimate was Accepted') }}</p>
             <a href="{{ route('leads.agreement', [$estimate->lead_id, $agreement]) }}" wire:navigate
                 class="my-1 block rounded border border-slate-200 bg-slate-50 p-1 hover:border-blue-500" aria-label="{{ __('View signed agreement') }}">
-                <svg class="h-12 max-w-full" viewBox="0 0 {{ \App\Models\Agreement::SIGNATURE_WIDTH }} {{ \App\Models\Agreement::SIGNATURE_HEIGHT }}" aria-hidden="true">
-                    <path d="{{ $agreement->signaturePath() }}" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-                </svg>
+                @if ($agreement->hasTypedSignature())
+                    <span class="block break-words font-serif text-xl italic" data-test="typed-signature">{{ $agreement->signer_name }}</span>
+                    <span class="text-xs text-slate-600">{{ __('Typed signature') }}</span>
+                @else
+                    <svg class="h-12 max-w-full" viewBox="0 0 {{ \App\Models\Agreement::SIGNATURE_WIDTH }} {{ \App\Models\Agreement::SIGNATURE_HEIGHT }}" aria-hidden="true">
+                        <path d="{{ $agreement->signaturePath() }}" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                @endif
             </a>
             <div>{{ Money::format($agreement->total_cents, true) }}</div>
             <time class="text-xs text-slate-500">{{ $agreement->signed_at->timezone($timezone)->format('M j, Y g:i a') }}</time>
         </li>
     @endif
     @foreach ($this->emailHistory as $attempt)
+        @if ($attempt->declined_at)
+            <li wire:key="declined-{{ $attempt->id }}" class="relative" data-test="activity-declined">
+                <flux:icon.x-circle class="absolute top-0 -left-10 size-8 rounded-full bg-red-50 p-1.5 text-red-600" />
+                <p class="font-medium">{{ __('Estimate was Declined') }}</p>
+                <time class="text-xs text-slate-500">{{ $attempt->declined_at->timezone($timezone)->format('M j, Y g:i a') }}</time>
+            </li>
+        @endif
         @if ($attempt->opened_at)
             <li wire:key="opened-{{ $attempt->id }}" class="relative">
                 <flux:icon.eye class="absolute top-0 -left-10 size-8 rounded-full bg-slate-100 p-2 text-slate-600" />

@@ -116,6 +116,7 @@ class SignAgreement
         ?string $reviewedVersion = null,
         ?EstimateEmail $delivery = null,
         array $selected = [],
+        bool $typed = false,
     ): Agreement {
         Gate::forUser($actor)->authorize('manageProposals', $lead);
 
@@ -129,10 +130,14 @@ class SignAgreement
             throw ValidationException::withMessages(['agreed' => __('The customer ticks that they have read and agree to the agreement.')]);
         }
 
-        $lines = self::signatureLines($signature);
+        if ($typed && ($delivery === null || $signature !== [] || ! preg_match('/\p{L}/u', $signerName))) {
+            throw ValidationException::withMessages(['signerName' => __('Type your full name to sign this estimate.')]);
+        }
+
+        $lines = $typed ? [] : self::signatureLines($signature);
         $agreement = null;
 
-        $this->changeLeadLifecycle->handle($lead, $expectedVersion, function () use ($lead, $estimate, $option, $signerName, $lines, $actor, $ip, $userAgent, $reviewedScope, $appointmentId, $reviewedVersion, $delivery, $selected, &$agreement): bool {
+        $this->changeLeadLifecycle->handle($lead, $expectedVersion, function () use ($lead, $estimate, $option, $signerName, $lines, $actor, $ip, $userAgent, $reviewedScope, $appointmentId, $reviewedVersion, $delivery, $selected, $typed, &$agreement): bool {
             $wording = AgreementWording::current() ?? throw ValidationException::withMessages([
                 'signature' => __('There is no agreement wording yet. The Owner adds it in Pricing Settings.'),
             ]);
@@ -203,6 +208,9 @@ class SignAgreement
 
             $proposal = $proposal->fresh(['property']);
             $details = $this->agreementDetails->for($lead, $estimate, $option, $proposal->property?->address);
+            if ($delivery !== null) {
+                $details['signature_method'] = $typed ? 'typed' : 'drawn';
+            }
 
             $agreement = new Agreement;
             $agreement->forceFill([
@@ -234,7 +242,10 @@ class SignAgreement
                     'option' => $option->name,
                     'total' => Money::format($option->total_cents),
                     'deposit_due' => Money::format($agreement->deposit_cents),
-                    ...($delivery === null ? [] : ['estimate_email' => $delivery->id]),
+                    ...($delivery === null ? [] : [
+                        'estimate_email' => $delivery->id,
+                        'signature_method' => $typed ? 'typed' : 'drawn',
+                    ]),
                     'wording_version' => $wording->version,
                 ],
                 location: $lead->location,

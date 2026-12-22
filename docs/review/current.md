@@ -3,7 +3,7 @@
 How this file is used: [../collaboration.md](../collaboration.md), "Review handoff".
 No secrets or customer information belong here.
 
-**Updated** 2026-12-21
+**Updated** 2026-12-22
 
 ## PaintScout v2 and Banana estimating
 
@@ -21,6 +21,17 @@ settled records and signed agreements. Back up before migrating. A rollback
 could discard new choices or put archived work back into totals.
 
 ### What changed
+
+[Template pricing and customer decisions](../decisions.md#paintscout-template-totals-and-customer-decisions-2026-12-22)
+cover a final options review, signature methods, customer PDFs and
+decline. The new migration adds a nullable decline time to each estimate
+email. Rolling it back could restore an unexpired invitation. Invalidate
+outstanding links or wait for expiry before reverting it.
+
+Draw and Type require consent. The signed record and audit event retain
+the method. A decline closes that invitation and appears in Activity.
+Only staff decide a sale or loss. A rep can edit optional work at the
+bottom of Work Order. The crew printout and totals exclude those options.
 
 The line item header and price preview update as the rep enters hours,
 quantity or a custom amount. Hourly pricing uses the estimate rate when
@@ -188,9 +199,27 @@ they hesitate. Then check these paths on desktop and tablet.
     restore it and try resizing and reordering with the mouse and move
     menu. Reopen Work Order to verify the saved scope is unchanged.
 
+24. With a synthetic Run visit and a test mail catcher, save and reuse
+    Bedroom (12 × 12 × 8) and Hall (5 × 15 × 8). Use one coat at 160
+    square feet per hour, $178 per hour and $187 per 200 square feet
+    of paint. Verify $894 and $656, $1,550 on the link, and $1,822
+    after adding two $272-in-total doors. Check the customer PDF from
+    More, then remove the doors. Open Accept Estimate, add the doors,
+    expand Options Added, and close. The underlying total stays $1,550.
+25. Repeat and select Accept & Sign. Back keeps the choices. Inspect the
+    deposit, Estimate and Terms. Test Clear and switch between Draw and
+    Type. Confirm that blank, unsigned or unchecked submissions cannot
+    complete. In separate local tests sign by each method, check Activity,
+    the agreement and crew scope, then retry the spent link.
+26. On a different invitation use More or the mobile menu to try Decline
+    Estimate. Cancel and Escape should return focus without changing it.
+    Confirm in the test environment. Verify Activity, an unavailable
+    invitation, unchanged sales status and a working replacement link.
+    Do not sign or decline anything live.
+
 ### Evidence and open checks
 
-The desktop review includes 87 pairs of actual PaintScout v2 captures and
+The desktop review includes 93 pairs of actual PaintScout v2 captures and
 Chrome renders of Banana's Laravel test pages with recorded Livewire
 responses at 1440 × 1100 and 1152 × 880. The first comparison uses an archived PaintScout
 test draft and an editable Banana estimate. The second uses a synthetic
@@ -200,17 +229,21 @@ follow-ups off. The link was opened, the doors tried and removed and the
 staff status checked. The test estimate is Viewed. No one signed it.
 The review excludes the private email URL. No captures are in the repository.
 
-PaintScout listed rooms at $894 and $656. The draft initially totaled
-$1,550. Applying the template changed the displayed total to $1,459.24.
-The recipient saw $1,459.24 on first open, $1,822 after adding the doors,
-$1,550 after removing them and $1,459.24 after reload. Banana keeps
-the quoted base at $1,550 and shows $1,822 with the $272 doors. It keeps
-its existing whole-hour pricing and separates optional work from crew scope.
-PaintScout showed 4.5 hours of work and a separate options panel. Banana
-showed five hours. An isolated Banana signature for $1,822 added the
-doors to the work order and invalidated the invitation.
-PaintScout acceptance and a no-training trial with an experienced rep
-remain unverified.
+PaintScout showed $894 and $656 in the customer rows but $1,459.24
+at the top. Adding doors gave $1,822, removal gave $1,550, and reload
+brought back $1,459.24. The first-step dialog reproduced this as well.
+The saved 4.5 hours and $1,459.24 match corporate half-hour rounding
+and unrounded prices at ABQ's $178 rate. ABQ rounds to whole hours
+and rounds prices upward. The extra half hour adds $89 and rounding
+$359.04 and $299.20 adds $1.76. Another draft using the template
+showed $1,550 immediately. A template alone does not explain the change.
+
+Banana consistently uses the five-hour $1,550 base. The test delivery
+and signed agreement include the same price for the same selection.
+The approved live comparison stopped at the blank Draw and Type form.
+No PaintScout name, consent, signature or final submission was entered.
+The local review has 21 additional Banana-only screens. Live outcomes
+and unaided use by an experienced rep remain unverified.
 
 Chrome checks at 320, 390, 768 and 1280 px cover the workspace, room
 description reset, template picker, save dialog, options, Terms, work
@@ -234,7 +267,7 @@ rules. Remaining differences include the lead entry point, navigation,
 catalog and hourly-rate permissions, closet settings,
 the agreement wording, template safeguards, file limits, staff access and
 the sold-job requirement for billing. Exact parity and unaided use remain
-unverified. The latest review used a separate unsent test draft.
+unverified. The pricing review also used a separate unsent test draft.
 
 ### Line item pricing review
 
