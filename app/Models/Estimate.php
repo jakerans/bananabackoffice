@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\AgreementEmailOutcome;
 use App\Enums\EstimateType;
 use App\Enums\ProposalResult;
 use App\Support\Attachments\Attachable;
@@ -9,6 +10,7 @@ use App\Support\Money;
 use App\Support\Pricing\EstimateText;
 use App\Support\Sales\VisitContext;
 use Database\Factories\EstimateFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -56,6 +58,7 @@ use Illuminate\Support\Carbon;
  * @property-read Location $location
  * @property-read PriceBook|null $priceBook
  * @property-read Proposal|null $proposal
+ * @property-read EstimateEmail|null $latestDelivery
  */
 class Estimate extends Model implements Attachable
 {
@@ -239,6 +242,15 @@ class Estimate extends Model implements Attachable
     public function proposal(): HasOne
     {
         return $this->hasOne(Proposal::class)->whereNull('proposals.added_in_error_at')->latestOfMany();
+    }
+
+    /** @return HasOne<EstimateEmail, $this> */
+    public function latestDelivery(): HasOne
+    {
+        return $this->hasOne(EstimateEmail::class)->ofMany(
+            ['id' => 'max'],
+            fn (Builder $query) => $query->where('outcome', AgreementEmailOutcome::Sent),
+        );
     }
 
     /**

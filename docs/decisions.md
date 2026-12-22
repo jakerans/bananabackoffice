@@ -5365,6 +5365,30 @@ Jacob approved recording a confirmed decline in Activity and closing
 only that invitation. Record the event in the audit log. Staff retain
 the sales decision. A decline never marks the job lost.
 
+## PaintScout estimate navigation and mobile review (2026-12-22)
+
+Jacob requested the remaining estimate navigation, agreement and interaction
+comparisons. Sales now has an Estimates list for visible leads in the
+current location context. A rep may start with a type and template or
+an empty quote. Check the booked lead, appointment and permissions again
+before saving. Keep the existing lead entry point and visit context.
+Restore filters when returning from the editor or presentation. Search
+text stays in the staff session, scoped by staff member and location.
+
+The directory shows delivery activity for the current version. A staff
+proposal decision takes precedence. Keep Pending and the existing
+meaning of a declined invitation. The directory grants no new access
+and changes no sales result, delivery, archive or billing rules. The row
+menu reuses draft duplication, archiving and recoverable deletion for
+eligible single-option estimates. Confirmation rechecks visibility,
+authority and the version of the draft.
+
+On phones, Review separates option selection from the breakdown.
+Accept & Sign opens the blank agreement. Back retains trial choices
+and Close discards them. Tablet and desktop combine the first two steps.
+Keep the approved name, explicit consent, deposit and agreement evidence.
+The live comparison remains limited to the untouched signature form.
+
 ## Future decisions already constrained by the brief
 
 - New estimates have one base scope and any number of selectable extras.

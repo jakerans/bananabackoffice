@@ -135,6 +135,33 @@ class Shell
         return $routeName !== null && $item->ownsRoute($routeName);
     }
 
+    public function estimateDirectoryUrl(): ?string
+    {
+        $url = $this->shortcutUrl('sales.estimates');
+        $filters = $this->estimateDirectoryContext();
+        unset($filters['from']);
+
+        return $url && $filters ? route('estimates.index', $filters) : $url;
+    }
+
+    /** @return array<string, int|string> */
+    public function estimateDirectoryContext(): array
+    {
+        if ($this->request->query('from') !== 'estimates') {
+            return [];
+        }
+
+        $filters = array_filter($this->request->only([
+            'type', 'status', 'sort', 'direction', 'fromDate', 'toDate', 'estimator', 'minimum', 'maximum',
+        ]), static fn (mixed $value): bool => is_string($value) && $value !== '');
+
+        if ($this->request->integer('page') > 1) {
+            $filters['page'] = $this->request->integer('page');
+        }
+
+        return ['from' => 'estimates', ...$filters];
+    }
+
     /** @return list<array{label:string, url:string}> */
     public function pageParents(?NavigationItem $destination): array
     {

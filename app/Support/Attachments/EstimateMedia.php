@@ -43,9 +43,15 @@ final class EstimateMedia
     /** @return Builder<Attachment> */
     private static function query(EstimateOption $option): Builder
     {
+        return self::shown()->where('attachable_id', $option->estimate_id);
+    }
+
+    /** @return Builder<Attachment> */
+    private static function shown(): Builder
+    {
         return Attachment::query()->shown()
             ->where('attachable_type', (new Estimate)->getMorphClass())
-            ->where('attachable_id', $option->estimate_id)->orderBy('id');
+            ->orderBy('id');
     }
 
     /** @return Builder<Attachment> */
@@ -96,5 +102,23 @@ final class EstimateMedia
     public static function version(EstimateOption $option): array
     {
         return self::query($option)->pluck('kind', 'id')->all();
+    }
+
+    /**
+     * Read exactly the same ordered file IDs and audiences as version() for a
+     * page of estimates. File names, paths and contents stay out of the list.
+     *
+     * @param  array<int, int>  $estimateIds
+     * @return array<int, array<int, string>>
+     */
+    public static function versions(array $estimateIds): array
+    {
+        $files = self::shown()->whereIn('attachable_id', $estimateIds)->get(['id', 'attachable_id', 'kind']);
+        $versions = [];
+        foreach ($files as $file) {
+            $versions[$file->attachable_id][$file->id] = $file->kind;
+        }
+
+        return $versions;
     }
 }

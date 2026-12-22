@@ -119,6 +119,39 @@ test('a resumed handoff visibly identifies its job, restores the draft and offer
     checkRenderedPage($this->chrome, 'handoff', $html, ['job' => $job->id, 'home' => route('dashboard')]);
 });
 
+test('the estimate directory applies column choices and opens the booked lead picker', function () {
+    $location = Location::factory()->create();
+    $rep = User::factory()->withRoleAt(Role::SalesConsultant, $location)->create();
+    $manager = User::factory()->withRoleAt(Role::LocationManager, $location)->create();
+    $lead = bookableLead($location);
+    bookAppointment($lead, $rep, $manager);
+    $estimate = estimateFor($lead->fresh(), $rep);
+    $book = PriceBook::companyDefault();
+    EstimateTemplate::factory()->create([
+        'location_id' => $location->id, 'price_book_id' => $book->id, 'created_by' => $rep->id,
+        'name' => 'Bedrooms and hallway',
+    ]);
+
+    $index = $this->actingAs($rep)->get(route('estimates.index'))->assertOk()->getContent();
+    $openNewEstimate = renderedUpdate($this, $index, 'pages::leads.estimates', 'openNewEstimate');
+    $interior = $this->postJson(route('default-livewire.update'), [
+        'components' => [[
+            'snapshot' => $openNewEstimate['components'][0]['snapshot'],
+            'updates' => ['estimateType' => EstimateType::ResidentialInterior->value],
+            'calls' => [],
+        ]],
+    ], ['X-Livewire' => 'true'])->assertOk()->json();
+    $start = sendLivewireAction(json_decode($interior['components'][0]['snapshot'], true), 'start')->assertOk()->json();
+
+    $reviewDraft = renderedUpdate($this, $index, 'pages::leads.estimates', 'reviewDraft', [$estimate->id, 'delete']);
+    checkRenderedPage($this->chrome, 'directory', $index, compact('openNewEstimate', 'interior', 'start', 'reviewDraft'));
+
+    $this->flushHeaders();
+    $context = [$lead, $estimate, 'appointment' => $lead->appointments()->sole()->id, 'from' => 'estimates', 'status' => 'draft', 'page' => 2];
+    $this->get(route('leads.estimate', $context))->assertOk()->assertSee(route('leads.estimate.present', $context));
+    $this->get(route('leads.estimate.present', $context))->assertOk()->assertSee(route('leads.estimate', $context));
+});
+
 test('the estimating workspace opens the optional item chooser and a homeowner can add work on a tablet', function () {
     $this->travelTo('2026-10-07 14:00:00');
     $location = Location::factory()->create(['name' => 'ABQ']);

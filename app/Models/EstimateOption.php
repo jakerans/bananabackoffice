@@ -59,6 +59,12 @@ class EstimateOption extends Model
     /** Fingerprint the actual work and price, including edits within the same second. */
     public function scopeVersion(): string
     {
+        return $this->scopeVersionWithMedia(EstimateMedia::version($this));
+    }
+
+    /** @param array<int, string> $media */
+    public function scopeVersionWithMedia(array $media): string
+    {
         $this->loadMissing(['estimate.discounts', 'estimate.location']);
 
         return hash('sha256', json_encode([
@@ -66,7 +72,7 @@ class EstimateOption extends Model
             $this->estimate->only(['hourly_rate_cents', 'tax_percent', 'tax_name', 'deposit_percent', 'deposit_flat_cents', 'homeowner_presentation']),
             $this->estimate->location->deposit_percent,
             $this->estimate->discounts->map->getAttributes(),
-            EstimateMedia::version($this),
+            $media,
             array_map(function (Model $row): array {
                 $attributes = $row->getAttributes();
                 // Keep existing emailed versions stable for newly introduced defaults.

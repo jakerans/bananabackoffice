@@ -131,6 +131,7 @@ test('the five centers use the approved target labels and order', function () {
     expect(collect($navigation->center('sales')?->children)->pluck('id')->all())->toBe([
         'sales.performance',
         'sales.workspace',
+        'sales.estimates',
         'sales.calendar',
         'sales.commissions',
         'sales.leaderboard',

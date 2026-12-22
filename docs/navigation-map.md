@@ -136,6 +136,7 @@ explicitly maps it to an existing working route.
 | Sales → Performance | Keep `sales.performance` and `/sales/performance-board`. | **Built (slice 7 step 7d, 2026-10-13).** Live; `sales.access`. The first Sales figures for a chosen month at one Location: a person's own, or for a manager everyone's or any one salesperson's at their Locations. |
 | *(no menu item)* A Project | `/projects/{project}`, route name `projects.show`. | **Built (slice 8 step 8a, 2026-10-13).** `projects.view` at the Project's own Location. Reached from the Lead's Proposals card, the customer page and the customer's Activity. The plan gives Projects no page in any menu (6.2); step 8b lists them in Production → Workspace. |
 | Sales → Workspace | Add `sales.workspace`, with `shared.leads` at `/leads` as its live interim child/landing destination. | Existing Sales and Lead permissions; no selling workflow is added. |
+| Sales → Estimates | `sales.estimates` opens `estimates.index` at `/estimates`. | Live. Requires Sales access and existing lead visibility. New Estimate requires one location and an eligible booked visit. |
 | Sales → Calendar | `sales.calendar`; route name `sales.calendar`; `/sales/calendar`. | **Built (slice 6, steps 6a and 6b, 2026-10-10).** Live; `sales.access`. A plain list of upcoming appointments: a person's own, or every one at the Locations where they hold `appointments.manage`. Under it, "To rebook": Leads whose appointment was cancelled and that still wait for a new one, with the days left, under the same rule. Since step 6c a third list: Leads released to the Contact Center that can still be taken back. Since slice 7 step 7a, at the top: "To close out", appointments whose time has come and that nobody has marked run or no-show. Since decision 126 a salesperson with one that is over and unanswered also sees a bar under the header on every page, linking to the oldest. Since step 7c that link, and one on each "To close out" row, open the after-action report: `/leads/{lead}/appointments/{appointment}/report`, route name `leads.report`, a page of the Lead and not a menu item. |
 | Sales → Commissions | Keep `sales.commissions`; no route. | Coming soon; `sales.access`. |
 | Sales → Leaderboard | `sales.leaderboard`; route name `sales.leaderboard`; `/sales/leaderboard`. | **Built (slice 23, step 23c).** Live; `sales.access`. Company-wide sold revenue by salesperson, month, quarter and year to date, with champions and winners. |
@@ -429,7 +430,7 @@ State at the end of Checkpoint A. `CS` = Coming soon. Each center's address
 | `sales.performance` | Performance Board | CS, primary |
 | `shared.leads` | Leads | Live (step B3). The shared Leads page; see "Shared". |
 | `sales.appointments` | Appointments | CS |
-| `sales.estimates` | Estimates | CS |
+| `sales.estimates` | Estimates | Live. Search visible estimates and open the editor. |
 | `sales.proposals` | Proposals | CS |
 | `sales.relationships` | Relationships | CS |
 | `sales.commissions` | Commissions | CS |

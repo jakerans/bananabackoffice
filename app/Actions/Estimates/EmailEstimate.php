@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Support\Attachments\EstimateMedia;
 use App\Support\Pricing\EstimatePricing;
 use App\Support\Pricing\EstimateText;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Mail\Mailables\Address;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -36,10 +37,42 @@ class EmailEstimate
 
     public static function version(Estimate $estimate, EstimateOption $option): string
     {
+        return self::fingerprint($estimate, $option->scopeVersion(), AgreementWording::current()?->id);
+    }
+
+    /**
+     * For the directory only. Delivery, guest access and signing continue to
+     * read the current wording and files afresh through version().
+     *
+     * @param  Collection<int, Estimate>  $estimates
+     * @return array<int, string>
+     */
+    public static function directoryVersions(Collection $estimates): array
+    {
+        $delivered = $estimates->filter(fn (Estimate $estimate) => ! $estimate->proposal
+            && $estimate->latestDelivery && $estimate->options->count() === 1);
+        if ($delivered->isEmpty()) {
+            return [];
+        }
+
+        $delivered->loadMissing(['discounts', 'options.areas.surfaces', 'options.lineItems']);
+        $media = EstimateMedia::versions($delivered->modelKeys());
+        $wording = AgreementWording::current()?->id;
+        $versions = [];
+        foreach ($delivered as $estimate) {
+            $option = $estimate->options->sole()->setRelation('estimate', $estimate);
+            $versions[$estimate->id] = self::fingerprint($estimate, $option->scopeVersionWithMedia($media[$estimate->id] ?? []), $wording);
+        }
+
+        return $versions;
+    }
+
+    private static function fingerprint(Estimate $estimate, string $scope, ?int $wording): string
+    {
         return hash('sha256', json_encode([
-            $estimate->only(['lead_id', 'appointment_id', 'location_id', 'estimate_type']), $option->scopeVersion(), $estimate->lead->inquiry_email, $estimate->lead->displayName(),
+            $estimate->only(['lead_id', 'appointment_id', 'location_id', 'estimate_type']), $scope, $estimate->lead->inquiry_email, $estimate->lead->displayName(),
             $estimate->proposal->property->address ?? $estimate->lead->property?->address,
-            self::company($estimate), AgreementWording::current()?->id,
+            self::company($estimate), $wording,
             ...(($estimate->draft_revision ?? 0) > 0 ? [$estimate->draft_revision] : []),
         ], JSON_THROW_ON_ERROR));
     }

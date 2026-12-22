@@ -200,8 +200,9 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
 
     public function reviewAgreement(): void
     {
-        abort_unless(! $this->accepted && $this->reviewSelection === null && $this->canSign, 403);
+        abort_unless(! $this->accepted && ! $this->confirmingDecline && $this->reviewSelection === null && $this->canSign, 403);
         $this->resetValidation();
+        $this->reset('signerName', 'agreed');
         $this->reviewSelection = $this->selected;
         $this->signing = $this->rows['optional'] === [] && $this->rows['added'] === [];
         Flux::modal('accept-estimate')->show();
@@ -217,8 +218,8 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
     public function continueToSignature(): void
     {
         abort_unless(! $this->signing && $this->canAccept, 403);
+        $this->reset('signerName', 'agreed');
         $this->signing = true;
-        $this->js('$nextTick(() => $refs.cancelSignature?.focus())');
     }
 
     public function backToOptions(): void
@@ -226,7 +227,6 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
         abort_unless($this->signing && $this->reviewSelection !== null, 403);
         $this->resetValidation();
         $this->reset('signing', 'signerName', 'agreed');
-        $this->js('$nextTick(() => $refs.cancelReview?.focus())');
     }
 
     public function backToEstimate(): void
@@ -285,12 +285,13 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
         @include('partials.estimate-preview', ['entry' => $this->entry, 'delivery' => $this->delivery, 'composerPreview' => true])
 
         <flux:modal name="accept-estimate" :closable="false" :dismissible="false" class="quote-dialog quote-agreement quote-accept wrap-anywhere"
-            aria-label="{{ __('Accept your estimate') }}" wire:cancel="backToEstimate">
+            aria-label="{{ __('Accept your estimate') }}" wire:cancel="backToEstimate"
+            x-data="{ expanded: false, breakdown: false }" x-on:close="expanded = breakdown = false">
             @if ($signing)
-                <div wire:key="review">
+                <div wire:key="review" class="accept-signature">
                     <header class="flex min-h-14 items-center justify-between gap-3 border-b border-(--quote-border) ps-4 pe-3">
                         <h2 class="text-lg font-medium">{{ __('Accept Estimate') }}</h2>
-                        <button type="button" wire:click="backToEstimate" wire:loading.attr="disabled" x-ref="cancelSignature" autofocus
+                        <button type="button" wire:click="backToEstimate" wire:loading.attr="disabled" x-init="$nextTick(() => $el.focus())" autofocus
                                 aria-label="{{ __('Close') }}" class="grid size-8 place-items-center rounded text-slate-600 hover:bg-slate-100" data-test="cancel-accept">
                             <flux:icon.x-mark class="size-5" />
                         </button>

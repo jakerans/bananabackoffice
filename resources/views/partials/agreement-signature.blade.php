@@ -1,15 +1,20 @@
+@use('App\Actions\Agreements\SignAgreement')
+@use('App\Models\Agreement')
+
 <section
     id="sign-to-accept"
     @class([
         'flex scroll-mt-6 flex-col',
-        'gap-3 p-4 pb-0' => $online ?? false,
+        'gap-2 p-4 pb-0' => $online ?? false,
         'gap-5 rounded-2xl border border-zinc-200 bg-card p-6 sm:p-8' => ! ($online ?? false),
     ])
     data-test="signing"
     x-data="{
         typed: false,
         lines: [],
-        drawing: false,
+        pointer: null,
+        points: 0,
+        submitting: false,
         watcher: null,
         init() {
             this.size();
@@ -19,9 +24,53 @@
         destroy() {
             this.watcher?.disconnect();
         },
+        chooseMethod(type) {
+            if (this.typed !== type) {
+                this.typed = type;
+                this.$wire.agreed = false;
+            }
+            if (type) this.$nextTick(() => this.$refs.typedName.focus());
+        },
+        clearSignature() {
+            this.$wire.agreed = false;
+            if (this.typed) {
+                this.$wire.signerName = '';
+                this.$refs.typedName.focus();
+            } else {
+                this.clear();
+                this.$refs.drawButton.focus();
+            }
+        },
+        get ready() {
+            const name = this.$wire.signerName.trim();
+            if (this.submitting || !this.$wire.agreed || !name) return false;
+            return this.typed ? /\p{L}/u.test(name) : this.pointer === null
+                && this.points >= {{ SignAgreement::FEWEST_POINTS }}
+                && this.points <= {{ SignAgreement::MOST_POINTS }}
+                && this.lines.length <= {{ SignAgreement::MOST_LINES }};
+        },
+        async accept() {
+            if (!this.ready) return;
+            this.submitting = true;
+            try {
+                if (this.typed) {
+                    await this.$wire.signTyped();
+                } else {
+                    const pad = this.$refs.pad;
+                    const ratio = (pad.width / pad.height) / ({{ Agreement::SIGNATURE_WIDTH }} / {{ Agreement::SIGNATURE_HEIGHT }});
+                    const x = Math.min(1, ratio), y = Math.min(1, 1 / ratio);
+                    const signature = this.lines.map(line => line.map(([a, b]) => [
+                        (a - 0.5) * x + 0.5, (b - 0.5) * y + 0.5,
+                    ]));
+                    await this.$wire.sign(signature);
+                }
+            } finally {
+                this.submitting = false;
+            }
+        },
         size() {
             const pad = this.$refs.pad;
-            if (! pad) return;
+            if (!pad || !pad.clientWidth || !pad.clientHeight) return;
             const box = pad.getBoundingClientRect();
             const ratio = window.devicePixelRatio || 1;
             pad.width = Math.round(box.width * ratio);
@@ -35,21 +84,25 @@
             return [clamp((event.clientX - box.left) / box.width), clamp((event.clientY - box.top) / box.height)];
         },
         start(event) {
+            if (event.button !== 0 || this.pointer !== null || this.submitting) return;
             this.$refs.pad.setPointerCapture(event.pointerId);
-            this.drawing = true;
+            this.pointer = event.pointerId;
             this.lines.push([this.at(event)]);
+            this.points++;
             this.draw();
         },
         move(event) {
-            if (! this.drawing) return;
+            if (event.pointerId !== this.pointer) return;
             this.lines[this.lines.length - 1].push(this.at(event));
+            this.points++;
             this.draw();
         },
-        stop() {
-            this.drawing = false;
+        stop(event) {
+            if (event.pointerId === this.pointer) this.pointer = null;
         },
         clear() {
-            this.stop();
+            this.pointer = null;
+            this.points = 0;
             this.lines = [];
             this.draw();
         },
@@ -74,31 +127,21 @@
 >
     @unless ($online ?? false)
         <flux:heading size="lg" level="2">{{ __('Sign to accept') }}</flux:heading>
+        <flux:input wire:model="signerName" :label="__('Your full name')" autocomplete="off" class="max-w-md" data-test="signer-name" />
+        <flux:checkbox wire:model="agreed" :label="__('I have read and agree to the :title, and accept this option at this price.', ['title' => $this->wording->title])" data-test="signer-agrees" />
     @endunless
 
-    @if ($online ?? false)
-        <div x-show="!typed">
-            <input type="text" wire:model="signerName" maxlength="200" autocomplete="name" aria-label="{{ __('Your full name') }}"
-                   placeholder="{{ __('Your full name') }}" class="min-h-10 w-full rounded-md border border-(--quote-border) px-3 text-base" data-test="signer-name">
-        </div>
-        <flux:error name="signerName" />
-    @else
-        <flux:input wire:model="signerName" :label="__('Your full name')" autocomplete="off" class="max-w-md" data-test="signer-name" />
-    @endif
-
-    <flux:checkbox wire:model="agreed" :label="__('I have read and agree to the :title, and accept this option at this price.', ['title' => $this->wording->title])" data-test="signer-agrees" />
-
-    <div @class(['flex flex-col gap-2', 'order-first' => $online ?? false])>
+    <div class="flex flex-col gap-2">
         @if ($online ?? false)
             <div role="group" aria-label="{{ __('Signature method') }}" class="flex self-start rounded-lg bg-(--quote-pale) p-0.5 text-[13px]">
                 @foreach (['draw' => 'Draw', 'type' => 'Type'] as $method => $label)
-                    <button type="button" data-test="method-{{ $method }}"
+                    <button type="button" data-test="method-{{ $method }}" x-ref="{{ $method }}Button" wire:key="signature-{{ $method }}"
                             class="min-h-7 min-w-[72px] rounded-md px-3 text-slate-500 aria-pressed:bg-white aria-pressed:text-(--quote-ink) aria-pressed:shadow-sm"
                             x-bind:aria-pressed="{{ $method === 'type' ? 'typed' : '!typed' }}"
-                            x-on:click="typed = @js($method === 'type'); if (typed) $nextTick(() => $refs.typedName.focus())">{{ __($label) }}</button>
+                            x-on:click="chooseMethod(@js($method === 'type'))">{{ __($label) }}</button>
                 @endforeach
             </div>
-            <div x-cloak x-show="typed">
+            <div x-cloak x-bind:hidden="!typed">
                 <input type="text" x-ref="typedName" wire:model="signerName" maxlength="200" autocomplete="name"
                     aria-label="{{ __('Type your full name to sign') }}" placeholder="{{ __('Type your full name to sign') }}"
                     class="h-[168px] w-full rounded-lg border border-(--quote-border) px-4 font-serif text-2xl italic sm:text-3xl" data-test="typed-name">
@@ -108,16 +151,17 @@
                 <flux:label>{{ __('Sign here') }}</flux:label>
                 <flux:button size="sm" variant="ghost" x-on:click="clear()" data-test="clear-signature">{{ __('Clear') }}</flux:button>
             </div>
-        @endunless
+        @endif
         <div class="relative" x-show="!typed">
             <canvas
                 x-ref="pad"
                 x-on:pointerdown.prevent="start($event)"
                 x-on:pointermove.prevent="move($event)"
-                x-on:pointerup="stop()"
-                x-on:pointercancel="stop()"
+                x-on:pointerup="stop($event)"
+                x-on:pointercancel="stop($event)"
+                x-on:lostpointercapture="stop($event)"
                 class="block w-full touch-none rounded-xl border-2 border-dashed border-zinc-300 bg-white text-ink"
-                style="aspect-ratio: {{ \App\Models\Agreement::SIGNATURE_WIDTH }} / {{ \App\Models\Agreement::SIGNATURE_HEIGHT }}"
+                style="aspect-ratio: {{ Agreement::SIGNATURE_WIDTH }} / {{ Agreement::SIGNATURE_HEIGHT }}"
                 role="img"
                 aria-label="{{ __('Signature box: sign with a finger or a stylus') }}"
                 data-test="signature-pad"
@@ -128,7 +172,10 @@
         </div>
         @if ($online ?? false)
             <button type="button" class="min-h-8 self-start rounded px-2 text-[13px] text-slate-600 hover:bg-slate-50 disabled:opacity-50"
-                    x-on:click="typed ? $wire.signerName = '' : clear()" x-bind:disabled="typed ? !$wire.signerName : !lines.length" data-test="clear-signature">{{ __('Clear signature') }}</button>
+                    x-on:click="clearSignature()" x-bind:disabled="typed ? !$wire.signerName : !lines.length" data-test="clear-signature">{{ __('Clear signature') }}</button>
+            <p role="alert" x-cloak x-show="!typed && (points > {{ SignAgreement::MOST_POINTS }} || lines.length > {{ SignAgreement::MOST_LINES }})" class="text-sm text-red-700">
+                {{ __('Clear the signature and draw a shorter one.') }}
+            </p>
             <details class="rounded-lg border border-slate-200 bg-(--quote-backdrop) px-4 py-3" data-test="accept-details">
                 <summary class="cursor-pointer">{{ \App\Support\Agreements\AgreementDetails::depositLine($this->details) }}
                     <span class="font-medium text-(--quote-blue)">{{ __('Estimate and Terms') }}</span>
@@ -138,6 +185,15 @@
             </details>
         @endif
     </div>
+
+    @if ($online ?? false)
+        <div x-show="!typed">
+            <input type="text" wire:model="signerName" maxlength="200" autocomplete="name" aria-label="{{ __('Your full name') }}"
+                   placeholder="{{ __('Your full name') }}" class="min-h-10 w-full rounded-md border border-(--quote-border) px-3 text-base" data-test="signer-name">
+        </div>
+        <flux:error name="signerName" />
+        <flux:checkbox wire:model="agreed" :label="__('I have read and agree to the :title, and accept this option at this price.', ['title' => $this->wording->title])" data-test="signer-agrees" />
+    @endif
 
     {{-- The name and the tick show their own; everything else signing refused is listed here. --}}
     @php($refusals = collect($errors->getMessages())->except(['signerName', 'agreed'])->flatten())
@@ -152,15 +208,14 @@
     @endif
 
     @if ($online ?? false)
-        <footer class="-mx-4 mt-1 flex flex-wrap items-center justify-end gap-3 border-t border-(--quote-border) p-3">
+        <footer class="-mx-4 mt-2 flex flex-wrap items-center justify-end gap-3 border-t border-(--quote-border) p-3">
             <button type="button" class="me-auto min-h-9 rounded px-2 text-slate-600 hover:bg-slate-50"
                     wire:click="{{ $this->rows['optional'] || $this->rows['added'] ? 'backToOptions' : 'backToEstimate' }}" wire:loading.attr="disabled" data-test="back-accept">
                 {{ __('Back') }}
             </button>
             <span class="text-slate-500">{{ __('Total') }} <strong class="font-medium text-(--quote-ink)" data-test="signature-price">{{ \App\Support\Money::format($this->details['total_cents'], showCents: true) }}</strong></span>
             <button type="button" class="min-h-9 rounded-md px-3 font-medium" disabled data-test="sign-agreement"
-                    x-bind:disabled="!$wire.agreed || !$wire.signerName.trim() || (!typed && (!lines.length || drawing))"
-                    x-on:click="typed ? $wire.signTyped() : $wire.sign(JSON.parse(JSON.stringify(lines)))" wire:loading.attr="disabled">
+                    x-bind:disabled="!ready" x-on:click="accept()">
                 {{ __('Accept Estimate') }}
             </button>
         </footer>

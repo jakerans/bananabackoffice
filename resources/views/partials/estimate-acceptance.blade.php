@@ -6,13 +6,14 @@
     $options = collect([...$choices['optional'], ...$choices['added']])->keyBy('key');
 @endphp
 
-<div wire:key="review-options" class="accept-options relative grid md:grid-cols-[7fr_5fr]" data-test="review-options">
-    <button type="button" class="absolute end-3 top-3 grid size-8 place-items-center rounded text-slate-500 hover:bg-slate-100"
-            wire:click="backToEstimate" wire:loading.attr="disabled" x-ref="cancelReview" autofocus aria-label="{{ __('Close') }}" data-test="cancel-review">
+<div wire:key="review-options" class="accept-options relative grid lg:grid-cols-[7fr_5fr] lg:grid-rows-[auto_1fr]" data-test="review-options"
+     x-bind:class="{ 'show-breakdown': breakdown }">
+    <button type="button" x-ref="reviewClose" class="absolute end-3 top-3 z-10 grid size-8 place-items-center rounded bg-white text-slate-500 hover:bg-slate-100"
+            wire:click="backToEstimate" wire:loading.attr="disabled" x-init="$nextTick(() => $el.focus())" autofocus aria-label="{{ __('Close') }}" data-test="cancel-review">
         <flux:icon.x-mark class="size-4" />
     </button>
 
-    <section class="min-w-0 px-6 pt-4 pb-6">
+    <section class="accept-selection min-w-0 px-4 pt-4 pb-5 sm:px-6 lg:row-span-2 lg:pb-6">
         <h2 class="pe-6 text-lg font-medium">{{ __('Want to add anything else?') }}</h2>
         <p class="mt-1 text-slate-500">{{ __('Select from any of the options below.') }}</p>
         <ul class="mt-4 grid gap-3">
@@ -48,12 +49,12 @@
         </ul>
     </section>
 
-    <section class="min-w-0 border-(--quote-border) px-4 pt-4 pb-6 max-md:border-t md:border-s">
-        <h2 class="ms-2 mb-4 text-xl font-semibold">{{ __('Breakdown') }}</h2>
-        <div class="mx-4 grid gap-3.5">
+    <section class="accept-breakdown min-w-0 border-(--quote-border) px-4 pt-4 sm:max-lg:border-t sm:max-lg:pb-5 lg:border-s">
+        <h2 class="mb-4 text-xl font-semibold sm:ms-2">{{ __('Breakdown') }}</h2>
+        <div class="grid gap-3.5 sm:mx-4">
             <p class="flex justify-between gap-3">{{ __('Subtotal') }} <span>{{ Money::format($price->subtotalCents - $added, showCents: true) }}</span></p>
             @if ($choices['added'] !== [])
-                <div x-data="{ expanded: false }" wire:key="added-breakdown">
+                <div wire:key="added-breakdown">
                     <div class="flex justify-between gap-3">
                         <button type="button" x-on:click="expanded = !expanded" x-bind:aria-expanded="expanded" data-test="review-breakdown"
                                 class="group inline-flex items-center gap-1 text-slate-500 hover:underline">
@@ -61,9 +62,9 @@
                         </button>
                         <span>+{{ Money::format($added, showCents: true) }}</span>
                     </div>
-                    <ul x-cloak x-show="expanded" class="mt-3 grid gap-2 border-s border-slate-200 ps-3.5" data-test="review-added">
+                    <ul x-cloak x-show="expanded" class="mt-3 grid gap-2 border-s border-slate-200 py-1 ps-3.5" data-test="review-added">
                         @foreach ($choices['added'] as $row)
-                            <li class="flex justify-between gap-3"><span class="text-slate-500">{{ $row['title'] }}</span> +{{ Money::format($row['cents'], showCents: true) }}</li>
+                            <li wire:key="review-added-{{ $row['key'] }}" class="flex justify-between gap-3"><span class="text-slate-500">{{ $row['title'] }}</span> +{{ Money::format($row['cents'], showCents: true) }}</li>
                         @endforeach
                     </ul>
                 </div>
@@ -77,16 +78,30 @@
                 <p class="flex justify-between gap-3">{{ __('Tax') }} <span>{{ Money::format($price->taxCents, showCents: true) }}</span></p>
             @endif
         </div>
-        <p class="mt-5 mb-4 flex min-h-[52px] items-center justify-between gap-3 rounded-xl bg-(--quote-pale) px-4 text-[13px] font-medium" role="status" aria-atomic="true">
-            {{ __('Total') }} <span class="text-lg font-semibold" data-test="review-total">{{ Money::format($price->totalCents, showCents: true) }}</span>
-        </p>
-        @if ($this->canAccept)
-            <button type="button" wire:click="continueToSignature" wire:loading.attr="disabled" data-test="accept-sign"
-                    class="min-h-10 w-full rounded-xl border border-amber-400 bg-[#ffdc00] font-medium text-black hover:bg-yellow-300 disabled:opacity-60">
-                {{ __('Accept & Sign') }}
-            </button>
-        @else
-            <p role="alert">{{ __('Please contact your estimator to confirm the final price.') }}</p>
-        @endif
     </section>
+    <footer class="accept-actions min-w-0 border-(--quote-border) sm:max-lg:flex sm:max-lg:items-center sm:max-lg:justify-between sm:max-lg:gap-4 sm:max-lg:border-t sm:max-lg:px-4 sm:max-lg:py-3 lg:border-s lg:px-4 lg:pt-5 lg:pb-6">
+        <p class="accept-total flex sm:max-lg:flex-col sm:max-lg:text-xs sm:max-lg:text-slate-500 lg:mb-4 lg:min-h-[52px] lg:items-center lg:justify-between lg:gap-3 lg:rounded-xl lg:bg-(--quote-pale) lg:px-4 lg:text-[13px] lg:font-medium" role="status" aria-atomic="true">
+            {{ __('Total') }} <span class="text-lg font-semibold text-(--quote-ink) sm:max-lg:leading-6" data-test="review-total">{{ Money::format($price->totalCents, showCents: true) }}</span>
+        </p>
+        <div class="accept-buttons">
+            <button type="button" data-test="phone-review" wire:loading.attr="disabled"
+                    x-on:click="breakdown = true; $nextTick(() => $refs.reviewClose.focus())"
+                    class="ms-auto inline-flex min-h-11 items-center gap-2 rounded-xl border border-amber-400 bg-[#ffdc00] px-5 font-medium text-black hover:bg-yellow-300 disabled:opacity-60 sm:hidden">
+                {{ __('Review') }} <flux:icon.chevron-right variant="micro" />
+            </button>
+            <button type="button" data-test="phone-back" aria-label="{{ __('Back') }}"
+                    x-on:click="breakdown = false; $nextTick(() => $refs.reviewClose.focus())"
+                    class="grid size-11 shrink-0 place-items-center rounded-xl border border-(--quote-border) hover:bg-slate-50 sm:hidden">
+                <flux:icon.chevron-left variant="mini" />
+            </button>
+            @if ($this->canAccept)
+                <button type="button" wire:click="continueToSignature" x-on:click="breakdown = true" wire:loading.attr="disabled" data-test="accept-sign"
+                        class="min-h-11 rounded-xl border border-amber-400 bg-[#ffdc00] px-5 font-medium text-black hover:bg-yellow-300 disabled:opacity-60 lg:min-h-10 lg:w-full">
+                    {{ __('Accept & Sign') }}
+                </button>
+            @else
+                <p role="alert">{{ __('Please contact your estimator to confirm the final price.') }}</p>
+            @endif
+        </div>
+    </footer>
 </div>

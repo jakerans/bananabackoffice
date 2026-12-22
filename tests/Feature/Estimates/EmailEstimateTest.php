@@ -203,13 +203,17 @@ test('an emailed estimate records a typed signature only after review and explic
     $review = sendLivewireAction($snapshot, 'reviewAgreement')->assertOk();
     $reviewing = json_decode($review->json('components.0.snapshot'), true);
     sendLivewireAction($reviewing, 'signTyped')->assertForbidden();
-    $confirm = sendLivewireAction($reviewing, 'continueToSignature')->assertOk();
+    $confirm = sendLivewireAction($reviewing, 'continueToSignature', [], ['signerName' => 'Prior name', 'agreed' => true])->assertOk();
     $signing = json_decode($confirm->json('components.0.snapshot'), true);
+    expect($signing['data']['signerName'])->toBe('')->and($signing['data']['agreed'])->toBeFalse();
     $name = ['signerName' => 'Test Homeowner'];
     $missing = sendLivewireAction($signing, 'signTyped', [], $name)->assertOk();
     expect($missing->json('components.0.effects.html'))->toContain('read and agree');
     $blank = sendLivewireAction($signing, 'signTyped', [], ['signerName' => '  ', 'agreed' => true])->assertOk();
     expect($blank->json('components.0.effects.html'))->toContain('full name')
+        ->and(Agreement::count())->toBe(0);
+    $numeric = sendLivewireAction($signing, 'signTyped', [], ['signerName' => '123', 'agreed' => true])->assertOk();
+    expect($numeric->json('components.0.effects.html'))->toContain('Type your full name to sign this estimate.')
         ->and(Agreement::count())->toBe(0);
 
     $accepted = sendLivewireAction($signing, 'signTyped', [], $name + ['agreed' => true])->assertOk();

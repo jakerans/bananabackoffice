@@ -36,17 +36,25 @@
             <flux:modal.trigger name="preview-navigation">
                 <button type="button" aria-label="{{ __('Estimate navigation') }}" class="-ms-2 grid size-9 shrink-0 place-items-center rounded text-slate-600 hover:bg-slate-100" data-test="preview-menu">
                     <flux:icon.bars-3 class="size-5" />
+                    @if ($customerView)
+                        <span class="sm:hidden">{{ __('Menu') }}</span>
+                    @endif
                 </button>
             </flux:modal.trigger>
             <img class="hidden h-8 w-16 object-contain min-[390px]:block" src="{{ asset('images/banana-painting-horizontal.png') }}" alt="{{ __('Banana Painting') }}">
             <div class="ms-auto text-end text-xs text-slate-600" role="status" aria-atomic="true">
-                {{ __('Total') }}
+                @if ($customerView)<span class="sm:hidden">{{ __('Estimate') }}</span> @endif{{ __('Total') }}
                 <span class="block text-base font-medium text-(--quote-ink) tabular-nums lg:text-xl" data-test="preview-total">{{ Money::format($priced->totalCents, showCents: true) }}</span>
             </div>
             @if (($customerView || ! $composerPreview) && $editable && $this->canSign && $priced->totalCents > 0)
                 <button type="button" class="inline-flex min-h-10 items-center justify-center gap-2 rounded bg-[#ffdc00] px-2 py-2 text-sm font-semibold text-black hover:bg-yellow-300 disabled:opacity-60 sm:px-4 lg:min-h-[42px] lg:text-base"
                         wire:click="{{ $customerView ? 'reviewAgreement' : 'saveSelection(true)' }}" wire:loading.attr="disabled" data-test="accept-{{ $option->id }}">
-                    <flux:icon.check variant="micro" class="hidden sm:block" /> {{ __('Accept Estimate') }}
+                    <flux:icon.check variant="micro" class="hidden sm:block" />
+                    @if ($customerView)
+                        <span class="sm:hidden">{{ __('Accept') }}</span><span class="hidden sm:inline">{{ __('Accept Estimate') }}</span>
+                    @else
+                        {{ __('Accept Estimate') }}
+                    @endif
                 </button>
             @endif
             @if ($customerView)
@@ -75,22 +83,35 @@
 
     <flux:modal name="preview-navigation" flyout position="left" :closable="false" class="quote-navigation w-[280px] min-w-0! max-w-[90vw] p-3!" aria-label="{{ __('Estimate navigation') }}">
         <nav data-test="preview-navigation" aria-label="{{ __('Estimate navigation') }}">
+            @if ($customerView)
+                <button type="button" aria-label="{{ __('Close menu') }}" class="absolute end-3 top-3 grid size-10 place-items-center rounded-md text-slate-600 hover:bg-slate-100"
+                        x-on:click="$flux.modal('preview-navigation').close()">
+                    <flux:icon.x-mark class="size-5" />
+                </button>
+            @endif
             <a x-on:click.prevent="$flux.modal('preview-navigation').close(); navigateTo($el.hash)" href="#estimate" x-bind:aria-current="terms ? null : 'location'" class="block rounded-md px-4 py-2.5 text-base text-slate-600 hover:bg-slate-100 aria-[current=location]:font-semibold aria-[current=location]:text-slate-800">{{ __('Estimate') }}</a>
             @if ($this->wording)
                 <a x-on:click.prevent="$flux.modal('preview-navigation').close(); navigateTo($el.hash)" href="#estimate-terms" x-bind:aria-current="terms ? 'location' : null" class="block rounded-md px-4 py-2.5 text-base text-slate-600 hover:bg-slate-100 aria-[current=location]:font-semibold aria-[current=location]:text-slate-800">{{ __('Terms') }}</a>
             @endif
             @if ($customerView)
-                <flux:separator class="my-2" />
-                <button type="button" class="flex w-full items-center gap-2 rounded-md px-4 py-2.5 text-slate-600 hover:bg-slate-100" x-on:click="$flux.modal('preview-navigation').close(); $nextTick(() => window.print())" data-test="guest-print-mobile">
-                    <flux:icon.printer class="size-5" /> {{ __('Print Estimate') }}
-                </button>
-                <button type="button" class="flex w-full items-center gap-2 rounded-md px-4 py-2.5 text-slate-600 hover:bg-slate-100" x-on:click="$flux.modal('preview-navigation').close()" wire:click="downloadEstimate" wire:loading.attr="disabled" data-test="guest-download-mobile">
-                    <flux:icon.document-arrow-down class="size-5" /> {{ __('Download Estimate') }}
-                </button>
-                <flux:separator class="my-2" />
-                <button type="button" class="flex w-full items-center gap-2 rounded-md px-4 py-2.5 text-red-600 hover:bg-red-50" wire:click="requestDecline" wire:loading.attr="disabled" x-ref="mobileDecline" data-test="guest-decline-mobile">
-                    <flux:icon.x-circle class="size-5" /> {{ __('Decline Estimate') }}
-                </button>
+                <div class="relative mt-3 ms-2" x-data="{ actions: false }" x-on:click.outside="actions = false"
+                     x-on:keydown.escape="if (actions) { $event.stopPropagation(); $event.preventDefault(); actions = false; $refs.mobileMore.focus() }">
+                    <button type="button" x-ref="mobileMore" x-on:click="actions = !actions" x-bind:aria-expanded="actions" aria-controls="recipient-actions"
+                            data-test="guest-more-mobile" class="flex items-center gap-1 rounded-md px-2 py-1.5 text-sm text-slate-600 hover:bg-slate-100 aria-expanded:bg-slate-100">
+                        {{ __('More') }} <flux:icon.chevron-down variant="micro" x-bind:class="actions && 'rotate-180'" />
+                    </button>
+                    <div id="recipient-actions" x-cloak x-show="actions" class="mt-1 grid w-[200px] max-w-full rounded-xl border border-slate-300 p-2 text-[15px]">
+                        <button type="button" class="flex w-full items-center gap-2 rounded-md px-2 py-2.5 text-slate-600 hover:bg-slate-100" x-on:click="$flux.modal('preview-navigation').close(); $nextTick(() => window.print())" data-test="guest-print-mobile">
+                            <flux:icon.printer class="size-5" /> {{ __('Print Estimate') }}
+                        </button>
+                        <button type="button" class="flex w-full items-center gap-2 rounded-md px-2 py-2.5 text-slate-600 hover:bg-slate-100" x-on:click="$flux.modal('preview-navigation').close()" wire:click="downloadEstimate" wire:loading.attr="disabled" data-test="guest-download-mobile">
+                            <flux:icon.document-arrow-down class="size-5" /> {{ __('Download Estimate') }}
+                        </button>
+                        <button type="button" class="flex w-full items-center gap-2 rounded-md px-2 py-2.5 text-red-600 hover:bg-red-50" wire:click="requestDecline" wire:loading.attr="disabled" x-ref="mobileDecline" data-test="guest-decline-mobile">
+                            <flux:icon.x-circle class="size-5" /> {{ __('Decline Estimate') }}
+                        </button>
+                    </div>
+                </div>
             @endif
         </nav>
     </flux:modal>
@@ -115,8 +136,37 @@
                 </div>
             @endif
 
+            @if ($customerView)
+                <div class="recipient-brand hidden items-center gap-3 bg-white text-lg font-medium">
+                    <img class="w-[38%] max-w-[134px]" src="{{ asset('images/banana-painting-horizontal.png') }}" alt="">
+                    {{ __('Banana Painting') }} {{ $estimate->location->name }}
+                </div>
+            @endif
             <article id="estimate" data-test="option-{{ $option->id }}" class="quote-paper scroll-mt-28">
-                <div class="flex flex-wrap items-start justify-between gap-3 p-5 sm:min-h-[140px] lg:min-h-[172px] lg:p-9">
+                @if ($customerView)
+                    <div class="recipient-info hidden overflow-hidden rounded-xl border border-slate-300 bg-white text-sm">
+                        <div class="flex items-center gap-2 border-b border-slate-200 bg-slate-50 px-4 py-3 text-xs">
+                            <h1 class="text-[13px] font-medium">{{ __('Estimate') }}</h1>
+                            <span class="text-slate-500">{{ __('ID :id', ['id' => $estimate->id]) }}</span>
+                            <span class="ms-auto text-slate-500">{{ $estimate->created_at?->timezone(config('app.display_timezone'))->format('M j, Y') }}</span>
+                        </div>
+                        <div class="grid gap-2 px-4 py-3.5">
+                            <p class="font-medium">{{ __('Banana Painting') }} {{ $estimate->location->name }}</p>
+                            <p class="flex items-center gap-2"><flux:icon.map-pin variant="micro" /> {{ $estimate->estimate_type->label() }}</p>
+                            <p class="flex items-center gap-2"><flux:icon.calendar-days variant="micro" /> {{ __('Link expires :date', ['date' => $delivery->expiresAt()->timezone(config('app.display_timezone'))->format('M j, Y')]) }}</p>
+                        </div>
+                        <details class="group border-t border-slate-200" data-test="recipient-details">
+                            <summary class="flex cursor-pointer items-center gap-2 px-4 py-3.5">
+                                <flux:icon.user variant="micro" />
+                                <span class="shrink-0 text-slate-500">{{ __('Prepared for') }}</span>
+                                {{ $estimate->lead->displayName() }}
+                                <flux:icon.chevron-right variant="micro" class="ms-auto shrink-0 group-open:rotate-90" />
+                            </summary>
+                            <p class="px-4 pb-4">{{ __('Job Address') }} · {{ $property ?: __('No address on file') }}</p>
+                        </details>
+                    </div>
+                @endif
+                <div class="preview-heading flex flex-wrap items-start justify-between gap-3 p-5 sm:min-h-[140px] lg:min-h-[172px] lg:p-9">
                     <div class="flex flex-wrap items-start gap-6">
                         <img class="size-24 object-contain" src="{{ asset('images/banana-painting-horizontal.png') }}" alt="{{ __('Banana Painting') }}">
                         <div class="min-w-0 flex-1">
@@ -142,7 +192,7 @@
                         <p class="mt-2 text-xs text-slate-500">{{ __('ID :id', ['id' => $estimate->id]) }}</p>
                     </div>
                 </div>
-                <dl class="grid divide-y divide-slate-200 border-y border-slate-200 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+                <dl class="preview-contact grid divide-y divide-slate-200 border-y border-slate-200 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
                     <div @class(['px-3 py-3 lg:px-9 lg:py-4', 'sm:col-span-2' => ! $property])>
                         <dt class="flex items-center gap-1.5 text-sm text-slate-500 before:h-3 before:w-[3px] before:rounded before:bg-current">{{ __('Prepared for') }}</dt>
                         <dd class="mt-1 font-medium">{{ $estimate->lead->displayName() }}</dd>
@@ -154,7 +204,7 @@
                         </div>
                     @endif
                 </dl>
-                <div class="grid grid-cols-1 gap-5 p-3 pb-9 sm:p-5 sm:pb-9">
+                <div class="preview-items grid grid-cols-1 gap-5 p-3 pb-9 sm:p-5 sm:pb-9">
                     @if ($scope !== [] || $option->description || isset($reference['reference_url']) || $option->name !== __('Option 1'))
                         <div class="grid gap-4" data-test="homeowner-scope">
                             @if ($option->name !== __('Option 1'))
@@ -289,7 +339,7 @@
 
     @unless ($composerPreview)
         <footer class="pointer-events-none min-[1350px]:fixed max-[1350px]:border-t max-[1350px]:border-slate-200 inset-x-0 bottom-0 z-10 flex flex-wrap items-center justify-between gap-2 p-2 text-sm font-medium max-[370px]:text-xs sm:p-4 lg:text-base">
-            <a href="{{ route('leads.estimate', [$leadId, $estimateId, 'appointment' => $visitId]) }}" wire:navigate class="pointer-events-auto inline-flex min-h-10 items-center gap-2 rounded bg-(--quote-ink) px-3 py-2 text-white shadow-sm hover:bg-slate-800" data-test="back-to-estimate">
+            <a href="{{ route('leads.estimate', [$leadId, $estimateId, 'appointment' => $visitId, ...$directoryContext]) }}" wire:navigate class="pointer-events-auto inline-flex min-h-10 items-center gap-2 rounded bg-(--quote-ink) px-3 py-2 text-white shadow-sm hover:bg-slate-800" data-test="back-to-estimate">
                 <flux:icon.arrow-left variant="micro" /> {{ __('Exit Preview') }}
             </a>
             @if ($editable && $entry['changed'])

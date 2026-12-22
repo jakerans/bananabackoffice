@@ -1,7 +1,8 @@
 @inject('shell', \App\Support\Navigation\Shell::class)
 
 @php
-    $estimating = request()->routeIs('leads.estimate');
+    $estimating = request()->routeIs('leads.estimate', 'estimates.index');
+    $directory = $estimating ? $shell->estimateDirectoryUrl() : null;
     $currentDestination = $shell->currentDestination();
     $centers = $shell->centers();
     $externalSurfaces = $shell->externalSurfaces();
@@ -12,7 +13,10 @@
     <head>
         @include('partials.head')
     </head>
-    <body @class(['min-h-screen bg-cream text-ink antialiased', 'estimate-shell' => $estimating]) x-data="{ compact: false }" x-bind:class="{ 'nav-compact': compact }">
+    <body @class(['min-h-screen bg-cream text-ink antialiased', 'estimate-shell' => $estimating]) x-data="{ compact: false }"
+        @if ($estimating)
+            x-init="try { compact = sessionStorage.getItem('estimate-compact') === 'true' } catch {}"
+        @endif x-bind:class="{ 'nav-compact': compact }">
         <a href="#main-content" class="sr-only z-60 rounded-md bg-card px-4 py-3 font-bold text-ink focus:not-sr-only focus:fixed focus:start-2 focus:top-2">{{ __('Skip to content') }}</a>
         @include('partials.impersonation-banner')
 
@@ -48,7 +52,11 @@
                     <span id="mobile-navigation-title" class="font-nav font-bold">{{ __('Menu') }}</span>
                     <flux:button variant="ghost" icon="x-mark" autofocus aria-label="{{ __('Close menu') }}" x-on:click="$refs.mobileNav.close()" />
                 </div>
-                <x-shell.navigation :$centers :$externalSurfaces :current="$currentDestination" :$shell />
+                @if ($directory)
+                    @include('partials.estimate-navigation')
+                @else
+                    <x-shell.navigation :$centers :$externalSurfaces :current="$currentDestination" :$shell />
+                @endif
             </div>
         </dialog>
 
@@ -60,20 +68,41 @@
         <div class="min-h-[calc(100dvh-3.5rem)] lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] print:block">
             <aside class="hidden border-e border-zinc-200 bg-card lg:block print:hidden!">
                 <div class="sticky top-0 max-h-dvh overflow-y-auto overscroll-contain px-3 py-5">
-                    <x-shell.navigation :$centers :$externalSurfaces :current="$currentDestination" :$shell />
+                    @if ($directory)
+                        @include('partials.estimate-navigation')
+                    @else
+                        <x-shell.navigation :$centers :$externalSurfaces :current="$currentDestination" :$shell />
+                    @endif
                     @if ($estimating)
-                        <button type="button" class="quote-collapse" x-on:click="compact = !compact" x-bind:aria-expanded="!compact" aria-label="{{ __('Toggle navigation') }}">
+                        <button type="button" class="quote-collapse" data-test="toggle-navigation"
+                            x-on:click="compact = !compact; try { sessionStorage.setItem('estimate-compact', String(compact)) } catch {}" x-bind:aria-expanded="!compact" aria-label="{{ __('Toggle navigation') }}">
                             <flux:icon.chevron-left x-bind:class="compact && 'rotate-180'" />
                         </button>
                     @endif
                 </div>
             </aside>
             <main id="main-content" tabindex="-1" data-table-scroll-label="{{ __('Scrollable table. Use the left and right arrow keys to see more columns.') }}" @class(['min-w-0 outline-none print:p-0', 'bg-slate-50' => $estimating, 'px-4 py-5 sm:px-6 lg:px-8 lg:py-6' => ! $estimating])>
-                @if ($estimating)
+                @if (request()->routeIs('leads.estimate'))
                     <div class="quote-trail">
-                        <x-shell.orientation :shell="$shell" :destination="$currentDestination" :page-title="(string) ($title ?? '')" />
+                        @if ($directory)
+                            @php
+                                $parent = \Illuminate\Support\Arr::last($shell->pageParents($currentDestination));
+                                $back = request('from') === 'estimates' ? $directory : $parent['url'];
+                            @endphp
+                            <nav aria-label="{{ __('Breadcrumb') }}" class="flex min-w-0 items-center gap-2 text-sm" data-test="page-orientation">
+                                <a href="{{ $back }}" data-test="estimate-return" wire:navigate aria-label="{{ __('Back') }}" class="border-e border-slate-200 px-2 py-1 hover:bg-slate-50">
+                                    <flux:icon.arrow-left variant="mini" />
+                                </a>
+                                <a href="{{ $directory }}" wire:navigate title="{{ __('Sales Center') }} · {{ __('Estimates') }}" class="font-medium hover:underline">{{ __('Estimates') }}</a>
+                                <flux:icon.chevron-right variant="micro" class="shrink-0 text-slate-400" />
+                                <a href="{{ $parent['url'] }}" wire:navigate class="truncate font-semibold hover:underline">{{ $parent['label'] }}</a>
+                                <span class="sr-only" aria-current="page">{{ $title ?? __('Estimate') }}</span>
+                            </nav>
+                        @else
+                            <x-shell.orientation :shell="$shell" :destination="$currentDestination" :page-title="(string) ($title ?? '')" />
+                        @endif
                     </div>
-                @else
+                @elseif (! $estimating)
                     <x-shell.orientation :shell="$shell" :destination="$currentDestination" :page-title="(string) ($title ?? '')" />
                 @endif
                 {{ $slot }}

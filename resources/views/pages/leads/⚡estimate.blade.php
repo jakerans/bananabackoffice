@@ -67,7 +67,7 @@ return new #[Title('Estimate')] class extends Component {
     use \App\Livewire\Concerns\StartsFromEstimateTemplate;
     use \App\Livewire\Concerns\SwapsEstimateProducts;
 
-    #[Url(as: 'view', except: 'estimate')]
+    #[Url(as: 'view', except: 'estimate', history: true)]
     public string $tab = 'estimate';
 
     public bool $bySubstrate = false;
@@ -213,9 +213,14 @@ return new #[Title('Estimate')] class extends Component {
     #[Locked]
     public ?int $visitId = null;
 
+    /** @var array<string, int|string> */
+    #[Locked]
+    public array $directoryContext = [];
+
     public function mount(Lead $lead, Estimate $estimate): void
     {
         $this->visitId = \App\Support\Sales\VisitContext::fromEstimateQuery($lead, $estimate);
+        $this->directoryContext = app(\App\Support\Navigation\Shell::class)->estimateDirectoryContext();
         $this->leadId = $lead->id;
         $this->estimateId = $estimate->id;
 
@@ -1104,7 +1109,7 @@ return new #[Title('Estimate')] class extends Component {
             __('Viewed') => 'bg-sky-600',
             default => 'bg-zinc-400',
         };
-        $preview = route('leads.estimate.present', [$leadId, $estimateId, 'appointment' => $visitId]);
+        $preview = route('leads.estimate.present', [$leadId, $estimateId, 'appointment' => $visitId, ...$directoryContext]);
         $tabs = ['estimate' => __('Estimate'), 'work-order' => __('Work Order'), 'archived' => __('Archived'), 'notes' => __('Notes')];
         $shortType = $estimate->estimate_type === \App\Enums\EstimateType::ResidentialInterior ? __('Interior') : __('Exterior');
         $sections = \App\Support\Pricing\EstimateEditor::sections($this->option, $priced, $bySubstrate);
@@ -1187,7 +1192,7 @@ return new #[Title('Estimate')] class extends Component {
                         </flux:dropdown>
                     </div>
                     <div class="ms-auto flex items-center gap-2">
-                        <button type="button" x-on:click="details = !details" x-bind:aria-expanded="details" aria-controls="estimate-details" aria-label="{{ __('Details') }}" data-test="toggle-details"
+                        <button type="button" x-on:click="details = !details" x-bind:aria-expanded="details" aria-controls="estimate-details" x-bind:aria-label="details ? '{{ __('Close Sidebar') }}' : '{{ __('Open Sidebar') }}'" x-bind:title="details ? '{{ __('Close Sidebar') }}' : '{{ __('Open Sidebar') }}'" data-test="toggle-details"
                             class="quote-panel-toggle xl:absolute xl:end-0 xl:top-0">
                             <flux:icon.view-columns variant="micro" /><span class="hidden sm:block xl:hidden">{{ __('Details') }}</span>
                         </button>
@@ -1254,27 +1259,7 @@ return new #[Title('Estimate')] class extends Component {
         @include('partials.estimate-send')
         @include('partials.estimate-media-dialogs')
         @include('partials.estimate-template-dialogs')
-        @php($draftAction = $draftReview['action'] ?? 'duplicate')
-        <x-confirmation-modal :estimate-dialog="true"
-            name="estimate-draft-action"
-            :title="match ($draftAction) {
-                'archive' => __('Archive estimate #:id?', ['id' => $estimate->id]),
-                'delete' => __('Delete estimate #:id?', ['id' => $estimate->id]),
-                default => __('Duplicate estimate #:id?', ['id' => $estimate->id]),
-            }"
-            :description="$draftAction === 'duplicate'
-                ? __('Create a draft for this lead with the current work, options and prices. Notes, files, delivery history and QuickBooks links stay with the original. Check tax on the new draft.')
-                : __('This draft will leave the active list and customer links will stop working. You can restore it under Archived and deleted drafts on the lead.')"
-            action="confirmDraftAction"
-            :confirm-label="match ($draftAction) {
-                'archive' => __('Archive'),
-                'delete' => __('Delete'),
-                default => __('Duplicate'),
-            }"
-            :confirm-variant="$draftAction === 'delete' ? 'danger' : 'primary'"
-            confirm-test="confirm-draft-action"
-            error="draftAction"
-        />
+        @include('partials.estimate-draft-review', ['draftId' => $estimate->id])
         <flux:modal name="homeowner-presentation" class="w-full max-w-xl">
             <form wire:submit="savePresentation" class="flex flex-col gap-5">
                 <div>

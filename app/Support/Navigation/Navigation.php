@@ -268,6 +268,7 @@ class Navigation
                     new NavigationItem('sales.workspace.today', 'Sales visits', $permissions, NavigationState::Live, route: 'sales.workspace'),
                     $this->leads(),
                 ]),
+                new NavigationItem('sales.estimates', 'Estimates', $permissions, NavigationState::Live, route: 'estimates.index', icon: 'clipboard-document-list'),
                 new NavigationItem('sales.calendar', 'Calendar', $permissions, NavigationState::Live, route: 'sales.calendar'),
                 // Commissions are each person's own pay (slice 20; decision 212, question 4).
                 new NavigationItem('sales.commissions', 'Commissions', $permissions, NavigationState::Live, route: 'pay'),

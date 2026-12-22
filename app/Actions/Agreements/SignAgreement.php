@@ -52,12 +52,12 @@ use Illuminate\Validation\ValidationException;
 class SignAgreement
 {
     /** A signature is a few lines, not a drawing. */
-    private const int MOST_LINES = 100;
+    public const int MOST_LINES = 100;
 
-    private const int MOST_POINTS = 5000;
+    public const int MOST_POINTS = 5000;
 
     /** Fewer points than this is a tap, not a signature. */
-    private const int FEWEST_POINTS = 10;
+    public const int FEWEST_POINTS = 10;
 
     public function __construct(
         private ChangeEstimateScope $changeScope,

@@ -55,6 +55,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Leads is one shared page, shown in the Marketing and Sales menus. It is opened by the
     // lead permission; each Lead is then authorized by its own location, not the selected one.
     Route::livewire('leads', 'pages::leads.index')->can(Permission::ViewLeads)->name('leads');
+    Route::livewire('estimates', 'pages::leads.estimates')->can(Permission::SalesAccess)->name('estimates.index');
     Route::livewire('leads/new', 'pages::leads.create')->can('create', Lead::class)->name('leads.create');
     Route::livewire('leads/{lead}', 'pages::leads.show')->can('view', 'lead')->name('leads.show');
     Route::livewire('leads/{lead}/customer', 'pages::leads.customer')->can('resolveCustomer', 'lead')->name('leads.customer');

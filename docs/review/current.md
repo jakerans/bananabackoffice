@@ -22,6 +22,12 @@ could discard new choices or put archived work back into totals.
 
 ### What changed
 
+[Navigation and mobile review](../decisions.md#paintscout-estimate-navigation-and-mobile-review-2026-12-22)
+adds a Sales directory, filtered return links, a compact rail and a
+separate breakdown on phones. No new migration or dependency in this pass.
+Delivery status uses the same version check in batches for the directory.
+Sending, viewing and signing still check the current files and terms.
+
 [Template pricing and customer decisions](../decisions.md#paintscout-template-totals-and-customer-decisions-2026-12-22)
 cover a final options review, signature methods, customer PDFs and
 decline. The new migration adds a nullable decline time to each estimate
@@ -74,6 +80,17 @@ Use synthetic records with external delivery disabled. Ask a PaintScout
 rep to price a bedroom and hall, make doors optional, reuse both rooms
 and show a homeowner and crew the results. Give no tour. Record where
 they hesitate. Then check these paths on desktop and tablet.
+
+Start in Sales → Estimates. Find a test contact, filter Draft by date
+and amount, and sort by Value. Try Cancel and Done in Columns. Collapse
+the rail and open a row. Switch to Work Order and use browser Back.
+Check the Details toggle while scrolling. Open Send → Preview/Accept,
+return to the editor and use its back arrow. Check search, filters and
+page. In the row menu, try Edit and Duplicate. Open Archive and Delete
+on a test draft. Verify initial focus on Cancel, Escape and return to
+the row. Confirm only on a disposable record, then restore on the lead.
+Start New Estimate → Interior → Empty Quote, select a booked lead,
+and compare with starting on that lead. Repeat with a two-room template.
 
 1. From a booked lead open Estimates → New Estimate → Interior → Empty
    Quote. Choose Add Area or Line Item → Area → Custom Area. Name the
@@ -217,11 +234,20 @@ they hesitate. Then check these paths on desktop and tablet.
     invitation, unchanged sales status and a working replacement link.
     Do not sign or decline anything live.
 
+27. At phone width open Menu → More. Verify Print, Download and Decline.
+    Return to the estimate, expand Prepared for and open Accept. Add an
+    option, choose Review, go Back and check the total. Open Review again,
+    expand Options Added, continue and go Back. Check the same selection.
+    On a tablet, options and breakdown should share a single step. On
+    synthetic data only, try Type, Clear and a name with no letters.
+
 ### Evidence and open checks
 
-The desktop review includes 93 pairs of actual PaintScout v2 captures and
+The local review includes 110 pairs of actual PaintScout v2 captures and
 Chrome renders of Banana's Laravel test pages with recorded Livewire
-responses at 1440 × 1100 and 1152 × 880. The first comparison uses an archived PaintScout
+responses. New comparisons cover the directory and editor at 2048 × 1050,
+phones at 390 × 844 and tablets at 768 × 1024. Earlier captures include
+1440 × 1100 and 1152 × 880. The first comparison uses an archived PaintScout
 test draft and an editable Banana estimate. The second uses a synthetic
 Bedroom and Hall template saved and reapplied in PaintScout with Jacob's
 approval. One test email went to Jacob from PaintScout with SMS and
@@ -242,7 +268,7 @@ Banana consistently uses the five-hour $1,550 base. The test delivery
 and signed agreement include the same price for the same selection.
 The approved live comparison stopped at the blank Draw and Type form.
 No PaintScout name, consent, signature or final submission was entered.
-The local review has 21 additional Banana-only screens. Live outcomes
+The local review has 22 additional Banana-only screens. Live outcomes
 and unaided use by an experienced rep remain unverified.
 
 Chrome checks at 320, 390, 768 and 1280 px cover the workspace, room
@@ -263,7 +289,8 @@ up to 30 days. A changed version or successful resend invalidates them.
 First open in Activity can include an email scanner. A changed selection
 on a QuickBooks-connected quote requires the rep to confirm tax and resend.
 SMS, automated follow-ups and CompanyCam await providers and operating
-rules. Remaining differences include the lead entry point, navigation,
+rules. Remaining differences include the booked visit requirement, Pending
+status, directory export and bulk actions, location and staff controls,
 catalog and hourly-rate permissions, closet settings,
 the agreement wording, template safeguards, file limits, staff access and
 the sold-job requirement for billing. Exact parity and unaided use remain

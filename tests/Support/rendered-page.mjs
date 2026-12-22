@@ -39,7 +39,7 @@ async function check(frame, scenario, fixtures) {
     await doc.fonts.ready
     assert(win.Livewire && win.Flux, 'missing page scripts')
     assert(doc.documentElement.scrollWidth <= Number(frame.width), 'page overflow')
-    if (['crew', 'activity', 'estimate', 'room', 'quantity', 'swap', 'customer', 'create', 'send', 'media', 'template', 'preview', 'staff', 'line', 'products', 'materials', 'saved-line'].includes(scenario)) {
+    if (['directory', 'crew', 'activity', 'estimate', 'room', 'quantity', 'swap', 'customer', 'create', 'send', 'media', 'template', 'preview', 'staff', 'line', 'products', 'materials', 'saved-line'].includes(scenario)) {
         win.requestAnimationFrame = callback => win.setTimeout(() => callback(win.performance.now()), 16)
     }
     if (scenario === 'activity') {
@@ -123,7 +123,7 @@ async function check(frame, scenario, fixtures) {
         await until(() => control('editing-crew_note')?.contains(doc.activeElement), 'inline crew editor did not focus')
         return
     }
-    if (['estimate', 'room', 'quantity', 'swap', 'customer', 'create', 'send', 'media', 'template', 'preview', 'staff', 'line', 'products', 'materials', 'saved-line'].includes(scenario)) {
+    if (['directory', 'estimate', 'room', 'quantity', 'swap', 'customer', 'create', 'send', 'media', 'template', 'preview', 'staff', 'line', 'products', 'materials', 'saved-line'].includes(scenario)) {
         win.fetch = async (_, options) => {
             const component = JSON.parse(options.body).components[0]
             const action = component.updates.estimateType === 'residential_interior' ? { method: 'interior' } : component.calls[0]
@@ -240,7 +240,37 @@ async function check(frame, scenario, fixtures) {
             const editor = control('line-item-name').closest('dialog')
             await until(() => win.getComputedStyle(editor).opacity === '0', 'line editor still visible under upload')
             assert(control('estimate-upload').closest('dialog').open && editor.open, 'draft did not stay mounted')
-        } else if (scenario === 'create') {
+        } else if (scenario === 'create' || scenario === 'directory') {
+            if (scenario === 'directory') {
+                const trigger = find('[data-test^="row-actions-"]')
+                trigger.focus()
+                trigger.click()
+                const remove = find('[data-test^="row-delete-"]')
+                await until(() => visible(remove), 'missing draft actions')
+                await until(() => doc.activeElement === remove.closest('ui-menu').querySelector('[data-flux-menu-item]'), 'first menu action did not receive focus')
+                remove.click()
+                const cancel = find('[data-modal="estimate-draft-action"] button[autofocus]')
+                await until(() => visible(cancel) && doc.activeElement === cancel, 'draft confirmation did not focus Cancel')
+                cancel.closest('dialog').requestClose()
+                await until(() => doc.activeElement === trigger, 'draft actions lost focus after Escape')
+                const filters = control('estimate-filter')
+                filters.click()
+                await until(() => visible(find('#estimate-filter-type')), 'filters did not open')
+                assert(doc.documentElement.scrollWidth <= Number(frame.width), 'filters overflow')
+                filters.click()
+                const columns = control('estimate-columns')
+                const first = find('.estimate-directory th')
+                const chooser = find('.estimate-directory [x-trap="columns"]')
+                const actions = chooser.querySelectorAll('button')
+                for (const apply of [false, true]) {
+                    columns.focus()
+                    columns.click()
+                    await until(() => visible(chooser), 'column picker did not open')
+                    actions[0].click()
+                    actions[actions.length - (apply ? 1 : 2)].click()
+                    await until(() => !visible(chooser) && Boolean(visible(first)) !== apply, 'column selection did not apply or cancel')
+                }
+            }
             control('start-estimate').click()
             await until(() => visible(control('estimate-type')), 'estimate type missing')
             const choices = control('estimate-type').querySelectorAll('button')
@@ -250,6 +280,11 @@ async function check(frame, scenario, fixtures) {
             assert(visible(control('empty-quote')) && control('quote-template').innerText.trim() === 'Bedrooms and hallway', 'wrong template choices')
             const dialog = find('dialog[open]')
             assert(dialog.scrollWidth <= dialog.clientWidth, 'creation window clipped')
+            if (scenario === 'directory') {
+                control('empty-quote').click()
+                await until(() => visible(find('[data-test^="estimate-lead-"]')), 'no eligible booked lead')
+                assert(dialog.scrollWidth <= dialog.clientWidth, 'booked lead picker clipped')
+            }
         } else if (scenario === 'customer') {
             assert(!control('back-to-estimate') && !control('finish-presentation'), 'staff controls in customer view')
             const sections = control('customer-sections')
@@ -276,6 +311,17 @@ async function check(frame, scenario, fixtures) {
             control('review-extra').click()
             await until(() => control('review-total').innerText === '$1,299.00', 'review price did not change')
             assert(control('preview-total').innerText === '$1,009.00', 'underlying price changed')
+            const phone = Number(frame.width) < 640
+            if (phone) {
+                assert(visible(control('phone-review')) && !visible(control('accept-sign')), 'missing phone review step')
+                control('phone-review').click()
+                await until(() => visible(control('phone-back')) && visible(control('accept-sign')), 'no phone breakdown')
+                control('phone-back').click()
+                await until(() => visible(control('review-extra')) && visible(control('phone-review')), 'options did not reopen')
+                assert(control('review-total').innerText === '$1,299.00', 'phone back reset price')
+                control('phone-review').click()
+                await until(() => visible(control('review-breakdown')), 'missing breakdown details')
+            }
             control('review-breakdown').click()
             await until(() => visible(control('review-added')), 'options breakdown did not expand')
             control('accept-sign').click()
@@ -283,9 +329,17 @@ async function check(frame, scenario, fixtures) {
             assert(visible(control('signer-agrees')) && visible(control('sign-agreement')), 'missing agreement controls')
             assert(control('sign-agreement').disabled && control('clear-signature').disabled, 'blank form permits signing')
             assert(control('signature-price').innerText === '$1,299.00', 'wrong final price')
+            await until(() => doc.activeElement === control('cancel-accept'), 'signature did not focus Close')
             control('method-type').click()
             await until(() => visible(control('typed-name')) && !visible(control('signature-pad')), 'type did not replace drawing')
             const name = control('typed-name')
+            await until(() => doc.activeElement === name, 'type did not focus the name')
+            name.value = '123'
+            name.dispatchEvent(new win.Event('input', { bubbles: true }))
+            control('signer-agrees').click()
+            await until(() => control('signer-agrees').checked, 'consent did not toggle')
+            assert(control('sign-agreement').disabled, 'numeric name enabled signing')
+            control('signer-agrees').click()
             name.value = 'Test Homeowner'
             name.dispatchEvent(new win.Event('input', { bubbles: true }))
             assert(control('sign-agreement').disabled, 'name alone enabled acceptance')
@@ -293,6 +347,7 @@ async function check(frame, scenario, fixtures) {
             await until(() => !control('sign-agreement').disabled, 'consented typed name could not sign')
             control('clear-signature').click()
             await until(() => name.value === '' && control('sign-agreement').disabled, 'clear did not remove the typed signature')
+            await until(() => doc.activeElement === name, 'clear did not refocus the name')
             control('method-draw').click()
             await until(() => visible(control('signature-pad')), 'draw did not restore the canvas')
             control('accept-details').querySelector('summary').click()
@@ -301,13 +356,22 @@ async function check(frame, scenario, fixtures) {
             control('back-accept').click()
             await until(() => visible(control('review-options')), 'back did not reopen options')
             assert(control('review-total').innerText === '$1,299.00', 'back lost the selected doors')
-            control('cancel-review').click()
+            await until(() => visible(control('review-added')) && doc.activeElement === control('cancel-review'), 'back lost breakdown or focus')
+            if (phone) {
+                dialog.requestClose()
+            } else {
+                control('cancel-review').click()
+            }
             await until(() => !find('dialog[open]') && !control('signature-pad'), 'cancel left agreement open')
             assert(doc.activeElement === accept, 'accept did not regain focus')
             const desktop = visible(sections)
             const menu = control(desktop ? 'guest-more' : 'preview-menu')
             menu.focus()
             menu.click()
+            if (!desktop) {
+                await until(() => visible(control('guest-more-mobile')), 'missing More')
+                control('guest-more-mobile').click()
+            }
             const suffix = desktop ? '' : '-mobile'
             const decline = control('guest-decline' + suffix)
             await until(() => visible(decline) && visible(control('guest-print' + suffix)) && visible(control('guest-download' + suffix)), 'missing customer menu actions')
@@ -419,6 +483,16 @@ async function check(frame, scenario, fixtures) {
             control('reset-description').click()
             assert(description().innerText === 'Paint walls' && visible(control('area-next')), 'area reset failed')
         } else if (scenario === 'estimate') {
+            if (Number(frame.width) >= 1024 && find('aside .estimate-nav')) {
+                const rail = control('toggle-navigation')
+                const links = find('aside .estimate-nav')
+                const expanded = links.clientWidth
+                rail.click()
+                await until(() => links.clientWidth < expanded && rail.getAttribute('aria-expanded') === 'false', 'navigation did not collapse')
+                assert(visible(links.querySelector('[aria-current] svg')), 'compact rail lost Estimates')
+                rail.click()
+                await until(() => links.clientWidth === expanded, 'navigation did not expand')
+            }
             assert(Boolean(visible(control('document-switcher'))) === (Number(frame.width) < 1024), 'wrong switcher')
             if (Number(frame.width) < 1024) {
                 const add = find('.quote-tools button')
