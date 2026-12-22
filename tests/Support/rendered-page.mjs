@@ -704,9 +704,13 @@ async function check(frame, scenario, fixtures) {
             assert(visible(control('swap-selected-products')) && control('swap-selected-products').getAttribute('wire:click') === 'openProductSwap(true)', 'selected swap lost its scope')
             if (Number(frame.width) === 320) {
                 const more = bar.querySelector('button.selection-scroll[aria-label="More actions"]')
+                const earlier = bar.querySelector('button.selection-scroll[aria-label="Earlier actions"]')
+                const strip = control('swap-selected-products').parentElement
                 await until(() => visible(more) && !more.disabled, 'more actions unreachable')
                 more.click()
-                await until(() => !bar.querySelector('button.selection-scroll[aria-label="Earlier actions"]').disabled, 'selection did not scroll')
+                await until(() => strip.scrollLeft > 1 && !earlier.disabled, 'selection did not scroll')
+                earlier.click()
+                await until(() => strip.scrollLeft <= 1 && earlier.disabled && !more.disabled, 'selection did not scroll back')
             }
             assert(Math.abs(bar.getBoundingClientRect().bottom - win.innerHeight) < 2 && !bar.innerText.includes('Make Option'), 'wrong option toolbar')
             control('deselect-work').click()

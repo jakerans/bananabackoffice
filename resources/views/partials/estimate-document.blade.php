@@ -126,6 +126,11 @@
                             const actions = Array.from(this.$refs.strip.children).filter(button => button.getClientRects().length)
                             actions[actions.indexOf(target) + step]?.focus()
                         },
+                        scrollActions(direction) {
+                            const bar = this.$refs.strip
+                            bar.scrollBy({ left: direction * bar.clientWidth * 0.8, behavior: 'instant' })
+                            this.measure()
+                        },
                         measure() {
                             const bar = this.$refs.strip
                             this.previous = bar.scrollLeft > 1
@@ -134,7 +139,7 @@
                     }"
                     x-effect="$wire.selectedWork.length; $nextTick(() => requestAnimationFrame(() => measure()))">
                     <button type="button" class="selection-scroll" aria-label="{{ __('Earlier actions') }}" x-show="previous || next" x-bind:disabled="!previous"
-                        x-on:click="$refs.strip.scrollBy({left: -$refs.strip.clientWidth * 0.8})"><flux:icon.chevron-left variant="micro" /></button>
+                        x-on:click="scrollActions(-1)"><flux:icon.chevron-left variant="micro" /></button>
                     <div class="flex min-w-0 gap-1 overflow-x-auto [scrollbar-width:none]" x-ref="strip" x-on:scroll="measure()"
                         x-on:keydown.right.prevent="move($event.target, 1)" x-on:keydown.left.prevent="move($event.target, -1)">
                         <button type="button" x-show="$wire.selectedWork.length === 1" x-on:click="$wire.duplicateWork($wire.selectedWork[0])"><flux:icon.document-duplicate variant="micro" />{{ __('Copy') }}</button>
@@ -146,7 +151,7 @@
                         <button type="button" x-show="$wire.selectedWork.length === 1" x-on:click="removeSelected"><flux:icon.trash variant="micro" />{{ __('Delete') }}</button>
                     </div>
                     <button type="button" class="selection-scroll" aria-label="{{ __('More actions') }}" x-show="previous || next" x-bind:disabled="!next"
-                        x-on:click="$refs.strip.scrollBy({left: $refs.strip.clientWidth * 0.8})"><flux:icon.chevron-right variant="micro" /></button>
+                        x-on:click="scrollActions(1)"><flux:icon.chevron-right variant="micro" /></button>
                 </div>
                 <button type="button" x-on:click="$wire.selectedWork = []" data-test="deselect-work">{{ __('Deselect All') }}</button>
             </div>
