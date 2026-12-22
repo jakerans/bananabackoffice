@@ -485,6 +485,12 @@ async function check(frame, scenario, fixtures) {
             await until(() => visible(control('estimate-contact-query')), 'To did not open the contact picker')
             const picker = control('estimate-contact-query').closest('dialog')
             await until(() => doc.activeElement === control('estimate-contact-query'), 'search did not receive focus')
+            // Measure the final layout even when Chrome's virtual clock pauses the Flux opening scale.
+            for (const modal of [dialog, picker]) {
+                for (const transition of modal.getAnimations()) {
+                    if (transition.transitionProperty === 'transform') transition.finish()
+                }
+            }
             const recipient = control('choose-email-recipient').getBoundingClientRect()
             const panel = picker.getBoundingClientRect()
             assert(panel.right <= win.innerWidth && panel.bottom <= win.innerHeight && picker.scrollWidth <= picker.clientWidth, 'recipient search clipped')
