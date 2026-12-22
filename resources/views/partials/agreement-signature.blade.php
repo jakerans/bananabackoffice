@@ -142,10 +142,11 @@
                             x-on:click="chooseMethod(@js($method === 'type'))">{{ __($label) }}</button>
                 @endforeach
             </div>
-            <div x-cloak x-bind:hidden="!typed">
+            <div x-cloak x-bind:hidden="!typed" class="relative">
                 <input type="text" x-ref="typedName" wire:model="signerName" maxlength="200" autocomplete="name"
-                    aria-label="{{ __('Type your full name to sign') }}" placeholder="{{ __('Type your full name to sign') }}"
-                    class="h-[168px] w-full rounded-lg border border-(--quote-border) px-4 font-serif text-2xl italic focus:outline-2 focus:-outline-offset-2 focus:outline-(--quote-blue) sm:text-3xl" data-test="typed-name">
+                    aria-label="{{ __('Type your full name to sign') }}" aria-describedby="typed-signature-help" placeholder="{{ __('Type your name') }}"
+                    class="h-[168px] w-full rounded-[10px] border border-(--quote-border) px-6 pt-9 font-serif text-2xl italic placeholder:font-sans placeholder:text-base placeholder:not-italic placeholder:text-slate-400 focus:outline-2 focus:-outline-offset-2 focus:outline-(--quote-blue) sm:text-3xl" data-test="typed-name">
+                <span id="typed-signature-help" class="pointer-events-none absolute inset-x-6 bottom-4 border-t border-slate-200 pt-1 text-[13px] text-slate-500">{{ __('Your typed name is your signature') }}</span>
             </div>
         @else
             <div class="flex items-end justify-between gap-3">

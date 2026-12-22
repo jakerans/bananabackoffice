@@ -42,7 +42,9 @@ test('the reviewed estimates can be archived and unarchived together after sorti
 test('editing an archived draft restores it after confirmation and duplicating leaves the original archived', function () {
     $id = $this->first->id;
     ($this->directory)()->call('reviewBulk', [$id], 'archive')->call('confirmBulk')->assertHasNoErrors();
-    ($this->directory)()->call('reviewBulk', [$id], 'duplicate')->call('confirmBulk')->assertHasNoErrors()->assertRedirect();
+    ($this->directory)()->call('reviewBulk', [$id], 'duplicate')
+        ->assertSeeInOrder(['Duplicate Estimate', 'Job Address', $this->lead->property->address, 'Confirm'])
+        ->call('confirmBulk')->assertHasNoErrors()->assertRedirect();
 
     $copy = Estimate::query()->whereKeyNot([$id, $this->second->id])->sole();
     expect($this->first->refresh()->archived_at)->not->toBeNull()

@@ -339,7 +339,8 @@ test('a confirmed guest decline closes the invitation once and records activity 
     sendLivewireAction($snapshot, 'confirmDecline')->assertForbidden();
     $prompt = sendLivewireAction($snapshot, 'requestDecline')->assertOk();
     $confirming = json_decode($prompt->json('components.0.snapshot'), true);
-    $cancel = sendLivewireAction($confirming, 'cancelDecline')->assertOk();
+    $cancel = sendLivewireAction($confirming, 'cancelDecline', updates: ['declineReason' => 'Changed my mind'])->assertOk();
+    expect(json_decode($cancel->json('components.0.snapshot'), true)['data']['declineReason'])->toBe('');
     sendLivewireAction(json_decode($cancel->json('components.0.snapshot'), true), 'confirmDecline')->assertForbidden();
     expect($delivery->refresh()->declined_at)->toBeNull();
 
@@ -354,6 +355,7 @@ test('a confirmed guest decline closes the invitation once and records activity 
     expect($event->madeBy())->toBe('Customer estimate link')
         ->and(collect($event->after())->sortKeys()->all())->toBe(['delivery' => $delivery->id, 'estimate' => $delivery->estimate_id])
         ->and($delivery->refresh()->declined_at)->not->toBeNull()
+        ->and($delivery->decline_reason)->toBeNull()
         ->and($delivery->outcome)->toBe(AgreementEmailOutcome::Sent)
         ->and($this->params['estimate']->fresh()->proposal)->toBeNull()
         ->and($this->params['lead']->standingAppointment())->not->toBeNull()
@@ -364,6 +366,31 @@ test('a confirmed guest decline closes the invitation once and records activity 
         ->call('currentEstimateLink')->assertReturned(null);
 });
 
+test('a guest decline keeps the optional reason private and shows escaped text in staff activity', function () {
+    $delivery = ($this->send)();
+    $response = $this->get($delivery->customerUrl())->assertOk();
+    $snapshot = Utils::extractAttributeDataFromHtml($response->getContent(), 'wire:snapshot');
+    $prompt = sendLivewireAction($snapshot, 'requestDecline')->assertOk();
+    $confirming = json_decode($prompt->json('components.0.snapshot'), true);
+
+    $invalid = sendLivewireAction($confirming, 'confirmDecline', updates: ['declineReason' => str_repeat('a', 1001)])->assertOk();
+    expect(json_decode($invalid->json('components.0.snapshot'), true)['memo']['errors'])->toHaveKey('declineReason')
+        ->and($delivery->refresh()->declined_at)->toBeNull()
+        ->and($delivery->decline_reason)->toBeNull();
+
+    $reason = 'Waiting until <b>spring</b>';
+    $retry = json_decode($invalid->json('components.0.snapshot'), true);
+    $result = sendLivewireAction($retry, 'confirmDecline', updates: ['declineReason' => '  '.$reason.'  '])->assertOk();
+    expect($delivery->refresh()->decline_reason)->toBe($reason)
+        ->and($delivery->getRawOriginal('decline_reason'))->not->toContain('Waiting until')
+        ->and($delivery->toArray())->not->toHaveKey('decline_reason')
+        ->and($result->getContent())->not->toContain('Waiting until')
+        ->and(AuditEvent::where('action', AuditAction::LeadEstimateInvitationDeclined)->sole()->after())
+        ->toEqual(['delivery' => $delivery->id, 'estimate' => $delivery->estimate_id]);
+    $this->flushHeaders();
+    ($this->page)()->assertSee($reason)->assertDontSeeHtml($reason);
+});
+
 test('a stale guest decline cannot close a replacement invitation', function () {
     $first = ($this->send)();
     $response = $this->get($first->customerUrl())->assertOk();
@@ -371,9 +398,12 @@ test('a stale guest decline cannot close a replacement invitation', function () 
     $prompt = sendLivewireAction($snapshot, 'requestDecline')->assertOk();
     $this->travel(6)->minutes();
     $replacement = ($this->send)();
-    sendLivewireAction(json_decode($prompt->json('components.0.snapshot'), true), 'confirmDecline')->assertStatus(410);
+    sendLivewireAction(json_decode($prompt->json('components.0.snapshot'), true), 'confirmDecline',
+        updates: ['declineReason' => 'Stale response'])->assertStatus(410);
     $this->get($replacement->customerUrl())->assertOk();
     expect($first->refresh()->declined_at)->toBeNull()
+        ->and($first->decline_reason)->toBeNull()
+        ->and($replacement->refresh()->decline_reason)->toBeNull()
         ->and($replacement->refresh()->declined_at)->toBeNull()
         ->and(AuditEvent::where('action', AuditAction::LeadEstimateInvitationDeclined)->count())->toBe(0);
 });

@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Attachments\AttachFile;
 use App\Actions\Estimates\RemoveFromEstimate;
 use App\Actions\Estimates\SaveEstimateMedia;
 use App\Enums\AuditAction;
@@ -10,6 +11,7 @@ use App\Models\EstimateArea;
 use App\Models\Location;
 use App\Models\User;
 use App\Support\Attachments\EstimateMedia;
+use Dom\HTMLDocument;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -44,6 +46,21 @@ test('staff must opt files in individually and only authorized staff can open pr
     $this->actingAs($this->rep)->get(route('attachments.open', $file))->assertRedirectContains($file->path);
     $this->actingAs(User::factory()->withRoleAt(Role::LocationManager, Location::factory()->create())->create())
         ->get(route('attachments.open', $file))->assertForbidden();
+});
+
+test('the media editor previews saved photos through staff links and treats document names as text', function () {
+    $attach = fn (UploadedFile $upload) => app(AttachFile::class)->handle(
+        $this->estimate, EstimateMedia::kind($this->option, 'private'), $upload, 'update', $this->rep,
+    );
+    $photo = $attach(UploadedFile::fake()->create('wall.png', 1, 'image/png'));
+    $document = $attach(($this->pdf)('guide <scope>.jpg'));
+
+    $this->page->call('openEstimateMedia')->assertSee('Edit Media')->assertSee('guide <scope>.jpg')
+        ->assertDontSeeHtml('<scope>')->assertDontSee($photo->path)->assertDontSee($document->path);
+    $editor = HTMLDocument::createFromString($this->page->html(), LIBXML_NOERROR)->querySelector('[data-modal="estimate-media"]');
+    expect($editor->querySelector('img[src="'.route('attachments.open', $photo).'"]'))->not->toBeNull();
+    expect($editor->querySelector('a[href="'.route('attachments.open', $document).'"]'))->not->toBeNull();
+    expect($editor->querySelector('img[src="'.route('attachments.open', $document).'"], iframe, object, embed'))->toBeNull();
 });
 
 test('room uploads and removals are staged until the same room is saved', function () {

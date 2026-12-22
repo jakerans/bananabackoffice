@@ -1303,7 +1303,7 @@ return new #[Title('Estimate')] class extends Component {
         @include('partials.estimate-send')
         @include('partials.estimate-media-dialogs')
         @include('partials.estimate-template-dialogs')
-        @include('partials.estimate-draft-review', ['draftId' => $estimate->id])
+        @include('partials.estimate-draft-review', ['draftId' => $estimate->id, 'copySource' => $estimate])
         <flux:modal name="homeowner-presentation" class="w-full max-w-xl">
             <form wire:submit="savePresentation" class="flex flex-col gap-5">
                 <div>

@@ -45,6 +45,8 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
     #[Locked]
     public bool $declined = false;
 
+    public string $declineReason = '';
+
     public string $signerName = '';
 
     public bool $agreed = false;
@@ -168,21 +170,24 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
     public function requestDecline(): void
     {
         abort_if($this->reviewSelection !== null || $this->accepted || $this->declined, 403);
+        $this->reset('declineReason');
+        $this->resetValidation('declineReason');
         $this->confirmingDecline = true;
         Flux::modal('decline-estimate')->show();
     }
 
     public function cancelDecline(): void
     {
-        $this->confirmingDecline = false;
+        $this->reset('confirmingDecline', 'declineReason');
+        $this->resetValidation('declineReason');
         $this->dispatch('estimate-decline-cancelled');
     }
 
     public function confirmDecline(DeclineEstimateInvitation $decline): void
     {
         abort_unless($this->confirmingDecline && $this->reviewSelection === null && ! $this->accepted, 403);
-        $decline->handle($this->estimate, $this->deliveryId);
-        $this->confirmingDecline = false;
+        $decline->handle($this->estimate, $this->deliveryId, $this->declineReason);
+        $this->reset('confirmingDecline', 'declineReason');
         $this->declined = true;
         unset($this->delivery, $this->estimate);
         $this->js('window.scrollTo(0, 0)');
@@ -268,18 +273,33 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
 }; ?>
 
 <div class="quote-customer min-h-dvh bg-white" data-test="customer-estimate">
-    @if ($accepted)
-        <main class="mx-auto flex max-w-xl flex-col items-center gap-5 px-6 py-20 text-center" data-test="estimate-accepted">
-            <flux:icon.check-circle class="size-14 text-teal-600" />
-            <h1 class="text-2xl font-semibold">{{ __('Estimate accepted') }}</h1>
-            <p>{{ __('Thank you for choosing Banana Painting. Your signed agreement has been recorded.') }}</p>
-        </main>
-    @elseif ($declined)
-        <main class="mx-auto flex max-w-xl flex-col items-center gap-5 px-6 py-20 text-center" data-test="estimate-declined">
-            <flux:icon.check-circle class="size-14 text-teal-600" />
-            <h1 class="text-2xl font-semibold">{{ __('Estimate declined') }}</h1>
-            <p>{{ __('We recorded your decision and closed this link. If you change your mind, please reply to your estimator.') }}</p>
-        </main>
+    @if ($accepted || $declined)
+        <div class="min-h-dvh bg-(--quote-backdrop)">
+            <header class="flex min-h-[66px] items-center border-b border-slate-200 bg-white px-6">
+                <img class="h-8 w-16 object-contain" src="{{ asset('images/banana-painting-horizontal.png') }}" alt="{{ __('Banana Painting') }}">
+            </header>
+            <main class="mx-auto max-w-[994px] px-4 pb-10 md:px-5" data-test="{{ $accepted ? 'estimate-accepted' : 'estimate-declined' }}">
+                <p role="status" @class([
+                    'flex items-center gap-1.5 rounded-b px-4 py-3 text-sm font-medium',
+                    'bg-green-100 text-green-900' => $accepted,
+                    'bg-red-50 text-red-800' => $declined,
+                ])>
+                    @if ($accepted)
+                        <flux:icon.check-circle variant="solid" class="size-5 text-green-600" />
+                        {{ __('This estimate has been accepted.') }}
+                    @else
+                        <flux:icon.x-circle variant="solid" class="size-5 text-red-500" />
+                        {{ __('This estimate has been declined.') }}
+                    @endif
+                </p>
+                <section class="mt-8 rounded-lg border border-(--quote-border) bg-white p-6 sm:p-9">
+                    <h1 class="text-lg font-medium focus:outline-none" tabindex="-1" x-init="$el.focus({ preventScroll: true })">{{ $accepted ? __('Estimate accepted') : __('Estimate declined') }}</h1>
+                    <p class="mt-2 text-slate-600">{{ $accepted
+                        ? __('Thank you for choosing Banana Painting. Your signed agreement has been recorded.')
+                        : __('We recorded your decision and closed this link. If you change your mind, please reply to your estimator.') }}</p>
+                </section>
+            </main>
+        </div>
     @else
         @php
             $estimate = $this->estimate;
@@ -316,9 +336,12 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
         </flux:modal>
 
         <x-confirmation-modal name="decline-estimate" :estimate-dialog="true"
-            :title="__('Decline Estimate?')"
-            :description="__('Your estimator will see that you declined this estimate. This link will close and you will need a new one to review the estimate again.')"
+            :title="__('Decline Estimate')"
+            :description="__('Your estimator will see your response. This link will close. You’ll need a new link to review the estimate again.')"
             action="confirmDecline" :confirm-label="__('Decline Estimate')" confirm-test="confirm-decline"
-            :confirm-disabled="! $confirmingDecline" x-on:close="if ($wire.confirmingDecline) $wire.cancelDecline()" />
+            :confirm-disabled="! $confirmingDecline" x-on:close="if ($wire.confirmingDecline) $wire.cancelDecline()">
+            <flux:textarea wire:model="declineReason" :label="__('Reason for declining this estimate (optional)')"
+                rows="3" :maxlength="DeclineEstimateInvitation::REASON_LENGTH" data-test="decline-reason" />
+        </x-confirmation-modal>
     @endif
 </div>

@@ -4,18 +4,22 @@
     :title="match ($draftAction) {
         'archive' => __('Archive estimate #:id?', ['id' => $draftId]),
         'delete' => __('Delete estimate #:id?', ['id' => $draftId]),
-        default => __('Duplicate estimate #:id?', ['id' => $draftId]),
+        default => __('Duplicate Estimate'),
     }"
     :description="$draftAction === 'duplicate'
-        ? __('Create a draft for this lead with the current work, options and prices. Notes, files, delivery history and QuickBooks links stay with the original. Check tax on the new draft.')
+        ? __('Duplicate estimate #:id with work, options and prices only. Check tax on the new draft.', ['id' => $draftId])
         : __('This draft will leave the active list and customer links will stop working. You can restore it under Archived and deleted drafts on the lead.')"
     action="confirmDraftAction"
     :confirm-label="match ($draftAction) {
         'archive' => __('Archive'),
         'delete' => __('Delete'),
-        default => __('Duplicate'),
+        default => __('Confirm'),
     }"
     :confirm-variant="$draftAction === 'delete' ? 'danger' : 'primary'"
     confirm-test="confirm-draft-action"
     error="draftAction"
-/>
+>
+    @if (($draftReview['action'] ?? null) === 'duplicate' && $copySource)
+        @include('partials.estimate-duplicate-preview')
+    @endif
+</x-confirmation-modal>

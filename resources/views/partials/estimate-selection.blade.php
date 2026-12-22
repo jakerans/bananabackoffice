@@ -33,26 +33,38 @@
     $operation = $bulkReview['action'] ?? 'archive';
     $verb = match ($operation) {
         'edit' => __('Unarchive and edit'),
-        'duplicate' => __('Duplicate'),
+        'duplicate' => __('Confirm'),
         'unarchive' => __('Unarchive'),
         'delete' => __('Delete'),
         default => __('Archive'),
     };
     $ids = array_keys($bulkReview['items'] ?? []);
+    $archiveBatch = count($ids) > 1 && in_array($operation, ['archive', 'unarchive'], true);
+    $confirmLabel = $archiveBatch ? __("Yes, I'm Sure") : $verb;
 @endphp
 
 <x-confirmation-modal name="estimate-bulk-action" :estimate-dialog="true"
-    :title="count($ids) === 1 ? __(':verb estimate #:id?', ['verb' => $verb, 'id' => $ids[0]]) : __(':verb :count estimates?', ['verb' => $verb, 'count' => count($ids)])"
+    :title="match (true) {
+        $operation === 'duplicate' => __('Duplicate Estimate'),
+        $archiveBatch => __('Are you sure?'),
+        count($ids) === 1 => __(':verb estimate #:id?', ['verb' => $verb, 'id' => $ids[0]]),
+        default => __(':verb :count estimates?', ['verb' => $verb, 'count' => count($ids)]),
+    }"
     :description="match ($operation) {
         'edit' => __('Return this draft to the active list and open the editor. Previously sent customer links will stay closed.'),
-        'duplicate' => __('Create a new draft with the same work, options and prices. The archived original and its private files stay in place. Check tax on the new draft.'),
+        'duplicate' => __('Duplicate estimate #:id with work, options and prices only. Check tax on the new draft.', ['id' => $ids[0]]),
         'unarchive' => __('Return the selected drafts to the active list. Previously sent customer links will stay closed.'),
         'delete' => __('Remove these drafts from Estimates and close their customer links. You can restore deleted drafts from each lead.'),
         default => __('Archive these drafts and close their customer links. You can unarchive them from Estimates or from each lead.'),
     }"
-    action="confirmBulk" :confirm-label="$verb" :confirm-variant="$operation === 'delete' ? 'danger' : 'primary'"
+    action="confirmBulk" :confirm-label="$confirmLabel" :confirm-variant="$operation === 'delete' ? 'danger' : 'primary'"
     confirm-test="confirm-bulk-action" :error="['bulkAction', 'draftAction', 'estimateType']">
-    @if (count($ids) > 1)
+    @if ($operation === 'duplicate')
+        @php($copySource = $this->entries->getCollection()->firstWhere('estimate.id', $ids[0])['estimate'] ?? null)
+        @if ($copySource)
+            @include('partials.estimate-duplicate-preview')
+        @endif
+    @elseif (count($ids) > 1)
         <p class="text-sm tabular-nums">{{ '#'.implode(', #', $ids) }}</p>
     @endif
 </x-confirmation-modal>

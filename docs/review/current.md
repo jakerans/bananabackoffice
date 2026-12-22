@@ -7,10 +7,46 @@ No secrets or customer information belong here.
 
 ## PaintScout v2 and Banana estimating
 
+The [disposable-copy review](../decisions.md#paintscout-workflow-comparisons-on-disposable-copies-2026-12-22)
+adds Prepared by on desktop, a duplicate preview, separate Estimate and Work
+Order media controls, batch confirmation labels and signature field guidance.
+Use the local gallery's All steps menu to jump to the 33 revisited screens.
+The 33 include 13 same-step pairs and 20 amber entries that compare related
+screens or different outcomes. These cannot establish parity. The live
+Accepted example came from a staff decision. No customer signed it.
+Banana's post-signing examples come from isolated tests.
+
+The new migration adds an optional encrypted decline reason to each
+invitation. Back up before migrating. Rolling back loses these reasons.
+PDF downloads remain protected. File titles still use the uploaded name
+and the editor has no separate description field.
+
+1. Open Sales, Estimates and a synthetic two-room draft. Compare Prepared
+   for, Job Address and Prepared by. Open Duplicate in the row menu and
+   in the editor. Verify Draft, date, job address and Cancel focus.
+2. On an isolated draft, open Add Media, upload two test PDFs and verify
+   neither is shared initially. Select the first, toggle Estimate, then
+   Work Order. Select the second, verify Staff only and return to the first.
+   Choose Select all. Both destinations should read (some). Choose Work
+   Order, then inspect the second file. It should now go to the crew but
+   stay out of the customer estimate. Choose Done, reopen and check both
+   selections. Compare the customer preview and work order. Check a saved
+   photo and a protected PDF.
+3. Select two test drafts. Open Archive and cancel with Escape. Check the
+   IDs, focus return and selection. Repeat for two archived test drafts
+   with Unarchive. Only disposable test records should be used.
+4. In a local test invitation, select the doors, check $1,822 and open
+   Accept Estimate, Accept & Sign, Type. Inspect the hint, deposit,
+   consent and Back. Close without signing. Open More, Decline Estimate
+   and cancel. Reopen it and check that the earlier comment is blank.
+   On a disposable local invitation only, enter a test reason and confirm.
+   Check that the link closes, Activity shows the reason and the staff
+   sales decision is unchanged. Never use a real agreement for this review.
+
 [Selected products, settings and email controls](../decisions.md#paintscout-selected-products-settings-and-email-controls-2026-12-22)
 extend the directory, editor, templates, work order and delivery review.
-This pass needs no new migration, dependency or permission. The contact
-migration below is from the previous pass on this branch.
+No new dependency or permission is required. The contact migration below
+is from the previous pass on this branch.
 
 [Contact editing and agreement recipient](../decisions.md#paintscout-contact-editing-and-agreement-recipient-2026-12-22)
 follow Jacob’s decisions. Prepared for opens the contact editor over the
@@ -34,15 +70,16 @@ clears and closes the editor together. Chrome checks opening, first-field
 focus, the unchecked recipient choice, closing, cleared fields and focus
 return at 320, 390, 768 and 1280 px.
 
-Local verification passed 4,385 tests with 24,767 assertions, Pint and
-PHPStan. A lead search test previously generated a second match for the
-phone prefix. The nonmatching fixture now uses a fixed number. No search
-logic or assertions were relaxed. The frontend build passed. Its CSS
-optimizer warns about the custom highlight selector. Chrome verified the
-selection highlight and its removal after applying the link. The optional
-font fallback optimizer remains uninstalled. The private review verified
-all 351 images, navigation, downloads, zoom and slider across 192 screens.
-The PDF also has 192 pages.
+Local verification passed 4,387 tests with 24,799 assertions, Pint and
+PHPStan. Chrome exercised individual and mixed file visibility, the empty
+uploader, optional decline reason and Cancel focus. The frontend build
+passed with the existing custom highlight and optional font fallback
+warnings. The private gallery verified 384 image placements, navigation,
+downloads, zoom and the slider. The two PDFs have 192 and 33 pages.
+
+The disposable test copies were verified in Only Archived. The unintended
+test invoice was removed with Jacob's approval. Keep all reference images
+outside the repository.
 
 Jacob extended the [PaintScout comparison](../decisions.md#paintscout-estimate-delivery-and-signing-2026-12-21)
 to formatted descriptions, attachments, sending and customer acceptance on
@@ -384,7 +421,7 @@ and compare with starting on that lead. Repeat with a two-room template.
 
 ### Evidence and open checks
 
-The local review includes 159 pairs of actual PaintScout v2 captures and
+The local review includes 192 comparisons of PaintScout v2 captures and
 Chrome renders of Banana's Laravel test pages with recorded Livewire
 responses. New comparisons cover the directory and editor at 2048 × 1050,
 phones at 390 × 844 and tablets at 768 × 1024. Earlier captures include
@@ -411,9 +448,15 @@ tests used the two rooms without the custom line. They recorded $1,550
 and $1,822 with doors. A one-cent discrepancy rolled back the sale.
 Banana consistently uses the five-hour $1,550 base. The test delivery
 and signed agreement include the same price for the same selection.
-The approved live comparison stopped at the blank Draw and Type form.
-No PaintScout name, consent, signature or final submission was entered.
-The local review has 33 additional Banana-only screens. Live outcomes
+The original live comparison stopped at the blank signature form. The
+follow-up used two labeled copies. One received a staff status change
+to Accepted with notifications and invoicing suppressed. Its work order
+remained at five hours with doors optional. The other received a test
+guest decline. No customer signature, name or consent was submitted.
+The integration menu unexpectedly initiated a test invoice. Jacob
+approved deleting only that invoice. QuickBooks confirmed deletion and
+a fresh lookup found no matching invoice. The local comparison distinguishes
+staff changes from simulated signed agreements. Live customer signing
 and unaided use by an experienced rep remain unverified.
 
 Chrome checks at 320, 390, 768 and 1280 px cover the workspace, room

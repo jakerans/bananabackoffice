@@ -38,7 +38,10 @@ test('duplicating an estimate preserves active work and optional prices on an in
     $this->option->forceFill(['quickbooks_estimate_id' => 'abc'])->save();
     $this->estimate->forceFill(['internal_notes' => 'Private', 'quickbooks_tax_at' => now()])->save();
 
-    $page = ($this->page)()->call('openDraftAction', 'duplicate')->assertSee('Duplicate estimate');
+    $this->travelTo('2026-10-09 01:00:00');
+    config(['app.display_timezone' => 'America/Denver']);
+    $page = ($this->page)()->call('openDraftAction', 'duplicate')
+        ->assertSeeInOrder(['Duplicate Estimate', 'Duplicate estimate #'.$this->estimate->id, 'Status', 'Draft', 'Date', 'Oct 8, 2026', 'Job Address', $this->lead->property->address, 'Cancel', 'Confirm']);
     expect($this->lead->estimates()->count())->toBe(1);
     $page->call('confirmDraftAction')->assertHasNoErrors()->assertRedirect();
 

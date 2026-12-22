@@ -31,6 +31,9 @@
             <li wire:key="{{ $placement }}-declined-{{ $attempt->id }}" class="relative" data-test="activity-declined">
                 <flux:icon.x-circle class="absolute top-0 -left-10 size-8 rounded-full bg-red-50 p-1.5 text-red-600" />
                 <p class="font-medium">{{ __('Estimate was Declined') }}</p>
+                @if ($attempt->decline_reason !== null)
+                    <p class="mt-1 text-sm whitespace-pre-line wrap-anywhere">{{ $attempt->decline_reason }}</p>
+                @endif
                 <time class="text-xs text-slate-500">{{ $attempt->declined_at->timezone($timezone)->format('M j, Y g:i a') }}</time>
             </li>
         @endif

@@ -64,6 +64,15 @@
                 @endif
             </dd>
         </div>
+        <div class="quote-author relative hidden lg:block">
+            <dt class="border-s-2 border-slate-300 ps-2 pe-8 text-xs text-slate-500">{{ __('Prepared by') }}</dt>
+            <dd class="mt-2 font-medium">
+                @if ($estimate->created_by_name)
+                    <span aria-hidden="true" class="absolute top-5 end-5 grid size-8 place-items-center rounded-full bg-slate-700 text-xs text-white">{{ \Illuminate\Support\Str::substr(\Illuminate\Support\Str::initials($estimate->created_by_name, true), 0, 2) }}</span>
+                @endif
+                {{ $estimate->created_by_name ?: '—' }}
+            </dd>
+        </div>
     </dl>
     <div class="lg:p-5 lg:pb-9" x-data="{ prices: true, optionsVisible: true }">
         @if ($this->option->description)

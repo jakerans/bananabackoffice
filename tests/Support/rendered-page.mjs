@@ -48,7 +48,7 @@ async function check(frame, scenario, fixtures) {
     await doc.fonts.ready
     assert(win.Livewire && win.Flux, 'missing page scripts')
     assert(doc.documentElement.scrollWidth <= Number(frame.width), 'page overflow')
-    if (['directory', 'crew', 'activity', 'estimate', 'room', 'quantity', 'swap', 'customer', 'create', 'send', 'media', 'template', 'preview', 'staff', 'line', 'products', 'materials', 'saved-line'].includes(scenario)) {
+    if (['directory', 'crew', 'activity', 'media-empty', 'estimate', 'room', 'quantity', 'swap', 'customer', 'create', 'send', 'media', 'template', 'preview', 'staff', 'line', 'products', 'materials', 'saved-line'].includes(scenario)) {
         win.requestAnimationFrame = callback => win.setTimeout(() => callback(win.performance.now()), 16)
     }
     if (scenario === 'activity') {
@@ -143,7 +143,7 @@ async function check(frame, scenario, fixtures) {
         await until(() => control('editing-crew_note')?.contains(doc.activeElement), 'inline crew editor did not focus')
         return
     }
-    if (['directory', 'estimate', 'room', 'quantity', 'swap', 'customer', 'create', 'send', 'media', 'template', 'preview', 'staff', 'line', 'products', 'materials', 'saved-line'].includes(scenario)) {
+    if (['directory', 'media-empty', 'estimate', 'room', 'quantity', 'swap', 'customer', 'create', 'send', 'media', 'template', 'preview', 'staff', 'line', 'products', 'materials', 'saved-line'].includes(scenario)) {
         win.fetch = async (_, options) => {
             const component = JSON.parse(options.body).components[0]
             const action = component.updates.estimateType === 'residential_interior' ? { method: 'interior' } : component.calls[0]
@@ -477,14 +477,59 @@ async function check(frame, scenario, fixtures) {
             decline.click()
             const cancel = find('[data-modal="decline-estimate"] button[autofocus]')
             await until(() => visible(cancel) && doc.activeElement === cancel, 'decline did not focus Cancel')
+            const reason = control('decline-reason')
+            assert(visible(reason) && !reason.required && reason.maxLength === 1000, 'decline reason missing or required')
             cancel.click()
             await until(() => !find('[data-modal="decline-estimate"]').open, 'decline dialog stayed open')
             await until(() => doc.activeElement === (desktop ? menu : decline), 'decline did not return focus')
-        } else if (scenario === 'media') {
+        } else if (scenario === 'media' || scenario === 'media-empty') {
             control('add-media').click()
             await until(() => visible(control('estimate-upload')), 'upload did not open')
             const dialog = find('dialog[open]')
             assert(dialog.scrollWidth <= dialog.clientWidth && control('estimate-upload').multiple, 'file upload clipped')
+            if (scenario === 'media-empty') {
+                assert(doc.documentElement.scrollWidth <= Number(frame.width), 'overflow on empty upload')
+                assert(!control('media-select-all') && !control('media-file-0'), 'unexpected file controls on an empty upload')
+                return
+            }
+            const audience = (customer, crew) => until(() =>
+                control('media-customer').getAttribute('aria-pressed') === String(customer)
+                && control('media-crew').getAttribute('aria-pressed') === String(crew),
+                'wrong media visibility for selected file')
+            await audience(false, false)
+            control('media-customer').click()
+            await audience(true, false)
+            control('media-crew').click()
+            await audience(true, true)
+            control('media-file-1').click()
+            await audience(false, false)
+            control('media-file-0').click()
+            await audience(true, true)
+            control('media-customer').click()
+            await audience(false, true)
+            control('media-crew').click()
+            await audience(false, false)
+            control('media-customer').click()
+            await audience(true, false)
+            control('media-select-all').click()
+            await audience('mixed', false)
+            control('media-crew').click()
+            await audience('mixed', true)
+            await until(() => visible(control('media-summary')) && control('media-summary').innerText.includes('Estimate and Work Order')
+                && control('media-summary').innerText.includes('second.pdf'), 'selected file destinations not listed')
+            control('media-file-1').click()
+            await audience(false, true)
+            control('media-file-0').click()
+            await audience(true, true)
+            control('media-select-all').click()
+            await audience('mixed', true)
+            control('media-crew').click()
+            await audience('mixed', false)
+            control('media-customer').click()
+            await audience(true, false)
+            control('media-select-all').click()
+            control('media-file-1').click()
+            await audience(true, false)
         } else if (scenario === 'send') {
             control('open-email').click()
             await until(() => visible(control('estimate-composer')), 'send did not open')

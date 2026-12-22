@@ -5495,6 +5495,32 @@ ABQ base price, sales rules, contact fields, consent or access.
   review, work orders and delivery. The $399 line and $400 two-product
   substrate are separate cases with different rounding.
 
+### PaintScout workflow comparisons on disposable copies (2026-12-22)
+
+Jacob authorized labeled test copies, synthetic PDFs, switching between
+test contacts, reversible archive and restore, and test outcomes. Preserve
+the two source estimates. The staff-recorded Accepted example has no
+customer signature. The guest decline used a separate test copy.
+
+- Keep the five-hour $1,550 base and $272 optional doors. Staff still
+  need an eligible sale to invoice. The integration action in PaintScout
+  can create an invoice immediately. Do not reproduce that shortcut.
+- Reuse the existing estimate creator name for Prepared by. A duplicate
+  previews the Draft status, date and property address. Confirmation
+  still resolves the source on the server.
+- Show Estimate and Work Order independently on each media file. Both
+  start off for new files. Select all applies a destination to the files
+  in the current editor. Mark mixed choices and preserve each file's other
+  destination. Preserve the existing file type, size, storage, access and
+  download rules.
+- Preserve the explicit recipient choice, typed or drawn signature with
+  affirmative consent, and invitation-only effect of a customer decline.
+  The staff status example does not authorize bypassing those checks.
+- Jacob approved an optional decline reason on the invitation. Show it to
+  staff with access to the estimate's Activity. Encrypt the text as for
+  estimate messages, limit it to 1,000 characters and keep it out of
+  audit details. A decline still closes only that invitation.
+
 ## Future decisions already constrained by the brief
 
 - New estimates have one base scope and any number of selectable extras.

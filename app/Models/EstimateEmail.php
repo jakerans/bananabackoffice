@@ -27,6 +27,7 @@ use Illuminate\Support\Facades\URL;
  * @property CarbonInterface $created_at
  * @property CarbonInterface|null $opened_at
  * @property CarbonInterface|null $declined_at
+ * @property string|null $decline_reason
  * @property-read User|null $sender
  * @property-read Estimate $estimate
  */
@@ -35,7 +36,7 @@ class EstimateEmail extends Model
     /** @use HasFactory<EstimateEmailFactory> */
     use HasFactory;
 
-    protected $hidden = ['message'];
+    protected $hidden = ['message', 'decline_reason'];
 
     /** @return array<string, string> */
     protected function casts(): array
@@ -44,6 +45,7 @@ class EstimateEmail extends Model
             'outcome' => AgreementEmailOutcome::class,
             'opened_at' => 'datetime',
             'declined_at' => 'datetime',
+            'decline_reason' => 'encrypted',
             'message' => 'encrypted:array',
         ];
     }

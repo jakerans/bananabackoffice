@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Attachments\AttachFile;
 use App\Actions\Estimates\EmailEstimate;
 use App\Actions\Estimates\SaveEstimateLineItem;
 use App\Actions\Estimates\StartEstimate;
@@ -19,9 +20,12 @@ use App\Models\ProductionRate;
 use App\Models\RateCategory;
 use App\Models\User;
 use App\Support\Access\CurrentLocation;
+use App\Support\Attachments\EstimateMedia;
 use App\Support\Pricing\PaintSnapshot;
 use App\Support\Pricing\RateSnapshot;
 use Dom\HTMLDocument;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Symfony\Component\Process\ExecutableFinder;
 use Symfony\Component\Process\Process;
@@ -221,7 +225,7 @@ test('the estimating workspace opens the optional item chooser and a homeowner c
     $this->flushHeaders();
     checkRenderedPage($this->chrome, 'send', $html, compact('openEstimateEmail', 'chooseEmailRecipient', 'closeEstimateContact'));
 
-    checkRenderedPage($this->chrome, 'media', $html, [
+    checkRenderedPage($this->chrome, 'media-empty', $html, [
         'openEstimateMedia' => renderedUpdate($this, $html, 'pages::leads.estimate', 'openEstimateMedia'),
     ]);
 
@@ -285,6 +289,17 @@ test('the estimating workspace opens the optional item chooser and a homeowner c
     checkRenderedPage($this->chrome, 'customer', $customer, compact(
         'reviewAgreement', 'chooseReviewExtra', 'continueToSignature', 'backToOptions', 'backToEstimate', 'requestDecline', 'cancelDecline',
     ));
+
+    Storage::fake('files');
+    $this->actingAs($rep);
+    foreach (['first.pdf', 'second.pdf'] as $name) {
+        app(AttachFile::class)->handle($estimate, EstimateMedia::kind($option, 'private'),
+            UploadedFile::fake()->create($name, 100, 'application/pdf'), 'update', $rep);
+    }
+    $media = $this->get(route('leads.estimate', [$lead, $estimate]))->assertOk()->getContent();
+    checkRenderedPage($this->chrome, 'media', $media, [
+        'openEstimateMedia' => renderedUpdate($this, $media, 'pages::leads.estimate', 'openEstimateMedia'),
+    ]);
 });
 
 test('a rep can review the affected work and add another product swap on a tablet', function () {

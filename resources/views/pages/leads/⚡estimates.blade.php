@@ -1024,7 +1024,12 @@ return new #[Title('Estimates')] class extends Component {
     </div>
 
     @include('partials.estimate-selection')
-    @include('partials.estimate-draft-review', ['draftId' => $draftReview['estimate'] ?? null])
+    @include('partials.estimate-draft-review', [
+        'draftId' => $draftReview['estimate'] ?? null,
+        'copySource' => ($draftReview['action'] ?? null) === 'duplicate'
+            ? ($this->entries->getCollection()->firstWhere('estimate.id', $draftReview['estimate'])['estimate'] ?? null)
+            : null,
+    ])
 
     <flux:modal name="new-estimate" class="quote-dialog">
         @if ($choosingLead && $this->canStart)

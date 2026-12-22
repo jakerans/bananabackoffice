@@ -197,12 +197,17 @@ test('directory actions review the selected draft and use the existing recovery 
 })->with(['archive', 'delete']);
 
 test('duplicating from the list opens a separate draft and preserves the filter', function () {
+    $other = bookableLead($this->location);
+    bookAppointment($other, $this->rep, $this->manager, time: '09:00');
+    $other->property->forceFill(['address' => '12 Sample <West>'])->save();
+    $second = estimateFor($other->fresh(), $this->rep);
     $page = Livewire::actingAs($this->rep)->test('pages::leads.estimates')
-        ->set('status', 'draft')->call('reviewDraft', $this->estimate->id, 'duplicate')
+        ->set('status', 'draft')->call('reviewDraft', $second->id, 'duplicate')
+        ->assertSeeInOrder(['Duplicate Estimate', 'Job Address', '12 Sample <West>', 'Confirm'])
         ->call('confirmDraftAction')->assertHasNoErrors();
-    $copy = Estimate::query()->whereKeyNot($this->estimate->id)->sole();
+    $copy = Estimate::query()->whereKeyNot([$this->estimate->id, $second->id])->sole();
     $page->assertRedirect(route('leads.estimate', [
-        'lead' => $this->lead->id, 'estimate' => $copy->id, 'appointment' => $copy->appointment_id,
+        'lead' => $other->id, 'estimate' => $copy->id, 'appointment' => $copy->appointment_id,
         'from' => 'estimates', 'status' => 'draft',
     ]));
 });
