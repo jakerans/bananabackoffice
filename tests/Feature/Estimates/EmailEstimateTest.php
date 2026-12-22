@@ -311,7 +311,7 @@ test('a confirmed guest decline closes the invitation once and records activity 
     $this->get($delivery->customerUrl())->assertStatus(410);
     $event = AuditEvent::where('action', AuditAction::LeadEstimateInvitationDeclined)->sole();
     expect($event->madeBy())->toBe('Customer estimate link')
-        ->and($event->after())->toBe(['estimate' => $delivery->estimate_id, 'delivery' => $delivery->id])
+        ->and(collect($event->after())->sortKeys()->all())->toBe(['delivery' => $delivery->id, 'estimate' => $delivery->estimate_id])
         ->and($delivery->refresh()->declined_at)->not->toBeNull()
         ->and($delivery->outcome)->toBe(AgreementEmailOutcome::Sent)
         ->and($this->params['estimate']->fresh()->proposal)->toBeNull()
