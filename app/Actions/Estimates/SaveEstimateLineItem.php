@@ -178,13 +178,18 @@ class SaveEstimateLineItem
                 && ($cents === null || $saved['unit_price_cents'] === $cents))
                 ?? array_find_key($originals, fn (array $saved): bool => $saved['paint_product_id'] === $id);
 
-            $product = $catalog->get($id);
-            if ($product === null || ($match === null && (! $product->is_active || ! in_array($estimate->estimate_type->value, $product->estimate_types, true)))) {
-                throw ValidationException::withMessages(["materials.$index.paint_product_id" => __('Choose a paint from this estimate\'s price book.')]);
+            $quantity = Decimal::normalize($row['quantity']) ?? throw ValidationException::withMessages(["materials.$index.quantity" => __('Say how many.')]);
+            if ($match !== null) {
+                $material = $originals[$match];
+                unset($originals[$match]);
+            } else {
+                $product = $catalog->get($id);
+                if ($product === null || ! $product->is_active || ! in_array($estimate->estimate_type->value, $product->estimate_types, true)) {
+                    throw ValidationException::withMessages(["materials.$index.paint_product_id" => __('Choose a paint from this estimate\'s price book.')]);
+                }
+                $material = EstimateLineItem::materialSnapshot($product, $quantity);
             }
 
-            $quantity = Decimal::normalize($row['quantity']) ?? throw ValidationException::withMessages(["materials.$index.quantity" => __('Say how many.')]);
-            $material = $match === null ? EstimateLineItem::materialSnapshot($product, $quantity) : $originals[$match];
             if ($cents !== null && $cents !== $material['unit_price_cents']) {
                 if (! $mayOverride) {
                     throw ValidationException::withMessages([$priceField => __('Only a manager can change the material unit price.')]);
@@ -193,9 +198,6 @@ class SaveEstimateLineItem
             }
             $material['quantity'] = $quantity;
             $materials[] = $material;
-            if ($match !== null) {
-                unset($originals[$match]);
-            }
         }
 
         return $materials;

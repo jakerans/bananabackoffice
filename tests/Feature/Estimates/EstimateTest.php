@@ -183,6 +183,24 @@ test('repricing after the Location is customized takes the Location\'s own price
         ->and($estimate->options()->sole()->areas()->sole()->surfaces()->sole()->productionRate->price_book_id)->toBe($own->id);
 });
 
+test('a line can keep its saved paint after a book change without offering that paint again', function () {
+    $estimate = app(StartEstimate::class)->handle($this->lead, EstimateType::ResidentialInterior->value, $this->sam);
+    $option = $estimate->options->sole();
+    $material = ['paint_product_id' => $this->paint->id, 'quantity' => '1'];
+    $input = ['name' => 'Prep', 'pricing' => 'price', 'price' => '10'];
+    $save = app(SaveEstimateLineItem::class);
+    $item = $save->handle($estimate, $option, null, $input + ['materials' => [$material]], $this->sam);
+    $own = app(CustomizePriceBook::class)->handle($this->lakeview, $this->owner);
+    PaintProduct::query()->where('price_book_id', $own->id)->where('name', $this->paint->name)->sole()
+        ->forceFill(['is_active' => false])->save();
+    app(RepriceEstimate::class)->handle($estimate, $this->sam);
+
+    $edited = $save->handle($estimate->refresh(), $option, $item, $input + ['materials' => [$material], 'crew_note' => 'Retain this paint'], $this->sam);
+    expect($edited->fresh()->materials)->toEqual($item->materials);
+    expect(fn () => $save->handle($estimate, $option, $edited, $input + ['materials' => [$material, $material]], $this->sam))
+        ->toThrow(ValidationException::class);
+});
+
 test('a copied option is its own, and an estimate keeps at least one option', function () {
     $estimate = app(StartEstimate::class)->handle($this->lead, EstimateType::ResidentialInterior->value, $this->sam);
     $first = $estimate->options()->sole();
