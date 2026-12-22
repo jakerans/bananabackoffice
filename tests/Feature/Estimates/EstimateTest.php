@@ -118,6 +118,31 @@ test('an estimate is priced by the engine as it is built, and every option keeps
         ->and(fn () => app(SaveEstimateArea::class)->handle($estimate, $estimate->options()->sole(), null, ['name' => 'X', 'shape' => 'room', 'width' => 'wide', 'length' => '1', 'height' => '1'], $this->sam))->toThrow(ValidationException::class);
 });
 
+test('repricing refreshes standalone line materials but keeps retired products and archived lines unchanged', function () {
+    $estimate = app(StartEstimate::class)->handle($this->lead, EstimateType::ResidentialInterior->value, $this->sam);
+    $option = $estimate->options->sole();
+    $primer = PaintProduct::factory()->create(['price_book_id' => $this->book->id, 'price_cents' => 2400]);
+    $line = fn () => app(SaveEstimateLineItem::class)->handle($estimate, $option, null, [
+        'name' => 'Trim', 'pricing' => 'price', 'price' => '20',
+        'materials' => [
+            ['paint_product_id' => $this->paint->id, 'quantity' => '0.5'],
+            ['paint_product_id' => $primer->id, 'quantity' => '1'],
+        ],
+    ], $this->sam);
+    $archived = $line()->forceFill(['scope_status' => 'archived']);
+    $archived->save();
+    $item = $line();
+    $this->paint->forceFill(['price_cents' => 5000])->save();
+    $primer->forceFill(['price_cents' => 2500, 'is_active' => false])->save();
+    expect($option->fresh()->total_cents)->toBe(6000);
+
+    $result = app(RepriceEstimate::class)->handle($estimate, $this->sam);
+    expect($result['kept'])->toBe(1)->and($result['changed'])->toBe(1)
+        ->and($option->fresh()->total_cents)->toBe(6900)
+        ->and(array_column($item->fresh()->materials, 'unit_price_cents'))->toBe([5000, 2400])
+        ->and($archived->fresh()->materials)->toEqual($archived->materials);
+});
+
 test('a price change in Settings never changes a saved estimate until it is repriced', function () {
     $estimate = app(StartEstimate::class)->handle($this->lead, EstimateType::ResidentialInterior->value, $this->sam);
     app(SaveEstimateSurface::class)->handle($estimate, bedroom($estimate, $this->sam), null, ['production_rate_id' => $this->walls->id, 'coats' => '1', 'paint_product_id' => $this->paint->id], $this->sam);

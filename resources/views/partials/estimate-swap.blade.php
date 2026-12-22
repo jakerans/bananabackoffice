@@ -42,14 +42,18 @@
                             @endif
                         </div>
                         @if ($sourceId !== null)
-                            @php($rows = $swapReview['sources'][$sourceId]['rows'])
                             <div class="swap-surfaces rounded-sm border border-slate-200 bg-slate-50 p-2 text-sm">
-                                <flux:heading>{{ trans_choice(':count surface will change|:count surfaces will change', count($rows)) }}</flux:heading>
-                                <ul class="max-h-32 overflow-y-auto">
-                                    @foreach ($rows as $id => $label)
-                                        <li wire:key="swap-surface-{{ $id }}">{{ $label }}</li>
-                                    @endforeach
-                                </ul>
+                                @foreach (['rows' => ':count surface will change|:count surfaces will change', 'items' => ':count line item will change|:count line items will change'] as $kind => $heading)
+                                    @php($rows = $swapReview['sources'][$sourceId][$kind])
+                                    @if ($rows)
+                                        <flux:heading>{{ trans_choice($heading, count($rows)) }}</flux:heading>
+                                        <ul class="max-h-32 overflow-y-auto" wire:key="swap-{{ $sourceId }}-{{ $kind }}">
+                                            @foreach ($rows as $id => $label)
+                                                <li wire:key="swap-{{ $sourceId }}-{{ $kind }}-{{ $id }}">{{ $label }}</li>
+                                            @endforeach
+                                        </ul>
+                                    @endif
+                                @endforeach
                             </div>
                         @endif
                     </div>

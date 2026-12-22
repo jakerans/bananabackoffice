@@ -275,3 +275,26 @@ test('a rep can review the affected work and add another product swap on a table
         [$room->surfaces->last()->paint_product_id, null])->assertOk()->json();
     checkRenderedPage($this->chrome, 'products', $html, compact('editArea', 'editRoomSurface', 'chooseSurfaceProduct'));
 });
+
+test('line materials show whole dollar rows and round the combined price once on a tablet', function () {
+    $location = Location::factory()->create(['name' => 'ABQ']);
+    $manager = User::factory()->withRoleAt(Role::LocationManager, $location)->create();
+    $rep = User::factory()->withRoleAt(Role::SalesConsultant, $location)->create();
+    $lead = bookableLead($location);
+    bookAppointment($lead, $rep, $manager);
+    $book = PriceBook::factory()->create(['hourly_rate_cents' => 19600]);
+    ProductionRate::factory()->create(['price_book_id' => $book->id]);
+    $premium = PaintProduct::factory()->create(['price_book_id' => $book->id, 'name' => 'Interior Premium', 'price_cents' => 18700]);
+    $enamel = PaintProduct::factory()->create(['price_book_id' => $book->id, 'name' => 'Interior Ultra Premium', 'price_cents' => 21900]);
+    $estimate = app(StartEstimate::class)->handle($lead->refresh(), EstimateType::ResidentialInterior->value, $rep);
+    $html = $this->actingAs($rep)->get(route('leads.estimate', [$lead, $estimate]))->assertOk()->getContent();
+    $chooseItem = renderedUpdate($this, $html, 'pages::leads.estimate', 'chooseItem', [false]);
+    $newLineItem = sendLivewireAction(json_decode($chooseItem['components'][0]['snapshot'], true), 'newLineItem', [false])->assertOk()->json();
+    $first = sendLivewireAction(json_decode($newLineItem['components'][0]['snapshot'], true), 'chooseLineMaterial',
+        [$premium->id, null], ['lineItemForm.hours' => '1'])->assertOk()->json();
+    $second = sendLivewireAction(json_decode($first['components'][0]['snapshot'], true), 'chooseLineMaterial',
+        [$enamel->id, null], ['lineItemForm.materials.0.quantity' => '0.5'])->assertOk()->json();
+    $removeLineMaterial = sendLivewireAction(json_decode($second['components'][0]['snapshot'], true), 'removeLineMaterial',
+        [1], ['lineItemForm.materials.1.quantity' => '0.5'])->assertOk()->json();
+    checkRenderedPage($this->chrome, 'materials', $html, compact('chooseItem', 'newLineItem', 'first', 'second', 'removeLineMaterial'));
+});

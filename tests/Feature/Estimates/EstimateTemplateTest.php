@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Estimates\ApplyEstimateTemplate;
 use App\Actions\Estimates\SaveEstimateArea;
 use App\Actions\Estimates\SaveEstimateLineItem;
 use App\Actions\Estimates\SaveEstimateSurface;
@@ -100,6 +101,33 @@ test('a named multi-room template starts a priced estimate with reviewed descrip
         ->and($option->lineItems->last()->scope_status)->toBe('optional')
         ->and($option->total_cents)->toBe(32000)
         ->and(AuditEvent::query()->where('action', AuditAction::LeadEstimateTemplateApplied)->sole()->after()['template'])->toBe($template->id);
+});
+
+test('templates keep only line material references and quantities and require current products before replacing work', function () {
+    $primer = PaintProduct::factory()->create(['price_book_id' => $this->book->id, 'price_cents' => 2400]);
+    $materials = [
+        ['paint_product_id' => $primer->id, 'quantity' => '0.5'],
+        ['paint_product_id' => $this->paint->id, 'quantity' => '2'],
+    ];
+    $original = app(SaveEstimateLineItem::class)->handle($this->estimate, $this->option, null, [
+        'name' => 'Touch up', 'pricing' => 'price', 'price' => '20', 'scope_status' => 'optional', 'materials' => $materials,
+    ], $this->rep);
+    $template = ($this->save)();
+    expect($template->scope['items'][0]['materials'])->toEqual($materials);
+
+    $primer->forceFill(['price_cents' => 5000, 'name' => 'New primer'])->save();
+    $apply = fn () => app(ApplyEstimateTemplate::class)->handle(
+        $this->estimate, $this->option->id, $this->option->fresh()->scopeVersion(), $template->selection(), $this->rep);
+    $apply();
+    $copy = $this->option->lineItems()->where('scope_status', 'optional')->sole();
+    expect($copy->materials)->toEqual([
+        $materials[0] + ['name' => 'New primer', 'unit_price_cents' => 5000],
+        $materials[1] + ['name' => $this->paint->name, 'unit_price_cents' => 3000],
+    ])->and($original->fresh()->materials[0]['unit_price_cents'])->toBe(2400);
+
+    $primer->forceFill(['is_active' => false])->save();
+    expect($apply)->toThrow(ValidationException::class)
+        ->and($copy->fresh()->scope_status)->toBe('optional');
 });
 
 test('a confirmed replacement archives previous work and invalidates the previous QuickBooks response', function () {

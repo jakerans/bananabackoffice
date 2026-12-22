@@ -5297,6 +5297,20 @@ Implementation choices for review
 - Keep the agreement wording, consent and signature controls. The blank
   signature and date lines in preview and PDF are for printing.
 
+## PaintScout line item materials (2026-12-21)
+
+Jacob chose PaintScout's $399 calculation for the separate Materials
+table on line items. Add the unrounded costs to the hourly, quantity or
+custom base and round the combined line price up once to the whole dollar.
+One hour at $196 plus half a gallon each at $187 and $219 gives $399.
+The rows display $94 and $110. Those display amounts never feed the
+line price. The existing substrate calculation stays unchanged.
+
+Keep product names, quantities and unit prices with the saved line.
+Use current catalog prices when applying a template. Carry visible
+included quantities and any custom work order hours to the crew without
+disclosing unit prices or charging again for those hours.
+
 ## Future decisions already constrained by the brief
 
 - New estimates have one base scope and any number of selectable extras.

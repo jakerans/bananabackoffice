@@ -22,8 +22,8 @@ use App\Enums\RateMeasure;
  *   how far a gallon goes, or a set amount for each item), and the paint's
  *   cost is rounded up to the whole dollar.
  * - A rate priced per item has no hours and no paint.
- * - A line item's price is rounded up to the whole dollar, however it is
- *   priced; its hours are kept as typed, except a line item priced by
+ * - A line item's price, including materials, is rounded up once to the
+ *   whole dollar. Its hours are kept as typed, except a line item priced by
  *   quantity, whose hours are rounded up to the whole hour.
  * - A percentage discount is rounded up to the whole dollar.
  * - Optional work is priced but left out of the total.
@@ -203,17 +203,27 @@ class PricingEngine
     private function priceLineItem(LineItemInput $item, int $hourlyRateCents): PricedLineItem
     {
         if ($item->quantity !== null) {
-            $quantity = (float) $item->quantity;
-            $hours = (float) ceil($quantity * (float) ($item->hoursEach ?? 0));
-            $dollars = $quantity * (($item->priceEachCents ?? 0) / 100);
+            $units = (float) $item->quantity;
+            $hours = (float) ceil($units * (float) ($item->hoursEach ?? 0));
+            $unitCents = $item->priceEachCents ?? 0;
         } else {
             $hours = (float) ($item->hours ?? 0);
-            $dollars = $item->priceCents !== null
-                ? $item->priceCents / 100
-                : $hours * (($item->hourlyRateCents ?? $hourlyRateCents) / 100);
+            $units = $item->priceCents !== null ? 1.0 : $hours;
+            $unitCents = $item->priceCents ?? $item->hourlyRateCents ?? $hourlyRateCents;
         }
 
-        return new PricedLineItem($item, $hours, (int) ceil($dollars) * 100, ! $item->isOptional && ! $item->isArchived);
+        if ($item->materials === []) {
+            $dollars = ceil($units * ($unitCents / 100));
+        } else {
+            // Hundredths of units times cents preserve fractional cents until the complete line is priced.
+            $amount = (int) round($units * 100) * $unitCents;
+            foreach ($item->materials as $row) {
+                $amount += (int) round((float) $row['quantity'] * 100) * $row['unit_price_cents'];
+            }
+            $dollars = intdiv($amount + 9999, 10000);
+        }
+
+        return new PricedLineItem($item, $hours, (int) $dollars * 100, ! $item->isOptional && ! $item->isArchived);
     }
 
     private function discountCents(DiscountInput $discount, int $discountableCents): int

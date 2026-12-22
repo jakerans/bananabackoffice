@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Estimates\SaveEstimateArea;
+use App\Actions\Estimates\SaveEstimateLineItem;
 use App\Actions\Estimates\SaveEstimateSurface;
 use App\Actions\Estimates\SwapEstimateProducts;
 use App\Enums\AuditAction;
@@ -64,6 +65,35 @@ test('swap products updates only reviewed surfaces, reprices once and records th
         ->and($this->option->fresh()->quickbooks_synced_at)->toBeNull()
         ->and($this->option->fresh()->total_cents)->toBe(132900)
         ->and(AuditEvent::query()->where('action', AuditAction::LeadEstimateProductsSwapped)->sole()->after()['surfaces'])->toEqualCanonicalizing([$this->walls->id, $optional->id]);
+});
+
+test('swapping surface and line products together preserves optional quantities and leaves archived work alone', function () {
+    $line = fn () => app(SaveEstimateLineItem::class)->handle($this->estimate, $this->option, null, [
+        'name' => 'Porch trim', 'pricing' => 'price', 'price' => '20', 'scope_status' => 'optional',
+        'materials' => [
+            ['paint_product_id' => $this->source->id, 'quantity' => '0.5'],
+            ['paint_product_id' => $this->target->id, 'quantity' => '1.25'],
+        ],
+    ], $this->rep);
+    $item = $line();
+    $archived = $line()->forceFill(['scope_status' => 'archived']);
+    $archived->save();
+
+    Livewire::actingAs($this->rep)->test('pages::leads.estimate', $this->params)
+        ->call('openProductSwap')->call('chooseSwapSource', 0, (string) $this->source->id)
+        ->assertSee('1 surface will change')->assertSee('1 line item will change')
+        ->set('swapReplacements.0', (string) $this->target->id)
+        ->call('addProductSwap')->call('chooseSwapSource', 1, (string) $this->target->id)
+        ->set('swapReplacements.1', (string) $this->source->id)
+        ->call('swapProducts')->assertHasNoErrors();
+
+    expect($item->fresh()->materials)->toEqual([
+        ['paint_product_id' => $this->target->id, 'name' => 'Exterior satin', 'quantity' => '0.5', 'unit_price_cents' => 6000],
+        ['paint_product_id' => $this->source->id, 'name' => 'Exterior flat', 'quantity' => '1.25', 'unit_price_cents' => 3000],
+    ])->and($item->fresh()->scope_status)->toBe('optional')
+        ->and($this->walls->fresh()->paint_product_id)->toBe($this->target->id)
+        ->and($archived->fresh()->materials)->toEqual($archived->materials)
+        ->and(AuditEvent::query()->where('action', AuditAction::LeadEstimateProductsSwapped)->first()->after()['line_items'])->toBe([$item->id]);
 });
 
 test('changing the source clears the replacement and swaps only the newly reviewed group', function () {

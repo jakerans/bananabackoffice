@@ -5,6 +5,7 @@ namespace App\Actions\Estimates;
 use App\Actions\Audit\RecordAuditEvent;
 use App\Enums\AuditAction;
 use App\Models\Estimate;
+use App\Models\EstimateLineItem;
 use App\Models\EstimateOption;
 use App\Models\EstimateSurface;
 use App\Models\PaintProduct;
@@ -15,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
+/** @phpstan-type Source array{name: string, rows: array<int, string>, items: array<int, string>} */
 class SwapEstimateProducts
 {
     public function __construct(private ChangeEstimate $changeEstimate, private RecordAuditEvent $audit) {}
@@ -22,11 +24,11 @@ class SwapEstimateProducts
     /**
      * The saved paint name stays available even when the original product is retired.
      *
-     * @return array<int, array{name: string, rows: array<int, string>}>
+     * @return array<int, Source>
      */
     public static function sources(EstimateOption $option): array
     {
-        $option->loadMissing('areas.surfaces');
+        $option->loadMissing(['areas.surfaces', 'lineItems']);
         $sources = [];
         foreach ($option->areas as $area) {
             if ($area->scope_status === 'archived') {
@@ -43,9 +45,20 @@ class SwapEstimateProducts
                     if ($id === null) {
                         continue;
                     }
-                    $sources[$id] ??= ['name' => $row['paint']['name'], 'rows' => []];
+                    $sources[$id] ??= ['name' => $row['paint']['name'], 'rows' => [], 'items' => []];
                     $sources[$id]['rows'][$surface->id] = $area->name.' · '.$surface->rateSnapshot()->name;
                 }
+            }
+        }
+
+        foreach ($option->lineItems as $item) {
+            if ($item->scope_status === 'archived') {
+                continue;
+            }
+            foreach ($item->materials ?? [] as $material) {
+                $id = $material['paint_product_id'];
+                $sources[$id] ??= ['name' => $material['name'], 'rows' => [], 'items' => []];
+                $sources[$id]['items'][$item->id] = $item->name;
             }
         }
 
@@ -58,10 +71,10 @@ class SwapEstimateProducts
     }
 
     /**
-     * Each mapping uses the original surfaces, even if the replacement
+     * Each mapping uses the original surfaces and line items, even if the replacement
      * is itself the source of another swap in the same confirmation.
      *
-     * @param  array<int, array{replacement: int, surfaces: list<int>, version: string}>  $swaps  Keyed by original product ID.
+     * @param  array<int, array{replacement: int, surfaces: list<int>, items?: list<int>, version: string}>  $swaps  Keyed by original product ID.
      */
     public function handle(Estimate $estimate, int $optionId, array $swaps, string $scopeVersion, User $actor): int
     {
@@ -70,22 +83,23 @@ class SwapEstimateProducts
             $option = $locked->options()->whereKey($optionId)->with([
                 'areas' => fn (Relation $areas) => $areas->lockForUpdate(),
                 'areas.surfaces' => fn (Relation $surfaces) => $surfaces->lockForUpdate(),
+                'lineItems' => fn (Relation $items) => $items->lockForUpdate(),
             ])->lockForUpdate()->first() ?? throw new AuthorizationException;
             $option->setRelation('estimate', $locked);
 
             $sources = self::sources($option);
             if ($swaps === [] || $option->scopeVersion() !== $scopeVersion) {
-                throw ValidationException::withMessages(['productSwap' => __('The estimate changed. Close and reopen Swap Products to review the affected surfaces.')]);
+                throw ValidationException::withMessages(['productSwap' => __('The estimate changed. Close and reopen Swap Products to review the affected work.')]);
             }
 
             $productIds = array_unique([...array_keys($swaps), ...array_column($swaps, 'replacement')]);
             $products = PaintProduct::query()->where('price_book_id', $locked->price_book_id)
                 ->whereKey($productIds)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
-            $updates = [];
+            $updates = $lineUpdates = [];
             foreach ($swaps as $sourceId => $swap) {
                 $source = $sources[$sourceId] ?? null;
-                if ($source === null || array_keys($source['rows']) !== $swap['surfaces']) {
-                    throw ValidationException::withMessages(['productSwap' => __('The affected surfaces changed. Close and reopen Swap Products.')]);
+                if ($source === null || array_keys($source['rows']) !== $swap['surfaces'] || array_keys($source['items']) !== ($swap['items'] ?? [])) {
+                    throw ValidationException::withMessages(['productSwap' => __('The affected work changed. Close and reopen Swap Products.')]);
                 }
 
                 $replacement = $products->get($swap['replacement']);
@@ -100,6 +114,9 @@ class SwapEstimateProducts
                 $snapshot = PaintSnapshot::fromPaintProduct($replacement)->toArray();
                 foreach ($swap['surfaces'] as $id) {
                     $updates[$id][$sourceId] = ['paint_product_id' => $replacement->id, 'paint' => $snapshot];
+                }
+                foreach ($swap['items'] ?? [] as $id) {
+                    $lineUpdates[$id][$sourceId] = $replacement;
                 }
             }
 
@@ -117,9 +134,22 @@ class SwapEstimateProducts
                 }
             }
 
+            foreach ($option->lineItems as $item) {
+                if (! isset($lineUpdates[$item->id])) {
+                    continue;
+                }
+                $materials = $item->materials ?? [];
+                foreach ($materials as $index => $material) {
+                    if ($replacement = $lineUpdates[$item->id][$material['paint_product_id']] ?? null) {
+                        $materials[$index] = EstimateLineItem::materialSnapshot($replacement, $material['quantity']);
+                    }
+                }
+                $item->forceFill(['materials' => $materials])->save();
+            }
+
             $option->forceFill(['quickbooks_synced_at' => null])->save();
             foreach ($swaps as $sourceId => $swap) {
-                $context = ['estimate' => $locked->id, 'option' => $optionId, 'surfaces' => $swap['surfaces']];
+                $context = ['estimate' => $locked->id, 'option' => $optionId, 'surfaces' => $swap['surfaces'], 'line_items' => $swap['items'] ?? []];
                 $this->audit->handle(
                     AuditAction::LeadEstimateProductsSwapped,
                     $locked->lead,
@@ -130,7 +160,7 @@ class SwapEstimateProducts
                 );
             }
 
-            return count($updates);
+            return count($updates) + count($lineUpdates);
         });
     }
 }

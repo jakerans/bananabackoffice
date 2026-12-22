@@ -9,6 +9,7 @@ use App\Models\Estimate;
 use App\Models\EstimateLineItem;
 use App\Models\EstimateOption;
 use App\Models\LineItemTemplate;
+use App\Models\PaintProduct;
 use App\Models\User;
 use App\Support\Money;
 use App\Support\Pricing\Decimal;
@@ -28,6 +29,9 @@ use Illuminate\Validation\ValidationException;
  * template's own. Only a manager gives it another (decision 204, question 4).
  *
  * @phpstan-import-type Draft from SaveEstimateMedia
+ * @phpstan-import-type Material from EstimateLineItem
+ *
+ * @phpstan-type MaterialInput array{paint_product_id: int|string, quantity: string, unit_price?: string|null}
  */
 class SaveEstimateLineItem
 {
@@ -38,7 +42,7 @@ class SaveEstimateLineItem
     ) {}
 
     /**
-     * @param  array{scope_status?: string, line_item_template_id?: int|string|null, name?: string, description?: string|null, client_note?: string|null, crew_note?: string|null, pricing?: string, hours?: string|null, price?: string|null, hourly_rate?: string|null, quantity?: string|null, hours_each?: string|null, price_each?: string|null, is_closet?: bool, hidden_on_work_order?: bool}  $input
+     * @param  array{scope_status?: string, line_item_template_id?: int|string|null, name?: string, description?: string|null, client_note?: string|null, crew_note?: string|null, pricing?: string, hours?: string|null, work_order_hours?: string|null, price?: string|null, hourly_rate?: string|null, quantity?: string|null, hours_each?: string|null, price_each?: string|null, is_closet?: bool, hidden_on_work_order?: bool, materials?: list<MaterialInput>}  $input
      * @param  Draft|null  $media
      *
      * @throws AuthorizationException
@@ -71,11 +75,17 @@ class SaveEstimateLineItem
                 'crew_note' => EstimateText::rules(500),
                 'pricing' => ['required', Rule::enum(LineItemPricing::class)],
                 'hours' => ['exclude_unless:pricing,hours', 'nullable', ...ChangeEstimate::MEASUREMENT_RULES],
+                'work_order_hours' => ['exclude_unless:pricing,price', 'nullable', ...ChangeEstimate::MEASUREMENT_RULES],
                 'price' => ['exclude_unless:pricing,price', 'nullable', 'string', 'max:20'],
                 'hourly_rate' => ['exclude_unless:pricing,hours', 'nullable', 'string', 'max:20'],
                 'quantity' => ['exclude_unless:pricing,quantity', 'nullable', ...ChangeEstimate::MEASUREMENT_RULES],
                 'hours_each' => ['exclude_unless:pricing,quantity', 'nullable', ...ChangeEstimate::MEASUREMENT_RULES],
                 'price_each' => ['exclude_unless:pricing,quantity', 'nullable', 'string', 'max:20'],
+                'materials' => ['sometimes', 'array', 'list'],
+                'materials.*' => ['array:paint_product_id,quantity,unit_price'],
+                'materials.*.paint_product_id' => ['required', 'integer', 'min:1'],
+                'materials.*.quantity' => ['required', ...ChangeEstimate::MEASUREMENT_RULES],
+                'materials.*.unit_price' => ['nullable', 'string', 'max:20'],
                 'is_closet' => ['nullable', 'boolean'],
                 'hidden_on_work_order' => ['sometimes', 'boolean'],
             ], attributes: ['line_item_template_id' => 'line item', 'hourly_rate' => 'hourly rate', 'hours_each' => 'hours each', 'price_each' => 'price each'])->validate();
@@ -96,6 +106,7 @@ class SaveEstimateLineItem
                 $attributes['hours'] = Decimal::normalize($values['hours'] ?? null) ?? throw ValidationException::withMessages(['hours' => __('Give the hours.')]);
                 $attributes['hourly_rate_cents'] = $this->hourlyRate($estimate, $item, $template, $values['hourly_rate'] ?? null, $actor);
             } elseif ($pricing === LineItemPricing::Price) {
+                $attributes['hours'] = Decimal::normalize($values['work_order_hours'] ?? null);
                 $attributes['price_cents'] = $this->cents($values['price'] ?? null, 'price');
             } else {
                 $attributes['quantity'] = Decimal::normalize($values['quantity'] ?? null) ?? throw ValidationException::withMessages(['quantity' => __('Say how many.')]);
@@ -104,6 +115,10 @@ class SaveEstimateLineItem
             }
 
             $item ??= new EstimateLineItem;
+            $previous = $item->materials ?? [];
+            if (isset($values['materials'])) {
+                $attributes['materials'] = $this->materials($estimate, $previous, $values['materials'], $actor) ?: null;
+            }
             foreach (['client_note', 'crew_note'] as $field) {
                 if (array_key_exists($field, $values)) {
                     $attributes[$field] = EstimateText::optional($values[$field]);
@@ -124,14 +139,66 @@ class SaveEstimateLineItem
             if ($media !== null) {
                 $this->media->apply($option, $item, $media, $actor);
             }
-            if ($item->wasChanged(['client_note', 'crew_note']) || ($item->wasRecentlyCreated && (filled($item->client_note) || filled($item->crew_note)))) {
+            $changedMaterials = $previous != ($item->materials ?? []);
+            if ($changedMaterials || $item->wasChanged(['client_note', 'crew_note']) || ($item->wasRecentlyCreated && (filled($item->client_note) || filled($item->crew_note)))) {
                 $this->audit->handle(AuditAction::LeadEstimateScopeChanged, $estimate->lead, actor: $actor,
+                    before: $changedMaterials ? ['materials' => $previous] : [],
                     after: ['estimate' => $estimate->id, 'option' => $option->id, 'line_item' => $item->id,
+                        ...($changedMaterials ? ['materials' => $item->materials ?? []] : []),
                         'client_note' => filled($item->client_note), 'crew_note' => filled($item->crew_note)], location: $estimate->location);
             }
 
             return $item;
         });
+    }
+
+    /**
+     * Match saved products once each so reordering preserves the snapshot
+     * without letting a second row reuse a retired paint or a negotiated price.
+     *
+     * @param  list<Material>  $originals
+     * @param  list<MaterialInput>  $rows
+     * @return list<Material>
+     */
+    private function materials(Estimate $estimate, array $originals, array $rows, User $actor): array
+    {
+        if ($rows === []) {
+            return [];
+        }
+
+        $catalog = PaintProduct::query()->where('price_book_id', $estimate->price_book_id)
+            ->whereKey(array_column($rows, 'paint_product_id'))->get()->keyBy('id');
+        $mayOverride = Gate::forUser($actor)->allows('changeHourlyRate', $estimate);
+        $materials = [];
+        foreach ($rows as $index => $row) {
+            $id = (int) $row['paint_product_id'];
+            $priceField = "materials.$index.unit_price";
+            $cents = filled($row['unit_price'] ?? null) ? $this->cents($row['unit_price'], $priceField) : null;
+            $match = array_find_key($originals, fn (array $saved): bool => $saved['paint_product_id'] === $id
+                && ($cents === null || $saved['unit_price_cents'] === $cents))
+                ?? array_find_key($originals, fn (array $saved): bool => $saved['paint_product_id'] === $id);
+
+            $product = $catalog->get($id);
+            if ($product === null || ($match === null && (! $product->is_active || ! in_array($estimate->estimate_type->value, $product->estimate_types, true)))) {
+                throw ValidationException::withMessages(["materials.$index.paint_product_id" => __('Choose a paint from this estimate\'s price book.')]);
+            }
+
+            $quantity = Decimal::normalize($row['quantity']) ?? throw ValidationException::withMessages(["materials.$index.quantity" => __('Say how many.')]);
+            $material = $match === null ? EstimateLineItem::materialSnapshot($product, $quantity) : $originals[$match];
+            if ($cents !== null && $cents !== $material['unit_price_cents']) {
+                if (! $mayOverride) {
+                    throw ValidationException::withMessages([$priceField => __('Only a manager can change the material unit price.')]);
+                }
+                $material['unit_price_cents'] = $cents;
+            }
+            $material['quantity'] = $quantity;
+            $materials[] = $material;
+            if ($match !== null) {
+                unset($originals[$match]);
+            }
+        }
+
+        return $materials;
     }
 
     /**

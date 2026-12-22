@@ -106,16 +106,33 @@ final readonly class EstimateWorkOrder
 
             $hours += $item->hours;
             $quantity = Decimal::plain($item->input->quantity);
-            $areas[] = ['title' => $item->input->name, 'dimensions' => null, 'rows' => [[
+            $paints = [];
+            foreach ($item->input->materials as $material) {
+                $name = $material['name'];
+                $gallons = (float) $material['quantity'];
+                $paints[] = ['name' => $name, 'gallons' => $gallons];
+                if ($gallons > 0) {
+                    $products[$name] = ($products[$name] ?? 0) + $gallons;
+                }
+            }
+
+            $card = ['title' => $item->input->name, 'dimensions' => null, 'rows' => [[
                 'label' => $quantity === null ? __('Line item') : __('Quantity × :number', ['number' => $quantity]),
                 'rate' => null,
-                'products' => [],
+                'products' => $paints,
                 'hours' => $item->hours,
                 'prep' => 0.0,
                 'coats' => null,
                 'detail' => null,
             ]]];
+            $areas[] = $card;
+            if ($paints !== []) {
+                $substrates[] = $card;
+            }
         }
+
+        // Avoid ordering another can when fractional quantities add to a whole gallon.
+        $products = array_map(fn (float $gallons): float => round($gallons, 10), $products);
 
         return new self($areas, array_values($substrates), $products, $dimensions, $hours);
     }

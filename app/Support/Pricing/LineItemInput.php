@@ -17,6 +17,7 @@ final readonly class LineItemInput
      * @param  string|null  $quantity  How many, when priced by quantity.
      * @param  string|null  $hoursEach  Hours for each one, when priced by quantity.
      * @param  int|null  $priceEachCents  The price of each one, when priced by quantity.
+     * @param  list<array{paint_product_id: int, name: string, quantity: string, unit_price_cents: int}>  $materials
      */
     public function __construct(
         public string $name,
@@ -29,5 +30,6 @@ final readonly class LineItemInput
         public ?int $priceEachCents = null,
         public bool $isArchived = false,
         public bool $hiddenOnWorkOrder = false,
+        public array $materials = [],
     ) {}
 }

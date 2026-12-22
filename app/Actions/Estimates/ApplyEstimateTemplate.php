@@ -34,7 +34,7 @@ class ApplyEstimateTemplate
             }
 
             $template = EstimateTemplate::lockSelection($locked, $selection);
-            $lines = $template->lockCatalog();
+            $catalog = $template->lockCatalog();
             $scope = $template->scope;
 
             $before = [
@@ -57,13 +57,19 @@ class ApplyEstimateTemplate
 
             $position = (int) $option->lineItems()->max('sort_order');
             foreach ($scope['items'] as $item) {
-                $line = $lines[$item['line_item_template_id']] ?? null;
+                $line = $catalog['lines'][$item['line_item_template_id']] ?? null;
                 $values = Arr::only($item, ['line_item_template_id', 'name', 'description', 'scope_status', 'is_closet', 'hidden_on_work_order',
                     'pricing', 'hours', 'price_cents', 'quantity', 'hours_each', 'price_each_cents']);
                 if ($line !== null && $item['pricing'] === LineItemPricing::Hours->value) {
                     $values['hourly_rate_cents'] = $line->hourly_rate_cents;
                 } elseif ($line !== null && $item['pricing'] === LineItemPricing::Price->value) {
                     $values['price_cents'] = $line->price_cents ?? $item['price_cents'];
+                }
+
+                if (! empty($item['materials'])) {
+                    $values['materials'] = array_map(fn (array $material): array => EstimateLineItem::materialSnapshot(
+                        $catalog['products'][$material['paint_product_id']], $material['quantity'],
+                    ), $item['materials']);
                 }
 
                 (new EstimateLineItem)->forceFill($values + [

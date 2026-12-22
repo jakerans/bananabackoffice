@@ -87,7 +87,7 @@ return new #[Title('Estimate')] class extends Component {
 
     private const array NO_SURFACE = ['id' => null, 'area_id' => null, 'category_id' => '', 'production_rate_id' => '', 'coats' => '1', 'quantity' => '', 'paint_product_id' => '', 'prep_hours' => '', 'also_area_ids' => []];
 
-    private const array NO_LINE_ITEM = ['id' => null, 'line_item_template_id' => '', 'name' => '', 'description' => '', 'client_note' => '', 'crew_note' => '', 'pricing' => 'hours', 'hours' => '', 'price' => '', 'hourly_rate' => '', 'quantity' => '', 'hours_each' => '', 'price_each' => '', 'is_closet' => false, 'hidden_on_work_order' => false];
+    private const array NO_LINE_ITEM = ['materials' => [], 'id' => null, 'line_item_template_id' => '', 'name' => '', 'description' => '', 'client_note' => '', 'crew_note' => '', 'pricing' => 'hours', 'hours' => '', 'work_order_hours' => '', 'price' => '', 'hourly_rate' => '', 'quantity' => '', 'hours_each' => '', 'price_each' => '', 'is_closet' => false, 'hidden_on_work_order' => false];
 
     #[Locked]
     public int $leadId;
@@ -286,10 +286,28 @@ return new #[Title('Estimate')] class extends Component {
 
     public function createSurfaceProduct(SavePaintProduct $save, ?int $index = null): void
     {
+        $this->createEstimateProduct($save, function (int $id) use ($index): void {
+            $this->chooseSurfaceProduct($id, $index);
+        });
+        $this->dispatch('surface-product-created');
+    }
+
+    public function createLineProduct(SavePaintProduct $save, ?int $index = null): void
+    {
+        $this->authorizeLineItem();
+        $this->createEstimateProduct($save, function (int $id) use ($index): void {
+            $this->chooseLineMaterial($id, $index);
+        });
+        $this->dispatch('line-product-created');
+    }
+
+    /** @param Closure(int): void $select */
+    private function createEstimateProduct(SavePaintProduct $save, Closure $select): void
+    {
         $this->authorize(Permission::ManagePricing);
         $this->authorize('update', $this->estimate);
-        $this->asForm('customPaint', function () use ($save, $index): void {
-            DB::transaction(function () use ($save, $index): void {
+        $this->asForm('customPaint', function () use ($save, $select): void {
+            DB::transaction(function () use ($save, $select): void {
                 $estimate = Estimate::query()->lockForUpdate()->findOrFail($this->estimate->id);
                 $this->authorize('update', $estimate);
                 $book = PriceBook::forLocation($estimate->location);
@@ -305,11 +323,10 @@ return new #[Title('Estimate')] class extends Component {
                     'is_active' => true,
                 ], $this->user());
                 unset($this->paints);
-                $this->chooseSurfaceProduct($paint->id, $index);
+                $select($paint->id);
             });
         });
         $this->reset('customPaint');
-        $this->dispatch('surface-product-created');
     }
 
     /**
@@ -641,6 +658,11 @@ return new #[Title('Estimate')] class extends Component {
         $this->resetValidation();
         $this->lineItemForm = [
             'id' => $item->id,
+            'materials' => array_map(static fn (array $row): array => [
+                'paint_product_id' => $row['paint_product_id'],
+                'quantity' => $row['quantity'],
+                'unit_price' => number_format($row['unit_price_cents'] / 100, 2, '.', ''),
+            ], $item->materials ?? []),
             'line_item_template_id' => (string) $item->line_item_template_id,
             'name' => $item->name,
             'description' => (string) $item->description,
@@ -648,6 +670,7 @@ return new #[Title('Estimate')] class extends Component {
             'crew_note' => (string) $item->crew_note,
             'pricing' => $item->pricing->value,
             'hours' => (string) Decimal::plain($item->hours),
+            'work_order_hours' => $item->pricing === LineItemPricing::Price ? (string) Decimal::plain($item->hours) : '',
             'price' => $item->price_cents === null ? '' : number_format($item->price_cents / 100, 2, '.', ''),
             'hourly_rate' => $item->hourly_rate_cents === null ? '' : number_format($item->hourly_rate_cents / 100, 2, '.', ''),
             'quantity' => (string) Decimal::plain($item->quantity),
@@ -690,11 +713,40 @@ return new #[Title('Estimate')] class extends Component {
         }
     }
 
+    public function chooseLineMaterial(int $id, ?int $index = null): void
+    {
+        $this->authorizeLineItem();
+        $paint = $this->paints->find($id);
+        abort_unless($paint !== null, 404);
+        $rows = $this->lineItemForm['materials'] ?? [];
+        abort_unless(is_array($rows) && array_is_list($rows) && ($index === null || isset($rows[$index])), 404);
+        $index ??= count($rows);
+        $this->lineItemForm['materials'][$index] = [
+            'paint_product_id' => $paint->id,
+            'quantity' => $rows[$index]['quantity'] ?? '1',
+            'unit_price' => number_format($paint->price_cents / 100, 2, '.', ''),
+        ];
+        $this->resetValidation('lineItemForm.materials*');
+    }
+
+    public function removeLineMaterial(int $index): void
+    {
+        $this->authorizeLineItem();
+        $rows = $this->lineItemForm['materials'] ?? [];
+        abort_unless(is_array($rows) && array_is_list($rows) && isset($rows[$index]), 404);
+        array_splice($rows, $index, 1);
+        $this->lineItemForm['materials'] = $rows;
+        $this->resetValidation('lineItemForm.materials*');
+    }
+
     public function saveLineItem(SaveEstimateLineItem $saveEstimateLineItem): void
     {
         $this->authorizeLineItem();
         $item = $this->lineContext['item'] === null ? null : $this->lineItem($this->lineContext['item']);
         $this->lineItemForm['scope_status'] = $this->addingOption ? 'optional' : 'included';
+        $this->validate(['lineItemForm.materials.*.unit_price' => ['required', 'string']], attributes: [
+            'lineItemForm.materials.*.unit_price' => __('unit price'),
+        ]);
         $this->asForm('lineItemForm', fn () => $saveEstimateLineItem->handle(
             $this->estimate, $this->option, $item, $this->lineItemForm, $this->user(), $this->lineContext['version'], $this->lineMedia,
         ));

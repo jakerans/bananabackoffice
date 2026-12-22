@@ -7,6 +7,7 @@ use App\Models\EstimateArea;
 use App\Models\EstimateOption;
 use App\Models\EstimateSurface;
 use App\Models\Location;
+use App\Models\PaintProduct;
 use App\Models\User;
 use App\Support\Pricing\PaintSnapshot;
 use Illuminate\Support\Facades\View;
@@ -41,6 +42,11 @@ test('estimate downloads render only the work and notes intended for that recipi
     app(SaveEstimateLineItem::class)->handle($this->estimate, $this->option, null, [
         'name' => 'Travel fee', 'pricing' => 'price', 'price' => '15', 'hidden_on_work_order' => true, 'crew_note' => 'Hidden instructions',
     ], $this->rep);
+    $paint = PaintProduct::factory()->create(['price_book_id' => $this->estimate->price_book_id, 'name' => 'Cabinet enamel', 'price_cents' => 18700]);
+    app(SaveEstimateLineItem::class)->handle($this->estimate, $this->option, null, [
+        'name' => 'Cabinets', 'pricing' => 'hours', 'hours' => '2',
+        'materials' => [['paint_product_id' => $paint->id, 'quantity' => '0.50']],
+    ], $this->rep);
     AgreementWording::factory()->create();
 
     View::composer('partials.estimate-pdf', function (BladeView $view) {
@@ -58,10 +64,10 @@ test('estimate downloads render only the work and notes intended for that recipi
 
     if ($document === 'estimate') {
         expect($html)->toContain('Doors', '$290.00', 'Travel fee', '$1,009.00', 'Not included in your total.', 'PAYMENT TERMS', 'Customer Signature', 'Estimator Signature')
-            ->not->toContain('Crew entrance', 'Move desk', 'Sample paint', 'Primer', 'Sandstone');
+            ->not->toContain('Crew entrance', 'Move desk', 'Sample paint', 'Primer', 'Sandstone', 'Cabinet enamel', '$187.00');
     } else {
-        expect($html)->toContain('Draft', 'Crew entrance', 'Move desk', 'Sample paint', 'Primer', 'Sandstone')
-            ->not->toContain('416 sq ft', 'Doors', 'Travel fee', '$1,009.00', 'PAYMENT TERMS', 'Customer Signature');
+        expect($html)->toContain('Draft', 'Crew entrance', 'Move desk', 'Sample paint', 'Primer', 'Sandstone', 'Cabinet enamel · 0.5 gal')
+            ->not->toContain('416 sq ft', 'Doors', 'Travel fee', '$1,009.00', '$187.00', 'PAYMENT TERMS', 'Customer Signature');
     }
 })->with(['estimate', 'work-order']);
 

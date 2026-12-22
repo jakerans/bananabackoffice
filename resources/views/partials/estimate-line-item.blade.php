@@ -1,22 +1,81 @@
-<flux:modal name="estimate-line-item" class="quote-dialog"
+<flux:modal name="estimate-line-item" class="quote-dialog quote-line"
     x-data="{
-        choosing: null,
-        query: '',
-        cost: false, notes: false,
+        choosing: null, query: '', cost: false, notes: false, materials: false, showCosts: false, workHours: false,
+        step: 'details', productSearch: '', productIndex: null, selecting: false,
+        get page() { return this.step },
         get showPicker() { return this.choosing ?? !($wire.lineItemForm.id || $wire.lineItemForm.line_item_template_id) },
-        linePrice(item, defaultRate, currency = false) {
+        browseProducts(index = null) {
+            this.productIndex = index
+            this.productSearch = ''
+            this.step = 'products'
+            const dialog = this.$el.closest('[data-flux-modal]').querySelector('dialog')
+            this.$nextTick(() => requestAnimationFrame(() => {
+                if (this.step === 'products' && dialog.open) dialog.querySelector('[data-test=line-product-search]').focus()
+            }))
+        },
+        async pickProduct(id) {
+            if (this.selecting) return
+            this.selecting = true
+            try {
+                await this.$wire.chooseLineMaterial(id, this.productIndex)
+                this.finishPicking()
+            } finally {
+                this.selecting = false
+            }
+        },
+        finishPicking() {
+            this.step = 'details'
+            this.materials = true
+            this.$nextTick(() => requestAnimationFrame(() => {
+                const quantities = this.$refs.lineMaterials.querySelectorAll('[data-material-quantity]')
+                const field = quantities[this.productIndex ?? quantities.length - 1]
+                field?.focus()
+                field?.select()
+                field?.scrollIntoView({block: 'nearest'})
+            }))
+        },
+        amount(units, price) {
+            units = String(units ?? '').trim()
+            price = String(price ?? '').trim()
+            if (!/^(?:\d{1,6}(?:\.\d{1,2})?|\.\d{1,2})$/.test(units)
+                || !/^\$?(?:\d{1,9}|[1-9]\d{0,2}(?:,\d{3}){1,2})(?:\.\d{1,2})?$/.test(price)) return null
+            const dollars = Number(price.replace(/[$,]/g, ''))
+            if (dollars > 10000000) return null
+            return Math.round(Number(units) * 100) * Math.round(dollars * 100)
+        },
+        formatted(amount) {
+            if (amount === null) return ''
+            return Math.ceil(amount / 10000).toLocaleString('en-US', { minimumFractionDigits: 2 })
+        },
+        costBreakdown(rows) {
+            if (!rows?.length) return ''
+            const costs = rows.map(row => this.amount(row.quantity, row.unit_price))
+            if (costs.includes(null)) return ''
+            const money = value => (value / 10000).toLocaleString('en-US', {
+                style: 'currency', currency: 'USD', maximumFractionDigits: 4
+            })
+            return costs.map(money).join(' + ') + (costs.length > 1 ? ' = ' + money(costs.reduce((a,b) => a+b)) : '')
+        },
+        linePrice(item, defaultRate, total = false) {
             const hourly = item.pricing === 'hours'
             const fixed = item.pricing === 'price'
-            const units = fixed ? '1' : (hourly ? item.hours : item.quantity)?.trim()
-            const rate = fixed ? item.price?.trim() : hourly ? item.hourly_rate?.trim() || defaultRate : item.price_each?.trim()
-            if (!/^(?:\d{1,6}(?:\.\d{1,2})?|\.\d{1,2})$/.test(units)
-                || !/^\$?(?:\d{1,9}|[1-9]\d{0,2}(?:,\d{3}){1,2})(?:\.\d{1,2})?$/.test(rate)) return ''
-            const dollars = Number(rate.replace(/[$,]/g, ''))
-            if ((hourly && !dollars) || dollars > 10000000) return ''
-            return (currency ? '$' : '') + Math.ceil(Number(units) * dollars).toLocaleString('en-US', { minimumFractionDigits: 2 })
+            const units = fixed ? '1' : hourly ? item.hours : item.quantity
+            const rate = fixed ? item.price : hourly ? item.hourly_rate?.trim() || defaultRate : item.price_each
+            let amount = this.amount(units, rate)
+            if (hourly && this.amount('1', rate) === 0) return ''
+            if (!total) return this.formatted(amount)
+            if (amount === null && (!item.materials?.length || (fixed ? rate : units))) return ''
+            for (const row of item.materials ?? []) {
+                const material = this.amount(row.quantity, row.unit_price)
+                if (material === null) return ''
+                amount = (amount ?? 0) + material
+            }
+            return '$' + this.formatted(amount)
         }
     }"
-    x-on:close="choosing = null; query = ''; cost = notes = false; if ($wire.lineContext) $wire.cancelLineItem()">
+    x-on:line-product-created.window="finishPicking()"
+    x-on:close="choosing = null; query = ''; step = 'details'; cost = notes = materials = showCosts = workHours = false; if ($wire.lineContext) $wire.cancelLineItem()">
+    @include('partials.estimate-product-picker', ['target' => 'line'])
     @include('partials.estimate-template-picker', [
         'heading' => __('Create Line Item'),
         'templates' => $this->lineItemTemplates,
@@ -25,19 +84,22 @@
         'test' => 'line-item-template',
     ])
 
-    <form wire:submit="saveLineItem" x-bind:hidden="showPicker" x-bind:class="{ 'quote-wide': !showPicker }" x-cloak
-        x-effect="if (!showPicker && !notes && !cost) $nextTick(() => $refs.lineName.focus()); else if (showPicker) cost = notes = false"
+    <form wire:submit="saveLineItem" x-bind:hidden="showPicker || step !== 'details'" x-bind:class="{ 'quote-wide': !showPicker && step === 'details' }" x-cloak
+        x-effect="if (!showPicker && step === 'details' && !notes && !cost && !materials) $nextTick(() => $refs.lineName.focus()); else if (showPicker) cost = notes = materials = false"
         data-test="line-item-details">
         <h2 class="quote-heading flex min-h-[73px]! flex-wrap items-center justify-between gap-2">
             {{ $lineItemForm['id'] === null ? __('Add Line Item') : __('Edit Line Item') }}
-            <span class="text-end text-lg" x-show="cost" x-cloak>
+            <span class="text-end text-lg" x-show="cost || $wire.lineItemForm.materials?.length" x-cloak>
                 <span class="block" data-test="line-item-price-preview"
                     x-text="linePrice($wire.lineItemForm, '{{ $this->estimate->hourly_rate_cents / 100 }}', true)"></span>
-                <small class="font-normal" x-show="$wire.lineItemForm.pricing === 'hours' && $wire.lineItemForm.hours"
-                    x-text="$wire.lineItemForm.hours + ' hr'"></small>
+                <small class="font-normal" x-show="$wire.lineItemForm.pricing !== 'quantity' && ($wire.lineItemForm.pricing === 'hours' ? $wire.lineItemForm.hours : $wire.lineItemForm.work_order_hours)"
+                    x-text="($wire.lineItemForm.pricing === 'hours' ? $wire.lineItemForm.hours : $wire.lineItemForm.work_order_hours) + ' hr'"></small>
             </span>
         </h2>
-        <div class="quote-content">
+        <div class="quote-content" x-ref="lineBody">
+            @if (($lineItemForm['id'] ?? null) && !empty($lineItemForm['materials']))
+                <span x-init="materials = true" wire:key="line-with-materials-{{ $lineItemForm['id'] }}"></span>
+            @endif
             <label class="block text-xs font-medium">
                 {{ __('Name') }}
                 <input wire:model="lineItemForm.name" x-ref="lineName" maxlength="200" data-test="line-item-name"
@@ -55,8 +117,8 @@
             @if ($errors->hasAny(['lineItemForm.crew_note', 'lineItemForm.client_note']))
                 <span x-init="notes = true"></span>
             @endif
-            @if ($errors->hasAny(['lineItemForm.hours', 'lineItemForm.hourly_rate', 'lineItemForm.price', 'lineItemForm.pricing', 'lineItemForm.quantity', 'lineItemForm.hours_each', 'lineItemForm.price_each']))
-                <span x-init="cost = true"></span>
+            @if ($errors->hasAny(['lineItemForm.hours', 'lineItemForm.work_order_hours', 'lineItemForm.hourly_rate', 'lineItemForm.price', 'lineItemForm.pricing', 'lineItemForm.quantity', 'lineItemForm.hours_each', 'lineItemForm.price_each']))
+                <span x-init="cost = true; workHours = true"></span>
             @endif
             <section id="line-item-cost" x-show="cost" x-cloak class="border-t border-slate-200 pt-4 pb-4">
                 <fieldset>
@@ -110,7 +172,17 @@
                     <div x-show="$wire.lineItemForm.pricing === 'price'">
                         <label>{{ __('Price ($)') }}<input wire:model="lineItemForm.price" inputmode="decimal" data-test="line-item-price"></label>
                         <flux:error name="lineItemForm.price" />
-                        <p class="mt-1 font-normal text-slate-500">{{ __('Line item prices round up to the next whole dollar.') }}</p>
+                    </div>
+                    <div x-show="$wire.lineItemForm.pricing === 'price'" class="sm:col-start-3">
+                        <button type="button" class="mt-5 inline-flex h-10 items-center gap-1 rounded bg-slate-200 px-2 text-base text-slate-600"
+                            x-show="!workHours && !$wire.lineItemForm.work_order_hours" data-test="add-work-hours"
+                            x-on:click="workHours = true; $nextTick(() => requestAnimationFrame(() => $refs.workHours.focus()))">
+                            <flux:icon.plus variant="micro" /> {{ __('Hrs for Work Order') }}
+                        </button>
+                        <label x-show="workHours || $wire.lineItemForm.work_order_hours">{{ __('Hrs for Work Order') }}
+                            <input wire:model="lineItemForm.work_order_hours" x-ref="workHours" inputmode="decimal" data-test="line-work-hours">
+                        </label>
+                        <flux:error name="lineItemForm.work_order_hours" />
                     </div>
                 </div>
             </section>
@@ -119,6 +191,7 @@
                 <x-estimate-rich-text wire:model="lineItemForm.crew_note" :label="__('Crew Note')" />
                 <x-estimate-rich-text wire:model="lineItemForm.client_note" :label="__('Client Note')" />
             </section>
+            @include('partials.estimate-line-materials')
             @if ($lineContext)
                 @php
                     $line = $lineContext['item'] ? $this->option->lineItems->find($lineContext['item']) : null;
@@ -135,17 +208,21 @@
                 @endif
             @endif
         </div>
-        <div class="flex min-h-14 flex-wrap items-center justify-around gap-1 border-t border-slate-200 px-2 sm:px-7">
-            @foreach (['cost' => ['calculator', __('Hours/Cost')], 'notes' => ['document-text', __('Notes')]] as $key => [$icon, $label])
+        <div class="grid min-h-14 grid-cols-4 items-center justify-items-center gap-1 border-t border-slate-200 px-2 sm:px-7">
+            @foreach (['cost' => ['calculator', __('Hours/Cost')], 'notes' => ['document-text', __('Notes')], 'materials' => ['shopping-cart', __('Materials')]] as $key => [$icon, $label])
                 <button type="button" data-test="line-item-{{ $key }}"
-                    x-on:click="{{ $key }} = !{{ $key }}"
+                    x-on:click="{{ $key }} = !{{ $key }}; if ({{ $key }}) $nextTick(() => requestAnimationFrame(() => {
+                        const panel = document.getElementById('line-item-{{ $key }}')
+                        panel.querySelector('input:not([type=radio]), button[data-test=line-add-material]')?.focus()
+                        panel.scrollIntoView({block: 'nearest'})
+                    }))"
                     x-bind:aria-expanded="{{ $key }}" aria-controls="line-item-{{ $key }}"
-                    class="inline-flex min-h-10 items-center gap-2 rounded px-2 text-sm font-medium text-[#546378] hover:bg-slate-100 aria-expanded:bg-[#f7f8fa] sm:px-3 sm:text-base">
+                    class="inline-flex min-h-10 items-center gap-2 rounded px-2 text-sm max-sm:flex-col max-sm:gap-1 max-sm:px-0 max-sm:text-xs font-medium text-[#546378] hover:bg-slate-100 aria-expanded:bg-[#f7f8fa] sm:px-3 sm:text-base">
                     <flux:icon :name="$icon" variant="micro" /> {{ $label }}
                 </button>
             @endforeach
             <button type="button" data-test="line-item-media" wire:click="openLineMedia"
-                class="inline-flex min-h-10 items-center gap-2 rounded px-2 text-sm font-medium text-[#546378] hover:bg-slate-100 sm:px-3 sm:text-base">
+                class="inline-flex min-h-10 items-center gap-2 rounded px-2 text-sm max-sm:flex-col max-sm:gap-1 max-sm:px-0 max-sm:text-xs font-medium text-[#546378] hover:bg-slate-100 sm:px-3 sm:text-base">
                 <flux:icon.camera variant="micro" /> {{ __('Media') }}
             </button>
         </div>

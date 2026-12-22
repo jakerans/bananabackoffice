@@ -73,6 +73,9 @@ class EstimateOption extends Model
                 if ($row instanceof EstimateLineItem && empty($attributes['hidden_on_work_order'])) {
                     unset($attributes['hidden_on_work_order']);
                 }
+                if ($row instanceof EstimateLineItem && ! isset($attributes['materials'])) {
+                    unset($attributes['materials']);
+                }
                 if ($row instanceof EstimateArea || $row instanceof EstimateLineItem) {
                     foreach (['client_note', 'crew_note'] as $note) {
                         if (! isset($attributes[$note])) {

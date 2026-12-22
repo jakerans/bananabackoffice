@@ -39,7 +39,7 @@ async function check(frame, scenario, fixtures) {
     await doc.fonts.ready
     assert(win.Livewire && win.Flux, 'missing page scripts')
     assert(doc.documentElement.scrollWidth <= Number(frame.width), 'page overflow')
-    if (['crew', 'activity', 'estimate', 'room', 'quantity', 'swap', 'customer', 'create', 'send', 'media', 'template', 'preview', 'staff', 'line', 'products'].includes(scenario)) {
+    if (['crew', 'activity', 'estimate', 'room', 'quantity', 'swap', 'customer', 'create', 'send', 'media', 'template', 'preview', 'staff', 'line', 'products', 'materials'].includes(scenario)) {
         win.requestAnimationFrame = callback => win.setTimeout(() => callback(win.performance.now()), 16)
     }
     if (scenario === 'activity') {
@@ -75,10 +75,14 @@ async function check(frame, scenario, fixtures) {
         await until(() => control('editing-crew_note')?.contains(doc.activeElement), 'inline crew editor did not focus')
         return
     }
-    if (['estimate', 'room', 'quantity', 'swap', 'customer', 'create', 'send', 'media', 'template', 'preview', 'staff', 'line', 'products'].includes(scenario)) {
+    if (['estimate', 'room', 'quantity', 'swap', 'customer', 'create', 'send', 'media', 'template', 'preview', 'staff', 'line', 'products', 'materials'].includes(scenario)) {
         win.fetch = async (_, options) => {
             const component = JSON.parse(options.body).components[0]
             const action = component.updates.estimateType === 'residential_interior' ? { method: 'interior' } : component.calls[0]
+            if (action.method === 'chooseLineMaterial') {
+                const key = Object.hasOwn(component.updates, 'lineItemForm.hours') ? 'first' : 'second'
+                return win.Response.json(fixtures[key])
+            }
             const key = action.method === 'chooseExtra' && action.params[1] === false ? 'removeExtra' : action.method
             assert(Object.hasOwn(fixtures, key), 'unexpected estimate action')
             return win.Response.json(fixtures[key])
@@ -112,7 +116,7 @@ async function check(frame, scenario, fixtures) {
             assert(control('share-submit').disabled, 'can submit empty staff selection')
             control('staff-share').querySelector('label').click()
             await until(() => !control('share-submit').disabled, 'staff member not selectable')
-        } else if (scenario === 'line') {
+        } else if (scenario === 'line' || scenario === 'materials') {
             control('add-work').click()
             await until(() => visible(control('add-line-item')), 'missing line item')
             control('add-line-item').click()
@@ -124,6 +128,35 @@ async function check(frame, scenario, fixtures) {
             const hours = control('line-item-hours')
             hours.value = '1'
             hours.dispatchEvent(new win.Event('input', { bubbles: true }))
+            if (scenario === 'materials') {
+                control('line-item-materials').click()
+                const add = control('line-add-material')
+                await until(() => visible(add), 'missing material table')
+                for (const [index, cost] of ['94.00', '110.00'].entries()) {
+                    add.click()
+                    await until(() => doc.activeElement === control('line-product-search'), 'material search did not focus')
+                    const products = control('line-product-picker').querySelectorAll('.quote-choice')
+                    products[index].click()
+                    const field = () => control('line-material-quantity-' + index)
+                    await until(() => visible(field()) && doc.activeElement === field(), 'quantity did not focus')
+                    field().value = '0.5'
+                    field().dispatchEvent(new win.Event('input', { bubbles: true }))
+                    await until(() => control('line-material-cost-' + index).innerText === cost, 'material cost did not change')
+                    assert(control('line-material-price-' + index).readOnly, 'rep can override material cost')
+                }
+                const body = control('line-material-table').closest('.quote-content')
+                assert(body.scrollWidth <= body.clientWidth, 'material table overflow')
+                assert(control('line-item-total').innerText === '196.00', 'labor changed')
+                assert(control('line-item-price-preview').innerText === '$399.00', 'material rounding mismatch')
+                control('line-show-costs').click()
+                await until(() => visible(control('line-exact-costs')) && control('line-exact-costs').innerText.includes('$93.50 + $109.50 = $203.00'), 'unrounded costs missing')
+                control('line-show-costs').click()
+                control('line-material-actions-1').click()
+                await until(() => visible(control('line-material-remove-1')), 'material menu did not open')
+                control('line-material-remove-1').click()
+                await until(() => !control('line-material-cost-1') && control('line-item-price-preview').innerText === '$290.00', 'removing paint did not restore the total')
+                return
+            }
             await until(() => control('line-item-total').innerText === '50.00', 'hourly price did not update')
             assert(control('line-item-price-preview').innerText === '$50.00', 'line heading lost the hourly price')
             control('line-mode-quantity').click()
@@ -138,6 +171,8 @@ async function check(frame, scenario, fixtures) {
             price.value = '10'
             price.dispatchEvent(new win.Event('input', { bubbles: true }))
             await until(() => control('line-item-price-preview').innerText === '$10.00', 'custom price did not replace quantity')
+            control('add-work-hours').click()
+            await until(() => doc.activeElement === control('line-work-hours'), 'missing custom work hours')
             control('line-item-notes').click()
             await until(() => find('#line-item-notes [contenteditable]') === doc.activeElement, 'crew note did not focus')
             control('line-item-media').click()

@@ -16,11 +16,13 @@ use Livewire\Attributes\Locked;
  * @property-read Estimate $estimate
  * @property-read EstimateOption $option
  * @property-read Collection<int, PaintProduct> $paints
+ *
+ * @phpstan-import-type Source from SwapEstimateProducts
  */
 trait SwapsEstimateProducts
 {
     /**
-     * @var array{option: int, version: string, sources: array<int, array{name: string, rows: array<int, string>}>, products: array<int, array{label: string, version: string}>}|null
+     * @var array{option: int, version: string, sources: array<int, Source>, products: array<int, array{label: string, version: string}>}|null
      */
     #[Locked]
     public ?array $swapReview = null;
@@ -38,7 +40,7 @@ trait SwapsEstimateProducts
         $this->resetValidation();
         $sources = SwapEstimateProducts::sources($this->option);
         if ($sources === []) {
-            throw ValidationException::withMessages(['productSwap' => __('Add a product to a surface first.')]);
+            throw ValidationException::withMessages(['productSwap' => __('Add a product to a surface or line item first.')]);
         }
 
         $products = [];
@@ -117,6 +119,7 @@ trait SwapsEstimateProducts
             $swaps[$sourceId] = [
                 'replacement' => (int) $value,
                 'surfaces' => array_keys($review['sources'][$sourceId]['rows']),
+                'items' => array_keys($review['sources'][$sourceId]['items']),
                 'version' => $product['version'],
             ];
         }
@@ -126,6 +129,6 @@ trait SwapsEstimateProducts
         $this->closeProductSwap();
         $this->changed();
         Flux::modal('estimate-swap')->close();
-        Flux::toast(variant: 'success', text: trans_choice('Product swapped on :count surface.|Product swapped on :count surfaces.', $count));
+        Flux::toast(variant: 'success', text: trans_choice('Product swapped on :count item.|Products swapped on :count items.', $count));
     }
 }

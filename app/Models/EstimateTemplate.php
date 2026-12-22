@@ -46,7 +46,7 @@ class EstimateTemplate extends Model
      * Check every reference against the active catalog under the same locks
      * as the scope change. A retired product must never silently disappear.
      *
-     * @return array<int, LineItemTemplate>
+     * @return array{lines: array<int, LineItemTemplate>, products: array<int, PaintProduct>}
      */
     public function lockCatalog(): array
     {
@@ -55,12 +55,17 @@ class EstimateTemplate extends Model
         $this->lockEntries(AreaTemplate::query(), array_column($areas, 'area_template_id'));
         $this->lockEntries(ProductionRate::query(), array_column($surfaces, 'production_rate_id'));
         $additional = array_merge(...array_column($surfaces, 'additional_products'));
-        $this->lockEntries(PaintProduct::query(), [
+        $materials = array_merge(...array_column($this->scope['items'], 'materials'));
+        $products = $this->lockEntries(PaintProduct::query(), [
             ...array_column($surfaces, 'paint_product_id'),
             ...array_column($additional, 'paint_product_id'),
+            ...array_column($materials, 'paint_product_id'),
         ]);
 
-        return $this->lockEntries(LineItemTemplate::query(), array_column($this->scope['items'], 'line_item_template_id'));
+        return [
+            'products' => $products,
+            'lines' => $this->lockEntries(LineItemTemplate::query(), array_column($this->scope['items'], 'line_item_template_id')),
+        ];
     }
 
     /**

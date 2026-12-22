@@ -15,6 +15,8 @@ use Illuminate\Support\Carbon;
  * A line of an estimate's option outside its areas, such as a trip charge
  * or color samples (docs/slice-31-estimating-plan.md, step 31c).
  *
+ * @phpstan-type Material array{paint_product_id: int, name: string, quantity: string, unit_price_cents: int}
+ *
  * @property int $id
  * @property string $scope_status
  * @property int $estimate_option_id
@@ -30,6 +32,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $quantity
  * @property string|null $hours_each
  * @property int|null $price_each_cents
+ * @property list<Material>|null $materials
  * @property bool $is_closet A closet priced as one item (slice 40b).
  * @property bool $hidden_on_work_order
  * @property int $sort_order
@@ -57,6 +60,17 @@ class EstimateLineItem extends Model
         return filled($this->client_note) ? EstimateText::withLabel('', $this->description, $this->client_note) : $this->description;
     }
 
+    /** @return Material */
+    public static function materialSnapshot(PaintProduct $product, string $quantity, ?int $unitPriceCents = null): array
+    {
+        return [
+            'paint_product_id' => $product->id,
+            'name' => $product->name,
+            'quantity' => $quantity,
+            'unit_price_cents' => $unitPriceCents ?? $product->price_cents,
+        ];
+    }
+
     /**
      * Get the attributes that should be cast.
      *
@@ -72,6 +86,7 @@ class EstimateLineItem extends Model
             'quantity' => 'decimal:2',
             'hours_each' => 'decimal:2',
             'price_each_cents' => 'integer',
+            'materials' => 'array',
             'sort_order' => 'integer',
             'is_closet' => 'boolean',
             'hidden_on_work_order' => 'boolean',
@@ -83,11 +98,25 @@ class EstimateLineItem extends Model
      */
     public function toInput(bool $leftOut = false): LineItemInput
     {
-        return match ($this->pricing) {
-            LineItemPricing::Hours => new LineItemInput($this->name, hours: $this->hours ?? '0', hourlyRateCents: $this->hourly_rate_cents, isOptional: $leftOut, isArchived: $this->scope_status === 'archived', hiddenOnWorkOrder: $this->hidden_on_work_order ?? false),
-            LineItemPricing::Price => new LineItemInput($this->name, hours: $this->hours, priceCents: $this->price_cents ?? 0, isOptional: $leftOut, isArchived: $this->scope_status === 'archived', hiddenOnWorkOrder: $this->hidden_on_work_order ?? false),
-            LineItemPricing::Quantity => new LineItemInput($this->name, quantity: $this->quantity ?? '0', hoursEach: $this->hours_each ?? '0', priceEachCents: $this->price_each_cents ?? 0, isOptional: $leftOut, isArchived: $this->scope_status === 'archived', hiddenOnWorkOrder: $this->hidden_on_work_order ?? false),
-        };
+        $byQuantity = $this->pricing === LineItemPricing::Quantity;
+
+        return new LineItemInput(
+            name: $this->name,
+            hours: match ($this->pricing) {
+                LineItemPricing::Hours => $this->hours ?? '0',
+                LineItemPricing::Price => $this->hours,
+                LineItemPricing::Quantity => null,
+            },
+            priceCents: $this->pricing === LineItemPricing::Price ? ($this->price_cents ?? 0) : null,
+            hourlyRateCents: $this->pricing === LineItemPricing::Hours ? $this->hourly_rate_cents : null,
+            isOptional: $leftOut,
+            quantity: $byQuantity ? ($this->quantity ?? '0') : null,
+            hoursEach: $byQuantity ? ($this->hours_each ?? '0') : null,
+            priceEachCents: $byQuantity ? ($this->price_each_cents ?? 0) : null,
+            isArchived: $this->scope_status === 'archived',
+            hiddenOnWorkOrder: $this->hidden_on_work_order ?? false,
+            materials: $this->materials ?? [],
+        );
     }
 
     /**

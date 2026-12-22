@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Estimates\SaveEstimateLineItem;
 use App\Actions\Estimates\SaveEstimateNote;
 use App\Actions\Projects\RecordPayments;
 use App\Actions\Projects\TakeProject;
@@ -8,8 +9,10 @@ use App\Enums\AuditAction;
 use App\Enums\Role;
 use App\Models\AuditEvent;
 use App\Models\EstimateArea;
+use App\Models\EstimateLineItem;
 use App\Models\EstimateSurface;
 use App\Models\Location;
+use App\Models\PaintProduct;
 use App\Models\Project;
 use App\Models\User;
 use App\Support\Pricing\EstimatePricing;
@@ -52,6 +55,34 @@ test('the two work order views count only included work, including prep and chos
         ->and($work->substrates[0]['rows'][0]['label'])->toBe('Bedroom');
 });
 
+test('both crew views share line materials and combine them with surface paint without prices or excluded work', function () {
+    $this->option->forceFill(['closets_out' => true])->save();
+    $room = EstimateArea::factory()->for($this->option, 'option')->create();
+    EstimateSurface::factory()->for($room, 'area')->create();
+    $paint = ['paint_product_id' => 1, 'name' => 'Sample paint', 'quantity' => '0.50', 'unit_price_cents' => 18700];
+    $primer = ['paint_product_id' => 2, 'name' => 'Primer', 'quantity' => '0.33', 'unit_price_cents' => 5400];
+    $this->option->lineItems()->sole()->forceFill(['materials' => [$paint, $primer]])->save();
+    foreach (['0.56', '0.11'] as $index => $quantity) {
+        EstimateLineItem::factory()->for($this->option, 'option')->create([
+            'scope_status' => 'added', 'sort_order' => $index + 2, 'materials' => [[...$primer, 'quantity' => $quantity]],
+        ]);
+    }
+    foreach ([['scope_status' => 'optional'], ['scope_status' => 'archived'], ['hidden_on_work_order' => true], ['is_closet' => true]] as $excluded) {
+        EstimateLineItem::factory()->for($this->option, 'option')->create([...$excluded, 'materials' => [$paint]]);
+    }
+
+    $work = EstimateWorkOrder::fromPricing(app(EstimatePricing::class)->price($this->estimate, $this->option));
+
+    expect($work->products)->toBe(['Sample paint' => 2.164, 'Primer' => 1.0])
+        ->and($work->areas)->toHaveCount(4)
+        ->and($work->substrates)->toHaveCount(4)
+        ->and($work->areas[1]['rows'][0]['products'])->toBe([
+            ['name' => 'Sample paint', 'gallons' => 0.5],
+            ['name' => 'Primer', 'gallons' => 0.33],
+        ])
+        ->and($work->substrates[1])->toBe($work->areas[1]);
+});
+
 test('crew dimensions count each room once per measurement and display the substrate and rate separately', function () {
     $room = EstimateArea::factory()->for($this->option, 'option')->create(['name' => 'Kitchen', 'description' => 'Cover the cabinets.']);
     $secondRoom = EstimateArea::factory()->for($this->option, 'option')->create(['name' => 'Office']);
@@ -92,11 +123,17 @@ test('notes reject stale edits, unrelated fields and staff from another location
 test('crew instructions go to Production review while internal notes stay private and the homeowner sees neither', function () {
     $this->travelTo(now()->timezone(CallingHours::timezoneFor($this->location))->addDay()->setTime(15, 30));
     runAppointment($this->lead, $this->rep);
+    $paint = PaintProduct::factory()->create(['price_book_id' => $this->estimate->price_book_id, 'name' => 'Cabinet enamel', 'price_cents' => 18700]);
+    app(SaveEstimateLineItem::class)->handle($this->estimate, $this->option, null, [
+        'name' => 'Cabinets', 'pricing' => 'hours', 'hours' => '2',
+        'materials' => [['paint_product_id' => $paint->id, 'quantity' => '1.25']],
+    ], $this->rep);
     $notes = app(SaveEstimateNote::class);
     Livewire::actingAs($this->rep)->test('pages::leads.estimate', ['lead' => $this->lead, 'estimate' => $this->estimate])
         ->set('tab', 'work-order')
         ->assertSee('Add Crew Note')
         ->assertSee('Add Product Description')
+        ->assertSee('Cabinet enamel - 1.25 gal')
         ->assertSee('Total hours')
         ->call('editEstimateNote', 'crew_note')
         ->set('noteText', 'Mask the trim')
@@ -135,6 +172,8 @@ test('crew instructions go to Production review while internal notes stay privat
     app(TakeProject::class)->handle($project->refresh(), $production);
     Livewire::actingAs($production)->test('pages::projects.work', ['project' => $project->refresh()])
         ->call('openScopeReview')
+        ->assertSee('Cabinet enamel · 2 gal')
+        ->assertDontSee('$187.00')
         ->assertSee('Mask the trim')
         ->assertSee('Use the labeled cans')
         ->assertDontSee('Private follow-up plan');

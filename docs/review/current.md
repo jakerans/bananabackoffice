@@ -11,7 +11,9 @@ Jacob extended the [PaintScout comparison](../decisions.md#paintscout-estimate-d
 to formatted descriptions, attachments, sending and customer acceptance on
 `checkpoint-paintscout-estimating`. The latest pass covers
 [substrates and delivery](../decisions.md#paintscout-substrate-and-delivery-controls-2026-12-21)
-and adds migrations for line notes and recoverable drafts. Earlier work
+and [line materials](../decisions.md#paintscout-line-item-materials-2026-12-21).
+Migrations add line notes, recoverable drafts and nullable materials on
+estimate line items. Rolling back the latter drops those rows. Earlier work
 includes room notes and work order visibility. The prior
 migration archives pre-launch drafts and Pending estimates. It preserves
 settled records and signed agreements. Back up before migrating. A rollback
@@ -127,7 +129,7 @@ they hesitate. Then check these paths on desktop and tablet.
     affected rooms. Choose Add product swap and select the reverse pair.
     Remove the first row and verify the second pair stays intact. Cancel
     and check both original products. Repeat and confirm both together.
-    Each swap applies to the original surfaces, including options. A
+    Each swap applies to the original surfaces and line materials, including options. A
     changed price or scope blocks the entire batch. Archived work stays
     unchanged.
 
@@ -158,12 +160,25 @@ they hesitate. Then check these paths on desktop and tablet.
     attachments, notes and accounting records stayed behind. Test Cancel
     and Escape, then Archive and restore from the lead. Repeat for Delete.
     A previously delivered link must stay invalid after restore.
+20. Choose Add Item → Line Item → Custom Item → Hours/Cost. Enter one
+    hour at $196 in a test book. Open Materials → Add Materials and
+    select a $187 paint. Enter 0.5 in Qty/Vol. Check $290 in the header.
+    Add 0.5 of a $219 paint. Check $94 and $110 on the rows and $399
+    above. Use the info button beside Cost to verify the $203 subtotal.
+    Confirm and reopen. Remove the second row, check $290 and cancel.
+    Both paints should still be there. Verify quantities on Work Order,
+    the PDF and Production. Hide the line and repeat.
+21. Switch to Custom, enter $100 and choose Hrs for Work Order. Check
+    that adding two hours leaves the $303 total unchanged. Confirm and
+    reopen. Test a product replacement, swap, template and reprice with
+    a disposable price book. Inspect customer output for the line total
+    and confirm the product costs stay private.
 
 ### Evidence and open checks
 
 The desktop review includes 71 pairs of actual PaintScout v2 captures and
 Chrome renders of Banana's Laravel test pages with recorded Livewire
-responses at 1440 × 1100. The first comparison uses an archived PaintScout
+responses at 1440 × 1100 and 1152 × 880. The first comparison uses an archived PaintScout
 test draft and an editable Banana estimate. The second uses a synthetic
 Bedroom and Hall template saved and reapplied in PaintScout with Jacob's
 approval. One test email went to Jacob from PaintScout with SMS and
@@ -202,26 +217,23 @@ First open in Activity can include an email scanner. A changed selection
 on a QuickBooks-connected quote requires the rep to confirm tax and resend.
 SMS, automated follow-ups and CompanyCam await providers and operating
 rules. Remaining differences include the lead entry point, navigation,
-catalog and hourly-rate permissions, the separate line Materials table,
+catalog and hourly-rate permissions, the closet checkbox, Back navigation,
 the agreement wording, template safeguards, file limits, staff access and
 the sold-job requirement for billing. Exact parity and unaided use remain
 unverified. No new live messages or account changes were required for the
 latest review.
 
-### Decision needed for the separate line Materials table
+### Line item pricing review
 
 In PaintScout, one hour at $196 plus half a gallon at $187 showed
 $290. A second half gallon at $219 changed the header to $399, while
-the individual rows showed $94 and $110. The unrounded paint costs
-are $93.50 and $109.50. Switching to Custom and entering $100 left
-$399 in the PaintScout header. This was an unsaved test. We did not change
-the stored estimate to verify how the final invoice rounds.
-
-Should the new line Materials table round the combined cost as the
-PaintScout header did ($399), or sum the displayed whole-dollar costs
-as Banana does on substrates ($400)? The separate table is pending this
-decision. Line uploads, notes and the existing pricing modes work
-independently of it.
+the individual rows showed $94 and $110. Banana matches those values
+and saves $399. A blind review flagged that the rows appear to sum to
+$400 with labor. The Cost disclosure shows $93.50 and $109.50.
+Switching to Custom and entering $100 left $399 in the unsaved
+PaintScout header. Banana immediately shows and saves $303. The saved
+PaintScout Custom result remains unverified. No live draft was changed
+for this pass.
 
 ## Quality review — Phase 4
 

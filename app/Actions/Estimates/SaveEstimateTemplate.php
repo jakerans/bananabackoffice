@@ -130,6 +130,9 @@ class SaveEstimateTemplate
             $items[] = $item->only(['line_item_template_id', 'name', 'is_closet', 'hidden_on_work_order', 'pricing',
                 'hours', 'price_cents', 'quantity', 'hours_each', 'price_each_cents'])
                 + ['scope_status' => $this->status($item->scope_status),
+                    'materials' => array_map(fn (array $material): array => [
+                        'paint_product_id' => $material['paint_product_id'], 'quantity' => $material['quantity'],
+                    ], $item->materials ?? []),
                     'description' => in_array($item->scopeKey(), $descriptions, true) ? $item->description : null];
         }
 

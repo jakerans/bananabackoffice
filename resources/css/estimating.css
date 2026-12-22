@@ -136,6 +136,40 @@
 .quote-confirmation:has([data-test="confirm-apply-estimate-template"]) form > .pe-9 [data-flux-subheading] { background: #fdf1ee; color: #9e311c; padding: 16px; border-radius: 4px; margin-right: -36px; }
 .quote-dialog.quote-send { margin: auto; width: min(800px, calc(100% - 32px)); border-radius: 16px; }
 .quote-dialog.quote-share { max-width: 728px; }
+.quote-line form.quote-wide {
+    display: grid;
+    max-height: calc(100dvh - 66px);
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+}
+.quote-line form.quote-wide[hidden] { display: none; }
+.quote-line form.quote-wide > .quote-content { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.quote-line form.quote-wide .quote-heading { font-size: 20px; }
+.quote-line .estimate-editor-bar { position: sticky; top: 0; z-index: 2; background: white; }
+.quote-line [data-flux-label] { font-size: 16px; }
+@media (min-width: 48rem) and (max-width: 79.99rem) {
+    .quote-dialog.quote-line:has(form.quote-wide) { width: calc(100vw - 80px); max-height: calc(100dvh - 96px); }
+    .quote-line form.quote-wide { max-height: calc(100dvh - 98px); }
+    .quote-line form.quote-wide .quote-heading { min-height: 120px !important; padding: 48px 16px 16px; }
+    .quote-line form.quote-wide #line-item-cost { padding-bottom: 32px; }
+    .quote-line form.quote-wide .quote-content { padding-bottom: 8px; }
+    .quote-line form.quote-wide > .quote-content { scrollbar-gutter: stable; }
+}
+.line-material-table th { font-weight: 500; padding: 12px 8px; }
+.line-material-table td { padding: 8px; vertical-align: top; }
+.line-material-table :is(th, td):first-child { padding-left: 16px; }
+#line-item-materials .quote-add { min-height: 44px; border-radius: 4px; font-size: 16px; border: 2px dashed var(--quote-border); }
+@media (min-width: 48rem) {
+    .line-material-table label > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@media (max-width: 47.999rem) {
+    .line-material-table, .line-material-table tbody { display: block; }
+    .line-material-table thead { display: none; }
+    .line-material-table tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); position: relative; gap: 8px; padding: 8px 0 12px; }
+    .line-material-table td, .line-material-table td:first-child { padding: 0; min-width: 0; font-size: 12px; }
+    .line-material-table td:first-child { grid-column: 1 / -1; margin-right: 44px; }
+    .line-material-table td:last-child { position: absolute; top: 7px; right: 0; }
+    .line-material-table .substrate-control { padding-inline: 5px; }
+}
 .quote-share .quote-choice { min-height: 76px; }
 .quote-share .quote-choice:has(:checked) { background: var(--quote-blue); color: white; }
 .quote-share .substrate-confirm:disabled { cursor: not-allowed; background: #dce1e9; color: #667388; border-color: transparent; }

@@ -20,6 +20,7 @@ use App\Support\Money;
 use App\Support\Pricing\PaintSnapshot;
 use App\Support\Pricing\RateSnapshot;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
@@ -30,7 +31,7 @@ use Illuminate\Validation\ValidationException;
  * Everything is taken again from the Lead's Location's price book as it is
  * now, the Location's own once it is customized: the hourly rate for the
  * estimate's type, each surface's rate and paint, the line items' own
- * hourly rates, the discounts and the tax. A rate, paint, discount or tax
+ * hourly rates and materials, the discounts and the tax. A rate, paint, discount or tax
  * rate the book no longer has is kept as it was and counted, so nothing is
  * lost. Recorded on the Lead with what changed.
  */
@@ -61,7 +62,12 @@ class RepriceEstimate
 
             $surfaces = EstimateSurface::query()->whereHas('area.option', fn ($query) => $query->where('estimate_id', $estimate->id))->with('productionRate')->get();
 
-            $originalIds = $surfaces->flatMap(fn (EstimateSurface $surface): array => array_column($surface->productRows(), 'paint_product_id'));
+            $items = EstimateLineItem::query()->whereHas('option', fn (Builder $query): Builder => $query->where('estimate_id', $estimate->id))
+                ->where('scope_status', '!=', 'archived')
+                ->where(fn (Builder $query): Builder => $query->whereNotNull('line_item_template_id')->orWhereNotNull('materials'))
+                ->with('template')->orderBy('id')->lockForUpdate()->get();
+            $originalIds = $surfaces->flatMap(fn (EstimateSurface $surface): array => array_column($surface->productRows(), 'paint_product_id'))
+                ->concat($items->flatMap(fn (EstimateLineItem $item): array => array_column($item->materials ?? [], 'paint_product_id')));
             $originals = PaintProduct::query()->whereKey($originalIds->filter()->unique()->all())->get()->keyBy('id');
             foreach ($surfaces as $surface) {
                 $rate = $this->match($rates, $surface->productionRate, $surface->rate['name']);
@@ -100,11 +106,29 @@ class RepriceEstimate
 
             $templates = LineItemTemplate::query()->where('price_book_id', $book->id)->get();
 
-            foreach (EstimateLineItem::query()->whereHas('option', fn ($query) => $query->where('estimate_id', $estimate->id))->whereNotNull('line_item_template_id')->with('template')->get() as $item) {
-                $template = $this->match($templates, $item->template, $item->name);
+            foreach ($items as $item) {
+                $materials = $item->materials ?? [];
+                foreach ($materials as $index => $material) {
+                    $paint = $this->match($paints, $originals->get($material['paint_product_id']), $material['name']);
+                    if ($paint === null || ! $paint->is_active || ! in_array($estimate->estimate_type->value, $paint->estimate_types, true)) {
+                        $kept++;
 
-                if ($template !== null && $template->hourly_rate_cents !== $item->hourly_rate_cents && $item->hourly_rate_cents === $item->template?->hourly_rate_cents) {
-                    $item->forceFill(['hourly_rate_cents' => $template->hourly_rate_cents, 'line_item_template_id' => $template->id])->save();
+                        continue;
+                    }
+                    $materials[$index] = EstimateLineItem::materialSnapshot($paint, $material['quantity']);
+                }
+                if ($materials != ($item->materials ?? [])) {
+                    $item->materials = $materials;
+                }
+
+                if ($item->line_item_template_id !== null) {
+                    $template = $this->match($templates, $item->template, $item->name);
+                    if ($template !== null && $template->hourly_rate_cents !== $item->hourly_rate_cents && $item->hourly_rate_cents === $item->template?->hourly_rate_cents) {
+                        $item->forceFill(['hourly_rate_cents' => $template->hourly_rate_cents, 'line_item_template_id' => $template->id]);
+                    }
+                }
+                if ($item->isDirty()) {
+                    $item->save();
                     $changed++;
                 }
             }
