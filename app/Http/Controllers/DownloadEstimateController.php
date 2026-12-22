@@ -53,7 +53,7 @@ class DownloadEstimateController extends Controller
             'title' => $title,
             'number' => $estimate->id,
             'location' => $estimate->location->name,
-            'customer' => $lead->displayName(),
+            'customer' => $estimate->recipientName(),
             'address' => $estimate->proposal->property->address ?? $lead->property?->address,
             'optionName' => $option->name,
             'logoSource' => 'data:image/png;base64,'.base64_encode(File::get(public_path('images/banana-painting-horizontal.png'))),

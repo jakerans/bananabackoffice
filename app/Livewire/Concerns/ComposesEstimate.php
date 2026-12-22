@@ -67,7 +67,7 @@ trait ComposesEstimate
     #[Computed]
     public function emailPlaceholders(): array
     {
-        $name = (string) $this->estimate->lead->displayName();
+        $name = (string) $this->estimate->recipientName();
         $user = $this->user();
 
         return array_filter([
@@ -94,7 +94,7 @@ trait ComposesEstimate
         $company = EmailEstimate::company($this->estimate);
         $this->emailReview = [
             'version' => EmailEstimate::version($this->estimate, $this->option),
-            'address' => trim((string) $this->estimate->lead->inquiry_email),
+            'address' => trim((string) $this->estimate->recipientEmail()),
             'option' => $this->option->id,
             'id' => (string) Str::uuid(),
         ];

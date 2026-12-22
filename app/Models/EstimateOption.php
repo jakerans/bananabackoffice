@@ -72,6 +72,8 @@ class EstimateOption extends Model
             $this->estimate->only(['hourly_rate_cents', 'tax_percent', 'tax_name', 'deposit_percent', 'deposit_flat_cents', 'homeowner_presentation']),
             $this->estimate->location->deposit_percent,
             $this->estimate->discounts->map->getAttributes(),
+            ...($this->estimate->draft_revision > 0 ? [$this->estimate->draft_revision] : []),
+            ...($this->estimate->recipient_name !== null ? [$this->estimate->only(['recipient_contact_id', 'recipient_name', 'recipient_email'])] : []),
             $media,
             array_map(function (Model $row): array {
                 $attributes = $row->getAttributes();

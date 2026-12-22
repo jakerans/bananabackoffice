@@ -22,7 +22,8 @@ use Throwable;
  * (docs/slice-36-agreement-copy-plan.md, step 36a; decision 214): by itself
  * when they sign, or again by whoever may sign for the Lead.
  *
- * It goes to the Lead's email address as it is now. Nothing is sent until
+ * The estimate's chosen address is fixed when signed. Otherwise, copies
+ * use the current Lead email address. Nothing is sent until
  * email to customers is switched on (point 1), and only to Banana's own
  * addresses unless the server is set to email anyone, as only production is
  * (point 4; staging runs as "production" too, so its name is not relied on). Each time is kept, sent or not, with
@@ -85,7 +86,7 @@ class EmailAgreementCopy
     private function send(Agreement $agreement, User $actor, bool $again): AgreementEmail
     {
         $lead = $agreement->lead;
-        $address = $lead->inquiry_email === null ? null : trim($lead->inquiry_email);
+        $address = trim((string) $agreement->copyAddress());
         $address = $address === '' ? null : $address;
 
         $outcome = match (true) {
@@ -112,7 +113,7 @@ class EmailAgreementCopy
             actor: $actor,
             after: array_filter([
                 'to' => $address,
-                'emailed' => $outcome === AgreementEmailOutcome::Sent ? 'Yes' : 'No: '.$outcome->notSentReason(),
+                'emailed' => $outcome === AgreementEmailOutcome::Sent ? 'Yes' : 'No: '.$outcome->notSentReason($agreement->hasEstimateRecipient()),
                 'again' => $again ? 'Yes' : null,
             ], fn (?string $value): bool => $value !== null),
             location: $lead->location,

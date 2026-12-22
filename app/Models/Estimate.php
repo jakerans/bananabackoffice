@@ -32,6 +32,9 @@ use Illuminate\Support\Carbon;
  *
  * @property int $id
  * @property int $lead_id
+ * @property int|null $recipient_contact_id
+ * @property string|null $recipient_name
+ * @property string|null $recipient_email
  * @property int|null $appointment_id The visit this estimate was started for.
  * @property int $location_id
  * @property int|null $price_book_id The price book it was priced from.
@@ -64,6 +67,17 @@ class Estimate extends Model implements Attachable
 {
     /** @use HasFactory<EstimateFactory> */
     use HasFactory;
+
+    public function recipientName(): ?string
+    {
+        return $this->recipient_name ?? $this->lead->displayName();
+    }
+
+    /** A chosen contact without email must never fall back to the original lead's address. */
+    public function recipientEmail(): ?string
+    {
+        return $this->recipient_name === null ? $this->lead->inquiry_email : $this->recipient_email;
+    }
 
     public function attachmentAuditSubject(): Lead
     {

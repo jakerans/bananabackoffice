@@ -109,11 +109,35 @@ test('estimate mail never bypasses the customer switch, recipient or test domain
     [true, null, AgreementEmailOutcome::NoAddress],
 ]);
 
+test('the composer and email use the estimate recipient without changing the inquiry', function () {
+    $this->params['estimate']->forceFill(['recipient_name' => 'Taylor Recipient', 'recipient_email' => 'taylor@example.org'])->save();
+
+    ($this->page)()->call('openEstimateEmail')->assertSet('emailReview.address', 'taylor@example.org')
+        ->assertSeeHtml('data-placeholder="Taylor Recipient"')
+        ->call('sendEstimate')->assertHasNoErrors();
+    $message = Mail::mailer('customers')->getSymfonyTransport()->messages()->sole()->getOriginalMessage();
+    expect($message->getTo()[0]->getAddress())->toBe('taylor@example.org')
+        ->and($message->getTo()[0]->getName())->toBe('Taylor Recipient')
+        ->and($message->getHtmlBody())->toContain('Taylor Recipient')
+        ->and($this->params['lead']->fresh()->inquiry_email)->toBe('homeowner@example.org');
+});
+
+test('a missing email for a chosen estimate recipient never falls back to the inquiry address', function () {
+    Mail::fake();
+    $this->params['estimate']->forceFill(['recipient_name' => 'Taylor Recipient', 'recipient_email' => null])->save();
+
+    ($this->page)()->call('openEstimateEmail')->assertSet('emailReview.address', '')
+        ->call('sendEstimate')->assertHasErrors('delivery')->assertSee('the estimate recipient has no email address');
+    Mail::assertNothingSent();
+    expect(EstimateEmail::sole()->to_address)->toBeNull();
+});
+
 test('a changed recipient, scope, terms or files invalidates the send review', function (string $change) {
     Mail::fake();
     $page = ($this->page)()->call('openEstimateEmail');
     match ($change) {
         'recipient' => $this->params['lead']->forceFill(['inquiry_email' => 'other@example.org'])->save(),
+        'estimate recipient' => $this->params['estimate']->forceFill(['recipient_name' => 'Taylor Recipient', 'recipient_email' => 'taylor@example.org'])->save(),
         'scope' => $this->doors->forceFill(['scope_status' => 'added'])->save(),
         'terms' => AgreementWording::factory()->create(['version' => 2]),
         'file' => ($this->attach)('customer'),
@@ -122,7 +146,7 @@ test('a changed recipient, scope, terms or files invalidates the send review', f
     $page->call('sendEstimate')->assertHasErrors('delivery');
     Mail::assertNothingSent();
     expect(EstimateEmail::count())->toBe(0);
-})->with(['recipient', 'scope', 'terms', 'file']);
+})->with(['recipient', 'estimate recipient', 'scope', 'terms', 'file']);
 
 test('the send action blocks unreviewed messages, invalid input and archived work', function () {
     Mail::fake();
@@ -204,9 +228,11 @@ test('an emailed estimate records a typed signature only after review and explic
     $lead = $this->params['lead'];
     $this->travelTo($lead->standingAppointment()->starts_at->addHour());
     $visit = runAppointment($lead, $this->rep);
-    $this->params['estimate']->forceFill(['appointment_id' => $visit->id])->save();
+    $this->params['estimate']->forceFill([
+        'appointment_id' => $visit->id, 'recipient_name' => 'Taylor Recipient', 'recipient_email' => 'taylor@example.org',
+    ])->save();
     $delivery = ($this->send)();
-    $snapshot = Utils::extractAttributeDataFromHtml($this->get($delivery->customerUrl())->assertOk()->getContent(), 'wire:snapshot');
+    $snapshot = Utils::extractAttributeDataFromHtml($this->get($delivery->customerUrl())->assertOk()->assertSee('Taylor Recipient')->getContent(), 'wire:snapshot');
     $review = sendLivewireAction($snapshot, 'reviewAgreement')->assertOk();
     $reviewing = json_decode($review->json('components.0.snapshot'), true);
     sendLivewireAction($reviewing, 'signTyped')->assertForbidden();
@@ -227,6 +253,8 @@ test('an emailed estimate records a typed signature only after review and explic
     $agreement = Agreement::sole();
     expect($accepted->json('components.0.effects.html'))->toContain('Estimate accepted')
         ->and($agreement->hasTypedSignature())->toBeTrue()
+        ->and($agreement->details['customer'])->toBe('Taylor Recipient')
+        ->and($agreement->latestEmail->to_address)->toBe('taylor@example.org')
         ->and($agreement->signer_name)->toBe('Test Homeowner')
         ->and($agreement->signature)->toBe([])
         ->and($agreement->total_cents)->toBe(100900)
@@ -238,6 +266,7 @@ test('an emailed estimate records a typed signature only after review and explic
 });
 
 test('a guest can download a customer PDF with trial options without changing the saved estimate', function () {
+    $this->params['estimate']->forceFill(['recipient_name' => 'Taylor Recipient', 'recipient_email' => 'taylor@example.org'])->save();
     $delivery = ($this->send)();
     $response = $this->get($delivery->customerUrl())->assertOk()
         ->assertSee('guest-print')->assertSee('guest-download')->assertSee('guest-more');
@@ -252,7 +281,7 @@ test('a guest can download a customer PDF with trial options without changing th
     expect($download['name'])->toBe('banana-estimate-'.$this->params['estimate']->id.'.pdf')
         ->and($download['contentType'])->toBe('application/pdf')
         ->and(base64_decode($download['content'], true))->toStartWith('%PDF-')
-        ->and(view('partials.estimate-pdf', $this->documentData)->render())->toContain('Doors', '$1,299.00')
+        ->and(view('partials.estimate-pdf', $this->documentData)->render())->toContain('Taylor Recipient', 'Doors', '$1,299.00')
         ->not->toContain('Internal only', 'Crew only', 'Not included in your total.')
         ->and($this->doors->fresh()->scope_status)->toBe('optional');
     $this->assertGuest();
@@ -294,13 +323,14 @@ test('a stale delivery is rejected even in a previously opened customer tab', fu
         'sender' => $this->rep->forceFill(['is_active' => false])->save(),
         'scope' => $this->doors->forceFill(['scope_status' => 'added'])->save(),
         'address' => $this->params['lead']->forceFill(['inquiry_email' => 'other@example.org'])->save(),
+        'same address, new name' => $this->params['estimate']->forceFill(['recipient_name' => 'Taylor Recipient', 'recipient_email' => 'homeowner@example.org'])->save(),
         'archived' => $this->params['estimate']->forceFill(['archived_at' => now()])->save(),
         'wording' => AgreementWording::factory()->create(['version' => 2]),
     };
     sendLivewireAction($snapshot, 'chooseExtra', [$this->doors->scopeKey(), true])->assertStatus(410);
     sendLivewireAction($snapshot, 'downloadEstimate')->assertStatus(410);
     $this->get($delivery->customerUrl())->assertStatus(410);
-})->with(['sender', 'scope', 'address', 'archived', 'wording']);
+})->with(['sender', 'scope', 'address', 'same address, new name', 'archived', 'wording']);
 
 test('a confirmed guest decline closes the invitation once and records activity without deciding the sale', function () {
     $delivery = ($this->send)();

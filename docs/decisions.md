@@ -5449,6 +5449,29 @@ Use existing customer permissions and forms. Optional work stays out of
 the crew copy until selected. Keep the template sharing review and explicit
 agreement consent. No new delivery channels or access grants.
 
+### PaintScout contact editing and agreement recipient (2026-12-22)
+
+Jacob chose Banana's existing contact fields only. Keep first name, last
+name, phone, alternate phone and email on the shared person. Keep roles
+on the account link and the job address on the property. From Prepared
+for, an authorized rep can edit a person, find an active contact on the
+same account or add one. Editing a shared person alone leaves the original
+inquiry, estimate recipient and agreement delivery unchanged.
+
+Jacob approved an explicit choice to use a new name and email for this
+estimate and its agreement. Store the chosen contact reference and a copy
+of that name and email on the estimate. Recheck permission and the reviewed
+details when confirming. Changing this choice, including reverting it,
+invalidates earlier invitations and requires a fresh send. A blank chosen
+email disables email delivery. Never substitute the original email for it.
+Keep the lead, other estimates, sales result and QuickBooks customer intact.
+
+Use the chosen recipient for the customer presentation, email, print and
+agreement. Preserve the chosen delivery address with the signed record for
+copies and retries. Agreements without a chosen contact keep their existing
+copy rules. Keep explicit consent, signature method and the approved
+agreement wording. No new contact fields or external services.
+
 ## Future decisions already constrained by the brief
 
 - New estimates have one base scope and any number of selectable extras.

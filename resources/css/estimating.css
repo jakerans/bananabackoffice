@@ -102,6 +102,9 @@ dialog.estimate-activity-panel {
 .quote-contact > div + div { border-left: 1px solid #e5e8ed; }
 .quote-contact dt { color: #647085; font-size: 13px; padding-left: 6px; border-left: 3px solid #acb6c4; }
 .quote-contact dd { font-size: 15px; margin-top: 8px; }
+.estimate-contact-menu { width: min(380px, calc(100vw - 32px)); padding: 0; border-radius: 4px; }
+.estimate-contact-menu [data-flux-menu-item] { min-height: 48px; padding-inline: 16px; font-weight: 400; color: var(--quote-ink); gap: 12px; }
+.estimate-contact-menu [data-flux-menu-item] svg { color: inherit; }
 .quote-box { border-radius: 10px; border: 1px solid var(--quote-border); background: white; }
 .quote-box > header { min-height: 46px; border-radius: 9px 9px 0 0; background: var(--quote-backdrop); border-bottom: 1px solid var(--quote-border); padding: 10px 15px; }
 .quote-box > header h3 { font-weight: 500; font-size: 18px; }
@@ -156,6 +159,18 @@ dialog.estimate-activity-panel {
 .quote-confirmation:has([data-test="confirm-apply-estimate-template"]) form > .pe-9 [data-flux-subheading] { background: #fdf1ee; color: #9e311c; padding: 16px; border-radius: 4px; margin-right: -36px; }
 .quote-dialog.quote-send { margin: auto; width: min(800px, calc(100% - 32px)); border-radius: 16px; }
 .quote-dialog.quote-share { max-width: 728px; }
+.quote-contact-dialog:has([data-test="estimate-contact-pick"], [data-test="estimate-contact-swap"], [data-test="estimate-contact-original"]) { max-width: 728px; }
+.quote-contact-dialog form { max-height: calc(100dvh - 64px); }
+.quote-contact-dialog .quote-content { overflow-y: auto; overscroll-behavior: contain; }
+.quote-contact-dialog .quote-heading, .quote-contact-dialog .quote-footer { flex: none; }
+.quote-contact-dialog [data-flux-error]:empty { display: none; }
+.quote-contact-dialog > .absolute { margin-top: 8px; margin-inline-end: 12px; }
+.quote-contact-dialog > .absolute svg { width: 22px; height: 22px; color: var(--quote-ink); }
+.quote-contact-dialog .quote-heading { line-height: 26px; }
+.quote-contact-dialog input[data-flux-control]:focus { box-shadow: none; }
+.quote-contact-dialog [data-flux-field] [data-flux-label] { font-size: 14px; margin-bottom: 4px; }
+.quote-contact-dialog [data-test="estimate-contact-pick"] [data-flux-input]:focus-within svg { color: var(--quote-blue); }
+.quote-contact-dialog [data-test="estimate-new-contact"] { min-width: 88px; font-size: 16px; }
 .quote-line:has(.selecting-product) [data-flux-modal-close] { display: none; }
 .quote-line form.quote-wide {
     display: grid;
@@ -436,7 +451,19 @@ dialog.estimate-activity-panel {
 }
 
 /* Customer estimate and acceptance */
-.quote-accept button[autofocus]:focus-visible { outline: 2px solid var(--quote-blue); outline-offset: 2px; }
+.quote-accept button[autofocus]:focus-visible { outline: 2px solid var(--quote-blue); outline-offset: -2px; }
+.quote-accept [data-test="accept-details"] [data-test="agreement-summary"] li { border-radius: 6px; padding-block: 8px; }
+.quote-accept [data-test="accept-details"] summary { scroll-margin-top: 12px; }
+@media screen and (height >= 32rem) {
+    .quote-accept:has(.accept-signature) { scroll-padding-block: 56px 82px; }
+    .quote-accept .accept-signature > header {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        background: white;
+    }
+    .quote-accept [data-test="signing"] footer { position: sticky; bottom: 0; z-index: 1; }
+}
 @media screen and (min-width: 1350px) {
     .quote-recipient .preview-items > .quote-box > ul > li { padding-block: 19px; }
     .quote-recipient .preview-items > .quote-box > ul > li > button { min-height: 28px; }
@@ -446,7 +473,16 @@ dialog.estimate-activity-panel {
     .quote-accept .accept-actions { position: sticky; bottom: 0; background: white; }
 }
 @media screen and (width < 40rem) {
+    .quote-accept [data-test="signing"] { padding-top: 18px; }
+    .quote-accept [data-test="signing"] [role="group"] { padding: 3px; }
+    .quote-accept [data-test="accept-details"] { margin-top: 2px; }
+    .quote-accept .accept-breakdown h2 { margin-bottom: 20px; }
+    .quote-accept .accept-buttons button { border-radius: 8px; }
     .quote-accept .accept-buttons, .quote-accept [data-test="signing"] footer {
         padding-bottom: max(12px, env(safe-area-inset-bottom));
     }
+}
+@media screen and (width < 23rem) {
+    .quote-accept [data-test="signing"] footer { gap: 6px; padding-inline: 8px; font-size: 13px; }
+    .quote-accept [data-test="signing"] footer button { padding-inline: 6px; }
 }

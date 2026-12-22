@@ -7,6 +7,30 @@ No secrets or customer information belong here.
 
 ## PaintScout v2 and Banana estimating
 
+[Contact editing and agreement recipient](../decisions.md#paintscout-contact-editing-and-agreement-recipient-2026-12-22)
+follow Jacob’s decisions. Prepared for opens the contact editor over the
+estimate. The sidebar opens the linked account. Search covers active
+contacts on that account. Creating a contact requires a relationship.
+Banana keeps only the existing contact fields. Job Address edits the shared
+property independently. Use Inquiry Address copies the original address
+when available. The original inquiry stays unchanged.
+
+A new migration adds a nullable contact reference, name and email to
+estimates. Back up before migrating. Rolling it back loses those selections.
+An explicit choice changes this estimate's recipient, closes prior links
+and requires a fresh send. The signed agreement keeps the selected email
+for future copies. Earlier agreements retain their prior behavior.
+No automatic send, new permission or change to the approved terms.
+Customers can go back to their selected options, read terms and return to
+the signature. The total and signing controls stay accessible on phones.
+
+Local verification passed 4,381 tests and 24,716 assertions, Pint and
+PHPStan. The browser test caught a narrow-screen Cancel issue. Cancel now
+clears and closes the editor together. Chrome checks opening, first-field
+focus, the unchecked recipient choice, closing, cleared fields and focus
+return at 320, 390, 768 and 1280 px. The private gallery and PDF each have
+187 steps. The gallery checked all 340 original images and navigation.
+
 Jacob extended the [PaintScout comparison](../decisions.md#paintscout-estimate-delivery-and-signing-2026-12-21)
 to formatted descriptions, attachments, sending and customer acceptance on
 `checkpoint-paintscout-estimating`. The latest pass covers
@@ -24,16 +48,14 @@ could discard new choices or put archived work back into totals.
 
 [Editor shortcuts and ABQ pricing](../decisions.md#paintscout-editor-shortcuts-and-confirmed-abq-pricing-2026-12-22)
 keep Jacob's confirmed $1,550 calculation. The title opens settings.
-Add offers Item or Option. Prepared for and the sidebar open the permitted
-contact actions. The existing customer editor resolves the contact on
-the linked account. Activity expands beside the draft. Work Order can
+Add offers Item or Option. Activity expands beside the draft. Work Order can
 show optional prices or hours without changing the saved scope.
 
 Room descriptions include eligible substrate text when generated. Saving
 the suggestion unchanged leaves it generated. Hidden work, optional work
 and crew notes stay out. Room tables, template search, product ordering,
 customer navigation, review and signing have updated layouts and controls.
-No new migration, dependency or change to the agreement or sales rules.
+The earlier shortcut work required no migration or new dependency.
 
 [On Hold and pricing checks](../decisions.md#paintscout-on-hold-and-template-price-checks-2026-12-22)
 align estimate labels across the editor, lead card, directory and CSV.
@@ -119,9 +141,22 @@ Item. Use the arrow keys in the template search. From a bedroom, click a
 price cell and jump to Advanced. Return to Edit, check the description
 and reset it. Save as Template starts with descriptions excluded.
 
-Open Prepared for and check Edit Contact and Swap or Create Contact as
-a rep who can manage that customer. Check each destination and return
-without saving. Expand Activity and close with Escape. Under Work Order,
+In an isolated test with fake mail, open Prepared for → Edit Contact as
+a rep who can manage that customer. Change the email without checking
+the box. Verify Send still shows the inquiry address. Reopen the editor,
+select the checkbox and confirm. Check the name on the document and the
+new address in Send. Check that the former link is unavailable, including
+after choosing Use Original Recipient. Verify other estimates are unchanged.
+
+Try Swap or Create Contact → New. Add a test person with a role. Search
+by name, press Down, choose the match and check that Cancel receives focus
+on the swap confirmation. Confirm and review a new simulated invitation.
+Try Draw and Type, expand Estimate and Terms, go Back and change the doors.
+Check the total again. Sign only in the isolated test. Verify the chosen
+recipient on the agreement and its copy after a later contact correction.
+Try Job Address and verify the separate shared-property warning.
+
+Expand Activity and close with Escape. Under Work Order,
 switch Customer/Price to Crew/Hours and back. The optional doors should
 show $272 or one hour and leave the included hours unchanged.
 
@@ -319,7 +354,7 @@ and compare with starting on that lead. Repeat with a two-room template.
 
 ### Evidence and open checks
 
-The local review includes 148 pairs of actual PaintScout v2 captures and
+The local review includes 153 pairs of actual PaintScout v2 captures and
 Chrome renders of Banana's Laravel test pages with recorded Livewire
 responses. New comparisons cover the directory and editor at 2048 × 1050,
 phones at 390 × 844 and tablets at 768 × 1024. Earlier captures include
@@ -348,7 +383,7 @@ Banana consistently uses the five-hour $1,550 base. The test delivery
 and signed agreement include the same price for the same selection.
 The approved live comparison stopped at the blank Draw and Type form.
 No PaintScout name, consent, signature or final submission was entered.
-The local review has 27 additional Banana-only screens. Live outcomes
+The local review has 34 additional Banana-only screens. Live outcomes
 and unaided use by an experienced rep remain unverified.
 
 Chrome checks at 320, 390, 768 and 1280 px cover the workspace, room
@@ -362,7 +397,8 @@ Banana email tests used fakes and an in-memory transport. No live Banana
 delivery, merge or deployment. Sent and Viewed describe delivery of the
 current version and do not advance a sale or appointment.
 
-Banana limits sending to the lead address, with 20 MB total customer
+Banana uses the explicitly selected address or, when no selection was
+made, the original inquiry email. It allows 20 MB total customer
 attachments. Attachments already delivered by email cannot be revoked.
 Anyone with the active link can access the customer estimate. Links last
 up to 30 days. A changed version or successful resend invalidates them.
@@ -376,9 +412,15 @@ the agreement wording, template safeguards, file limits, staff access and
 the sold-job requirement for billing. Exact parity and unaided use remain
 unverified. The pricing review also used a separate unsent test draft.
 
-Four new pairs show Add, Prepared for, expanded Activity and the optional
-work order menu. They use the unsent test draft. Contact editing follows
-Banana's existing customer pages. PaintScout's chat and promotional panels
+Five new pairs show Edit Contact, Select a Contact, no matches, New and
+Job Address. Local examples show keyboard selection, swap confirmation,
+recipient opt-in, a new email draft and reverting to the original inquiry.
+The final two views follow a selected recipient through a simulated
+delivery and signing. With doors the agreement recorded $1,822 and sent
+the copy to the selected address using in-memory mail.
+The prior four pairs show Add, Prepared for, expanded Activity and the
+optional work order menu. They use the unsent test draft.
+PaintScout's chat and promotional panels
 have no Banana equivalent. Earlier unchanged screenshots remain in the
 gallery. The prior 25 comparisons cover list selection, archived filters, amount
 and date ranges, row actions and sorting. A selected test draft was

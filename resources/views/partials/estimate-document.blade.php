@@ -56,7 +56,13 @@
         </div>
         <div>
             <dt class="border-s-2 border-slate-300 ps-2 text-xs text-slate-500">{{ __('Job Address') }}</dt>
-            <dd class="mt-2 font-medium">{{ $address ?: '—' }}</dd>
+            <dd class="mt-2 font-medium">
+                @if ($manageContact && $swapContact && $estimate->lead->property_id)
+                    <button type="button" x-on:click="contactTrigger = $el" wire:click="openEstimateContact('address')" class="text-start hover:text-blue-700 hover:underline" data-test="edit-job-address">{{ $address ?: __('Add Address') }}</button>
+                @else
+                    {{ $address ?: '—' }}
+                @endif
+            </dd>
         </div>
     </dl>
     <div class="lg:p-5 lg:pb-9" x-data="{ prices: true, optionsVisible: true }">

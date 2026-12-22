@@ -417,6 +417,8 @@ return new #[Title('Estimates')] class extends Component {
         if ($term !== '') {
             $query->where(function (Builder $query) use ($term): void {
                 $query->whereHas('lead', fn (Builder $lead) => $this->matchLead($lead, $term))
+                    ->orWhereRaw('lower(recipient_name) like ?', ['%'.addcslashes(mb_strtolower($term), '%_\\').'%'])
+                    ->orWhereRaw('lower(recipient_email) like ?', ['%'.addcslashes(mb_strtolower($term), '%_\\').'%'])
                     ->orWhereRaw('lower(created_by_name) like ?', ['%'.addcslashes(mb_strtolower($term), '%_\\').'%']);
                 if (($value = Money::toCents($term, true)) !== null) {
                     $query->orWhere(function (Builder $price) use ($value): void {
@@ -471,7 +473,7 @@ return new #[Title('Estimates')] class extends Component {
         }
         $column = match ($this->sort) {
             'id', 'estimate_type', 'created_by_name' => $this->sort,
-            'contact' => Lead::select('inquiry_name')->whereColumn('id', 'estimates.lead_id'),
+            'contact' => Lead::selectRaw('coalesce(estimates.recipient_name, inquiry_name, inquiry_business_name)')->whereColumn('id', 'estimates.lead_id'),
             'location' => Location::select('name')->whereColumn('id', 'estimates.location_id'),
             default => 'created_at',
         };
@@ -933,11 +935,11 @@ return new #[Title('Estimates')] class extends Component {
                                 <td x-show="!hidden.includes('contact')" class="min-w-36 wrap-anywhere">
                                     @if ($archivedRow && $mutable)
                                         <button type="button" x-ref="link{{ $estimate->id }}" wire:click="reviewBulk([{{ $estimate->id }}], 'edit')" class="text-start hover:underline">
-                                            {{ $estimate->lead->displayName() ?? __('Estimate #:id', ['id' => $estimate->id]) }}
+                                            {{ $estimate->recipientName() ?? __('Estimate #:id', ['id' => $estimate->id]) }}
                                         </button>
                                     @else
                                         <a href="{{ $href }}" x-ref="link{{ $estimate->id }}" wire:navigate class="hover:underline">
-                                            {{ $estimate->lead->displayName() ?? __('Estimate #:id', ['id' => $estimate->id]) }}
+                                            {{ $estimate->recipientName() ?? __('Estimate #:id', ['id' => $estimate->id]) }}
                                         </a>
                                     @endif
                                 </td>

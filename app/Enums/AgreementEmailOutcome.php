@@ -15,7 +15,7 @@ enum AgreementEmailOutcome: string
     /** The email service refused it or could not be reached. */
     case Failed = 'failed';
 
-    /** The Lead has no email address. */
+    /** The selected recipient has no email address. */
     case NoAddress = 'no_address';
 
     /** Email to customers is not switched on yet (decision 214, point 1). */
@@ -27,12 +27,12 @@ enum AgreementEmailOutcome: string
     /**
      * Why it was not sent, as staff read it; null when it was sent.
      */
-    public function notSentReason(): ?string
+    public function notSentReason(bool $estimateRecipient = false): ?string
     {
         return match ($this) {
             self::Sent => null,
             self::Failed => 'the email could not be sent',
-            self::NoAddress => 'the lead has no email address',
+            self::NoAddress => $estimateRecipient ? 'the estimate recipient has no email address' : 'the lead has no email address',
             self::SwitchedOff => 'email to customers is not switched on yet',
             self::TestAddressesOnly => 'this server emails only Banana\'s own addresses',
         };

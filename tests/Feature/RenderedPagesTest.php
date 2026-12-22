@@ -200,7 +200,10 @@ test('the estimating workspace opens the optional item chooser and a homeowner c
     $chooseItem = renderedUpdate($this, $html, 'pages::leads.estimate', 'chooseItem', [true]);
     $newArea = sendLivewireAction(json_decode($chooseItem['components'][0]['snapshot'], true), 'newArea', [true])->assertOk()->json();
     $this->flushHeaders();
-    checkRenderedPage($this->chrome, 'estimate', $html, compact('chooseItem', 'newArea'));
+    $openEstimateContact = renderedUpdate($this, $html, 'pages::leads.estimate', 'openEstimateContact', ['edit']);
+    $closeEstimateContact = sendLivewireAction(json_decode($openEstimateContact['components'][0]['snapshot'], true), 'closeEstimateContact')->assertOk()->json();
+    $this->flushHeaders();
+    checkRenderedPage($this->chrome, 'estimate', $html, compact('chooseItem', 'newArea', 'openEstimateContact', 'closeEstimateContact'));
 
     checkRenderedPage($this->chrome, 'staff', $html, [
         'openStaffShare' => renderedUpdate($this, $html, 'pages::leads.estimate', 'openStaffShare'),

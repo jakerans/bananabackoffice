@@ -50,7 +50,7 @@ class CustomerEstimate extends Mailable
                 'company' => EmailEstimate::company($this->estimate),
                 'introduction' => $this->introduction,
                 'number' => $this->estimate->id,
-                'client' => $this->estimate->lead->displayName(),
+                'client' => $this->estimate->recipientName(),
                 'property' => $this->estimate->proposal->property->address ?? $this->estimate->lead->property?->address,
                 'heading' => $this->option->name === 'Option 1' ? '' : $this->option->name,
                 'description' => $this->option->description,

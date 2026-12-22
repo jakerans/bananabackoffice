@@ -79,7 +79,7 @@ class EstimateEmail extends Model
         $estimate = $this->estimate()->with(['lead.property', 'location', 'proposal.property', 'discounts',
             'options.areas.surfaces', 'options.lineItems'])->firstOrFail();
         abort_unless(Gate::forUser($this->sender)->allows('update', $estimate)
-            && $this->to_address === trim((string) $estimate->lead->inquiry_email)
+            && $this->to_address === trim((string) $estimate->recipientEmail())
             && $estimate->options->count() === 1
             && ! self::query()->where('estimate_id', $estimate->id)->where('id', '>', $this->id)
                 ->where('outcome', AgreementEmailOutcome::Sent)->exists(), 410);
@@ -97,7 +97,7 @@ class EstimateEmail extends Model
         return match ($this->outcome) {
             null => __('Estimate delivery unconfirmed'),
             AgreementEmailOutcome::Sent => __('Estimate sent'),
-            default => __('Estimate not sent because :reason.', ['reason' => $this->outcome->notSentReason()]),
+            default => __('Estimate not sent because :reason.', ['reason' => $this->outcome->notSentReason(estimateRecipient: true)]),
         };
     }
 }

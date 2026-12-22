@@ -70,7 +70,7 @@ class EmailEstimate
     private static function fingerprint(Estimate $estimate, string $scope, ?int $wording): string
     {
         return hash('sha256', json_encode([
-            $estimate->only(['lead_id', 'appointment_id', 'location_id', 'estimate_type']), $scope, $estimate->lead->inquiry_email, $estimate->lead->displayName(),
+            $estimate->only(['lead_id', 'appointment_id', 'location_id', 'estimate_type']), $scope, $estimate->recipientEmail(), $estimate->recipientName(),
             $estimate->proposal->property->address ?? $estimate->lead->property?->address,
             self::company($estimate), $wording,
             ...(($estimate->draft_revision ?? 0) > 0 ? [$estimate->draft_revision] : []),
@@ -111,9 +111,9 @@ class EmailEstimate
                 throw ValidationException::withMessages(['delivery' => __('Review the price and save a positive total before sending.')]);
             }
 
-            $address = trim((string) $lead->inquiry_email);
+            $address = trim((string) $locked->recipientEmail());
             if ($address !== '' && ! filter_var($address, FILTER_VALIDATE_EMAIL)) {
-                throw ValidationException::withMessages(['delivery' => __('Correct the email address on the lead before sending.')]);
+                throw ValidationException::withMessages(['delivery' => __('Correct the recipient email address before sending.')]);
             }
 
             $files = EstimateMedia::customer($option);
@@ -160,7 +160,7 @@ class EmailEstimate
 
         try {
             Mail::mailer(config('mail.customers.mailer'))
-                ->to([new Address((string) $attempt->to_address, $attempt->estimate->lead->displayName() ?? '')])
+                ->to([new Address((string) $attempt->to_address, $attempt->estimate->recipientName() ?? '')])
                 ->send($mail);
             $outcome = AgreementEmailOutcome::Sent;
         } catch (Throwable $exception) {

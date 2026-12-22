@@ -216,6 +216,9 @@ class SignAgreement
 
             $proposal = $proposal->fresh(['property']);
             $details = $this->agreementDetails->for($lead, $estimate, $option, $proposal->property?->address);
+            if ($estimate->recipient_name !== null) {
+                $details['recipient_email'] = $estimate->recipientEmail();
+            }
             if ($delivery !== null) {
                 $details['signature_method'] = $typed ? 'typed' : 'drawn';
             }

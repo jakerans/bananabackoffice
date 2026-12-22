@@ -21,11 +21,10 @@
          },
          navigateTo(hash) {
              this.terms = hash === '#estimate-terms'
-             if (location.hash === hash) {
-                 document.getElementById(hash.slice(1))?.scrollIntoView()
-             } else {
-                 location.hash = hash
-             }
+             const section = document.getElementById(hash.slice(1))
+             if (location.hash === hash) section?.scrollIntoView()
+             else location.hash = hash
+             this.$nextTick(() => section?.focus({ preventScroll: true }))
          }
      }"
      x-on:estimate-decline-cancelled.window="($refs.mobileDecline?.getClientRects().length ? $refs.mobileDecline : $refs.more)?.focus()"
@@ -93,13 +92,26 @@
                 <a x-on:click.prevent="$flux.modal('preview-navigation').close(); navigateTo($el.hash)" href="#estimate-terms" x-bind:aria-current="terms ? 'location' : null" class="block rounded-md px-4 py-2.5 text-base text-slate-600 hover:bg-slate-100 aria-[current=location]:font-semibold aria-[current=location]:text-slate-800">{{ __('Terms') }}</a>
             @endif
             @if ($customerView)
-                <div class="relative mt-3 ms-2" x-data="{ actions: false }" x-on:click.outside="actions = false"
+                <div class="relative mt-3 ms-1" x-data="{
+                        actions: false,
+                        moveAction(direction) {
+                            this.actions = true
+                            this.$nextTick(() => {
+                                const choices = [...this.$refs.mobileActions.querySelectorAll('button:enabled')]
+                                const current = choices.indexOf(document.activeElement)
+                                const next = current < 0 ? (direction > 0 ? 0 : choices.length - 1) : (current + direction + choices.length) % choices.length
+                                choices[next]?.focus()
+                            })
+                        }
+                     }"
+                     x-on:click.outside="actions = false"
+                     x-on:keydown.down.prevent="moveAction(1)" x-on:keydown.up.prevent="moveAction(-1)"
                      x-on:keydown.escape="if (actions) { $event.stopPropagation(); $event.preventDefault(); actions = false; $refs.mobileMore.focus() }">
                     <button type="button" x-ref="mobileMore" x-on:click="actions = !actions" x-bind:aria-expanded="actions" aria-controls="recipient-actions"
-                            data-test="guest-more-mobile" class="flex items-center gap-1 rounded-md px-2 py-1.5 text-sm text-slate-600 hover:bg-slate-100 aria-expanded:bg-slate-100">
+                            data-test="guest-more-mobile" class="ms-1 flex items-center gap-1 rounded-md px-2 py-1.5 text-sm text-slate-600 hover:bg-slate-100 aria-expanded:bg-slate-100">
                         {{ __('More') }} <flux:icon.chevron-down variant="micro" x-bind:class="actions && 'rotate-180'" />
                     </button>
-                    <div id="recipient-actions" x-cloak x-show="actions" class="mt-1 grid w-[200px] max-w-full rounded-xl border border-slate-300 p-2 text-[15px]">
+                    <div id="recipient-actions" x-ref="mobileActions" x-cloak x-show="actions" class="mt-1 grid w-[200px] max-w-full rounded-xl border border-slate-300 p-2 text-[15px]">
                         <button type="button" class="flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-2.5 text-slate-600 hover:bg-slate-100" x-on:click="$flux.modal('preview-navigation').close(); $nextTick(() => window.print())" data-test="guest-print-mobile">
                             <flux:icon.printer class="size-4" /> {{ __('Print Estimate') }}
                         </button>
@@ -141,7 +153,7 @@
                     {{ __('Banana Painting') }} {{ $estimate->location->name }}
                 </div>
             @endif
-            <article id="estimate" data-test="option-{{ $option->id }}" class="quote-paper scroll-mt-28">
+            <article id="estimate" tabindex="-1" data-test="option-{{ $option->id }}" class="quote-paper scroll-mt-28">
                 @if ($customerView)
                     <div class="recipient-info hidden overflow-hidden rounded-xl border border-slate-300 bg-white text-sm">
                         <div class="flex items-center gap-2 border-b border-slate-200 bg-slate-50 px-4 py-3 text-xs">
@@ -158,7 +170,7 @@
                             <summary class="flex cursor-pointer items-center gap-2 px-4 py-3.5">
                                 <flux:icon.user variant="micro" />
                                 <span class="shrink-0 text-slate-500">{{ __('Prepared for') }}</span>
-                                {{ $estimate->lead->displayName() }}
+                                {{ $estimate->recipientName() }}
                                 <flux:icon.chevron-right variant="micro" class="ms-auto shrink-0 group-open:rotate-90" />
                             </summary>
                             <p class="px-4 pb-4">{{ __('Job Address') }} · {{ $property ?: __('No address on file') }}</p>
@@ -194,7 +206,7 @@
                 <dl class="preview-contact grid divide-y divide-slate-200 border-y border-slate-200 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
                     <div @class(['px-3 py-3 lg:px-9 lg:py-4', 'sm:col-span-2' => ! $property])>
                         <dt class="flex items-center gap-1.5 text-sm text-slate-500 before:h-3 before:w-[3px] before:rounded before:bg-current">{{ __('Prepared for') }}</dt>
-                        <dd class="mt-1 font-medium">{{ $estimate->lead->displayName() }}</dd>
+                        <dd class="mt-1 font-medium">{{ $estimate->recipientName() }}</dd>
                     </div>
                     @if ($property)
                         <div class="px-3 py-3 lg:px-9 lg:py-4">
@@ -319,7 +331,7 @@
                 @endif
             </article>
             @if ($this->wording)
-                <section id="estimate-terms" x-ref="terms" class="flex scroll-mt-40 flex-col gap-4 sm:scroll-mt-24">
+                <section id="estimate-terms" tabindex="-1" aria-label="{{ __('Terms') }}" x-ref="terms" class="flex scroll-mt-40 flex-col gap-4 sm:scroll-mt-24">
                     <x-agreement.wording :wording="$this->wording" class="rounded-lg border border-slate-200 p-5 sm:p-10" />
                     <div class="quote-paper p-5 sm:p-8" data-test="agreement-lines">
                         @foreach ([__('Estimator Signature'), __('Customer Signature')] as $label)
@@ -328,7 +340,7 @@
                                 <span class="border-t border-slate-400 pt-2">{{ __('Date') }}</span>
                             </div>
                         @endforeach
-                        <p>{{ __('Estimate #:number for :customer', ['number' => $estimate->id, 'customer' => $estimate->lead->displayName()]) }}</p>
+                        <p>{{ __('Estimate #:number for :customer', ['number' => $estimate->id, 'customer' => $estimate->recipientName()]) }}</p>
                         <p>{{ __('Total value: :amount', ['amount' => Money::format($priced->totalCents, showCents: true)]) }}</p>
                     </div>
                 </section>

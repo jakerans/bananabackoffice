@@ -64,7 +64,7 @@ return new #[Title('Signed agreement')] #[Layout('layouts::presentation')] class
         if ($email->wasSent()) {
             Flux::toast(variant: 'success', text: __('Emailed to :address.', ['address' => $email->to_address]));
         } else {
-            Flux::toast(variant: 'warning', text: __('Not sent: :reason.', ['reason' => $email->outcome->notSentReason()]));
+            Flux::toast(variant: 'warning', text: __('Not sent: :reason.', ['reason' => $email->outcome->notSentReason($this->agreement->hasEstimateRecipient())]));
         }
     }
 }; ?>
@@ -72,6 +72,7 @@ return new #[Title('Signed agreement')] #[Layout('layouts::presentation')] class
 <div class="flex flex-col" data-test="signed-agreement">
     @php
         $agreement = $this->agreement;
+        $copyAddress = $agreement->copyAddress();
         $visit = $agreement->visibleSigningVisit($agreement->lead, Auth::user());
     @endphp
 
@@ -114,18 +115,18 @@ return new #[Title('Signed agreement')] #[Layout('layouts::presentation')] class
                     @elseif ($email->wasSent())
                         {{ __('Emailed to :address on :when.', ['address' => $email->to_address, 'when' => $email->created_at->copy()->timezone($agreement->timezone())->format('M j, Y \a\t g:i A')]) }}
                     @else
-                        {{ __('Not sent on :when: :reason.', ['when' => $email->created_at->copy()->timezone($agreement->timezone())->format('M j, Y \a\t g:i A'), 'reason' => $email->outcome->notSentReason()]) }}
+                        {{ __('Not sent on :when: :reason.', ['when' => $email->created_at->copy()->timezone($agreement->timezone())->format('M j, Y \a\t g:i A'), 'reason' => $email->outcome->notSentReason($agreement->hasEstimateRecipient())]) }}
                     @endif
                 </flux:text>
             </div>
             @if (! $agreement->isVoid())
                 @can('manageProposals', $agreement->lead)
                     <div class="flex shrink-0 flex-col gap-1 sm:items-end">
-                        <flux:button size="sm" icon="envelope" wire:click="confirmEmailAgain" :disabled="$agreement->lead->inquiry_email === null" data-test="email-again">
+                        <flux:button size="sm" icon="envelope" wire:click="confirmEmailAgain" :disabled="$copyAddress === null" data-test="email-again">
                             {{ $email?->wasSent() ? __('Email again') : __('Email a copy') }}
                         </flux:button>
-                        @if ($agreement->lead->inquiry_email === null)
-                            <flux:text class="text-sm">{{ __('Add the customer\'s email address on the lead first.') }}</flux:text>
+                        @if ($copyAddress === null)
+                            <flux:text class="text-sm">{{ $agreement->hasEstimateRecipient() ? __('No email address was selected for this agreement.') : __('Add the customer\'s email address on the lead first.') }}</flux:text>
                         @endif
                     </div>
                 @endcan
@@ -153,12 +154,12 @@ return new #[Title('Signed agreement')] #[Layout('layouts::presentation')] class
         </section>
     </main>
 
-    @if (! $agreement->isVoid() && $agreement->lead->inquiry_email !== null)
+    @if (! $agreement->isVoid() && $copyAddress !== null)
         @can('manageProposals', $agreement->lead)
             <x-confirmation-modal
                 name="email-again-confirmation"
                 :title="__('Email the customer a copy?')"
-                :description="__('It goes to :address, the email address on the lead.', ['address' => $agreement->lead->inquiry_email])"
+                :description="$agreement->hasEstimateRecipient() ? __('It goes to :address, the email address selected for this estimate.', ['address' => $copyAddress]) : __('It goes to :address, the email address on the lead.', ['address' => $copyAddress])"
                 action="emailAgain"
                 :confirm-label="__('Send the copy')"
                 confirm-variant="primary"

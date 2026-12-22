@@ -921,7 +921,7 @@ return new class extends Component {
                                     @if ($copy?->wasSent())
                                         {{ __('Copy emailed to :address, :when', ['address' => $copy->to_address, 'when' => $copy->created_at->copy()->timezone($proposal->agreement->timezone())->format('M j, Y')]) }}
                                     @elseif ($copy !== null)
-                                        {{ __('Copy not sent: :reason', ['reason' => $copy->outcome->notSentReason()]) }}
+                                        {{ __('Copy not sent: :reason', ['reason' => $copy->outcome->notSentReason($proposal->agreement->hasEstimateRecipient())]) }}
                                     @else
                                         {{ __('Copy not emailed yet') }}
                                     @endif

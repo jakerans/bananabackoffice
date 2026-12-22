@@ -59,6 +59,7 @@ use Livewire\Component;
 return new #[Title('Estimate')] class extends Component {
     use \App\Livewire\Concerns\ComposesEstimate;
     use \App\Livewire\Concerns\EditsEstimateCalculations;
+    use \App\Livewire\Concerns\EditsEstimateContact;
     use \App\Livewire\Concerns\ManagesEstimateDraft;
     use \App\Livewire\Concerns\ManagesEstimateMedia;
     use \App\Livewire\Concerns\ManagesEstimateTemplates;
@@ -1087,6 +1088,7 @@ return new #[Title('Estimate')] class extends Component {
 
 <div x-data="{
     showTotal: true, details: window.matchMedia('(min-width: 80rem)').matches, manualLink: '',
+    contactTrigger: null,
     async copyDocument(url) {
         if (url) {
             try {
@@ -1103,12 +1105,13 @@ return new #[Title('Estimate')] class extends Component {
         $estimate = $this->estimate;
         $priced = $this->priced;
         $editable = $this->editable;
-        $customer = $estimate->lead->displayName() ?? __('Lead #:id', ['id' => $leadId]);
+        $customer = $estimate->recipientName() ?? __('Lead #:id', ['id' => $leadId]);
         $account = $estimate->lead->account;
         $contactPage = $account && auth()->user()->can('view', $account)
             ? route('customers.show', ['account' => $account, 'lead' => $leadId]) : null;
-        $editContact = $editable && $contactPage && $estimate->lead->contact_id && auth()->user()->can('update', $account);
-        $swapContact = $editable && ! $estimate->proposal && auth()->user()->can('resolveCustomer', $estimate->lead);
+        $manageContact = $editable && $contactPage && auth()->user()->can('update', $account);
+        $editContact = $manageContact && ($estimate->recipient_contact_id ?? $estimate->lead->contact_id);
+        $swapContact = $editable && ! $estimate->proposal && $estimate->lead->isActive() && auth()->user()->can('resolveCustomer', $estimate->lead);
         $title = $this->option->name === 'Option 1' ? $customer : $this->option->name;
         $status = $this->documentStatus;
         $statusColors = [
@@ -1287,6 +1290,7 @@ return new #[Title('Estimate')] class extends Component {
     </flux:modal>
     @include('partials.estimate-settings')
     @if ($editable)
+        @include('partials.estimate-contact-dialog')
         @include('partials.estimate-sharing')
         <flux:modal name="estimate-hold" class="quote-dialog quote-share">
             <h2 class="quote-heading">{{ __('On Hold') }}</h2>

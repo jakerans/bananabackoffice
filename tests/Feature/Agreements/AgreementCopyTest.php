@@ -90,6 +90,28 @@ test('signing emails the customer their copy from the Location, with replies to 
         ->assertSee('Copy emailed to pat.customer@bananapainting.com, Oct 8, 2026');
 });
 
+test('agreement copies stay with the recipient chosen for this estimate at signing', function (?string $address) {
+    $this->estimate->forceFill(['recipient_name' => 'Taylor Recipient', 'recipient_email' => $address])->save();
+    $agreement = signTheAgreement($this);
+    expect($agreement->details['customer'])->toBe('Taylor Recipient')
+        ->and($agreement->latestEmail->to_address)->toBe($address);
+
+    $this->travel(6)->minutes();
+    $this->lead->refresh()->forceFill(['inquiry_email' => 'other@bananapainting.com'])->save();
+    $this->estimate->refresh()->forceFill(['recipient_email' => 'another@bananapainting.com'])->save();
+    $copy = app(EmailAgreementCopy::class)->again($agreement->fresh(), $this->sam);
+    expect($copy->to_address)->toBe($address);
+    $page = $this->actingAs($this->sam)->get(route('leads.agreement', [$this->lead, $agreement]))->assertOk();
+    if ($address === null) {
+        $page->assertSee('No email address was selected for this agreement.');
+        Mail::assertNothingSent();
+    } else {
+        $page->assertSee("It goes to {$address}, the email address selected for this estimate.");
+        Mail::assertSent(SignedAgreementCopy::class, 2);
+        Mail::assertSent(SignedAgreementCopy::class, fn (SignedAgreementCopy $mail): bool => $mail->hasTo($address));
+    }
+})->with(['taylor@bananapainting.com', null]);
+
 test('what the customer typed or was sold is escaped in the email', function () {
     $this->frontOnly->forceFill(['name' => 'Front <b>only</b>'])->save();
 

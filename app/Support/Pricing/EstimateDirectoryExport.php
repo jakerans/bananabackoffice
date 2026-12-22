@@ -183,7 +183,7 @@ final class EstimateDirectoryExport
             'Date' => $created?->format('m/d/Y'), 'Std Date' => $created?->toDateString(),
             'Creation Date' => $created?->format('m/d/Y'), 'Std Creation Date' => $created?->toDateString(),
             'Acceptance Date' => $accepted?->format('m/d/Y'), 'Std Acceptance Date' => $accepted?->toDateString(),
-            'Type' => $type, 'Client' => $lead->displayName(), 'Email' => $lead->inquiry_email,
+            'Type' => $type, 'Client' => $estimate->recipientName(), 'Email' => $estimate->recipientEmail(),
             'Address' => $lead->inquiry_address, 'Company' => $lead->inquiry_business_name, 'City' => $lead->address_city,
             'State' => $lead->address_state, 'Zip Code' => $lead->address_postal_code, 'Phone Number' => $lead->displayPhone(),
             'Job Address' => $estimate->proposal->property->address ?? $lead->property?->address,

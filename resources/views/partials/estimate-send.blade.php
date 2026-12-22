@@ -26,6 +26,8 @@
                         <span class="text-slate-500">{{ __('To') }}</span>
                         @if ($address !== '')
                             <span data-test="email-recipient" class="min-w-0 rounded-md bg-slate-100 px-2 py-1 wrap-anywhere">{{ $address }}</span>
+                        @elseif ($estimate->recipient_name !== null)
+                            <span>{{ $editContact ? __('Use Edit Contact under Prepared for to add an email address.') : __('The estimate recipient has no email address.') }}</span>
                         @else
                             <a href="{{ route('leads.show', $estimate->lead_id) }}" class="text-blue-700 underline">{{ __('Add an email address on the lead') }}</a>
                         @endif

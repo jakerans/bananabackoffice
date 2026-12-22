@@ -42,7 +42,7 @@ class AgreementDetails
         }
 
         return [
-            'customer' => $lead->displayName(),
+            'customer' => $estimate->recipientName(),
             'property' => $property,
             'location' => $lead->location->name,
             'estimate_type' => $estimate->estimate_type->label(),

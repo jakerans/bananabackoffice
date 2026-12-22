@@ -378,6 +378,7 @@ async function check(frame, scenario, fixtures) {
             assert(dialog.scrollWidth <= dialog.clientWidth, 'options review clipped')
             control('review-extra').click()
             await until(() => control('review-total').innerText === '$1,299.00', 'review price did not change')
+            assert(control('review-extra').getAttribute('aria-pressed') === 'true', 'chosen option is not announced')
             assert(control('preview-total').innerText === '$1,009.00', 'underlying price changed')
             const phone = Number(frame.width) < 640
             if (phone) {
@@ -398,6 +399,9 @@ async function check(frame, scenario, fixtures) {
             assert(control('sign-agreement').disabled && control('clear-signature').disabled, 'blank form permits signing')
             assert(control('signature-price').innerText === '$1,299.00', 'wrong final price')
             await until(() => doc.activeElement === control('cancel-accept'), 'signature did not focus Close')
+            control('method-draw').focus()
+            control('method-draw').dispatchEvent(new win.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+            await until(() => doc.activeElement === control('method-type'), 'keyboard could not reach Type')
             control('method-type').click()
             await until(() => visible(control('typed-name')) && !visible(control('signature-pad')), 'type did not replace drawing')
             const name = control('typed-name')
@@ -421,6 +425,9 @@ async function check(frame, scenario, fixtures) {
             control('accept-details').querySelector('summary').click()
             await until(() => visible(control('agreement-deposit')), 'agreement terms did not expand')
             assert(dialog.scrollWidth <= dialog.clientWidth && doc.documentElement.scrollWidth <= Number(frame.width), 'agreement overflow')
+            control('return-signature').click()
+            await until(() => !control('accept-details').open && doc.activeElement === control('accept-details').querySelector('summary'), 'terms did not return to the signature form')
+            assert(control('signature-price').innerText === '$1,299.00' && control('sign-agreement').disabled, 'reading terms changed the offer or accepted it')
             control('back-accept').click()
             await until(() => visible(control('review-options')), 'back did not reopen options')
             assert(control('review-total').innerText === '$1,299.00', 'back lost the selected doors')
@@ -586,8 +593,16 @@ async function check(frame, scenario, fixtures) {
             control('contact-document').click()
             const contactMenu = control('contact-document').parentElement.querySelector('[data-flux-menu]')
             await until(() => visible(contactMenu), 'contact actions did not open')
-            assert(contactMenu.querySelector('a[href*="edit_contact="]') && contactMenu.innerText.includes('Swap or Create Contact'), 'missing contact shortcuts')
-            control('contact-document').click()
+            assert(visible(control('edit-estimate-contact')) && visible(control('pick-estimate-contact')), 'missing contact shortcuts')
+            control('edit-estimate-contact').click()
+            await until(() => visible(control('estimate-contact-first')), 'contact editor did not open')
+            await until(() => doc.activeElement === control('estimate-contact-first'), 'contact editor did not focus first name')
+            assert(control('use-contact-recipient').getAttribute('aria-checked') !== 'true', 'recipient change must be opt-in')
+            assert(visible(control('cancel-contact')), 'contact editor footer inaccessible')
+            control('cancel-contact').click()
+            await until(() => !find('dialog[open]'), 'contact editor did not close')
+            await until(() => !control('estimate-contact-first'), 'contact editor did not clear')
+            await until(() => doc.activeElement === control('contact-document'), 'contact editor did not restore focus')
             control('quick-add').click()
             await until(() => visible(control('quick-item')) && visible(control('quick-option')), 'quick add did not open')
             assert(control('quick-item').getAttribute('wire:click') === 'chooseItem(false)' && control('quick-option').getAttribute('wire:click') === 'chooseItem(true)', 'wrong quick add target')
@@ -771,7 +786,7 @@ try {
     writeFileSync(join(folder, 'app.css'), css)
     const result = execFileSync(process.argv[2], ['--headless', '--disable-background-networking', '--no-first-run',
         '--disable-sync', '--hide-scrollbars', '--user-data-dir=' + join(folder, 'profile'),
-        '--window-size=1400,900', ['customer', 'directory'].includes(scenario) ? '--virtual-time-budget=9500' : '--virtual-time-budget=4500', '--dump-dom', url(file)],
+        '--window-size=1400,900', ['customer', 'directory', 'estimate'].includes(scenario) ? '--virtual-time-budget=9500' : '--virtual-time-budget=4500', '--dump-dom', url(file)],
     { encoding: 'utf8', maxBuffer: 10_000_000, timeout: 30000, stdio: ['ignore', 'pipe', 'ignore'] })
     // Never print a full DOM or snapshot when the renderer fails.
     console.log(result.match(/<body>([^<]{1,180})<\/body>/)?.[1] ?? 'renderer did not finish')

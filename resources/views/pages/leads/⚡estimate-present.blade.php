@@ -291,7 +291,7 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
             <div class="flex flex-col gap-1">
                 <flux:heading size="xl" level="1">{{ __('Your estimate') }}</flux:heading>
                 <flux:text class="text-base">
-                    {{ $estimate->estimate_type->label() }}@if ($estimate->lead->displayName()) · {{ __('Prepared for :name', ['name' => $estimate->lead->displayName()]) }}@endif
+                    {{ $estimate->estimate_type->label() }}@if ($estimate->recipientName()) · {{ __('Prepared for :name', ['name' => $estimate->recipientName()]) }}@endif
                 </flux:text>
             </div>
         </header>
