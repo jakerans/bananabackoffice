@@ -10,6 +10,7 @@ use App\Actions\Estimates\RepriceEstimate;
 use App\Actions\Estimates\SaveEstimateArea;
 use App\Actions\Estimates\SaveEstimateLineItem;
 use App\Actions\Estimates\SaveEstimateOption;
+use App\Actions\Estimates\SaveEstimateRoom;
 use App\Actions\Estimates\SaveEstimateSurface;
 use App\Actions\Estimates\SaveHomeownerPresentation;
 use App\Actions\Pricing\SavePaintProduct;
@@ -79,6 +80,78 @@ return new #[Title('Estimate')] class extends Component {
 
     #[Locked]
     public string $reviewedScope;
+
+    #[Locked]
+    public ?string $openedWork = null;
+
+    private function editorVersion(bool $line): string
+    {
+        $draft = $line ? [$this->lineItemForm, $this->lineMedia] : [$this->roomDetails, $this->roomRows, $this->roomMedia];
+
+        return hash('sha256', json_encode($draft, JSON_THROW_ON_ERROR));
+    }
+
+    /** @return array<int, EstimateArea|EstimateLineItem> */
+    private function neighbours(bool $line): array
+    {
+        $rows = $this->option->scopeRows();
+        $key = $line ? 'item:'.($this->lineContext['item'] ?? '') : 'area:'.$this->roomId;
+        $current = $rows[$key] ?? null;
+        if (! $current || $current->scope_status === 'archived') {
+            return [];
+        }
+
+        $group = [];
+        foreach ($rows as $row) {
+            if (! ($row instanceof EstimateSurface) && $row->scope_status === $current->scope_status) {
+                $group[] = $row;
+            }
+        }
+        $index = array_search($current, $group, true);
+
+        return array_filter([-1 => $group[$index - 1] ?? null, 1 => $group[$index + 1] ?? null]);
+    }
+
+    public function navigateWork(bool $line, int $direction): void
+    {
+        if ($line) {
+            $this->authorizeLineItem();
+        } else {
+            $this->authorizeRoom();
+        }
+        $target = $this->neighbours($line)[$direction] ?? null;
+        abort_if($target === null, 403);
+        $version = $line ? ($this->lineContext['version'] ?? null) : $this->roomVersion;
+        if ($version !== $this->option->scopeVersion()) {
+            throw ValidationException::withMessages([$line ? 'lineItemForm.name' : 'room' => __('The estimate changed. Reopen the item to review it.')]);
+        }
+
+        if ($this->openedWork !== $this->editorVersion($line)) {
+            if ($line) {
+                $this->persistLineItem(app(SaveEstimateLineItem::class));
+            } else {
+                $this->persistRoom(app(SaveEstimateRoom::class));
+            }
+        }
+        if ($line) {
+            $this->cancelLineItem();
+            if ($target instanceof EstimateArea) {
+                Flux::modal('estimate-line-item')->close();
+            }
+        } else {
+            $this->resetRoomDraft();
+            if ($target instanceof EstimateLineItem) {
+                Flux::modal('estimate-room')->close();
+            }
+        }
+
+        if ($target instanceof EstimateArea) {
+            $this->editArea($target->id);
+        } else {
+            $this->editLineItem($target->id);
+        }
+    }
+
 
     /** @var list<string> */
     public array $selectedWork = [];
@@ -466,6 +539,7 @@ return new #[Title('Estimate')] class extends Component {
             'is_closet' => $area->is_closet,
         ];
         $this->beginRoomDraft($area);
+        $this->openedWork = $this->editorVersion(false);
         if ($surfaceId !== null) {
             abort_unless(in_array($surfaceId, array_column($this->roomRows, 'origin'), true), 403);
             $this->roomFocus = $surfaceId;
@@ -671,7 +745,7 @@ return new #[Title('Estimate')] class extends Component {
             'pricing' => $item->pricing->value,
             'hours' => (string) Decimal::plain($item->hours),
             'work_order_hours' => $item->pricing === LineItemPricing::Price ? (string) Decimal::plain($item->hours) : '',
-            'price' => $item->price_cents === null ? '' : number_format($item->price_cents / 100, 2, '.', ''),
+            'price' => $item->price_cents === null ? '' : Decimal::plain(number_format($item->price_cents / 100, 2, '.', '')),
             'hourly_rate' => $item->hourly_rate_cents === null ? '' : number_format($item->hourly_rate_cents / 100, 2, '.', ''),
             'quantity' => (string) Decimal::plain($item->quantity),
             'hours_each' => (string) Decimal::plain($item->hours_each),
@@ -679,6 +753,7 @@ return new #[Title('Estimate')] class extends Component {
             'is_closet' => $item->is_closet,
             'hidden_on_work_order' => $item->hidden_on_work_order,
         ];
+        $this->openedWork = $this->editorVersion(true);
         Flux::modal('estimate-line-item')->show();
     }
 
@@ -741,6 +816,13 @@ return new #[Title('Estimate')] class extends Component {
 
     public function saveLineItem(SaveEstimateLineItem $saveEstimateLineItem): void
     {
+        $this->persistLineItem($saveEstimateLineItem);
+        $this->cancelLineItem();
+        Flux::modal('estimate-line-item')->close();
+    }
+
+    private function persistLineItem(SaveEstimateLineItem $saveEstimateLineItem): void
+    {
         $this->authorizeLineItem();
         $item = $this->lineContext['item'] === null ? null : $this->lineItem($this->lineContext['item']);
         $this->lineItemForm['scope_status'] = $this->addingOption ? 'optional' : 'included';
@@ -750,9 +832,7 @@ return new #[Title('Estimate')] class extends Component {
         $this->asForm('lineItemForm', fn () => $saveEstimateLineItem->handle(
             $this->estimate, $this->option, $item, $this->lineItemForm, $this->user(), $this->lineContext['version'], $this->lineMedia,
         ));
-        $this->cancelLineItem();
         $this->changed();
-        Flux::modal('estimate-line-item')->close();
     }
 
     public function cancelLineItem(): void

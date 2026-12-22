@@ -39,7 +39,7 @@ async function check(frame, scenario, fixtures) {
     await doc.fonts.ready
     assert(win.Livewire && win.Flux, 'missing page scripts')
     assert(doc.documentElement.scrollWidth <= Number(frame.width), 'page overflow')
-    if (['crew', 'activity', 'estimate', 'room', 'quantity', 'swap', 'customer', 'create', 'send', 'media', 'template', 'preview', 'staff', 'line', 'products', 'materials'].includes(scenario)) {
+    if (['crew', 'activity', 'estimate', 'room', 'quantity', 'swap', 'customer', 'create', 'send', 'media', 'template', 'preview', 'staff', 'line', 'products', 'materials', 'saved-line'].includes(scenario)) {
         win.requestAnimationFrame = callback => win.setTimeout(() => callback(win.performance.now()), 16)
     }
     if (scenario === 'activity') {
@@ -59,6 +59,28 @@ async function check(frame, scenario, fixtures) {
         assert(editor.querySelector('[aria-label="Text color"]') && editor.querySelector('[aria-label="Highlight"]'), 'missing color controls')
         return
     }
+    if (scenario === 'crew-cards') {
+        const first = find('#crew-areas-0')
+        const second = find('#crew-areas-1')
+        const handle = control('move-crew-areas-0')
+        const before = (a, b) => a.getBoundingClientRect().top < b.getBoundingClientRect().top
+        assert(visible(handle) && before(first, second), 'expected two ordered crew cards')
+        handle.focus()
+        handle.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+        await until(() => before(second, first), 'card did not move down by keyboard')
+        const dataTransfer = new win.DataTransfer()
+        handle.dispatchEvent(new win.DragEvent('dragstart', { bubbles: true, dataTransfer }))
+        second.dispatchEvent(new win.DragEvent('drop', { bubbles: true, dataTransfer }))
+        await until(() => before(first, second), 'card did not return after drop')
+        if (Number(frame.width) >= 1024) {
+            const resize = control('resize-crew-areas-0')
+            resize.click()
+            await until(() => first.offsetWidth < second.offsetWidth, 'half width card stayed wide')
+            resize.click()
+            await until(() => first.offsetWidth === second.offsetWidth, 'card did not return to full width')
+        }
+        return
+    }
     if (scenario === 'crew') {
         const order = control('estimate-work-order')
         assert(visible(order) && visible(control('work-order-hours')), 'missing work order')
@@ -68,6 +90,27 @@ async function check(frame, scenario, fixtures) {
         assert(!order.innerText.includes('Paint doors'), 'unselected work included')
         assert(order.innerText.includes('Bedroom') && order.innerText.includes('Estimated: 2 gal'), 'missing room or paint')
         assert(control('work-order-hours').innerText.trim() === '3 hrs', 'expected three hours')
+        const area = find('#crew-areas-0')
+        control('hide-crew-areas-0').click()
+        await until(() => visible(control('crew-hidden')) && !visible(area), 'card did not hide')
+        assert(order.innerText.includes('Estimated: 2 gal') && control('work-order-hours').innerText.trim() === '3 hrs', 'hiding a card changed product or labor totals')
+        control('crew-hidden').click()
+        await until(() => visible(control('restore-crew-areas-0')), 'hidden cards did not open')
+        control('restore-crew-areas-0').click()
+        await until(() => visible(area) && !visible(control('crew-hidden')), 'card did not return')
+        control('crew-products').click()
+        await until(() => !order.innerText.includes('Estimated: 2 gal'), 'products stayed visible')
+        control('crew-products').click()
+        order.querySelector('[aria-label="Work order view"] button:last-child').click()
+        await until(() => visible(control('crew-card-hours')), 'substrate totals missing')
+        const rowHours = find('#crew-substrates-0 [data-test="crew-row-hours"]')
+        for (const mode of ['totals', 'none', 'all']) {
+            control('crew-hours-menu').click()
+            const choice = control('crew-hours-' + mode)
+            await until(() => visible(choice), 'hour choices missing')
+            choice.click()
+            await until(() => !!visible(rowHours) === (mode === 'all') && !!visible(control('crew-card-hours')) === (mode !== 'none'), 'incorrect hour mode ' + mode)
+        }
         order.querySelector('[aria-label="Show total hours"]').click()
         await until(() => !visible(control('work-order-hours')), 'hours did not hide')
         win.fetch = async () => win.Response.json(fixtures.editEstimateNote)
@@ -75,7 +118,7 @@ async function check(frame, scenario, fixtures) {
         await until(() => control('editing-crew_note')?.contains(doc.activeElement), 'inline crew editor did not focus')
         return
     }
-    if (['estimate', 'room', 'quantity', 'swap', 'customer', 'create', 'send', 'media', 'template', 'preview', 'staff', 'line', 'products', 'materials'].includes(scenario)) {
+    if (['estimate', 'room', 'quantity', 'swap', 'customer', 'create', 'send', 'media', 'template', 'preview', 'staff', 'line', 'products', 'materials', 'saved-line'].includes(scenario)) {
         win.fetch = async (_, options) => {
             const component = JSON.parse(options.body).components[0]
             const action = component.updates.estimateType === 'residential_interior' ? { method: 'interior' } : component.calls[0]
@@ -86,6 +129,18 @@ async function check(frame, scenario, fixtures) {
             const key = action.method === 'chooseExtra' && action.params[1] === false ? 'removeExtra' : action.method
             assert(Object.hasOwn(fixtures, key), 'unexpected estimate action')
             return win.Response.json(fixtures[key])
+        }
+        if (scenario === 'saved-line') {
+            find('[data-test^="open-line-item-"]').click()
+            await until(() => visible(control('line-work-hours')) && visible(control('line-material-cost-1')), 'saved sections did not reopen')
+            await until(() => doc.activeElement === control('line-item-name'), 'saved line did not focus Name')
+            assert(control('line-item-price-preview').innerText === '$303.00', 'saved price changed')
+            assert(control('line-work-hours').value === '2.25', 'crew hours missing')
+            assert(control('line-next').disabled && !control('line-previous').disabled, 'wrong line bounds')
+            control('line-previous').click()
+            await until(() => visible(control('room-overview')) && !visible(control('line-item-name')), 'previous did not open Hall')
+            assert(control('room-previous').disabled && !control('room-next').disabled, 'wrong room bounds')
+            return
         }
         if (scenario === 'products') {
             find('[data-test^="open-area-"]').click()
@@ -197,6 +252,12 @@ async function check(frame, scenario, fixtures) {
             if (visible(sections)) {
                 sections.querySelector('[href="#estimate-terms"]').click()
                 await until(() => sections.querySelector('[aria-current]')?.hash === '#estimate-terms', 'terms did not become current')
+                await until(() => find('#estimate-terms').getBoundingClientRect().top < win.innerHeight, 'terms did not scroll into view')
+                win.scrollTo(0, 0)
+                win.dispatchEvent(new win.Event('scroll'))
+                await until(() => sections.querySelector('[aria-current]')?.hash === '#estimate', 'section did not follow manual scrolling')
+                sections.querySelector('[href="#estimate-terms"]').click()
+                await until(() => find('#estimate-terms').getBoundingClientRect().top < win.innerHeight, 'terms did not reopen')
                 sections.querySelector('[href="#estimate"]').click()
                 await until(() => sections.querySelector('[aria-current]')?.hash === '#estimate', 'estimate did not become current')
             }
@@ -366,9 +427,11 @@ async function check(frame, scenario, fixtures) {
             await until(() => control('preview-total').innerText === '$1,299.00', 'preview total not updated')
             assert(control('agreement-lines').innerText.includes('$1,299.00'), 'agreement total did not update')
             assert(visible(control('items-added')), 'missing added work')
+            await until(() => doc.activeElement === control('items-added').querySelector('button'), 'added option lost focus')
             control('items-added').querySelector('button').click()
             await until(() => control('preview-total').innerText === '$1,009.00', 'removing did not restore price')
             assert(visible(control('items-optional')) && !control('items-added'), 'extra did not return to options')
+            await until(() => doc.activeElement === control('items-optional').querySelector('button'), 'removed option lost focus')
         }
         assert(doc.documentElement.scrollWidth <= Number(frame.width), 'overflow after changing work')
         return

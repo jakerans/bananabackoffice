@@ -10,7 +10,26 @@
     $visit = $customerView ? null : \App\Support\Sales\VisitContext::reportable($estimate->lead, $visitId, auth()->user());
 @endphp
 
-<div @class(['quote-preview max-[1350px]:flex max-[1350px]:h-dvh max-[1350px]:flex-col bg-white wrap-anywhere', 'quote-recipient' => $customerView])>
+<div @class(['quote-preview max-[1350px]:flex max-[1350px]:h-dvh max-[1350px]:flex-col bg-white wrap-anywhere', 'quote-recipient' => $customerView])
+     x-data="{
+         terms: location.hash === '#estimate-terms' || location.hash.startsWith('#agreement-section-'),
+         changedOption: null,
+         syncSection() {
+             if (!this.$refs.terms) return
+             const bottom = Math.min(innerHeight, this.$refs.pages.getBoundingClientRect().bottom)
+             this.terms = this.$refs.terms.getBoundingClientRect().top < bottom / 2
+         },
+         navigateTo(hash) {
+             this.terms = hash === '#estimate-terms'
+             if (location.hash === hash) {
+                 document.getElementById(hash.slice(1))?.scrollIntoView()
+             } else {
+                 location.hash = hash
+             }
+         }
+     }"
+     x-on:scroll.window.debounce.80ms="syncSection()"
+     x-on:hashchange.window="terms = location.hash === '#estimate-terms' || location.hash.startsWith('#agreement-section-')">
     <header class="sticky top-0 z-20 border-b border-slate-200 bg-white">
         <div class="mx-auto flex min-h-[60px] max-w-[994px] items-center gap-2 px-3 py-2 lg:min-h-[74px] lg:px-5">
             <flux:modal.trigger name="preview-navigation">
@@ -24,7 +43,7 @@
                 <span class="block text-base font-medium text-(--quote-ink) tabular-nums lg:text-xl" data-test="preview-total">{{ Money::format($priced->totalCents, showCents: true) }}</span>
             </div>
             @if (($customerView || ! $composerPreview) && $editable && $this->canSign && $priced->totalCents > 0)
-                <button type="button" class="inline-flex min-h-10 items-center justify-center gap-2 rounded bg-banana px-2 py-2 text-sm font-semibold text-black hover:bg-yellow-300 disabled:opacity-60 sm:px-4 lg:min-h-[42px] lg:text-base"
+                <button type="button" class="inline-flex min-h-10 items-center justify-center gap-2 rounded bg-[#ffdc00] px-2 py-2 text-sm font-semibold text-black hover:bg-yellow-300 disabled:opacity-60 sm:px-4 lg:min-h-[42px] lg:text-base"
                         wire:click="{{ $customerView ? 'reviewAgreement' : 'saveSelection(true)' }}" wire:loading.attr="disabled" data-test="accept-{{ $option->id }}">
                     <flux:icon.check variant="micro" class="hidden sm:block" /> {{ __('Accept Estimate') }}
                 </button>
@@ -48,26 +67,24 @@
     </header>
 
     <flux:modal name="preview-navigation" flyout position="left" :closable="false" class="quote-navigation w-[280px] min-w-0! max-w-[90vw] p-3!" aria-label="{{ __('Estimate navigation') }}">
-        <nav data-test="preview-navigation" aria-label="{{ __('Estimate navigation') }}"
-             x-data="{ terms: window.location.hash.startsWith('#estimate-terms') || window.location.hash.startsWith('#agreement-section-') }"
-             x-on:hashchange.window="terms = window.location.hash.startsWith('#estimate-terms') || window.location.hash.startsWith('#agreement-section-')">
-            <a x-on:click.prevent="$flux.modal('preview-navigation').close(); window.location.hash = $el.hash" href="#estimate" x-bind:aria-current="terms ? null : 'location'" class="block rounded-md px-4 py-2.5 text-base text-slate-600 hover:bg-slate-100 aria-[current=location]:font-semibold aria-[current=location]:text-slate-800">{{ __('Estimate') }}</a>
+        <nav data-test="preview-navigation" aria-label="{{ __('Estimate navigation') }}">
+            <a x-on:click.prevent="$flux.modal('preview-navigation').close(); navigateTo($el.hash)" href="#estimate" x-bind:aria-current="terms ? null : 'location'" class="block rounded-md px-4 py-2.5 text-base text-slate-600 hover:bg-slate-100 aria-[current=location]:font-semibold aria-[current=location]:text-slate-800">{{ __('Estimate') }}</a>
             @if ($this->wording)
-                <a x-on:click.prevent="$flux.modal('preview-navigation').close(); window.location.hash = $el.hash" href="#estimate-terms" x-bind:aria-current="terms ? 'location' : null" class="block rounded-md px-4 py-2.5 text-base text-slate-600 hover:bg-slate-100 aria-[current=location]:font-semibold aria-[current=location]:text-slate-800">{{ __('Terms') }}</a>
+                <a x-on:click.prevent="$flux.modal('preview-navigation').close(); navigateTo($el.hash)" href="#estimate-terms" x-bind:aria-current="terms ? 'location' : null" class="block rounded-md px-4 py-2.5 text-base text-slate-600 hover:bg-slate-100 aria-[current=location]:font-semibold aria-[current=location]:text-slate-800">{{ __('Terms') }}</a>
             @endif
         </nav>
     </flux:modal>
 
     @if ($customerView)
-        <nav class="recipient-sections" aria-label="{{ __('Estimate sections') }}" data-test="customer-sections"
-            x-data="{ terms: location.hash === '#estimate-terms' }" x-on:hashchange.window="terms = location.hash === '#estimate-terms' || location.hash.startsWith('#agreement-section-')">
-            <a href="#estimate" x-on:click.prevent="window.location.hash = $el.hash" x-bind:aria-current="terms ? null : 'location'">{{ __('Estimate') }}</a>
+        <nav class="recipient-sections" aria-label="{{ __('Estimate sections') }}" data-test="customer-sections">
+            <a href="#estimate" x-on:click.prevent="navigateTo($el.hash)" x-bind:aria-current="terms ? null : 'location'">{{ __('Estimate') }}</a>
             @if ($this->wording)
-                <a href="#estimate-terms" x-on:click.prevent="window.location.hash = $el.hash" x-bind:aria-current="terms ? 'location' : null">{{ __('Terms') }}</a>
+                <a href="#estimate-terms" x-on:click.prevent="navigateTo($el.hash)" x-bind:aria-current="terms ? 'location' : null">{{ __('Terms') }}</a>
             @endif
         </nav>
     @endif
-    <div class="preview-content mx-auto w-full max-w-[994px] px-3 pt-14 pb-24 max-[1350px]:min-h-0 max-[1350px]:flex-1 max-[1350px]:overflow-y-auto max-[1350px]:pb-6 sm:px-4 lg:px-5 lg:pt-[50px]">
+    <div x-ref="pages" x-on:scroll.debounce.80ms="syncSection()"
+        class="preview-content mx-auto w-full max-w-[994px] px-3 pt-14 pb-9 max-[1350px]:min-h-0 max-[1350px]:flex-1 max-[1350px]:overflow-y-auto max-[1350px]:pb-6 sm:px-4 lg:px-5 lg:pt-[50px]">
         <main class="flex min-w-0 flex-col gap-2 lg:gap-4">
             @if ($customerView && ! $this->canSign)
                 <p class="rounded-lg bg-slate-50 p-4 text-sm" role="status">{{ __('You can review options here. Reply to your estimator to confirm the final price before signing.') }}</p>
@@ -84,18 +101,25 @@
                         <img class="size-24 object-contain" src="{{ asset('images/banana-painting-horizontal.png') }}" alt="{{ __('Banana Painting') }}">
                         <div class="min-w-0 flex-1">
                             <p class="text-lg font-medium">{{ __('Banana Painting') }} {{ $estimate->location->name }}</p>
-                            <p class="mt-2 flex flex-wrap items-center gap-2 text-sm">
-                                <flux:icon.map-pin variant="micro" /> {{ $estimate->estimate_type->label() }}
-                                <flux:icon.calendar-days variant="micro" class="ms-3" /> {{ $estimate->created_at?->timezone(config('app.display_timezone'))->format('M j') }}
+                            <p class="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+                                <span class="inline-flex items-center gap-2">
+                                    <flux:icon.map-pin variant="micro" /> {{ $estimate->estimate_type->label() }}
+                                </span>
+                                <span class="inline-flex items-center gap-2">
+                                    <flux:icon.calendar-days variant="micro" />
+                                    <span>
+                                        {{ $estimate->created_at?->timezone(config('app.display_timezone'))->format('M j') }}
+                                        @if ($customerView)
+                                            &bull; {{ __('Link expires :date', ['date' => $delivery->expiresAt()->timezone(config('app.display_timezone'))->format('M j, Y')]) }}
+                                        @endif
+                                    </span>
+                                </span>
                             </p>
                         </div>
                     </div>
                     <div class="text-end">
                         <h1 class="text-lg font-medium">{{ __('Estimate') }}</h1>
                         <p class="mt-2 text-xs text-slate-500">{{ __('ID :id', ['id' => $estimate->id]) }}</p>
-                        @if ($customerView)
-                            <p class="mt-1 text-xs text-slate-500">{{ __('Link expires :date', ['date' => $delivery->expiresAt()->timezone(config('app.display_timezone'))->format('M j, Y')]) }}</p>
-                        @endif
                     </div>
                 </div>
                 <dl class="grid divide-y divide-slate-200 border-y border-slate-200 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
@@ -167,7 +191,7 @@
                             </dl>
                         @endif
                         @continue($rows[$status] === [] || ($status === 'optional' && $estimate->isSettled()))
-                        <section wire:key="items-{{ $status }}" @class(['quote-box overflow-hidden', 'mt-5' => $status === 'added']) data-test="items-{{ $status }}">
+                        <section wire:key="items-{{ $status }}" @class(['quote-box overflow-hidden', 'mt-1' => $status === 'added']) data-test="items-{{ $status }}">
                             <header @class(['quote-included' => $status === 'included'])>
                                 <h2 class="flex justify-between text-lg font-medium">
                                     {{ __($title) }}
@@ -192,8 +216,16 @@
                                         @if ($editable && $status !== 'included')
                                             <button type="button"
                                                 aria-describedby="work-{{ $row['key'] }}"
+                                                x-on:click="changedOption = $el.getAttribute('aria-describedby')"
+                                                x-init="if (changedOption === $el.getAttribute('aria-describedby')) {
+                                                    changedOption = null
+                                                    $nextTick(() => {
+                                                        $el.focus({preventScroll: true})
+                                                        $el.scrollIntoView({block: 'nearest'})
+                                                    })
+                                                }"
                                                 aria-label="{{ $status === 'optional' ? __('Add option') : __('Remove') }}"
-                                                @class(['group col-start-2 row-start-2 inline-flex min-h-7 items-center justify-center gap-1.5 justify-self-end rounded-lg px-2.5 py-1 text-[13px] font-medium disabled:opacity-60', 'bg-(--quote-pale) hover:bg-slate-200' => $status === 'optional', 'bg-blue-50 text-blue-700 hover:bg-rose-50 hover:text-rose-700 focus-visible:text-rose-700' => $status === 'added'])
+                                                @class(['group col-start-2 row-start-2 inline-flex min-h-10 scroll-mt-24 scroll-mb-6 items-center justify-center gap-1.5 justify-self-end rounded-lg px-2.5 py-1 text-[13px] font-medium disabled:opacity-60 sm:min-h-7', 'bg-(--quote-pale) hover:bg-slate-200 sm:min-w-[104px]' => $status === 'optional', 'bg-blue-50 text-blue-700 hover:bg-rose-50 hover:text-rose-700 focus-visible:text-rose-700 sm:min-w-[88px]' => $status === 'added'])
                                                 wire:click="chooseExtra('{{ $row['key'] }}', {{ $status === 'optional' ? 'true' : 'false' }})"
                                                 wire:loading.attr="disabled">
                                                 @if ($status === 'optional')
@@ -210,10 +242,15 @@
                         </section>
                     @endforeach
                 </div>
-                @include('partials.estimate-media-gallery', ['files' => \App\Support\Attachments\EstimateMedia::customer($option)])
+                @php($customerFiles = \App\Support\Attachments\EstimateMedia::customer($option))
+                @if ($customerFiles->isNotEmpty())
+                    <div class="border-t border-slate-200 p-3 sm:p-5">
+                        @include('partials.estimate-media-gallery', ['files' => $customerFiles])
+                    </div>
+                @endif
             </article>
             @if ($this->wording)
-                <section id="estimate-terms" class="flex scroll-mt-40 flex-col gap-4 sm:scroll-mt-24">
+                <section id="estimate-terms" x-ref="terms" class="flex scroll-mt-40 flex-col gap-4 sm:scroll-mt-24">
                     <x-agreement.wording :wording="$this->wording" class="rounded-lg border border-slate-200 p-5 sm:p-10" />
                     <div class="quote-paper p-5 sm:p-8" data-test="agreement-lines">
                         @foreach ([__('Estimator Signature'), __('Customer Signature')] as $label)

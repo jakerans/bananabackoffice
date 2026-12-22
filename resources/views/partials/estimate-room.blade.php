@@ -11,15 +11,17 @@
             $included = $visibleRows->filter(fn ($row) => $row->isCounted);
             $focused = $roomFocus === null ? null : $visibleRows->first(fn ($row, $index) => $roomRows[$index]['origin'] === $roomFocus);
             $summary = $focused?->input->rate->customerName() ?? $this->roomSummary;
+            $descriptions = $focused ? collect([$focused->input->areaDescription]) : $included->map(fn ($row) => $row->input->areaDescription)->push($roomDetails['description'] ?? null);
+            $descriptions = $descriptions->filter()->unique();
         @endphp
-        <div class="quote-content pt-0!" data-test="room-overview">
+        <div class="quote-content pt-0!" wire:key="overview-{{ $roomId ?? 'new' }}" data-test="room-overview">
             <div class="-mx-4 flex flex-wrap justify-between gap-3 border-b border-slate-200 px-4 py-2 text-base lg:gap-6">
-                <div class="min-w-0 flex-1 basis-48 wrap-anywhere">
+                <div @class(['min-w-0 flex-1 basis-48 wrap-anywhere', 'lg:max-w-fit' => $descriptions->isEmpty()])>
                     <h2 class="font-medium">{{ $roomDetails['name'] }}</h2>
                     @if ($summary)
                         <div data-test="room-summary">{{ $summary }}</div>
                     @endif
-                    @if (! $focused && filled($roomDetails['description'] ?? null))
+                    @if ($descriptions->isNotEmpty())
                         <div x-data="{
                             expanded: false, truncated: false, observer: null,
                             init() {
@@ -30,7 +32,11 @@
                             },
                             destroy() { this.observer.disconnect() }
                         }">
-                            <div x-ref="description" class="estimate-prose" x-bind:class="expanded ? '' : 'max-h-[2.8em] overflow-hidden'">{{ EstimateText::html($roomDetails['description']) }}</div>
+                            <div x-ref="description" class="leading-[1.4]" x-bind:class="expanded ? '' : 'max-h-[2.8em] overflow-hidden'">
+                                @foreach ($descriptions as $description)
+                                    <div class="estimate-prose">{{ EstimateText::html($description) }}</div>
+                                @endforeach
+                            </div>
                             <button x-show="truncated" x-cloak type="button" class="block text-sm text-(--quote-muted) hover:underline" x-on:click="expanded = !expanded" x-bind:aria-expanded="expanded">
                                 <span x-show="!expanded">{{ __('(See More)') }}</span><span x-show="expanded">{{ __('(See Less)') }}</span>
                             </button>
@@ -42,7 +48,7 @@
                         @endforeach
                     </div>
                 </div>
-                <button type="button" wire:click="editRoomDetails" data-test="edit-room-details" class="inline-flex items-center self-center gap-2 py-2 font-medium text-(--quote-muted) hover:underline lg:w-24">
+                <button type="button" wire:click="editRoomDetails" data-test="edit-room-details" class="inline-flex items-center self-center gap-2 py-2 font-medium text-(--quote-muted) hover:underline lg:me-auto lg:w-24">
                     <flux:icon.pencil variant="micro" /> {{ __('Edit') }}
                 </button>
                 <dl class="grid w-full content-center gap-1 tabular-nums sm:w-[210px] sm:border-s sm:border-slate-200 sm:ps-6 [&>div]:flex [&>div]:items-center [&>div]:justify-between">
@@ -146,7 +152,7 @@
                                 <tr><td colspan="9" class="p-0!">
                                     <button type="button" wire:click="addRoomSurface({{ $optional ? 'true' : 'false' }})" wire:loading.attr="disabled"
                                         data-test="{{ $optional ? 'room-add-option' : 'room-add-substrate' }}" @disabled($disabled)
-                                        class="flex min-h-11 w-full items-center justify-center gap-2 rounded border border-dashed border-slate-400 font-medium text-(--quote-blue) hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50">
+                                        class="flex min-h-11 w-full items-center justify-center gap-2 rounded border-2 border-dashed border-(--quote-border) font-medium text-(--quote-blue) hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50">
                                         <flux:icon.plus variant="micro" /> {{ __('Add Substrate') }}
                                     </button>
                                     @if ($disabled)
@@ -183,7 +189,12 @@
             <flux:error name="room" />
         </div>
         <div class="quote-footer">
-            <flux:button type="button" wire:click="cancelRoom" variant="ghost" class="ps-1! text-base! text-(--quote-muted)!">{{ __('Cancel') }}</flux:button>
+            <div class="flex items-center gap-2">
+                <flux:button type="button" wire:click="cancelRoom" variant="ghost" class="ps-1! text-base! text-(--quote-muted)!">{{ __('Cancel') }}</flux:button>
+                @if ($roomId)
+                    @include('partials.estimate-item-navigation', ['line' => false])
+                @endif
+            </div>
             <flux:button type="button" wire:click="commitRoom" variant="primary" class="h-[42px]! rounded! text-base!" data-test="save-area">{{ $roomId === null ? __('Add Area') : __('Done') }}</flux:button>
         </div>
     @endif

@@ -12,7 +12,7 @@ use App\Support\Pricing\PricedEstimate;
  * decisions so an omitted room never contributes materials or hours.
  *
  * @phpstan-type Row array{description?: ?string, label: string, rate: ?string, products: list<array{name: string, gallons: float}>, hours: float, prep: float, coats: ?int, detail: ?string}
- * @phpstan-type Card array{description?: ?string, title: string, dimensions: ?string, rows: list<Row>}
+ * @phpstan-type Card array{description?: ?string, title: string, dimensions: ?string, rows: list<Row>, breakdown?: array{prep: float, painting: float}, line?: bool}
  */
 final readonly class EstimateWorkOrder
 {
@@ -32,7 +32,7 @@ final readonly class EstimateWorkOrder
 
     public static function fromPricing(PricedEstimate $priced): self
     {
-        $areas = $substrates = $products = $dimensions = [];
+        $areas = $substrates = $products = $dimensions = $quantities = [];
         $hours = 0.0;
 
         foreach ($priced->areas as $area) {
@@ -76,9 +76,19 @@ final readonly class EstimateWorkOrder
                     'rate' => $rate->customerName() === $rate->name ? null : $rate->name,
                     ...$details,
                 ];
-                $substrates[$rate->name] ??= ['title' => $rate->name, 'dimensions' => null, 'rows' => []];
-                $substrates[$rate->name]['rows'][] = [
-                    'label' => $room->name, 'rate' => null,
+                $group = $measure->value.'-'.$rate->customerName();
+                $substrates[$group] ??= [
+                    'title' => $rate->customerName(), 'dimensions' => null, 'rows' => [],
+                    'breakdown' => ['prep' => 0.0, 'painting' => 0.0],
+                ];
+                $substrates[$group]['breakdown']['prep'] += $surface->prepHours;
+                $substrates[$group]['breakdown']['painting'] += $surface->hours;
+                if (! $surface->input->hideQuantityFromCrew) {
+                    $quantities[$group] = ($quantities[$group] ?? 0.0) + $surface->amount;
+                    $substrates[$group]['dimensions'] = self::quantity($quantities[$group]).' '.$measure->unit();
+                }
+                $substrates[$group]['rows'][] = [
+                    'label' => $room->name, 'rate' => $rate->customerName() === $rate->name ? null : $rate->name,
                     'description' => $surface->input->substrateDescription,
                     ...$details,
                 ];
@@ -116,7 +126,7 @@ final readonly class EstimateWorkOrder
                 }
             }
 
-            $card = ['title' => $item->input->name, 'dimensions' => null, 'rows' => [[
+            $card = ['title' => $item->input->name, 'dimensions' => null, 'line' => true, 'rows' => [[
                 'label' => $quantity === null ? __('Line item') : __('Quantity × :number', ['number' => $quantity]),
                 'rate' => null,
                 'products' => $paints,

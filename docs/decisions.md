@@ -5311,6 +5311,21 @@ Use current catalog prices when applying a template. Carry visible
 included quantities and any custom work order hours to the crew without
 disclosing unit prices or charging again for those hours.
 
+## PaintScout saved custom pricing and navigation (2026-12-21)
+
+Jacob asked to verify custom pricing in PaintScout and continue matching
+the estimate, presentation and work order. Confirm, Save and reopen on a
+labelled, unsent two-room test draft verified $100 Custom plus $203 of
+materials saves $303. The prior $399 shown while typing was the last
+hourly preview. Banana previews the new amount immediately. Preserve both
+half gallons and any explicit crew hours. Never bill those hours twice.
+
+Previous and Next follow visible room and line order. Commit changed
+edits through the existing guarded save before switching. Block the move
+on validation or conflicting scope. Crew card layout, temporary hiding
+and hour display are view controls only. Hidden on Work Order on the
+line itself continues to govern saved crew scope and Production.
+
 ## Future decisions already constrained by the brief
 
 - New estimates have one base scope and any number of selectable extras.

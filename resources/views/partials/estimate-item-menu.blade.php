@@ -16,9 +16,9 @@
 @endphp
 <flux:dropdown position="bottom" align="end">
     <flux:button size="sm" variant="ghost" icon="ellipsis-horizontal" :aria-label="__('Actions for :name', ['name' => $target instanceof EstimateSurface ? $target->rateSnapshot()->customerName() : $target->name])" />
-    <flux:menu>
+    <flux:menu class="estimate-action-menu">
         @if ($target->scope_status !== 'archived')
-            <flux:menu.item wire:click="{{ $openRoom ? 'editArea('.$room->id.', '.$target->id.')' : $edit.'('.$target->id.')' }}" data-test="edit-{{ $kind }}-{{ $target->id }}">{{ __('Edit') }}</flux:menu.item>
+            <flux:menu.item icon="pencil" wire:click="{{ $openRoom ? 'editArea('.$room->id.', '.$target->id.')' : $edit.'('.$target->id.')' }}" data-test="edit-{{ $kind }}-{{ $target->id }}">{{ __('Edit') }}</flux:menu.item>
             @if ($kind === 'area')
                 <flux:menu.item wire:click="newSurface({{ $target->id }})">{{ __('Add Substrate') }}</flux:menu.item>
                 @if ($target->scope_status === 'included')

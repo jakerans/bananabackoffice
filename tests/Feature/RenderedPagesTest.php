@@ -298,3 +298,30 @@ test('line materials show whole dollar rows and round the combined price once on
         [1], ['lineItemForm.materials.1.quantity' => '0.5'])->assertOk()->json();
     checkRenderedPage($this->chrome, 'materials', $html, compact('chooseItem', 'newLineItem', 'first', 'second', 'removeLineMaterial'));
 });
+
+test('a saved custom line reopens with work hours and steps back to the adjacent room', function () {
+    $location = Location::factory()->create();
+    $rep = User::factory()->withRoleAt(Role::SalesConsultant, $location)->create();
+    $manager = User::factory()->withRoleAt(Role::LocationManager, $location)->create();
+    $lead = bookableLead($location);
+    bookAppointment($lead, $rep, $manager);
+    $estimate = estimateFor($lead->refresh(), $rep, []);
+    $option = $estimate->options->sole();
+    $room = EstimateArea::factory()->for($option, 'option')->create(['name' => 'Hall']);
+    EstimateSurface::factory()->for($room, 'area')->create();
+    $paint = PaintProduct::factory()->create(['price_book_id' => $estimate->price_book_id, 'price_cents' => 18700]);
+    $primer = PaintProduct::factory()->create(['price_book_id' => $estimate->price_book_id, 'price_cents' => 21900]);
+    $line = app(SaveEstimateLineItem::class)->handle($estimate, $option, null, [
+        'name' => 'Prep', 'pricing' => 'price', 'price' => '100', 'work_order_hours' => '2.25',
+        'materials' => [
+            ['paint_product_id' => $paint->id, 'quantity' => '0.5'],
+            ['paint_product_id' => $primer->id, 'quantity' => '0.5'],
+        ],
+    ], $rep);
+    $html = $this->actingAs($rep)->get(route('leads.estimate', [$lead, $estimate]))->assertOk()->getContent();
+    $editLineItem = renderedUpdate($this, $html, 'pages::leads.estimate', 'editLineItem', [$line->id]);
+    $navigateWork = sendLivewireAction(json_decode($editLineItem['components'][0]['snapshot'], true), 'navigateWork', [true, -1])->assertOk()->json();
+    $this->flushHeaders();
+    checkRenderedPage($this->chrome, 'crew-cards', $this->get(route('leads.estimate', [$lead, $estimate, 'view' => 'work-order']))->assertOk()->getContent());
+    checkRenderedPage($this->chrome, 'saved-line', $html, compact('editLineItem', 'navigateWork'));
+});

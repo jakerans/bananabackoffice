@@ -19,7 +19,8 @@
                     @endif
                     if ($el.closest('dialog')?.open) { choosing = false; query = '' }
                 ">
-                <flux:icon.plus variant="mini" /> {{ $custom }}
+                <flux:icon.plus variant="mini" />
+                <span class="hidden xl:inline">{{ $custom }}</span><span class="xl:hidden">{{ __('Custom') }}</span>
             </button>
         </div>
         <div>

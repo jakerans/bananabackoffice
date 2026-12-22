@@ -12,6 +12,7 @@ to formatted descriptions, attachments, sending and customer acceptance on
 `checkpoint-paintscout-estimating`. The latest pass covers
 [substrates and delivery](../decisions.md#paintscout-substrate-and-delivery-controls-2026-12-21)
 and [line materials](../decisions.md#paintscout-line-item-materials-2026-12-21).
+The latest check covers [saved pricing and navigation](../decisions.md#paintscout-saved-custom-pricing-and-navigation-2026-12-21).
 Migrations add line notes, recoverable drafts and nullable materials on
 estimate line items. Rolling back the latter drops those rows. Earlier work
 includes room notes and work order visibility. The prior
@@ -168,15 +169,23 @@ they hesitate. Then check these paths on desktop and tablet.
     Confirm and reopen. Remove the second row, check $290 and cancel.
     Both paints should still be there. Verify quantities on Work Order,
     the PDF and Production. Hide the line and repeat.
-21. Switch to Custom, enter $100 and choose Hrs for Work Order. Check
-    that adding two hours leaves the $303 total unchanged. Confirm and
-    reopen. Test a product replacement, swap, template and reprice with
-    a disposable price book. Inspect customer output for the line total
-    and confirm the product costs stay private.
+21. Switch to Custom, enter $100 and confirm. Reopen the $303 line.
+    Check Custom, both materials and no inherited hourly time. Add 2.25
+    Hrs for Work Order and choose Done. Reopen and check $303 and 2.25
+    hours. Test a product replacement, swap, template and reprice with a
+    disposable price book. Confirm product costs stay private.
+22. From the saved line go back to Hall and Bedroom. Previous stops
+    there. Move forward again. Check that changed edits save, invalid
+    edits stay open and stale edits fail. Open the door option from the
+    estimate. Verify the room heading and both tables at tablet width.
+23. On Work Order choose Substrates. Try Show all hours, Hide item hours
+    and Hide all hours. Return to Areas and hide Hall. Open Hidden items,
+    restore it and try resizing and reordering with the mouse and move
+    menu. Reopen Work Order to verify the saved scope is unchanged.
 
 ### Evidence and open checks
 
-The desktop review includes 71 pairs of actual PaintScout v2 captures and
+The desktop review includes 85 pairs of actual PaintScout v2 captures and
 Chrome renders of Banana's Laravel test pages with recorded Livewire
 responses at 1440 × 1100 and 1152 × 880. The first comparison uses an archived PaintScout
 test draft and an editable Banana estimate. The second uses a synthetic
@@ -217,11 +226,10 @@ First open in Activity can include an email scanner. A changed selection
 on a QuickBooks-connected quote requires the rep to confirm tax and resend.
 SMS, automated follow-ups and CompanyCam await providers and operating
 rules. Remaining differences include the lead entry point, navigation,
-catalog and hourly-rate permissions, the closet checkbox, Back navigation,
+catalog and hourly-rate permissions, closet settings,
 the agreement wording, template safeguards, file limits, staff access and
 the sold-job requirement for billing. Exact parity and unaided use remain
-unverified. No new live messages or account changes were required for the
-latest review.
+unverified. The latest review used a separate unsent test draft.
 
 ### Line item pricing review
 
@@ -231,9 +239,11 @@ the individual rows showed $94 and $110. Banana matches those values
 and saves $399. A blind review flagged that the rows appear to sum to
 $400 with labor. The Cost disclosure shows $93.50 and $109.50.
 Switching to Custom and entering $100 left $399 in the unsaved
-PaintScout header. Banana immediately shows and saves $303. The saved
-PaintScout Custom result remains unverified. No live draft was changed
-for this pass.
+PaintScout header until Confirm. Save and reload verified a $303 line
+and a $1,853 estimate. Both half gallons remained. Adding 2.25 crew
+hours and saving again kept $303. The two rooms plus the line gave
+7.25 hours on the work order. Banana matches the saved amounts and
+previews $303 immediately. The delivered estimate was left alone.
 
 ## Quality review — Phase 4
 

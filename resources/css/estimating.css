@@ -144,13 +144,22 @@
 .quote-line form.quote-wide[hidden] { display: none; }
 .quote-line form.quote-wide > .quote-content { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .quote-line form.quote-wide .quote-heading { font-size: 20px; }
+.quote-line .quote-content #line-item-cost { padding: 18px 0 32px; }
+.quote-line .quote-content #line-item-materials { padding-top: 16px; }
+@media (min-width: 48rem) {
+    .quote-line .line-cost-fields.custom-pricing { grid-template-columns: 19.5% 6.5% 19.5% auto; }
+    .quote-line .line-cost-fields.custom-pricing button { white-space: nowrap; }
+}
+@media (min-width: 80rem) {
+    .quote-line form.quote-wide .quote-heading[data-line-edit="true"] { padding: 48px 16px 16px; align-items: flex-start; }
+    .quote-line form.quote-wide .quote-heading[data-line-edit="true"] > span { padding-top: 4px; line-height: 24px; }
+}
 .quote-line .estimate-editor-bar { position: sticky; top: 0; z-index: 2; background: white; }
 .quote-line [data-flux-label] { font-size: 16px; }
 @media (min-width: 48rem) and (max-width: 79.99rem) {
     .quote-dialog.quote-line:has(form.quote-wide) { width: calc(100vw - 80px); max-height: calc(100dvh - 96px); }
     .quote-line form.quote-wide { max-height: calc(100dvh - 98px); }
     .quote-line form.quote-wide .quote-heading { min-height: 120px !important; padding: 48px 16px 16px; }
-    .quote-line form.quote-wide #line-item-cost { padding-bottom: 32px; }
     .quote-line form.quote-wide .quote-content { padding-bottom: 8px; }
     .quote-line form.quote-wide > .quote-content { scrollbar-gutter: stable; }
 }
@@ -237,6 +246,10 @@
     .quote-tools button:first-child { border-radius: 18px; padding: 6px 10px; }
 }
 .room-breakdown { display: none; }
+.quote-dialog[data-modal="estimate-room"][open] { display: flex; flex-direction: column; }
+.quote-dialog[data-modal="estimate-room"] > .quote-content { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scroll-padding-bottom: 60px; }
+.quote-dialog[data-modal="estimate-room"] > .quote-footer { flex: none; }
+[data-test="room-media"]:has(> div:only-child) { position: sticky; bottom: 0; background: white; }
 .room-table td:first-child { overflow-wrap: anywhere; }
 @media (max-width: 60rem) {
     .room-breakdown { display: block; }

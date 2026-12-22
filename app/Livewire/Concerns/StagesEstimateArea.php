@@ -416,6 +416,12 @@ trait StagesEstimateArea
 
     public function commitRoom(SaveEstimateRoom $rooms): void
     {
+        $this->persistRoom($rooms);
+        $this->cancelRoom();
+    }
+
+    private function persistRoom(SaveEstimateRoom $rooms): void
+    {
         $this->authorizeRoom();
         $this->resetValidation();
         try {
@@ -423,7 +429,6 @@ trait StagesEstimateArea
         } catch (ValidationException $exception) {
             throw ValidationException::withMessages(['room' => $exception->validator->errors()->first()]);
         }
-        $this->cancelRoom();
         $this->changed();
     }
 }

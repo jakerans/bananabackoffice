@@ -101,6 +101,24 @@ test('crew dimensions count each room once per measurement and display the subst
         ->set('tab', 'work-order')->assertSeeInOrder(['Dimensions', 'Walls', '832 sq ft', 'Kitchen', 'Paint walls', 'Walls roll', 'Cover the cabinets.']);
 });
 
+test('substrates combine visible measurements by customer label while keeping each production rate and all hours', function () {
+    $first = EstimateArea::factory()->for($this->option, 'option')->create(['name' => 'Bedroom']);
+    $second = EstimateArea::factory()->for($this->option, 'option')->create(['name' => 'Office']);
+    $walls = EstimateSurface::factory()->for($first, 'area')->create(['prep_hours' => '0.50']);
+    $walls->forceFill(['rate' => [...$walls->rate, 'name' => 'Roll', 'customer_label' => 'Paint walls']])->save();
+    EstimateSurface::factory()->for($second, 'area')->create([
+        'rate' => [...$walls->rate, 'name' => 'Spray', 'visibility' => ['hide_quantity_from_crew' => true]],
+    ]);
+
+    $work = EstimateWorkOrder::fromPricing(app(EstimatePricing::class)->price($this->estimate, $this->option));
+
+    expect($work->substrates)->toHaveCount(1)
+        ->and($work->substrates[0]['title'])->toBe('Paint walls')
+        ->and($work->substrates[0]['dimensions'])->toBe('416 sq ft')
+        ->and(array_column($work->substrates[0]['rows'], 'rate'))->toBe(['Roll', 'Spray'])
+        ->and($work->substrates[0]['breakdown'])->toBe(['prep' => 0.5, 'painting' => 6.0]);
+});
+
 test('notes reject stale edits, unrelated fields and staff from another location', function () {
     $notes = app(SaveEstimateNote::class);
     $other = User::factory()->withRoleAt(Role::LocationManager, Location::factory()->create())->create();

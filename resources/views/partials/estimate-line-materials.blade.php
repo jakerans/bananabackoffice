@@ -64,10 +64,10 @@
                             </label>
                         </td>
                         <td>
-                            <flux:dropdown position="bottom" align="end">
+                            <flux:dropdown position="bottom" align="start">
                                 <button type="button" class="grid size-10 place-items-center rounded hover:bg-slate-100" data-test="line-material-actions-{{ $index }}"
                                     aria-label="{{ __('Actions for :name', ['name' => $name]) }}"><flux:icon.ellipsis-horizontal /></button>
-                                <flux:menu>
+                                <flux:menu class="estimate-action-menu">
                                     <flux:menu.item icon="arrows-right-left" x-on:click="browseProducts({{ $index }})">{{ __('Change Product') }}</flux:menu.item>
                                     <flux:menu.item icon="trash" variant="danger" wire:click="removeLineMaterial({{ $index }})" data-test="line-material-remove-{{ $index }}">{{ __('Remove') }}</flux:menu.item>
                                 </flux:menu>

@@ -2,6 +2,7 @@
 
 use App\Enums\Role;
 use App\Models\AgreementWording;
+use App\Models\EstimateArea;
 use App\Models\EstimateLineItem;
 use App\Models\Location;
 use App\Models\PaintProduct;
@@ -63,6 +64,30 @@ test('custom work order hours do not add labor charges and invalid materials can
     $item = EstimateLineItem::sole();
     expect($item->hours)->toBe('2.25')->and($this->option->refresh()->total_cents)->toBe(30300);
     $editor->call('editLineItem', $item->id)->assertSet('lineItemForm.work_order_hours', '2.25');
+});
+
+test('arrows keep edits, skip archived work and stop at invalid or stale rows', function () {
+    $room = EstimateArea::factory()->for($this->option, 'option')->create(['name' => 'Hall']);
+    EstimateArea::factory()->for($this->option, 'option')->create(['scope_status' => 'archived']);
+    $editor = ($this->page)($this->rep)->call('newLineItem')
+        ->set('lineItemForm.name', 'Trim')->set('lineItemForm.pricing', 'price')->set('lineItemForm.price', '100')
+        ->call('saveLineItem')->assertHasNoErrors();
+    $item = EstimateLineItem::sole();
+    $editor->call('editLineItem', $item->id)
+        ->set('lineItemForm.price', 'oops')->call('navigateWork', true, -1)
+        ->assertHasErrors('lineItemForm.price')->assertSet('lineItemForm.id', $item->id)
+        ->set('lineItemForm.price', '105')->call('navigateWork', true, -1)
+        ->assertHasNoErrors()->assertSet('roomId', $room->id);
+    expect($item->refresh()->price_cents)->toBe(10500);
+    $editor->call('editRoomDetails')->set('areaForm.name', 'Upstairs hall')
+        ->call('stageRoomDetails')->call('navigateWork', false, 1)
+        ->assertHasNoErrors()->assertSet('lineItemForm.id', $item->id);
+    expect($room->refresh()->name)->toBe('Upstairs hall');
+    $room->forceFill(['width' => '9'])->save();
+    $editor->set('lineItemForm.price', '110')->call('navigateWork', true, -1)
+        ->assertHasErrors('lineItemForm.name')->assertSet('lineItemForm.id', $item->id);
+    expect($item->fresh()->price_cents)->toBe(10500);
+    ($this->page)($this->rep)->call('editLineItem', $item->id)->call('navigateWork', true, 1)->assertForbidden();
 });
 
 test('line product selection requires a live draft and a paint offered in the matching book', function () {
