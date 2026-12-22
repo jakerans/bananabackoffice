@@ -36,6 +36,15 @@ async function check(frame, scenario, fixtures) {
         assert(predicate(), label)
     }
 
+    // Chrome's virtual clock can advance script timers while a Flux transition is paused.
+    function finishDialogTransitions(...dialogs) {
+        for (const dialog of dialogs) {
+            for (const transition of dialog.getAnimations()) {
+                if (['opacity', 'transform'].includes(transition.transitionProperty)) transition.finish()
+            }
+        }
+    }
+
     await doc.fonts.ready
     assert(win.Livewire && win.Flux, 'missing page scripts')
     assert(doc.documentElement.scrollWidth <= Number(frame.width), 'page overflow')
@@ -256,6 +265,7 @@ async function check(frame, scenario, fixtures) {
             control('line-item-media').click()
             await until(() => visible(control('estimate-upload')), 'missing line upload')
             const editor = control('line-item-name').closest('dialog')
+            finishDialogTransitions(editor)
             await until(() => win.getComputedStyle(editor).opacity === '0', 'line editor still visible under upload')
             assert(control('estimate-upload').closest('dialog').open && editor.open, 'draft did not stay mounted')
         } else if (scenario === 'create' || scenario === 'directory') {
@@ -485,12 +495,7 @@ async function check(frame, scenario, fixtures) {
             await until(() => visible(control('estimate-contact-query')), 'To did not open the contact picker')
             const picker = control('estimate-contact-query').closest('dialog')
             await until(() => doc.activeElement === control('estimate-contact-query'), 'search did not receive focus')
-            // Measure the final layout even when Chrome's virtual clock pauses the Flux opening scale.
-            for (const modal of [dialog, picker]) {
-                for (const transition of modal.getAnimations()) {
-                    if (transition.transitionProperty === 'transform') transition.finish()
-                }
-            }
+            finishDialogTransitions(dialog, picker)
             const recipient = control('choose-email-recipient').getBoundingClientRect()
             const panel = picker.getBoundingClientRect()
             assert(panel.right <= win.innerWidth && panel.bottom <= win.innerHeight && picker.scrollWidth <= picker.clientWidth, 'recipient search clipped')
