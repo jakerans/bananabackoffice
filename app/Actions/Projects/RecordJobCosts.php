@@ -222,6 +222,8 @@ class RecordJobCosts
             reason: $cost->reason,
         );
 
+        app(ManagePurchases::class)->capture($cost, $costing, $actor);
+
         return $cost;
     }
 
@@ -239,6 +241,7 @@ class RecordJobCosts
             throw ValidationException::withMessages(['costVoidReason' => $reason === '' ? __('Say why it is voided.') : __('Keep this to :max characters or fewer.', ['max' => ProjectCost::REASON_LENGTH])]);
         }
 
+        app(ManagePurchases::class)->void($cost, $actor);
         $cost->forceFill(['voided_at' => now(), 'voided_by' => $actor->id, 'voided_by_name' => $actor->name, 'voided_reason' => $reason])->save();
 
         $this->recordAuditEvent->handle(

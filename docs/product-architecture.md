@@ -1208,6 +1208,12 @@ Payments:
 
 Payouts are provider-neutral; do not hard-code Stripe.
 
+Expense responsibility (2026-12-23, [owner decision](decisions.md#expense-responsibility-by-project-and-location-2026-12-23)).
+The assigned Production Manager is responsible for expenses on their own
+Projects. The GM or Location Manager is responsible for costs that serve
+the Location as a whole. Keep this accountability separate from approval,
+payment execution and access to Finance.
+
 9.3 Job Costing
 Finance reconciliation:
 - PM-submitted costs
@@ -1285,6 +1291,22 @@ bills, credits and compensation entries and receives posted identity/status.
 The QuickBooks subscription is chosen only after an integration spike verifies
 invoice, payment, class/location, attachment and API needs.
 
+Daily bookkeeping direction (2026-12-23, [owner decision](decisions.md#daily-bookkeeping-in-backoffice-2026-12-23)).
+Staff capture all customer payments and expenses in Backoffice, including
+non-Project purchases and bills. Use the original entry for job costing,
+approval and accounting sync. Bring processor-originated entries back into
+the same workflow without duplicating them. The goal is minimal routine
+entry in QuickBooks. The purchasing foundation supports reviewed expenses
+and bills in the QuickBooks sandbox. Bank feeds remain deferred.
+
+[Shared books](decisions.md#shared-books-and-purchasing-foundation-2026-12-23)
+supersede decision 189 for Albuquerque and Four Corners. Connect once
+through Albuquerque and map each Backoffice Location to a distinct active
+QuickBooks location (Department). Filter profit and loss by that ID, tag
+estimates, invoices and purchases, and retain payment attribution through
+the invoice. Protect existing accounting IDs when changing company files.
+Keep one payroll, with Location permissions independent of banking access.
+
 10. PROJECT ECONOMICS / GP
 
 10.1 COGS
@@ -1333,6 +1355,14 @@ Show:
 - final GP
 
 Committed costs count before payment/posts so projected GP is truthful.
+
+Spending authority (2026-12-23). The assigned PM may commit spending up
+to the Project budget. The GM must approve spending above it. This is
+independent of the method of purchase, Finance review and bill payment.
+An authorized purchase reserves funds. Its recorded job cost replaces
+the reservation and releases any remainder. An overrun goes to the GM
+even if discovered after purchase. Resolve outstanding orders and overages
+before approving final job margin.
 
 10.4 Deposit
 Normal default 50%.
@@ -1409,9 +1439,9 @@ Decision 133 adds the Finance operating rules:
   formal journals. Gusto remains the subcontractor direct-deposit executor.
 - Backoffice calculates an auditable variable-compensation ledger; an authorized
   person finalizes and sends it to payroll, which may verify without recalculating.
-- Starting QuickBooks structure, subject to accountant/legal-entity confirmation:
-  one company file where permitted, one chart of accounts, Location for operating
-  Location, Class for department/service line, and Corporate for shared costs.
+- Albuquerque and Four Corners share one company with distinct tracking
+  locations under the shared-books decision. Verify account mappings and
+  review shared costs before posting.
 - Monthly close: operations cutoff; PM job-cost submission; AP/payroll accruals;
   cash/A/R reconciliation; unassigned-cost cleanup; Finance review; GM exception
   approval; compensation finalization; P&L review by the seventh. Each step has

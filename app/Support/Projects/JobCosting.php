@@ -7,6 +7,7 @@ use App\Models\ProjectAccuracyStrike;
 use App\Models\ProjectBalanceAdjustment;
 use App\Models\ProjectCost;
 use App\Models\ProjectJobCostingStep;
+use App\Models\Purchase;
 use App\Models\WarrantyCost;
 use App\Support\Money;
 use Illuminate\Database\Eloquent\Collection;
@@ -53,6 +54,7 @@ final readonly class JobCosting
         public Collection $costs,
         public Collection $steps,
         public Collection $strikes,
+        public int $reservedCents,
     ) {}
 
     public static function for(Project $project): self
@@ -65,6 +67,7 @@ final readonly class JobCosting
             $project->costs()->whereNull('voided_at')->with('receipts')->get(),
             ProjectJobCostingStep::query()->where('project_id', $project->id)->orderBy('id')->get(),
             ProjectAccuracyStrike::query()->where('project_id', $project->id)->orderBy('id')->get(),
+            (int) Purchase::query()->where('project_id', $project->id)->where('state', 'reserved')->sum('cap_cents'),
         );
     }
 
@@ -201,7 +204,7 @@ final readonly class JobCosting
      */
     public function committedCents(): int
     {
-        return $this->payoutsCents() + $this->costsCents();
+        return $this->payoutsCents() + $this->costsCents() + $this->reservedCents;
     }
 
     /**

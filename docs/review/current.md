@@ -31,6 +31,48 @@ staff target is 15 minutes unaided with no wrong job or unauthorized
 action. Automated scenarios and rendered comparisons leave the human
 trial open.
 
+## Purchasing and shared books
+
+[Approved scope](../decisions.md#shared-books-and-purchasing-foundation-2026-12-23).
+Use synthetic data, two separate operating Locations and one Intuit sandbox
+company. No live money moves. Keep Square paused.
+
+1. As Owner, enable location tracking in the test company and create two
+   locations. In Settings → Integrations, connect the company to Albuquerque
+   once. Choose **Share company**, select its tracking location and map Four
+   Corners to the other. Cancel first, then reopen and save. Confirm both
+   display the same company and different location labels. A second company
+   connection or historical accounting links at Four Corners require review.
+2. As a Four Corners PM, open Job costing → Purchases and expenses. Request
+   materials within the available budget. Confirm the PO and reduced balance.
+   Request a second purchase above the remainder. Verify no second reservation.
+3. As that GM, use Home → Purchases and expenses → GM decisions. Approve the
+   second order and verify the original budget is unchanged. Confirm the
+   Albuquerque GM cannot see it. Decline a different request to test refusal.
+4. Record an order at a lower price with an invoice reference, a card
+   nickname and a receipt. Confirm one job cost and the released difference.
+   Enter a separate over-budget cost directly on the job. Declining its
+   overrun must preserve the cost and flag it as disputed.
+5. As GM enter a Location expense as an unpaid supplier bill with a due
+   date. A duplicate vendor reference in the shared books must be blocked.
+   A separate Finance reviewer approves after checking the evidence, then
+   picks the sandbox vendor and accounts. Check the location in QuickBooks.
+   Record a simulated bill payment there and use **Check QuickBooks** in
+   Backoffice to verify the outstanding balance without a second bill.
+6. Refresh both profit and loss reports for a month with different tagged
+   amounts. Compare each against its own filtered QuickBooks report. Review
+   untagged items separately before relying on combined figures.
+
+### Limits
+
+This first workflow closes an order with one actual purchase. One receipt
+can support one job or overhead entry. Split receipts, partial deliveries,
+supplier credits, external transaction discovery, automatic reconciliation,
+automated account selection and live posting remain open. New job costs
+flow through Purchasing. Existing costs are not bulk imported. Shared setup
+does not migrate a prior company's transactions, create bank accounts,
+activate Relay cards or change payroll. Provider connections come later.
+
 ## Payment foundation
 
 Jacob approved [payment tracking and early ACH release](../decisions.md#payment-foundation-and-ach-returns-2026-12-23).

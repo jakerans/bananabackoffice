@@ -111,8 +111,8 @@ class LocationSetup
                 __('Its QuickBooks company'),
                 // Needed once this server has QuickBooks' keys: estimates take their tax from it (slice 38; decision 230).
                 QuickBooksClient::isConfigured(),
-                QuickBooksConnection::query()->where('location_id', $location->id)->exists(),
-                QuickBooksConnection::query()->where('location_id', $location->id)->exists() ? __('Connected.') : __('Not connected.'),
+                QuickBooksConnection::forOffice($location->id) !== null,
+                QuickBooksConnection::forOffice($location->id) !== null ? __('Connected.') : __('Not connected.'),
                 route('settings.integrations'),
                 __('Settings > Integrations'),
             ),

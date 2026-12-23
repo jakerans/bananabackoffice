@@ -12,6 +12,7 @@ use App\Models\Project;
 use App\Models\ProjectAmbassadorObligation;
 use App\Models\ProjectCost;
 use App\Models\ProjectJobCostingStep;
+use App\Models\Purchase;
 use App\Models\User;
 use App\Support\Projects\JobCosting;
 use App\Support\Projects\Payments;
@@ -79,6 +80,10 @@ class ReconcileJobCosts extends RecordJobCosts
         return $this->held($project, $actor, 'reconcileCosts', function (Project $project, JobCosting $costing) use ($actor): ProjectJobCostingStep {
             if (! $costing->takesCorrections()) {
                 throw ValidationException::withMessages(['jobCosting' => __('Only submitted job costing is approved.')]);
+            }
+
+            if (Purchase::query()->where('project_id', $project->id)->whereIn('state', ['requested', 'reserved', 'overrun', 'disputed'])->exists()) {
+                throw ValidationException::withMessages(['jobCosting' => __('Resolve open purchases and budget exceptions before final approval.')]);
             }
 
             return $this->step($project, $costing, ProjectJobCostingStep::KIND_APPROVED, null, $actor, AuditAction::ProjectJobCostingApproved);

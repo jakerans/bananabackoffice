@@ -26,7 +26,7 @@ class ReadProfitAndLoss
      */
     public function handle(Location $location, string $month): LocationProfitAndLoss
     {
-        $connection = QuickBooksConnection::query()->with('location')->where('location_id', $location->id)->first()
+        $connection = QuickBooksConnection::forOffice($location->id)
             ?? throw new QuickBooksUnavailable(__(':location is not connected to QuickBooks.', ['location' => $location->name]));
 
         $timezone = CallingHours::timezoneFor($location);
@@ -34,16 +34,19 @@ class ReadProfitAndLoss
         $today = CarbonImmutable::now($timezone)->startOfDay();
         $end = $start->endOfMonth()->startOfDay()->min($today);
 
+        $department = $connection->tags($location->id)['DepartmentRef']['value'] ?? null;
         $totals = ProfitAndLossReport::totals($this->client->get($connection, 'reports/ProfitAndLoss', [
             'start_date' => $start->toDateString(),
             'end_date' => $end->toDateString(),
             'accounting_method' => 'Accrual',
+            ...($department ? ['department' => $department] : []),
         ]));
 
-        $statement = LocationProfitAndLoss::query()->where('location_id', $location->id)->where('month', $month)->first() ?? new LocationProfitAndLoss;
+        $statement = LocationProfitAndLoss::withoutGlobalScope('currentBooks')->where('location_id', $location->id)->where('month', $month)->first() ?? new LocationProfitAndLoss;
         $statement->forceFill([
             'location_id' => $location->id,
             'month' => $month,
+            'stale_books' => false,
             'income_cents' => $totals['income'],
             'cost_of_goods_cents' => $totals['costOfGoods'],
             'expenses_cents' => $totals['expenses'],
@@ -68,21 +71,17 @@ class ReadProfitAndLoss
         $read = 0;
         $failed = [];
 
-        $connections = QuickBooksConnection::query()
-            ->with('location')
-            ->when($locationIds !== null, fn ($query) => $query->whereIn('location_id', $locationIds))
-            ->get();
-
-        foreach ($connections as $connection) {
-            $thisMonth = CarbonImmutable::now(CallingHours::timezoneFor($connection->location))->startOfMonth();
+        $ids = QuickBooksConnection::connectedOfficeIds();
+        foreach (Location::query()->whereIn('id', $locationIds === null ? $ids : array_intersect($ids, $locationIds))->get() as $office) {
+            $thisMonth = CarbonImmutable::now(CallingHours::timezoneFor($office))->startOfMonth();
 
             try {
                 foreach ([$thisMonth->subMonth(), $thisMonth] as $month) {
-                    $this->handle($connection->location, $month->format('Y-m'));
+                    $this->handle($office, $month->format('Y-m'));
                     $read++;
                 }
             } catch (QuickBooksUnavailable) {
-                $failed[] = $connection->location->name;
+                $failed[] = $office->name;
             }
         }
 

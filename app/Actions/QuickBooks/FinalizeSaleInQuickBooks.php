@@ -41,7 +41,7 @@ class FinalizeSaleInQuickBooks
     public static function isAvailableFor(Project $project): bool
     {
         return QuickBooksClient::isConfigured()
-            && QuickBooksConnection::query()->where('location_id', $project->location_id)->whereNull('failed_at')->exists();
+            && QuickBooksConnection::available($project->location_id);
     }
 
     /**
@@ -101,7 +101,7 @@ class FinalizeSaleInQuickBooks
      */
     public function connectionFor(Project $project): QuickBooksConnection
     {
-        return QuickBooksConnection::query()->with('location')->where('location_id', $project->location_id)->first()
+        return QuickBooksConnection::forOffice($project->location_id)
             ?? throw new QuickBooksUnavailable(__(':location is not connected to QuickBooks.', ['location' => $project->location->name]));
     }
 

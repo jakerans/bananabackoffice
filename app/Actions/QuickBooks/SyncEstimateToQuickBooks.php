@@ -46,7 +46,7 @@ class SyncEstimateToQuickBooks
     public static function isAvailableFor(Estimate $estimate): bool
     {
         return QuickBooksClient::isConfigured()
-            && QuickBooksConnection::query()->where('location_id', $estimate->location_id)->whereNull('failed_at')->exists();
+            && QuickBooksConnection::available($estimate->location_id);
     }
 
     /**
@@ -59,7 +59,7 @@ class SyncEstimateToQuickBooks
         $estimate = Estimate::query()->findOrFail($estimate->id);
         Gate::forUser($actor)->authorize('update', $estimate);
 
-        $connection = QuickBooksConnection::query()->with('location')->where('location_id', $estimate->location_id)->first()
+        $connection = QuickBooksConnection::forOffice($estimate->location_id)
             ?? throw new QuickBooksUnavailable(__(':location is not connected to QuickBooks.', ['location' => $estimate->location->name]));
 
         $lead = $estimate->lead;
@@ -200,7 +200,7 @@ class SyncEstimateToQuickBooks
         }
 
         try {
-            $connection = QuickBooksConnection::query()->with('location')->where('location_id', $option->estimate->location_id)->first();
+            $connection = QuickBooksConnection::forOffice($option->estimate->location_id);
 
             if ($connection === null) {
                 return;
@@ -240,7 +240,7 @@ class SyncEstimateToQuickBooks
         }
 
         try {
-            $connection = QuickBooksConnection::query()->with('location')->where('location_id', $lead->location_id)->whereNull('failed_at')->first();
+            $connection = (QuickBooksConnection::available($lead->location_id) ? QuickBooksConnection::forOffice($lead->location_id) : null);
 
             if ($connection === null) {
                 return;
@@ -397,7 +397,7 @@ class SyncEstimateToQuickBooks
             }
         }
 
-        $body = ['CustomerRef' => ['value' => $customerId], 'BillAddr' => $address, 'ShipAddr' => $address, 'Line' => $lines];
+        $body = [...$connection->tags($option->estimate->location_id), 'CustomerRef' => ['value' => $customerId], 'BillAddr' => $address, 'ShipAddr' => $address, 'Line' => $lines];
 
         if ($option->quickbooks_estimate_id !== null) {
             try {

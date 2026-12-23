@@ -48,6 +48,7 @@ Route::middleware('guest')->group(function () {
 Route::post('impersonation/stop', StopImpersonationController::class)->middleware('auth')->name('impersonation.stop');
 
 Route::middleware(['auth', 'verified'])->group(function () {
+    Route::livewire('purchasing/{project?}', 'pages::finance.purchases')->name('purchases');
     Route::view('dashboard', 'dashboard')->name('dashboard');
 
     Route::post('location', SwitchLocationController::class)->name('location.switch');

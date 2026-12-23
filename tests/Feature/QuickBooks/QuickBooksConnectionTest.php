@@ -99,7 +99,7 @@ test('one QuickBooks company connects to one Location only', function () {
 
     returnFromQuickBooks($this->lakeview);
     returnFromQuickBooks($this->harbor)
-        ->assertSessionHas('quickbooks_status', ['variant' => 'danger', 'text' => 'That QuickBooks company is already connected to Lakeview. Each Location connects its own company.']);
+        ->assertSessionHas('quickbooks_status', ['variant' => 'danger', 'text' => 'That QuickBooks company is already connected to Lakeview. Use Share company in Integrations to map a second location.']);
 
     expect(QuickBooksConnection::query()->pluck('location_id')->all())->toBe([$this->lakeview->id]);
 });

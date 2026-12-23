@@ -60,7 +60,7 @@ return new #[Title('Finance performance')] class extends PerformanceBoard {
     #[Computed]
     public function connectedIds(): array
     {
-        return array_values(QuickBooksConnection::query()->whereIn('location_id', $this->shownLocationIds())->pluck('location_id')->map(fn (mixed $id): int => (int) $id)->all());
+        return array_values(array_intersect($this->shownLocationIds(), QuickBooksConnection::connectedOfficeIds()));
     }
 
     /**

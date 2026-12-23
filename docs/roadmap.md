@@ -2,6 +2,11 @@
 
 ## Where we are
 
+**Purchasing and shared books (2026-12-23).** [Review the foundation](review/current.md#purchasing-and-shared-books).
+Budget reservations, GM approvals, expense capture, independent Finance
+review, shared QuickBooks location routing and sandbox posting. Relay,
+supplier feeds, automated matching and live cutover remain separate.
+
 **Customer journey (2026-12-23).** The [staff workflow review](review/current.md#customer-journey)
 covers intake, estimating, acceptance, Finance and Production pickup under
 the [existing job and payment rules](decisions.md#customer-journey-across-staff-roles-2026-12-23).

@@ -9,6 +9,7 @@ use App\Actions\Estimates\SaveEstimateOption;
 use App\Actions\Estimates\StartEstimate;
 use App\Actions\Leads\RecordManualContactAttempt;
 use App\Actions\Projects\CompleteProjectHandoff;
+use App\Actions\Projects\ManagePurchases;
 use App\Actions\Proposals\AddProposal;
 use App\Actions\Proposals\PresentEstimate;
 use App\Actions\Proposals\RecordProposalResult;
@@ -22,6 +23,7 @@ use App\Enums\ContactAttemptDirection;
 use App\Enums\ContactAttemptDisposition;
 use App\Enums\EstimateType;
 use App\Enums\LineItemPricing;
+use App\Enums\Role;
 use App\Models\Account;
 use App\Models\Appointment;
 use App\Models\AppointmentCancellationReason;
@@ -40,6 +42,7 @@ use App\Models\ProjectHandoff;
 use App\Models\ProjectSize;
 use App\Models\Property;
 use App\Models\Proposal;
+use App\Models\Purchase;
 use App\Models\QuickBooksConnection;
 use App\Models\Service;
 use App\Models\User;
@@ -654,4 +657,12 @@ function quickBooksProfitAndLoss(string $income, string $costOfGoods, string $ex
             ['type' => 'Section', 'group' => 'NetIncome', 'Summary' => ['ColData' => [['value' => 'Net Income'], ['value' => $net]]]],
         ]],
     ];
+}
+
+/** Include a real independent GM decision in financial close fixtures above budget. */
+function approveMaterialOverrun(Project $job): void
+{
+    $manager = User::factory()->withRoleAt(Role::LocationManager, $job->location)->create();
+    $purchase = Purchase::query()->where('project_id', $job->id)->where('state', 'overrun')->sole();
+    app(ManagePurchases::class)->decide($purchase->id, 'approve', $manager, 'overrun');
 }

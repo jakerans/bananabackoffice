@@ -5597,6 +5597,51 @@ Finance reviews exceptions and independent approvals under the existing
 rules. Production can review the scope during a hold and take the job
 once the required handoff and deposit conditions are both satisfied.
 
+## Daily bookkeeping in Backoffice (2026-12-23)
+
+Jacob wants all customer payments and all expenses, including overhead,
+captured in Backoffice as the work happens. Staff should enter each item
+once. Backoffice should keep QuickBooks current and minimize routine work
+there. A payment already processed in QuickBooks Payments still belongs in
+the Backoffice workflow and must retain its original accounting identity.
+
+Decision 133 still governs payment execution and formal reconciliation.
+The shared-books decision below supersedes decision 189 for the two
+operating Locations. Bank matching awaits provider setup.
+Square setup is paused while Jacob locates his login.
+
+## Expense responsibility by Project and Location (2026-12-23)
+
+Jacob assigns responsibility for each Project's expenses to its assigned
+manager and for expenses affecting the whole Location to its GM or Location
+Manager. Backoffice calls the assigned manager the Production Manager.
+Responsibility follows what the expense is for, even when someone else
+made the purchase.
+
+Jacob authorizes the assigned PM to spend within the Project budget.
+Spending that would exceed it requires GM approval. This applies to
+company cards and supplier accounts alike. Reserve each authorized order
+against total job cost. Approval covers that purchase only. Preserve actual
+charges even when disputed.
+
+## Shared books and purchasing foundation (2026-12-23)
+
+Jacob approved the expense and purchasing foundation. Albuquerque and
+Four Corners remain separate operating Locations. Albuquerque anchors one
+bookkeeping company, one payroll and one Relay banking relationship with
+subaccounts and virtual cards. This supersedes decision 189's separate
+company requirement. Each Location needs its own QuickBooks tracking
+location within that company. Existing separate companies remain supported
+until deliberately mapped. Never merge staff access or reassign old records
+by matching names.
+
+Use one purchase for authorization, job cost and Finance review.
+Record location overhead separately. Track a card or subaccount by nickname.
+A paid expense and an unpaid supplier bill take different accounting paths.
+Keep vendor payments with the existing executor. Provider-specific Relay,
+card and Sherwin-Williams connections are deferred. Verify QuickBooks
+posting in sandbox before any production rollout or historical cutover.
+
 ## Future decisions already constrained by the brief
 
 - New estimates have one base scope and any number of selectable extras.

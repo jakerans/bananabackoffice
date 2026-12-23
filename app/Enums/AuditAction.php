@@ -159,6 +159,8 @@ enum AuditAction: string
     case ProjectChangeOrderSigned = 'project.change_order_signed';
     case ProjectChangeOrderWithdrawn = 'project.change_order_withdrawn';
     case ProjectWorkRevised = 'project.work_revised';
+    case BooksMapped = 'location.books_mapped';
+    case PurchaseChanged = 'location.purchase_changed';
     case ProjectCostRecorded = 'project.cost_recorded';
     case ProjectCostVoided = 'project.cost_voided';
     case ProjectJobCostingSubmitted = 'project.job_costing_submitted';

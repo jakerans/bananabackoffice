@@ -36,6 +36,22 @@ If the company or recipient no longer matches the receipt, or the signing
 key has changed, leave the retry blocked and escalate to Finance. QuickBooks
 can confirm a send without proving that the recipient saw the email.
 
+### Expense responsibility (2026-12-23)
+
+The assigned Production Manager owns follow-up for their Projects' expenses.
+The GM or Location Manager owns follow-up for Location-wide expenses.
+The assigned PM has spending authority within the Project budget.
+Going over requires the Project Location's GM to approve the overrun.
+This [responsibility decision](decisions.md#expense-responsibility-by-project-and-location-2026-12-23)
+leaves existing job-cost visibility, manager coverage and Finance review
+unchanged. Purchasing uses existing grants and checks the Location on each
+action. Assigned PMs with job-cost access request and record on their jobs.
+Location Managers and Owners also manage overhead and resolve overages for
+others. Finance reviews expenses with support and payment details, excluding
+the requester and cost recorder. A GM cannot approve their own order or
+cost. An Owner with settings access maps shared books. Sharing a company
+grants no new access to another Location's projects or purchase approvals.
+
 ### Payment verification and returns (2026-12-23)
 
 Existing project payment recorders can submit manual receipts and failed

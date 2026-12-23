@@ -39,7 +39,7 @@ final class IssueQuickBooksInvoice
             });
 
             $intent = "job:{$project->id}:{$kind}:after:{$generation}";
-            $kept = $this->client->post($connection, 'invoice', $body, intent: $intent)['Invoice'] ?? null;
+            $kept = $this->client->post($connection, 'invoice', [...$connection->tags($project->location_id), ...$body], intent: $intent)['Invoice'] ?? null;
             if (! is_array($kept) || ! filled($kept['Id'] ?? null) || ! is_numeric($kept['TotalAmt'] ?? null)) {
                 throw new QuickBooksUnavailable(__('Check the invoice in QuickBooks. The invoice number or total could not be confirmed.'));
             }
@@ -80,7 +80,7 @@ final class IssueQuickBooksInvoice
             Gate::forUser($actor)->authorize('recordPayments', $job);
         }
 
-        if ($job->isCancelled() || $job->location_id !== $connection->location_id
+        if ($job->isCancelled() || QuickBooksConnection::forOffice($job->location_id)?->id !== $connection->id
             || ! QuickBooksConnection::query()->whereKey($connection->id)->where('realm_id', $connection->realm_id)->exists()
             || $job->invoices()->where('kind', $kind)->whereNull('voided_at')->exists()) {
             throw new QuickBooksUnavailable(__('This job, invoice or QuickBooks connection changed. Check the invoice before continuing.'));

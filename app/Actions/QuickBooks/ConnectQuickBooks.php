@@ -78,10 +78,17 @@ class ConnectQuickBooks
      */
     private function ensureNotElsewhere(Location $location, string $realmId): void
     {
+        $mapped = DB::table('quickbooks_locations')->where('location_id', $location->id)->first();
+        $hash = hash('sha256', $realmId);
+        if (($mapped && ((int) $mapped->owner_id !== $location->id || $mapped->realm_hash !== $hash))
+        || DB::table('quickbooks_locations')->where('realm_hash', $hash)->where('owner_id', '!=', $location->id)->exists()
+        || DB::table('purchases')->where('location_id', $location->id)->where('realm_hash', '!=', $hash)->exists()) {
+            throw ValidationException::withMessages(['quickbooks' => __('Reconnect the original company through the shared bookkeeping location.')]);
+        }
         $elsewhere = QuickBooksConnection::query()->with('location')->where('realm_id', $realmId)->where('location_id', '!=', $location->id)->first();
 
         if ($elsewhere !== null) {
-            throw ValidationException::withMessages(['quickbooks' => __('That QuickBooks company is already connected to :location. Each Location connects its own company.', ['location' => $elsewhere->location->name])]);
+            throw ValidationException::withMessages(['quickbooks' => __('That QuickBooks company is already connected to :location. Use Share company in Integrations to map a second location.', ['location' => $elsewhere->location->name])]);
         }
     }
 }

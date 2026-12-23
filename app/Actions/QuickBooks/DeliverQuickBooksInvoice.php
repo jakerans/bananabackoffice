@@ -101,7 +101,7 @@ final class DeliverQuickBooksInvoice
             }
         }
 
-        $connection = QuickBooksConnection::query()->with('location')->where('location_id', $job->location_id)->whereNull('failed_at')->first()
+        $connection = (QuickBooksConnection::available($job->location_id) ? QuickBooksConnection::forOffice($job->location_id) : null)
             ?? throw new QuickBooksUnavailable(__('Connect QuickBooks for this location first.'));
         $realm = hash('sha256', $connection->realm_id);
         if (DB::table('quickbooks_operations')->where('kind', 'invoice')->where('subject_id', $job->id)

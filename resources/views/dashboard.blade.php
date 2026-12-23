@@ -18,6 +18,9 @@
                     {{ __('Working in :location', ['location' => $context->label()]) }}
                 @endif
             </p>
+            @if(auth()->user()->authorizedLocations()->contains(fn($location)=> auth()->user()->can('manageLocation',[\App\Models\Purchase::class,$location]) || auth()->user()->hasPermissionAt(\App\Enums\Permission::FinanceAccess,$location) || auth()->user()->holdsRoleAt(\App\Enums\Role::ProductionManager,$location)))
+                <div><flux:button size="sm" icon="shopping-cart" :href="route('purchases')" wire:navigate>{{ __('Purchases and expenses') }}</flux:button></div>
+            @endif
         </header>
 
         @if ($context === null)

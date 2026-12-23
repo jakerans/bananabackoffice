@@ -53,6 +53,7 @@ beforeEach(function () {
     $this->travelTo('2026-11-23 15:00:00');
     $this->project = $project->fresh();
     app(RecordJobCosts::class)->add($this->project, 'materials', '400', 'Sherwin-Williams', '2026-11-20', 'PO-1', null, null, $this->pat);
+    approveMaterialOverrun($this->project);
     app(RecordJobCosts::class)->submit($this->project, $this->pat);
 });
 
@@ -138,6 +139,7 @@ test('Finance reopens with why; the Production Manager corrects again, and Finan
         ->and(JobCosting::for($this->project->fresh())->final())->toBeNull();
 
     app(RecordJobCosts::class)->add($this->project, 'materials', '300', 'Sherwin-Williams', '2026-11-23', 'PO-3', 'The late invoice.', null, $this->pat);
+    approveMaterialOverrun($this->project);
     expect(ProjectAccuracyStrike::query()->sole()->cause)->toBe('large_correction');
 
     $again = app(ReconcileJobCosts::class)->approve($this->project, $this->fran);

@@ -1,9 +1,11 @@
 <?php
 
 use App\Actions\QuickBooks\DisconnectQuickBooks;
+use App\Actions\QuickBooks\ShareQuickBooks;
 use App\Models\Location;
 use App\Models\QuickBooksConnection;
 use App\Support\QuickBooks\QuickBooksClient;
+use App\Support\QuickBooks\QuickBooksUnavailable;
 use Flux\Flux;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -12,13 +14,9 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
-/**
- * Settings > Integrations (docs/slice-28-quickbooks-plan.md, step 28a;
- * decision 189): each Location's own QuickBooks Online company. The Owner
- * connects one by signing in to it on QuickBooks' own page, and may
- * disconnect it. Backoffice only reads from QuickBooks.
- */
-return new #[Title('Integrations')] class extends Component {
+/** The Owner connects a company once, then maps its tracking locations. */
+return new #[Title('Integrations')] class extends Component
+{
     #[Locked]
     public ?int $disconnectingId = null;
 
@@ -41,6 +39,60 @@ return new #[Title('Integrations')] class extends Component {
     public function connections(): Collection
     {
         return QuickBooksConnection::query()->get()->keyBy('location_id');
+    }
+
+    #[Locked]
+    public ?int $companyOffice = null;
+
+    #[Locked]
+    public string $companyHash = '';
+
+    /** @var array<int|string,string> */
+    #[Locked]
+    public array $departments = [];
+
+    public int $otherOffice = 0;
+
+    public string $firstTag = '';
+
+    public string $secondTag = '';
+
+    public function openSharing(int $id, ShareQuickBooks $share): void
+    {
+        $this->resetValidation();
+        $this->reset('departments', 'firstTag', 'secondTag', 'otherOffice');
+        $owner = Location::query()->findOrFail($id);
+        $this->authorize('update', $owner);
+        $this->companyOffice = $id;
+        $this->companyHash = hash('sha256', QuickBooksConnection::query()->where('location_id', $id)->firstOrFail()->realm_id);
+        try {
+            $this->departments = $share->departments($owner, Auth::user());
+        } catch (QuickBooksUnavailable $e) {
+            $this->addError('mapping', $e->getMessage());
+
+            return;
+        }
+        Flux::modal('share-company')->show();
+    }
+
+    public function mapBooks(ShareQuickBooks $share): void
+    {
+        $owner = Location::query()->findOrFail($this->companyOffice ?? abort(404));
+        $other = $this->locations->firstWhere('id', $this->otherOffice);
+        if (! $other) {
+            $this->addError('mapping', __('Choose a second operating location.'));
+
+            return;
+        }
+        try {
+            $share->handle($owner, $other, $this->firstTag, $this->secondTag, Auth::user(), $this->companyHash);
+        } catch (QuickBooksUnavailable $e) {
+            $this->addError('mapping', $e->getMessage());
+
+            return;
+        }
+        Flux::modal('share-company')->close();
+        Flux::toast(text: __('Shared QuickBooks locations saved.'));
     }
 
     public function openDisconnect(int $locationId): void
@@ -87,7 +139,7 @@ return new #[Title('Integrations')] class extends Component {
         <div>
             <flux:heading size="lg" level="2">{{ __('QuickBooks Online') }}</flux:heading>
             <flux:subheading>
-                {{ __('Each Location has its own QuickBooks company. Connect each by signing in with that Location\'s QuickBooks login and approving Backoffice. Backoffice only reads from QuickBooks: its profit and loss, for Net Profit %.') }}
+                {{ __('Connect a company once. For shared books, choose two different tracking locations from that company. Each operating location keeps its own projects and permissions.') }}
             </flux:subheading>
         </div>
 
@@ -109,11 +161,13 @@ return new #[Title('Integrations')] class extends Component {
         <ul class="flex flex-col divide-y divide-zinc-200">
             @foreach ($this->locations as $location)
                 @php
-                    $connection = $this->connections->get($location->id);
+                    $mapping=DB::table('quickbooks_locations')->where('location_id',$location->id)->first();
+                    $connection = $this->connections->get($mapping->owner_id??$location->id);
                 @endphp
                 <li wire:key="quickbooks-{{ $location->id }}" class="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between" data-test="quickbooks-location-{{ $location->id }}">
                     <div class="flex flex-col gap-1">
                         <span class="font-semibold text-ink">{{ $location->name }}@if ($location->isBeingSetUp()) <span class="font-normal text-zinc-500">{{ __("(being set up)") }}</span>@endif</span>
+                        @if($mapping)<flux:text>{{ __('Shared books') }} · {{ $mapping->department_name }}</flux:text>@endif
                         @if ($connection === null)
                             <span class="text-sm text-zinc-500">{{ __('Not connected') }}</span>
                         @else
@@ -126,13 +180,14 @@ return new #[Title('Integrations')] class extends Component {
                         @endif
                     </div>
 
-                    <div class="flex gap-2">
-                        @if (QuickBooksClient::isConfigured())
+                    <div class="flex flex-wrap gap-2">
+                        @if(!$mapping && $connection)<flux:button size="sm" wire:click="openSharing({{ $location->id }})">{{ __('Share company') }}</flux:button>@endif
+                        @if ((!$mapping || $mapping->owner_id==$location->id) && QuickBooksClient::isConfigured())
                             <flux:button size="sm" :href="route('quickbooks.connect', $location)" :variant="$connection === null ? 'primary' : 'filled'" data-test="quickbooks-connect-{{ $location->id }}">
                                 {{ $connection === null ? __('Connect') : __('Connect again') }}
                             </flux:button>
                         @endif
-                        @if ($connection !== null)
+                        @if ($connection !== null && (!$mapping || $mapping->owner_id==$location->id))
                             <flux:button size="sm" variant="ghost" wire:click="openDisconnect({{ $location->id }})" data-test="quickbooks-disconnect-{{ $location->id }}">{{ __('Disconnect') }}</flux:button>
                         @endif
                     </div>
@@ -141,10 +196,26 @@ return new #[Title('Integrations')] class extends Component {
         </ul>
     </div>
 
+    <flux:error name="mapping"/>
+    <x-confirmation-modal name="share-company" :title="__('Share QuickBooks company?')" :description="__('Use one company for new transactions and refresh both locations’ reports. This will not migrate previous transactions. Check both tracking locations before saving.')" action="mapBooks" :confirm-label="__('Save mapping')" error="mapping">
+        @if(count($departments)<2)<flux:text>{{ __('Enable location tracking in QuickBooks and create both locations first.') }}</flux:text>@endif
+        <flux:select wire:model="firstTag" :label="$this->locations->firstWhere('id',$companyOffice)?->name??__('Connected location')" required>
+            <option value="">{{ __('Select QuickBooks location') }}</option>
+            @foreach($departments as $key=>$name)<option value="{{ $key }}">{{ $name }}</option>@endforeach
+        </flux:select>
+        <flux:select wire:model="otherOffice" :label="__('Second Backoffice location')" required>
+            <option value="0">{{ __('Select location') }}</option>
+            @foreach($this->locations as $office)@if($office->id!==$companyOffice && !$this->connections->has($office->id))<option value="{{ $office->id }}">{{ $office->name }}</option>@endif @endforeach
+        </flux:select>
+        <flux:select wire:model="secondTag" :label="__('Second QuickBooks location')" required>
+            <option value="">{{ __('Select QuickBooks location') }}</option>
+            @foreach($departments as $key=>$name)<option value="{{ $key }}">{{ $name }}</option>@endforeach
+        </flux:select>
+    </x-confirmation-modal>
     <x-confirmation-modal
         name="disconnect-quickbooks"
         :title="__('Disconnect QuickBooks?')"
-        :description="__('Backoffice stops reading this Location\'s profit and loss, and QuickBooks forgets its approval. What was already read is kept. Connect it again at any time.')"
+        :description="__('Disconnecting stops sync for every location using this connection. Reconnect the same company to resume.')"
         action="disconnect"
         :confirm-label="__('Disconnect')"
     />

@@ -85,6 +85,7 @@ function closeOakSt($test): void
     $test->travelTo('2026-11-23 15:00:00');
     $project = $project->fresh();
     app(RecordJobCosts::class)->add($project, 'materials', '400', 'Sherwin-Williams', '2026-11-20', 'PO-1', null, null, $test->pat);
+    approveMaterialOverrun($project);
     app(RecordJobCosts::class)->submit($project, $test->pat);
 
     $record = app(RecordPayments::class);
@@ -188,6 +189,7 @@ test('a job closed again at another margin is a gross-margin adjustment', functi
     $this->travelTo('2026-12-02 15:00:00');
     app(ReconcileJobCosts::class)->reopen($this->project, 'A supplier invoice came late.', $this->finley);
     app(RecordJobCosts::class)->add($this->project, 'materials', '300', 'Sherwin-Williams', '2026-12-01', 'PO-3', 'The late invoice.', null, $this->pat);
+    approveMaterialOverrun($this->project);
     app(ReconcileJobCosts::class)->approve($this->project, $this->finley);
     app(ReconcileJobCosts::class)->close($this->project, $this->finley);
 

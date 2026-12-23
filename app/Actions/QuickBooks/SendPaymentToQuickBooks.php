@@ -190,7 +190,7 @@ class SendPaymentToQuickBooks
             return null;
         }
 
-        return QuickBooksConnection::query()->with('location')->where('location_id', $project->location_id)->whereNull('failed_at')->first();
+        return QuickBooksConnection::available($project->location_id) ? QuickBooksConnection::forOffice($project->location_id) : null;
     }
 
     /**

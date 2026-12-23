@@ -2,9 +2,11 @@
 
 namespace App\Models;
 
+use App\Support\QuickBooks\QuickBooksUnavailable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 /**
  * A Location's connection to its own QuickBooks Online company
@@ -35,6 +37,46 @@ use Illuminate\Support\Carbon;
  */
 class QuickBooksConnection extends Model
 {
+    public static function forOffice(int $locationId): ?self
+    {
+        $mapping = DB::table('quickbooks_locations')->where('location_id', $locationId)->first();
+        $connection = self::query()->with('location')->where('location_id', $mapping->owner_id ?? $locationId)->first();
+        if ($connection && $mapping && ! hash_equals($mapping->realm_hash, hash('sha256', $connection->realm_id))) {
+            return null;
+        }
+
+        return $connection;
+    }
+
+    public static function available(int $locationId): bool
+    {
+        $connection = self::forOffice($locationId);
+
+        return $connection !== null && $connection->failed_at === null;
+    }
+
+    /** @return array{DepartmentRef?:array{value:string}} */
+    public function tags(int $locationId): array
+    {
+        $mapping = DB::table('quickbooks_locations')->where('location_id', $locationId)->first();
+        if (! $mapping && $this->location_id === $locationId) {
+            return [];
+        }
+        if (! $mapping || (int) $mapping->owner_id !== $this->location_id || ! hash_equals($mapping->realm_hash, hash('sha256', $this->realm_id))) {
+            throw new QuickBooksUnavailable(__('Check this location’s QuickBooks mapping.'));
+        }
+
+        return ['DepartmentRef' => ['value' => $mapping->department_id]];
+    }
+
+    /** @return list<int> */
+    public static function connectedOfficeIds(): array
+    {
+        $owners = self::query()->pluck('location_id');
+
+        return array_values($owners->merge(DB::table('quickbooks_locations')->whereIn('owner_id', $owners)->pluck('location_id'))->map(fn ($id): int => (int) $id)->unique()->all());
+    }
+
     /** It needs connecting again this long before QuickBooks stops renewing it. */
     public const int WARN_DAYS = 14;
 

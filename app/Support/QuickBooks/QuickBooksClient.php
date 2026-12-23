@@ -222,7 +222,7 @@ final class QuickBooksClient
         $total = $kept['TotalAmt'] ?? null;
         $tax = $kept['TxnTaxDetail']['TotalTax'] ?? 0;
 
-        if (! is_numeric($total) || ! is_numeric($tax)
+        if ((isset($sent['DepartmentRef']) && ($kept['DepartmentRef']['value'] ?? null) !== $sent['DepartmentRef']['value']) || ! is_numeric($total) || ! is_numeric($tax)
             || (string) ($kept['CustomerRef']['value'] ?? '') !== (string) $sent['CustomerRef']['value']
             || (int) round((float) $total * 100) - (int) round((float) $tax * 100) !== $net) {
             throw new QuickBooksUnavailable(__('The QuickBooks customer or amount could not be confirmed. Check the transaction in QuickBooks before continuing.'));

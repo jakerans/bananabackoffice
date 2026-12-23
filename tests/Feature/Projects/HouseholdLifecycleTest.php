@@ -164,6 +164,8 @@ test('two signed jobs for one household reconcile separately across sales, produ
     $costs = app(RecordJobCosts::class);
     $costs->add($job, 'materials', '400', 'Sample Paint', '2026-11-20', 'PO-1', null, null, $production);
     $costs->submit($job, $production);
+    expect(fn () => app(ReconcileJobCosts::class)->approve($job, $finance))->toThrow(ValidationException::class, 'Resolve open purchases and budget exceptions before final approval.');
+    approveMaterialOverrun($job);
     $costs->submit($otherJob, $otherProduction);
     expect(JobCosting::for($job)->missingReceipts())->toHaveCount(1);
 

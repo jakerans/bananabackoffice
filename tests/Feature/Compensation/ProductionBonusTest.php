@@ -73,6 +73,7 @@ test('a financial close counts for the job\'s Production Manager in its month; c
     $this->travelTo('2026-11-23 15:00:00');
     $project = $project->fresh();
     app(RecordJobCosts::class)->add($project, 'materials', '400', 'Sherwin-Williams', '2026-11-20', 'PO-1', null, null, $this->pat);
+    approveMaterialOverrun($project);
     app(RecordJobCosts::class)->submit($project, $this->pat);
     $record = app(RecordPayments::class);
     $invoice = $record->recordInvoice($project, 'final', '1077', '8,450', '2026-11-23', $this->finley);
@@ -83,6 +84,7 @@ test('a financial close counts for the job\'s Production Manager in its month; c
     $this->travelTo('2026-12-02 15:00:00');
     app(ReconcileJobCosts::class)->reopen($project, 'A supplier invoice came late.', $this->finley);
     app(RecordJobCosts::class)->add($project, 'materials', '300', 'Sherwin-Williams', '2026-12-01', 'PO-3', 'The late invoice.', null, $this->pat);
+    approveMaterialOverrun($project);
     app(ReconcileJobCosts::class)->approve($project, $this->finley);
     app(ReconcileJobCosts::class)->close($project, $this->finley);
 
