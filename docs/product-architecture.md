@@ -1266,6 +1266,21 @@ Same canonical Customers page with Finance-sensitive view:
 9.7 Reports
 Default = P&L.
 
+[Financial reporting direction](decisions.md#financial-reporting-in-backoffice-2026-12-23).
+Backoffice is the primary place to review the full financial picture,
+including company and Location profit and loss and the underlying job
+costs. QuickBooks supplies the official bookkeeping records. Keep the
+access boundaries for Location, company and pay information.
+
+Built in the financial reporting foundation (2026-12-23). Finance →
+Reports opens with a preliminary Backoffice P&L for whole months and
+the prior equivalent period. Compare active Locations before and after
+monthly revenue-based corporate overhead, see open commitments separately
+and trace job closes, expense approvals and receipts. Compare management
+results with tagged accrual snapshots. The unfiltered shared company read
+includes amounts outside those tags. Company figures require company
+access. Home → Location profitability gives GMs their operating results.
+
 Additional:
 - AR Aging
 - Cash Collections

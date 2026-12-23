@@ -52,6 +52,18 @@ the requester and cost recorder. A GM cannot approve their own order or
 cost. An Owner with settings access maps shared books. Sharing a company
 grants no new access to another Location's projects or purchase approvals.
 
+### Management profitability (2026-12-23)
+
+Location Managers with reports access can open a management-only view
+for their own Locations, including the share of corporate costs and
+aggregate job-linked compensation. This grants no access to individual
+pay, Finance Center, company comparisons or shared receipts. Finance
+retains its existing Location boundaries. An explicit all-Locations
+Finance grant (including Owner) is required for corporate expense entry,
+review and posting. Independent review still applies. Company reporting
+also needs an all-Locations reports grant and the unfiltered view.
+Exports follow the same scope. Project Manager access stays unchanged.
+
 ### Payment verification and returns (2026-12-23)
 
 Existing project payment recorders can submit manual receipts and failed

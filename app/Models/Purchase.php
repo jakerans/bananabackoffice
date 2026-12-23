@@ -13,6 +13,7 @@ use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
+ * @property bool $corporate
  * @property int $location_id
  * @property int|null $project_id
  * @property int|null $project_cost_id
@@ -52,7 +53,7 @@ class Purchase extends Model implements Attachable
 
     protected function casts(): array
     {
-        return ['spent_on' => 'date', 'due_on' => 'date', 'posting' => 'array'];
+        return ['corporate' => 'boolean', 'spent_on' => 'date', 'due_on' => 'date', 'posting' => 'array'];
     }
 
     /** @return BelongsTo<Location,$this> */

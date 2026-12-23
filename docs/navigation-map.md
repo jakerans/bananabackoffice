@@ -8,6 +8,11 @@ and MySQL 8.4 CI, and was merged into `main` on 2026-10-07.
 
 ## Canonical target and compatibility migration
 
+**Financial reporting (2026-12-23).** Finance → Reports opens the management
+P&L and the QuickBooks comparison. Location Managers reach their operating
+view from Home → Location profitability. Home → Purchases and expenses
+includes Corporate expense for company-wide Finance and Owner.
+
 **Estimating navigation, Phase 1 (2026-12-23).** Sales Center → Estimates
 opens the staff list. Open a record to work on the document. The same
 Sales menu stays available, including on mobile. The return link restores

@@ -9,11 +9,13 @@ use App\Models\PayrollPeriod;
 use App\Models\Project;
 use App\Models\ProjectJobCostingStep;
 use App\Models\ProjectPayment;
+use App\Models\QuickBooksConnection;
 use App\Support\Performance\FinanceBoard;
 use App\Support\Projects\JobCosting;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Finance > Reports (docs/slice-32-reports-plan.md, step 32d;
@@ -63,7 +65,7 @@ class FinanceReport
      * read for. QuickBooks reports a whole month, so a month the range only
      * touches counts whole.
      *
-     * @return Collection<int, array{location: string, income: int, cost: int, expenses: int, operating: int, net: int, months: int, missing: int}>
+     * @return Collection<int, array{location: string, income: int, cost: int, expenses: int, operating: int, net: int, months: int, missing: int, oldest: string, stale: bool}>
      */
     public function profitAndLoss(): Collection
     {
@@ -85,8 +87,51 @@ class FinanceReport
                 'net' => (int) $months->sum('net_income_cents'),
                 'months' => $months->count(),
                 'missing' => count($this->months()) - $months->count(),
+                'oldest' => (string) $months->min('read_at'),
+                'stale' => $months->contains(fn ($row): bool => self::stale($row->month, (string) $row->read_at)),
             ]];
         });
+    }
+
+    private static function stale(string $month, string $read): bool
+    {
+        $closed = CarbonImmutable::parse($month.'-01', (string) config('app.display_timezone'))->addMonth();
+
+        return CarbonImmutable::parse($read)->lt($closed->min(now()->subHours(48)));
+    }
+
+    /**
+     * Only a complete matching set of mapped offices can reconcile to this company.
+     *
+     * @return array{income:int,cost:int,expenses:int,operating:int,net:int,oldest:string,stale:bool}|null
+     */
+    public function sharedBooks(): ?array
+    {
+        $ids = $this->locations->pluck('id')->sort()->values();
+        $mappings = DB::table('quickbooks_locations')->get();
+        if ($ids->count() < 2 || $mappings->pluck('location_id')->sort()->values()->all() !== $ids->all()
+            || $mappings->pluck('realm_hash')->unique()->count() !== 1) {
+            return null;
+        }
+        $connection = QuickBooksConnection::forOffice((int) $ids->first());
+        if (! $connection || $connection->failed_at) {
+            return null;
+        }
+        $snapshots = DB::table('company_profit_and_losses')->where('realm_hash', hash('sha256', $connection->realm_id))
+            ->whereIn('month', $this->months())->get();
+        if ($snapshots->count() !== count($this->months())) {
+            return null;
+        }
+
+        return [
+            'income' => (int) $snapshots->sum('income_cents'),
+            'cost' => (int) $snapshots->sum('cost_of_goods_cents'),
+            'expenses' => (int) $snapshots->sum('expenses_cents'),
+            'operating' => (int) $snapshots->sum('net_operating_income_cents'),
+            'net' => (int) $snapshots->sum('net_income_cents'),
+            'oldest' => (string) $snapshots->min('read_at'),
+            'stale' => $snapshots->contains(fn ($row): bool => self::stale($row->month, $row->read_at)),
+        ];
     }
 
     /**

@@ -47,6 +47,9 @@ return new #[Title('Purchasing')] class extends Component
     #[Locked]
     public array $choices = [];
 
+    #[Locked]
+    public bool $corporate = false;
+
     public string $vendor = '';
 
     public string $amount = '';
@@ -152,10 +155,11 @@ return new #[Title('Purchasing')] class extends Component
         $p = $id ? $this->item($id) : null;
         $this->target = $id;
         $this->expected = $p->state ?? '';
-        $this->action = $action;
-        if ($action === 'expense') {
+        $this->corporate = $p->corporate ?? ($action === 'corporate');
+        $this->action = $action === 'corporate' ? 'expense' : $action;
+        if ($this->action === 'expense') {
             if (! $p) {
-                $this->authorize('manageLocation', [Purchase::class, $this->location()]);
+                $this->authorize($this->corporate ? 'corporate' : 'manageLocation', [Purchase::class, $this->location()]);
             }
             $this->kind = $p->kind ?? 'office';
             $this->method = $p->method ?? 'card';
@@ -201,7 +205,7 @@ return new #[Title('Purchasing')] class extends Component
                     }
                 }
             }
-            $manage->expense($location, Auth::user(), $this->only('amount', 'vendor', 'kind', 'spent', 'method', 'funding', 'reference', 'due'), $this->receipt, $id);
+            $manage->expense($location, Auth::user(), $this->only('corporate', 'amount', 'vendor', 'kind', 'spent', 'method', 'funding', 'reference', 'due'), $this->receipt, $id);
         });
         $this->reset('receipt', 'amount', 'vendor', 'reason', 'kind', 'target', 'filter');
         $this->resetPage();
@@ -237,6 +241,7 @@ return new #[Title('Purchasing')] class extends Component
         $manager = $user->can('manageLocation', [Purchase::class, $office]);
         $finance = $user->hasPermissionAt(Permission::FinanceAccess, $office);
         $items = Purchase::query()->with(['project', 'cost.receipts', 'receipts', 'location'])->where('location_id', $office->id)
+            ->when(! $user->can('corporate', [Purchase::class, $office]), fn ($q) => $q->where('corporate', false))
             ->when(! $manager && ! $finance, fn ($q) => $q->whereHas('project', fn ($jobs) => $jobs->where('production_manager_id', $user->id)->whereNull('cancelled_at')))
             ->when($job, fn ($q) => $q->where('project_id', $job?->id))
             ->when($this->filter === 'open', fn ($q) => $q->whereNotIn('state', ['void', 'declined', 'cancelled', 'posted']))
@@ -264,6 +269,9 @@ return new #[Title('Purchasing')] class extends Component
 <flux:select wire:model.live="office" :aria-label="__('Location')" class="max-w-60">
 @foreach($this->offices as $l)<option value="{{ $l->id }}">{{ $l->name }}</option>@endforeach
 </flux:select>
+@can('corporate',[Purchase::class,$office])
+<flux:button wire:click="open('corporate')" icon="plus">{{ __('Corporate expense') }}</flux:button>
+@endcan
 @if($manager)<flux:button wire:click="open('expense')" variant="primary" icon="plus">{{ __('Location expense') }}</flux:button>@endif
 @else
 <flux:button :href="route('purchases')" wire:navigate>{{ __('All purchases') }}</flux:button>
@@ -301,7 +309,7 @@ return new #[Title('Purchasing')] class extends Component
 <div class="flex min-w-0 flex-col gap-1 break-words">
 <div class="flex flex-wrap items-center gap-2"><strong class="text-ink">{{ $p->vendor }}</strong>
 <flux:badge size="sm" :color="match($p->state){'requested','overrun','disputed','posting'=>'amber','posted','reserved'=>'green',default=>'zinc'}">{{ __(Purchase::LABELS[$p->state]) }}</flux:badge></div>
-<flux:text>{{ $p->number() }} · {{ __(($p->project_id?ProjectCost::KINDS:Purchase::OVERHEAD)[$p->kind]) }} · @if($p->project)<flux:link :href="route('projects.show',$p->project)" wire:navigate>{{ $p->project->title }}</flux:link>@else{{ __('Location overhead') }}@endif</flux:text>
+<flux:text>{{ $p->number() }} · {{ __(($p->project_id?ProjectCost::KINDS:Purchase::OVERHEAD)[$p->kind]) }} · @if($p->project)<flux:link :href="route('projects.show',$p->project)" wire:navigate>{{ $p->project->title }}</flux:link>@else{{ __($p->corporate ? 'Corporate overhead' : 'Location overhead') }}@endif</flux:text>
 @if($p->reason)<flux:text>{{ $p->reason }}</flux:text>@endif
 @if($p->over_cents)<flux:text class="text-amber-700">{{ __('Over budget by') }} {{ Money::format($p->over_cents) }}</flux:text>@endif
 @if($p->cap_cents && $p->amount_cents!==$p->cap_cents)<flux:text>{{ __('Original request') }} {{ Money::format($p->cap_cents) }}</flux:text>@endif
@@ -329,7 +337,7 @@ return new #[Title('Purchasing')] class extends Component
 @if(in_array($p->state,['review','overrun','disputed']))
 <flux:button size="sm" wire:click="open('expense',{{ $p->id }})">{{ __('Details and receipt') }}</flux:button>
 @endif
-@if($manager && !$p->project_id && $p->state==='review')
+@if(($manager || $p->corporate) && !$p->project_id && $p->state==='review')
 <flux:button size="sm" wire:click="open('void',{{ $p->id }})">{{ __('Void expense') }}</flux:button>
 @endif
 @if($finance && $p->state==='review')
@@ -348,8 +356,9 @@ return new #[Title('Purchasing')] class extends Component
 {{ $items->links() }}
 <flux:modal name="record-expense" class="w-full max-w-lg">
 <form wire:submit="saveExpense" class="flex flex-col gap-4">
-<flux:heading size="lg">{{ $selected?->vendor??__('Location expense') }}</flux:heading>
+<flux:heading size="lg">{{ $selected?->vendor??__($corporate ? 'Corporate expense' : 'Location expense') }}</flux:heading>
 @foreach($errors->all() as $error)<flux:text class="text-red-700">{{ $error }}</flux:text>@endforeach
+@if($corporate)<flux:text>{{ __('Shared across locations by monthly revenue. The selected office handles the receipt. The expense stays untagged in the shared books.') }}</flux:text>@endif
 @if(!$selected)
 <flux:input wire:model="vendor" :label="__('Vendor')" required/>
 <flux:select wire:model="kind" :label="__('Category')">@foreach(Purchase::OVERHEAD as $k=>$v)<option value="{{ $k }}">{{ __($v) }}</option>@endforeach</flux:select>

@@ -15,8 +15,17 @@ class PurchasePolicy
         return $location->is_active && ($user->holdsRoleAt(Role::LocationManager, $location) || $user->holdsRoleAt(Role::Owner, $location));
     }
 
+    public function corporate(User $user, Location $location): bool
+    {
+        return $location->is_active && $user->hasPermissionAcrossAllLocations(Permission::FinanceAccess);
+    }
+
     public function view(User $user, Purchase $purchase): bool
     {
+        if ($purchase->corporate) {
+            return $this->corporate($user, $purchase->location);
+        }
+
         return $this->manageLocation($user, $purchase->location) || $this->review($user, $purchase)
         || ($purchase->project && $purchase->project->production_manager_id === $user->id && $user->can('manageCosts', $purchase->project));
     }
@@ -28,6 +37,6 @@ class PurchasePolicy
 
     public function review(User $user, Purchase $purchase): bool
     {
-        return $user->hasPermissionAt(Permission::FinanceAccess, $purchase->location);
+        return $purchase->corporate ? $this->corporate($user, $purchase->location) : $user->hasPermissionAt(Permission::FinanceAccess, $purchase->location);
     }
 }

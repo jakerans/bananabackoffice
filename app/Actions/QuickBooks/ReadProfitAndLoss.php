@@ -10,6 +10,7 @@ use App\Support\QuickBooks\ProfitAndLossReport;
 use App\Support\QuickBooks\QuickBooksClient;
 use App\Support\QuickBooks\QuickBooksUnavailable;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Read a Location's profit and loss for a month from its QuickBooks company
@@ -35,25 +36,40 @@ class ReadProfitAndLoss
         $end = $start->endOfMonth()->startOfDay()->min($today);
 
         $department = $connection->tags($location->id)['DepartmentRef']['value'] ?? null;
-        $totals = ProfitAndLossReport::totals($this->client->get($connection, 'reports/ProfitAndLoss', [
+        $dates = [
             'start_date' => $start->toDateString(),
             'end_date' => $end->toDateString(),
             'accounting_method' => 'Accrual',
-            ...($department ? ['department' => $department] : []),
-        ]));
+        ];
+        $read = function (array $filter) use ($connection, $dates): array {
+            $totals = ProfitAndLossReport::totals($this->client->get($connection, 'reports/ProfitAndLoss', $dates + $filter));
+
+            return [
+                'income_cents' => $totals['income'],
+                'cost_of_goods_cents' => $totals['costOfGoods'],
+                'expenses_cents' => $totals['expenses'],
+                'net_operating_income_cents' => $totals['netOperatingIncome'],
+                'net_income_cents' => $totals['netIncome'],
+                'read_at' => now(),
+            ];
+        };
+        $figures = $read($department !== null ? ['department' => $department] : []);
 
         $statement = LocationProfitAndLoss::withoutGlobalScope('currentBooks')->where('location_id', $location->id)->where('month', $month)->first() ?? new LocationProfitAndLoss;
         $statement->forceFill([
             'location_id' => $location->id,
             'month' => $month,
             'stale_books' => false,
-            'income_cents' => $totals['income'],
-            'cost_of_goods_cents' => $totals['costOfGoods'],
-            'expenses_cents' => $totals['expenses'],
-            'net_operating_income_cents' => $totals['netOperatingIncome'],
-            'net_income_cents' => $totals['netIncome'],
-            'read_at' => now(),
+            ...$figures,
         ])->save();
+
+        if ($department !== null && $connection->location_id === $location->id) {
+            DB::table('company_profit_and_losses')->upsert([[
+                'realm_hash' => hash('sha256', $connection->realm_id),
+                'month' => $month,
+                ...$read([]),
+            ]], ['realm_hash', 'month']);
+        }
 
         return $statement;
     }

@@ -5692,6 +5692,36 @@ Fix the intermittent recipient picker browser check, verify the combined
 changes with the current staff journey, merge to main and release to
 Forge staging for a walkthrough. Production remains separate.
 
+## Financial reporting in Backoffice (2026-12-23)
+
+Jacob wants complete financial reporting, including profit and loss,
+available in Backoffice. Staff should be able to understand company,
+Location and Project performance without opening QuickBooks. Backoffice
+owns job costing and management reporting. QuickBooks remains the official
+bookkeeping ledger under decision 133.
+
+Jacob approved the management P&L and comparison with accrual books.
+Show profit before and after corporate overhead. Allocate shared costs
+by revenue. Keep this allocation in Backoffice. A shared expense has one
+source, one approval trail and one posting to the shared sandbox company.
+
+The foundation uses each month's positive closed revenue across active
+Locations, before display filters. Distribute leftover cents by largest
+fraction, breaking ties by Location ID. If no Location has positive
+revenue the company bears the cost once, shown as unallocated. A change
+in the inputs recalculates this preliminary view. Never allocate a
+discrepancy found by comparing the shared books to the tagged Locations.
+
+Use the financial close in the job's local month, pre-tax revenue net of
+credits, gross payouts and recorded direct costs. A repeat close contributes
+the difference since its previous close. Count warranty entries and voids
+in their recording months, approved bad debt below gross profit, and
+project variable compensation in the period due. Count approved overhead
+by purchase date, including unpaid supplier bills. Keep review items,
+pending posting and commitments identifiable. Payment, receipt and sync
+events cannot generate additional profit or expense. The formal ledger
+and the rest of the reporting roadmap remain separate.
+
 ## Future decisions already constrained by the brief
 
 - New estimates have one base scope and any number of selectable extras.

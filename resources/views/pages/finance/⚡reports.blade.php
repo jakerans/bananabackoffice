@@ -1,7 +1,7 @@
 <?php
 
 use App\Enums\Permission;
-use App\Livewire\ReportPage;
+use App\Livewire\ProfitReportPage;
 use App\Support\Money;
 use App\Support\Reports\FinanceReport;
 use Carbon\CarbonImmutable;
@@ -19,7 +19,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * the jobs financially closed, and the pay owed and not yet paid. Days are
  * the company's, as on Finance > Performance. Every table downloads.
  */
-return new #[Title('Finance reports')] class extends ReportPage {
+return new #[Title('Finance reports')] class extends ProfitReportPage {
     protected function centerPermission(): Permission
     {
         return Permission::FinanceAccess;
@@ -59,7 +59,7 @@ return new #[Title('Finance reports')] class extends ReportPage {
     /**
      * The profit and loss lines, in order: the name and the figure from a Location's sums.
      *
-     * @return array<string, array{label: string, value: Closure(array<string, int|string>): int|null}>
+     * @return array<string, array{label: string, value: Closure(array<string, int|string|bool>): int|null}>
      */
     public function lines(): array
     {
@@ -95,6 +95,10 @@ return new #[Title('Finance reports')] class extends ReportPage {
     {
         $report = $this->report;
 
+        if ($table === 'pl') {
+            return $this->downloadBooks($report);
+        }
+
         return match ($table) {
             'aging' => $this->csv('ar-aging', [
                 [Lang::string('Location'), Lang::string('Not due yet'), Lang::string('8 to 30 days'), Lang::string('With Collections'), Lang::string('Total owed'), Lang::string('Jobs')],
@@ -112,11 +116,22 @@ return new #[Title('Finance reports')] class extends ReportPage {
                 [Lang::string('Person'), Lang::string('Due in open periods'), Lang::string('Scheduled, not paid')],
                 ...FinanceReport::payOwed()->map(fn (array $person): array => [$person['name'], self::dollarsCell($person['open']), self::dollarsCell($person['scheduled'])])->values(),
             ]) : abort(403),
-            default => $this->csv('profit-and-loss', [
-                [Lang::string('Line'), ...$this->shown->sortBy('name')->pluck('name')->all(), Lang::string('Total')],
-                ...collect($this->lines())->map(fn (array $line): array => [$line['label'], ...$report->profitAndLoss()->map(fn (array $pl): string => self::dollarsCell(($line['value'])($pl)))->values()->all(), self::dollarsCell(($line['value'])($this->profitAndLossTotal))])->values(),
-            ]),
+            default => abort(404),
         };
+    }
+
+    private function downloadBooks(FinanceReport $report): StreamedResponse
+    {
+        $pl = $report->profitAndLoss();
+        $complete = $pl->sum('missing') === 0;
+        $books = $this->management->company ? $report->sharedBooks() : null;
+
+        return $this->csv('profit-and-loss', [
+                [Lang::string('Line'), ...$pl->pluck('location')->map(self::locationCell(...))->values()->all(), Lang::string('Total by location'), ...($books ? ['Shared company'] : [])],
+                ['Missing months', ...$pl->pluck('missing')->all()],
+                ['Oldest read UTC', ...$pl->pluck('oldest')->all(), '', ...($books ? [$books['oldest']] : [])],
+                ...collect($this->lines())->map(fn (array $line): array => [$line['label'], ...$pl->map(fn (array $row): string => $row['months'] ? self::dollarsCell(($line['value'])($row)) : '')->values()->all(), $complete ? self::dollarsCell(($line['value'])($this->profitAndLossTotal)) : '', ...($books ? [self::dollarsCell(($line['value'])($books))] : [])])->values(),
+        ]);
     }
 }; ?>
 
@@ -132,12 +147,14 @@ return new #[Title('Finance reports')] class extends ReportPage {
         </div>
     @else
         @include('partials.reports.filters')
+        @include('partials.reports.profit')
 
         @php
             $report = $this->report;
             $pl = $report->profitAndLoss();
             $total = $this->profitAndLossTotal;
             $several = $this->shown->count() > 1;
+            $books = $this->management->company ? $report->sharedBooks() : null;
             $missing = $pl->filter(fn (array $row): bool => $row['missing'] > 0);
         @endphp
 
@@ -145,8 +162,8 @@ return new #[Title('Finance reports')] class extends ReportPage {
         <div class="flex flex-col gap-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                    <flux:heading size="lg" level="2">{{ __('Profit and loss') }}</flux:heading>
-                    <flux:subheading>{{ __('From each location\'s QuickBooks, for the whole months these days touch: :months.', ['months' => collect($report->months())->map(fn (string $month): string => CarbonImmutable::createFromFormat('!Y-m', $month)->format('M Y'))->join(', ', ' and ')]) }}</flux:subheading>
+                    <flux:heading size="lg" level="2">{{ __('Profit and loss · QuickBooks accrual') }}</flux:heading>
+                    <flux:subheading>{{ __('Location snapshots for :months. The location subtotal excludes untagged entries in shared books.', ['months' => collect($report->months())->map(fn (string $month): string => CarbonImmutable::createFromFormat('!Y-m', $month)->format('M Y'))->join(', ', ' and ')]) }}</flux:subheading>
                 </div>
                 <flux:button size="sm" icon="arrow-down-tray" wire:click="download('pl')" data-test="download-pl">{{ __('Download') }}</flux:button>
             </div>
@@ -161,7 +178,11 @@ return new #[Title('Finance reports')] class extends ReportPage {
                             <flux:table.column align="end">{{ $row['location'] }}</flux:table.column>
                         @endforeach
                         @if ($several)
-                            <flux:table.column align="end">{{ __('Total') }}</flux:table.column>
+                            <flux:table.column align="end">{{ __('Total by location') }}</flux:table.column>
+                        @endif
+                        @if ($books)
+                            <flux:table.column align="end">{{ __('Shared company') }}</flux:table.column>
+                            <flux:table.column align="end">{{ __('Outside location totals') }}</flux:table.column>
                         @endif
                     </flux:table.columns>
                     <flux:table.rows>
@@ -169,10 +190,14 @@ return new #[Title('Finance reports')] class extends ReportPage {
                             <flux:table.row :key="'pl-'.$key" data-test="pl-{{ $key }}">
                                 <flux:table.cell class="{{ in_array($key, ['gross', 'net'], true) ? 'font-semibold text-ink' : 'text-zinc-700' }}">{{ $line['label'] }}</flux:table.cell>
                                 @foreach ($pl as $locationId => $row)
-                                    <flux:table.cell align="end" class="tabular-nums {{ in_array($key, ['gross', 'net'], true) ? 'font-semibold text-ink' : '' }}">{{ Money::format(($line['value'])($row)) }}</flux:table.cell>
+                                    <flux:table.cell align="end" class="tabular-nums {{ in_array($key, ['gross', 'net'], true) ? 'font-semibold text-ink' : '' }}">{{ $row['months'] ? Money::format(($line['value'])($row)) : '—' }}</flux:table.cell>
                                 @endforeach
                                 @if ($several)
-                                    <flux:table.cell align="end" class="font-semibold tabular-nums text-ink">{{ Money::format(($line['value'])($total)) }}</flux:table.cell>
+                                    <flux:table.cell align="end" class="font-semibold tabular-nums text-ink">{{ $missing->isEmpty() ? Money::format(($line['value'])($total)) : '—' }}</flux:table.cell>
+                                @endif
+                                @if ($books)
+                                    <flux:table.cell align="end">{{ Money::format(($line['value'])($books)) }}</flux:table.cell>
+                                    <flux:table.cell align="end">{{ $missing->isEmpty() ? Money::format(($line['value'])($books) - ($line['value'])($total)) : '—' }}</flux:table.cell>
                                 @endif
                             </flux:table.row>
                         @endforeach
@@ -182,7 +207,11 @@ return new #[Title('Finance reports')] class extends ReportPage {
                                 <flux:table.cell align="end" class="tabular-nums">{{ self::netPercent($row['income'], $row['net']) }}</flux:table.cell>
                             @endforeach
                             @if ($several)
-                                <flux:table.cell align="end" class="font-semibold tabular-nums text-ink">{{ self::netPercent($total['income'], $total['net']) }}</flux:table.cell>
+                                <flux:table.cell align="end" class="font-semibold tabular-nums text-ink">{{ $missing->isEmpty() ? self::netPercent($total['income'], $total['net']) : '—' }}</flux:table.cell>
+                            @endif
+                            @if ($books)
+                                <flux:table.cell align="end">{{ self::netPercent($books['income'],$books['net']) }}</flux:table.cell>
+                                <flux:table.cell align="end">—</flux:table.cell>
                             @endif
                         </flux:table.row>
                     </flux:table.rows>
@@ -190,6 +219,27 @@ return new #[Title('Finance reports')] class extends ReportPage {
             </div>
         </div>
 
+        <div class="flex flex-col gap-2 rounded-xl border border-zinc-200 bg-card p-4">
+            <flux:heading>{{ __('Management profit compared with the books') }}</flux:heading>
+            <flux:text>{{ __('Location differences use profit before shared costs less QuickBooks net income. Timing, payroll and other ledger entries can differ.') }}</flux:text>
+            @foreach($pl as $id => $row)
+                <flux:text>{{ $row['location'] }} · {{ $row['missing'] ? __('Partial or missing data') : Money::format($this->management->columns[$id]['before'] - $row['net']) }}
+                    @if($row['oldest']) · {{ __('Oldest read') }} {{ $row['oldest'] }} UTC @endif
+                    @if($row['stale']) · {{ __('Stale snapshot') }} @endif
+                </flux:text>
+            @endforeach
+            @if($this->management->company)
+                @if($books)
+                    <flux:text>{{ __('Company profit after overhead less QuickBooks net income') }} · {{ Money::format($this->management->total()['after'] - $books['net']) }} · {{ __('Oldest read') }} {{ $books['oldest'] }} UTC {{ $books['stale'] ? __('· Stale snapshot') : '' }}</flux:text>
+                    @if($missing->isEmpty())
+                        <flux:text>{{ __('Posted corporate costs') }} · {{ Money::format($this->management->postedCorporate) }} · {{ __('Remaining net difference outside location totals after posted corporate costs') }} · {{ Money::format($books['net'] - $total['net'] + $this->management->postedCorporate) }}</flux:text>
+                        <flux:text>{{ __('Check unassigned activity and posting dates. Differences never change allocations.') }}</flux:text>
+                    @endif
+                @else
+                    <flux:text>{{ __('Company comparison unavailable. Check the shared mapping and monthly snapshots.') }}</flux:text>
+                @endif
+            @endif
+        </div>
         <div class="grid gap-6 lg:grid-cols-2">
             {{-- What customers owe now, by age (10.6). --}}
             <div class="flex min-w-0 flex-col gap-3">
@@ -344,7 +394,7 @@ return new #[Title('Finance reports')] class extends ReportPage {
 
             <ul class="mt-3 flex list-disc flex-col gap-2 ps-5 text-sm text-zinc-700">
                 <li>{{ __('Days are the company\'s, as on Finance > Performance.') }}</li>
-                <li>{{ __('Profit and loss is QuickBooks\' own, read each night, for whole months: QuickBooks is the ledger, Backoffice never keeps a second one.') }}</li>
+                <li>{{ __('The management P&L uses Backoffice activity. The accrual comparison uses monthly QuickBooks snapshots.') }}</li>
                 <li>{{ __('AR aging and pay owed are how things stand today.') }}</li>
                 <li>{{ __('Job costing: budget is the most a job could cost and still make its location\'s target margin at its floor price; cost is its payouts and costs at Finance\'s approval.') }}</li>
             </ul>

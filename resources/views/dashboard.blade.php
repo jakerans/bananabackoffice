@@ -21,6 +21,9 @@
             @if(auth()->user()->authorizedLocations()->contains(fn($location)=> auth()->user()->can('manageLocation',[\App\Models\Purchase::class,$location]) || auth()->user()->hasPermissionAt(\App\Enums\Permission::FinanceAccess,$location) || auth()->user()->holdsRoleAt(\App\Enums\Role::ProductionManager,$location)))
                 <div><flux:button size="sm" icon="shopping-cart" :href="route('purchases')" wire:navigate>{{ __('Purchases and expenses') }}</flux:button></div>
             @endif
+            @if(auth()->user()->locationsWhere(\App\Enums\Permission::ViewReports)->contains(fn($location) => auth()->user()->holdsRoleAt(\App\Enums\Role::LocationManager, $location)))
+                <div><flux:button size="sm" icon="chart-bar" :href="route('profitability')" wire:navigate>{{ __('Location profitability') }}</flux:button></div>
+            @endif
         </header>
 
         @if ($context === null)

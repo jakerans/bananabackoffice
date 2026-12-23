@@ -46,6 +46,10 @@ class SyncPurchase
             throw new QuickBooksUnavailable(__('Expense posting needs the original connected sandbox company.'));
         }
 
+        if ($p->corporate && ! $company->tags($p->location_id)) {
+            throw new QuickBooksUnavailable(__('Connect the shared books before posting corporate overhead.'));
+        }
+
         return $company;
     }
 
@@ -68,7 +72,7 @@ class SyncPurchase
                     ManagePurchases::refuse('Verify the vendor and accounts in the connected company.');
                 }
                 $payload = [
-                    ...$company->tags($p->location_id),
+                    ...($p->corporate ? [] : $company->tags($p->location_id)),
                     'TxnDate' => $p->spent_on?->toDateString(),
                     'PrivateNote' => 'Backoffice '.$p->number(),
                     'DocNumber' => mb_substr((string) $p->reference, 0, 21),
@@ -90,7 +94,7 @@ class SyncPurchase
             }
             $company = $this->connection($p);
             $body = $p->posting;
-            if (($body['DepartmentRef']['value'] ?? null) !== ($company->tags($p->location_id)['DepartmentRef']['value'] ?? null)) {
+            if (($body['DepartmentRef']['value'] ?? null) !== ($p->corporate ? null : ($company->tags($p->location_id)['DepartmentRef']['value'] ?? null))) {
                 ManagePurchases::refuse('Accounting location changed. Check the original posting.');
             }
             if ($p->quickbooks_id) {

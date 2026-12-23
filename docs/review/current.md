@@ -5,6 +5,46 @@ No secrets or customer information belong here.
 
 **Updated** 2026-12-23
 
+## Financial reporting in Backoffice
+
+[Approved rules](../decisions.md#financial-reporting-in-backoffice-2026-12-23)
+and [access](../permission-model.md#management-profitability-2026-12-23).
+
+**Review on staging with test records**
+
+1. As Owner or company-wide Finance, open Finance → Reports with **All my
+   locations**. Choose a month with closed jobs in both offices. Check
+   before and after profit, margins and the prior period. Expand Monthly
+   results, Financial closes and corrections, and Open-job forecast today.
+2. On Home → Purchases and expenses choose **Corporate expense**. Enter a
+   fictitious vendor reference, date in that month, category, amount and
+   receipt. Verify the amount is awaiting review. Have a different
+   company-wide Finance reviewer approve the test expense. No sync is
+   needed to test profitability.
+3. Return to Reports. For example, with $300,000 and $150,000 in closed
+   revenue and $23,000 shared overhead the shares are $15,333.33 and
+   $7,666.67. Before-profit of $68,000 and $34,500 becomes $52,666.67 and
+   $26,833.33. Company profit is $79,500. Selecting one office must keep
+   its share. Check Download P&L and expand Overhead by category and receipt.
+4. Compare the accrual snapshots and dates. With both offices mapped and
+   complete data, compare the tagged subtotal, full shared company and
+   residual after posted corporate costs. A missing month must flag the
+   gap. An unexplained amount must never become overhead automatically.
+5. As a GM open Home → Location profitability. Check the local share, jobs,
+   receipts and CSV. Other offices, corporate receipts, accounting and
+   payroll must stay private. PM job permissions remain unchanged.
+
+**Coverage.** Whole months include any month touched by the date filter.
+Management results remain preliminary. Unlinked payroll, book-only entries
+and formal accruals and reversals can cause differences. The forecast covers
+known commitments before first close. The nightly read covers this month
+and last. Earlier shared months need snapshots. Posting stays sandbox-only.
+No live mappings, accounts or financial records were changed by this build.
+
+The next reporting work under architecture §§9.7–9.8 and 10.7 includes
+payables, payroll coverage, month-end review, balance sheet and cash flow.
+It needs separate approval.
+
 ## Banana estimating on staging
 
 Jacob approved the three estimating phases for a staging walkthrough.

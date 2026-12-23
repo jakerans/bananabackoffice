@@ -2,6 +2,11 @@
 
 ## Where we are
 
+**Financial reporting foundation (2026-12-23).** The [management P&L](decisions.md#financial-reporting-in-backoffice-2026-12-23)
+shows profit before and after revenue-based corporate overhead and compares
+it with the books. See the [walkthrough](review/current.md#financial-reporting-in-backoffice).
+The wider reporting and period-close work remains separate.
+
 **Purchasing and shared books (2026-12-23).** [Review the foundation](review/current.md#purchasing-and-shared-books).
 Budget reservations, GM approvals, expense capture, independent Finance
 review, shared QuickBooks location routing and sandbox posting. Relay,

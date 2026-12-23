@@ -88,7 +88,7 @@ class ManagePurchases
                 self::refuse('This purchase changed. Refresh and check it.');
             }
             if ($decision === 'void' && ! $job && $p->state === 'review') {
-                $gate->authorize('manageLocation', [Purchase::class, $p->location]);
+                $gate->authorize($p->corporate ? 'corporate' : 'manageLocation', [Purchase::class, $p->location]);
                 $p->forceFill(['identity' => null]);
                 $p->state = 'void';
             } elseif ($decision === 'cancel' && in_array($p->state, ['requested', 'reserved'], true) && $job) {
@@ -140,8 +140,10 @@ class ManagePurchases
                     self::refuse('This purchase is no longer editable.');
                 }
             } else {
-                Gate::forUser($actor)->authorize('manageLocation', [Purchase::class, $location]);
+                $corporate = ($data['corporate'] ?? false) === true;
+                Gate::forUser($actor)->authorize($corporate ? 'corporate' : 'manageLocation', [Purchase::class, $location]);
                 $p = new Purchase;
+                $p->corporate = $corporate;
             }
             $data = validator($data, ['vendor' => $id ? 'exclude' : 'required|string|max:120', 'amount' => $id ? 'exclude' : 'required|string', 'kind' => $id ? 'exclude' : ['required', Rule::in(array_keys(Purchase::OVERHEAD))], 'spent' => $id ? 'exclude' : 'required|date_format:Y-m-d|before_or_equal:'.RoughTimeframe::today($location)->toDateString(), 'method' => ['required', Rule::in(array_keys(Purchase::METHODS))], 'funding' => ['nullable', 'string', 'max:64', 'not_regex:/\\d(?:[ -]?\\d){5,}/'], 'reference' => 'required|string|max:80', 'due' => 'nullable|required_if:method,bill|date_format:Y-m-d'])->validate();
             if (! $id) {
@@ -171,7 +173,7 @@ class ManagePurchases
 
     public function record(Purchase $p, User $actor): void
     {
-        $this->audit->handle(AuditAction::PurchaseChanged, $p, actor: $actor, after: $p->only(['state', 'vendor', 'amount_cents', 'over_cents', 'kind', 'method', 'funding_label', 'project_id', 'project_cost_id', 'due_on', 'quickbooks_id', 'balance_cents']), location: $p->location, reason: $p->reason);
+        $this->audit->handle(AuditAction::PurchaseChanged, $p, actor: $actor, after: $p->only(['state', 'corporate', 'vendor', 'amount_cents', 'over_cents', 'kind', 'method', 'funding_label', 'project_id', 'project_cost_id', 'due_on', 'quickbooks_id', 'balance_cents']), location: $p->location, reason: $p->reason);
     }
 
     public static function refuse(string $message): never
