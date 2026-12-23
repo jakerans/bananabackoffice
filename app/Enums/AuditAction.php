@@ -148,6 +148,7 @@ enum AuditAction: string
     case ProjectInvoiceRecorded = 'project.invoice_recorded';
     case ProjectInvoiceVoided = 'project.invoice_voided';
     case ProjectInvoiceEmailReviewed = 'project.invoice_email_reviewed';
+    case ProjectPaymentReviewed = 'project.payment_reviewed';
     case ProjectPaymentRecorded = 'project.payment_recorded';
     case ProjectPaymentApproved = 'project.payment_approved';
     case ProjectPaymentReversed = 'project.payment_reversed';

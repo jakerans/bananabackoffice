@@ -27,6 +27,7 @@ use App\Support\Customers\LeadJourneyStep;
 use App\Support\Projects\JobCosting;
 use App\Support\Projects\JobJourneyStep;
 use App\Support\Projects\OutstandingBalances;
+use App\Support\Projects\PaymentExceptions;
 use App\Support\Projects\Payments;
 use App\Support\Projects\ProjectQueueReturn;
 use App\Support\Projects\RoughTimeframe;
@@ -613,6 +614,15 @@ final readonly class MyWorkToday
             ->whereHas('project', fn (Builder $jobs) => $jobs->standing()->whereIn('location_id', $locations))
             ->with(['project.account', 'project.location'])->orderBy('received_on')->orderBy('id')->limit(self::PER_LIST)->get();
         $tasks = [];
+        $exceptions = PaymentExceptions::forLocations($locations)->with(['project.account', 'project.location'])->limit(self::PER_LIST)->get();
+        foreach ($exceptions as $payment) {
+            $job = $payment->project;
+            if ($this->viewer->can('approvePayments', $job)) {
+                $task = $this->jobTask($job, PaymentExceptions::action($payment), route('projects.show', $job).'#payment-'.$payment->id);
+                $task['status'] = $payment->amount().' · '.__($payment->methodLabel());
+                $tasks[] = $task;
+            }
+        }
         foreach ($payments as $payment) {
             $job = $payment->project;
             if ($this->viewer->can('approvePayments', $job)) {

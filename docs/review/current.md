@@ -32,6 +32,48 @@ desktop, tablet and phone.
 Stop for review. The document's blue controls and the homeowner view
 remain separate work pending Jacob's approval.
 
+## Payment foundation
+
+Jacob approved [payment tracking and early ACH release](../decisions.md#payment-foundation-and-ach-returns-2026-12-23).
+Backoffice tracks the job balance independently from posting to QuickBooks.
+Finance sees returns and posting exceptions on Home and in Receivables.
+Stripe remains deferred. Earlier reviews below remain separate.
+
+### Browser review with synthetic data
+
+1. As Finance, open a test job waiting on a $1,000 deposit with a completed
+   handoff. Use a manually recorded test invoice without a live connection.
+   In Payments, record $400 by card and $600 by bank transfer with different
+   test references. Verify the deposit clears and ACH shows settlement pending.
+2. Have the Production Manager take the job. As Finance, choose **Report ACH
+   return**, cancel, and verify the receipt still counts. Reopen and confirm
+   a simulated bank return. Expect $600 owed and the same manager. No refund
+   or charge is sent. The original transaction stays in the history.
+3. Open Finance > Receivables. Follow the payment exception to the job.
+   Record a $600 replacement with its own reference. Confirm reconciliation
+   after checking the accounting correction. Either order works. Both steps
+   clear the exception. Another location must see none of this job.
+4. On a second test job, enter a failed Square attempt. Check that the
+   balance stays due. Have a manager submit a funded lender installment and
+   Finance verify it. Only the verified installment reduces the balance.
+
+### Integration limits
+
+- Square checks an existing payment ID, immediately and every five minutes
+  while pending. Automatic matching requires a configured read-only Square
+  connection, mapped location, matching USD total, card completion and
+  Square reference `invoice-<Backoffice invoice ID>`. Missing connections
+  use manual evidence. Verify sandbox behavior and check for another sales
+  importer before enabling live sync. No checkout or card storage is added.
+- QuickBooks checks open work and unsettled linked ACH every 15 minutes,
+  with a daily check of paid invoices. Verify actual processor fields on
+  the connected account. Missing evidence goes to Finance. A bank rejection
+  reported only by email requires Finance to use **Report ACH return**.
+  Finance checks the return in QuickBooks before confirming reconciliation.
+- Keep existing refund, credit, tax, commission and production policies.
+  No live payment, production deployment or Stripe integration is authorized
+  by this review.
+
 ## PaintScout v2 and Banana estimating
 
 The [disposable-copy review](../decisions.md#paintscout-workflow-comparisons-on-disposable-copies-2026-12-22)

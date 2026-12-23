@@ -147,7 +147,8 @@ test('a local production manager can read a held handoff while Finance owns the 
 
     $record = app(RecordPayments::class);
     $invoice = $record->recordInvoice($job, 'deposit', '1001', '4500', '2026-10-10', $this->manager);
-    $record->recordPayment($job, $invoice->id, '500', 'card', '2026-10-10', 'ref-1', null, $this->manager);
+    $payment = $record->recordPayment($job, $invoice->id, '500', 'card', '2026-10-10', 'ref-1', null, $this->manager);
+    $record->approvePayment($job, $payment->id, User::factory()->withRoleAt(Role::Finance, $this->lakeview)->create());
     $this->actingAs($this->pat)->get($url)->assertOk()->assertSee('Waiting for $4,000 deposit balance · Finance')->assertDontSee('ref-1');
 
     Storage::fake('files');

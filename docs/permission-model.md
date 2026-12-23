@@ -36,6 +36,16 @@ If the company or recipient no longer matches the receipt, or the signing
 key has changed, leave the retry blocked and escalate to Finance. QuickBooks
 can confirm a send without proving that the recipient saw the email.
 
+### Payment verification and returns (2026-12-23)
+
+Existing project payment recorders can submit manual receipts and failed
+attempts. Finance at the job's location can verify electronic payments,
+mark ACH settlement, report a bank-confirmed return and confirm accounting
+reconciliation. Finance can record verified electronic payments directly.
+Existing approval separation for cash and checks and the Owner exception
+remain. A saved link or a prior confirmation dialog conveys no access.
+Finance Home and Receivables restrict exceptions to authorized locations.
+
 ## The building blocks
 
 | Term | Meaning | Where it lives |

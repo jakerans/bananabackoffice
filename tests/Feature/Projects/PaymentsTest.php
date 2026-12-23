@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Support\Projects\Payments;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
@@ -53,7 +54,7 @@ function invoiceFor($test, string $kind = 'deposit', string $amount = '4,225', ?
 
 function paidBy($test, ProjectInvoice $invoice, string $amount, string $method = 'card', ?UploadedFile $receipt = null, ?User $by = null): ProjectPayment
 {
-    return app(RecordPayments::class)->recordPayment($test->project, $invoice->id, $amount, $method, '2026-10-21', $method === 'card' ? 'ch_3Pq81x' : null, $receipt, $by ?? $test->pat);
+    return app(RecordPayments::class)->recordPayment($test->project, $invoice->id, $amount, $method, '2026-10-21', $method === 'card' ? 'ch_3Pq81x-'.$invoice->id.'-'.$amount : null, $receipt, $by ?? ($method === 'card' ? $test->fran : $test->pat));
 }
 
 function standingOf($test): Payments
@@ -338,3 +339,73 @@ test('the job page carries the payment state beside its others, and its activity
         ->assertSee('Deposit invoice recorded: #1042, $4,225')
         ->assertSee('Payment recorded: $4,225 by card toward the deposit invoice');
 });
+
+test('a returned ACH restores only the unpaid amount and Finance can reconcile and collect a replacement', function () {
+    $invoice = invoiceFor($this);
+    $record = app(RecordPayments::class);
+    $record->recordPayment($this->project, $invoice->id, '400', 'card', '2026-10-21', 'captured', null, $this->fran);
+    $ach = $record->recordPayment($this->project, $invoice->id, '3825', 'ach', '2026-10-21', 'accepted', null, $this->fran);
+    expect(standingOf($this)->depositIsPaid())->toBeTrue();
+
+    Livewire::actingAs($this->pat)->test('pages::projects.payments', ['project' => $this->project])
+        ->call('openTransfer', $ach->id, 'return')->assertForbidden();
+
+    $page = Livewire::actingAs($this->fran)->test('pages::projects.payments', ['project' => $this->project])
+        ->assertSee('ACH accepted')->call('openTransfer', $ach->id, 'settle')->call('confirmTransfer')
+        ->assertHasNoErrors()->assertSee('ACH settled')
+        ->call('openTransfer', $ach->id, 'return')->assertSee('Production continues')
+        ->call('confirmTransfer')->assertHasNoErrors()->assertSee('ACH returned');
+    expect(standingOf($this)->balanceCents())->toBe(382500);
+    expect($this->project->refresh()->production_manager_id)->toBe($this->pat->id);
+    expect($this->project->deposit_paid_at)->toBeNull();
+    $page->call('openTransfer', $ach->id, 'return')->call('confirmTransfer')->assertHasErrors('payment');
+    expect(AuditEvent::query()->where('action', AuditAction::ProjectPaymentReversed)->count())->toBe(1);
+
+    $this->get(route('finance.receivables'))->assertSee('ACH returned')->assertSee('#payment-'.$ach->id);
+    $page->call('openTransfer', $ach->id, 'reconcile')->call('confirmTransfer')->assertHasNoErrors();
+    $this->get(route('finance.receivables'))->assertSee('collect the remaining balance');
+    $record->recordPayment($this->project, $invoice->id, '3825', 'card', '2026-10-22', 'replacement', null, $this->fran);
+    $this->get(route('finance.receivables'))->assertDontSee('ACH returned');
+    expect(standingOf($this)->balanceCents())->toBe(0);
+});
+
+test('failed attempts stay visible without reducing the invoice and duplicate references cannot count twice', function () {
+    $invoice = invoiceFor($this);
+    $page = Livewire::actingAs($this->fran)->test('pages::projects.payments', ['project' => $this->project])
+        ->call('openPayment', $invoice->id)->set('paymentMethod', 'square')->set('paymentFailed', true)
+        ->set('paymentReference', 'failed-id')->call('savePayment')->assertHasNoErrors()->assertSee('Failed');
+    expect(standingOf($this)->balanceCents())->toBe(422500);
+    $record = app(RecordPayments::class);
+    $receipt = $record->recordPayment($this->project, $invoice->id, '200', 'financing', '2026-10-21', 'funding-1', null, $this->pat);
+    expect($receipt->counts())->toBeFalse();
+    $record->approvePayment($this->project, $receipt->id, $this->fran);
+    expect(fn () => $record->recordPayment($this->project, $invoice->id, '200', 'financing', '2026-10-21', 'funding-1', null, $this->fran))->toThrow(ValidationException::class, 'already recorded');
+    expect(standingOf($this)->balanceCents())->toBe(402500);
+});
+
+test('Square checks the existing charge and counts a completed match once', function (string $status, string $location, string $expected) {
+    $invoice = invoiceFor($this);
+    config(['services.square.locations' => [$this->lakeview->id => 'store'], 'services.square.token' => fake()->uuid(), 'services.square.environment' => 'sandbox']);
+    $provider = [
+        'id' => 'square-payment', 'reference_id' => 'invoice-'.$invoice->id, 'location_id' => $location,
+        'total_money' => ['amount' => 422500, 'currency' => 'USD'], 'source_type' => 'CARD',
+    ];
+    Http::preventStrayRequests();
+    Http::fakeSequence('https://connect.squareupsandbox.com/v2/payments/square-payment')
+        ->push(['payment' => $provider + ['status' => 'APPROVED']])
+        ->push(['payment' => $provider + ['status' => $status]]);
+    $receipt = app(RecordPayments::class)->recordPayment($this->project, $invoice->id, '4225', 'square', '2026-10-21', 'square-payment', null, $this->pat);
+    expect($receipt->counts())->toBeFalse();
+    if ($location === 'store') {
+        expect(fn () => app(RecordPayments::class)->approvePayment($this->project, $receipt->id, $this->fran))->toThrow(ValidationException::class);
+    }
+    $this->artisan('backoffice:square-payments')->assertSuccessful();
+    $this->artisan('backoffice:square-payments')->assertSuccessful();
+    expect($receipt->refresh()->statusLabel())->toBe($expected);
+    expect(standingOf($this)->paidCents())->toBe($expected === 'Confirmed' ? 422500 : 0);
+    Http::assertSentCount($location === 'store' ? 2 : 1);
+})->with([
+    ['COMPLETED', 'store', 'Confirmed'],
+    ['FAILED', 'store', 'Failed'],
+    ['COMPLETED', 'wrong-store', 'Payment mismatch · verify and reverse the incorrect entry'],
+]);

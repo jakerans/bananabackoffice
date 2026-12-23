@@ -7,6 +7,7 @@ use App\Models\ProjectPayment;
 use App\Support\Access\CurrentLocation;
 use App\Support\Money;
 use App\Support\Projects\OutstandingBalances;
+use App\Support\Projects\PaymentExceptions;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -85,8 +86,17 @@ return new #[Title('Receivables')] class extends Component {
             ->paginate(OutstandingBalances::PER_PAGE, pageName: 'adjustmentsPage');
     }
 
+    /** @return LengthAwarePaginator<int, ProjectPayment> */
+    #[Computed]
+    public function exceptions(): LengthAwarePaginator
+    {
+        return PaymentExceptions::forLocations($this->shownLocationIds())->with('project')
+            ->paginate(OutstandingBalances::PER_PAGE, pageName: 'exceptionsPage');
+    }
+
     public function updatedLocationId(): void
     {
+        $this->resetPage('exceptionsPage');
         foreach (OutstandingBalances::sections() as $key) {
             $this->resetPage($key.'Page');
         }
@@ -136,7 +146,7 @@ return new #[Title('Receivables')] class extends Component {
             }
         }
         $total = array_sum(array_column($balances, 'total'));
-        $pending = $this->awaitingApproval->total() + $this->adjustmentsWaiting->total();
+        $pending = $this->exceptions->total() + $this->awaitingApproval->total() + $this->adjustmentsWaiting->total();
         $hasScope = $locationId === 'all' ? $this->locations->isNotEmpty() : $this->locations->contains(fn ($location) => (string) $location->id === $locationId);
     @endphp
 
@@ -172,11 +182,27 @@ return new #[Title('Receivables')] class extends Component {
         </div>
     @endif
 
+    @if ($this->exceptions->total() > 0)
+        <div class="flex flex-col gap-3 rounded-xl border border-red-300 bg-card p-5">
+            <flux:heading size="lg" level="2">{{ __('Payment exceptions') }}</flux:heading>
+            <flux:subheading>{{ __('Check the job balance and the original transaction before requesting another payment.') }}</flux:subheading>
+            @foreach ($this->exceptions as $payment)
+                <div class="flex flex-wrap items-center justify-between gap-2" wire:key="exception-{{ $payment->id }}">
+                    <flux:link :href="route('projects.show', ['project' => $payment->project, ...$queue]).'#payment-'.$payment->id" wire:navigate>
+                        {{ __('Job #:number', ['number' => $payment->project_id]) }} · {{ $payment->project->title }} · {{ $payment->amount() }}
+                    </flux:link>
+                    <flux:text>{{ PaymentExceptions::action($payment) }}</flux:text>
+                </div>
+            @endforeach
+            {{ $this->exceptions->links() }}
+        </div>
+    @endif
+
     @if ($this->awaitingApproval->total() > 0)
         <div class="flex flex-col gap-4 rounded-xl border border-amber-300 bg-card p-5" data-test="receivables-awaiting">
             <div>
-                <flux:heading size="lg" level="2">{{ __('Cash and check waiting for approval') }}</flux:heading>
-                <flux:subheading>{{ __('Verify each payment in the bank account, then open the job to review it.') }}</flux:subheading>
+                <flux:heading size="lg" level="2">{{ __('Payments awaiting verification') }}</flux:heading>
+                <flux:subheading>{{ __('Open the job to verify the receipt, processor result or lender disbursement.') }}</flux:subheading>
             </div>
 
             <ul class="flex flex-col divide-y divide-zinc-200">

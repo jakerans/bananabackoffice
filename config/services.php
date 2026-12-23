@@ -37,6 +37,12 @@ return [
         'environment' => env('QUICKBOOKS_ENVIRONMENT', 'sandbox'),
     ],
 
+    'square' => [
+        'token' => env('SQUARE_ACCESS_TOKEN'),
+        'environment' => env('SQUARE_ENVIRONMENT', 'sandbox'),
+        'locations' => json_decode((string) env('SQUARE_LOCATION_MAP', '{}'), true),
+    ],
+
     'ses' => [
         'key' => env('AWS_ACCESS_KEY_ID'),
         'secret' => env('AWS_SECRET_ACCESS_KEY'),

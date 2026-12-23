@@ -8,6 +8,11 @@ The shared menu, Estimates list and staff return paths are built on the
 working branch for [visual review](review/current.md). Editor restyling
 and customer presentation changes remain proposed.
 
+**Payment foundation (2026-12-23).** The [approved decision](decisions.md#payment-foundation-and-ach-returns-2026-12-23)
+extends slices 17 and 38. Built on the payment branch with ACH return
+follow-up, Square verification and Finance exceptions. See the
+[review](review/current.md#payment-foundation). Stripe stays deferred.
+
 **Estimating (2026-12-21).** The [PaintScout v2 decision](decisions.md#paintscout-v2-estimating-direction-2026-12-19)
 covers estimate creation, multi-room templates, selectable extras,
 homeowner preview, Work Order and [estimate delivery](decisions.md#paintscout-estimate-delivery-and-signing-2026-12-21)

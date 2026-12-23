@@ -10,6 +10,7 @@ use App\Models\ProjectInvoice;
 use App\Models\ProjectPayment;
 use App\Models\QuickBooksConnection;
 use App\Models\User;
+use App\Support\Projects\Payments;
 use App\Support\QuickBooks\PaymentMethods;
 use App\Support\QuickBooks\QuickBooksClient;
 use App\Support\QuickBooks\QuickBooksNotFound;
@@ -68,7 +69,7 @@ class ReadPaymentsFromQuickBooks
      *
      * @return array{projects: int, read: int, removed: int, sent: int, failed: list<string>}
      */
-    public function open(): array
+    public function open(bool $includePaid = false): array
     {
         $done = ['projects' => 0, 'read' => 0, 'removed' => 0, 'sent' => 0, 'failed' => []];
 
@@ -76,7 +77,7 @@ class ReadPaymentsFromQuickBooks
             return $done;
         }
 
-        foreach ($this->openProjects() as $project) {
+        foreach ($this->openProjects($includePaid) as $project) {
             try {
                 $counts = $this->forProject($project, null);
             } catch (Throwable $failure) {
@@ -139,14 +140,20 @@ class ReadPaymentsFromQuickBooks
                 }
             }
 
-            $gone = ProjectPayment::query()
-                ->where('project_invoice_id', $invoice->id)
-                ->where('from_quickbooks', true)
-                ->whereNull('reversed_at')
-                ->whereNotIn('quickbooks_payment_id', $linked->all())
-                ->get();
+            ProjectPayment::query()->where('project_invoice_id', $invoice->id)->whereNotNull('posting_missing_at')
+                ->whereIn('quickbooks_payment_id', $linked->all())->update(['posting_missing_at' => null]);
 
-            foreach ($gone as $payment) {
+            $missing = ProjectPayment::query()
+                ->where('project_invoice_id', $invoice->id)
+                ->whereIn('quickbooks_payment_id', $known->all())
+                ->whereNull('posting_missing_at')
+                ->whereNull('reversed_at')
+                ->whereNotIn('quickbooks_payment_id', $linked->all());
+
+            (clone $missing)->where(fn ($query) => $query->where('method', 'ach')->orWhere('from_quickbooks', false))
+                ->update(['posting_missing_at' => now()]);
+
+            foreach ($missing->where('from_quickbooks', true)->where('method', '!=', 'ach')->get() as $payment) {
                 $this->reverse($project, $payment, $actor);
                 $done['removed']++;
             }
@@ -186,7 +193,7 @@ class ReadPaymentsFromQuickBooks
             return false;
         }
 
-        if (! is_array($kept)) {
+        if (! is_array($kept) || (string) ($kept['Id'] ?? '') !== $paymentId) {
             return false;
         }
 
@@ -211,7 +218,7 @@ class ReadPaymentsFromQuickBooks
             ->whereNull('quickbooks_payment_id')
             ->find($own);
 
-        if ($sent !== null) {
+        if ($sent !== null && $sent->amount_cents === $cents && ($sent->counts() || $sent->outcome === ProjectPayment::RETURNED)) {
             $sent->forceFill(['quickbooks_payment_id' => $paymentId])->save();
 
             return false;
@@ -222,7 +229,30 @@ class ReadPaymentsFromQuickBooks
         $received = isset($kept['TxnDate']) ? CarbonImmutable::parse((string) $kept['TxnDate']) : CarbonImmutable::today();
         $reference = trim((string) ($kept['PaymentRefNum'] ?? ''));
 
-        DB::transaction(function () use ($project, $invoice, $paymentId, $cents, $method, $received, $reference, $actor): void {
+        $processorId = $kept['CreditCardPayment']['CreditChargeResponse']['CCTransId'] ?? null;
+        $confirmed = $own === null && in_array($method, ['ach', 'card'], true) && filled($processorId);
+
+        return DB::transaction(function () use ($project, $invoice, $paymentId, $cents, $method, $received, $reference, $actor, $confirmed, $processorId): bool {
+            $project = Project::query()->with('location')->lockForUpdate()->findOrFail($project->id);
+            $invoice = $project->invoices()->whereNull('voided_at')->find($invoice->id);
+            if (! $invoice || $invoice->payments()->where('quickbooks_payment_id', $paymentId)->exists()) {
+                return false;
+            }
+
+            $references = array_filter([$reference, is_string($processorId) ? $processorId : '']);
+            $possible = $invoice->payments()->where('from_quickbooks', false)->whereNull('quickbooks_payment_id')
+                ->where('amount_cents', $cents)->where('method', $method)->whereIn('reference', $references)->get();
+            $matched = $possible->count() === 1 ? $possible->first() : null;
+            if ($matched && $matched->counts() && in_array($method, ['card', 'ach', 'financing'], true)) {
+                $matched->forceFill(['quickbooks_payment_id' => $paymentId, 'from_quickbooks' => true])->save();
+                $this->recordAuditEvent->handle(AuditAction::ProjectPaymentReviewed, $project, actor: $actor,
+                    after: ['payment_id' => $matched->id, 'outcome' => 'Linked existing QuickBooks payment'], location: $project->location);
+
+                return false;
+            }
+
+            $review = ! $confirmed || $possible->isNotEmpty() || $cents + Payments::for($project)->paidOnCents($invoice, true) > $invoice->amount_cents;
+
             $payment = new ProjectPayment;
             $payment->forceFill([
                 'project_id' => $project->id,
@@ -231,7 +261,9 @@ class ReadPaymentsFromQuickBooks
                 'method' => $method,
                 'received_on' => $received,
                 'reference' => mb_substr($reference === '' ? __('QuickBooks payment :id', ['id' => $paymentId]) : $reference, 0, ProjectPayment::REFERENCE_LENGTH),
-                'needs_approval' => false,
+                'needs_approval' => $review,
+                'outcome' => $review ? ProjectPayment::REVIEW : null,
+                'provider' => 'quickbooks',
                 'quickbooks_payment_id' => $paymentId,
                 'from_quickbooks' => true,
                 'recorded_by_name' => self::BY,
@@ -246,14 +278,14 @@ class ReadPaymentsFromQuickBooks
                     'amount_cents' => $cents,
                     'method' => $payment->methodLabel(),
                     'received_on' => $received->toDateString(),
-                    'awaiting_approval' => false,
+                    'awaiting_approval' => $review,
                     'read_from' => self::BY,
                 ],
                 location: $project->location,
             );
-        });
 
-        return true;
+            return true;
+        });
     }
 
     /**
@@ -265,6 +297,11 @@ class ReadPaymentsFromQuickBooks
         $reason = __('Removed in QuickBooks.');
 
         DB::transaction(function () use ($project, $payment, $actor, $reason): void {
+            $payment = ProjectPayment::query()->lockForUpdate()->findOrFail($payment->id);
+            if ($payment->isReversed()) {
+                return;
+            }
+
             $payment->forceFill(['reversed_at' => now(), 'reversed_by_name' => self::BY, 'reversed_reason' => $reason])->save();
 
             $this->recordAuditEvent->handle(
@@ -308,13 +345,14 @@ class ReadPaymentsFromQuickBooks
             ->where('from_quickbooks', false)
             ->whereNotNull('quickbooks_payment_id')
             ->whereNotNull('reversed_at')
+            ->whereNull('outcome')
             ->get();
     }
 
     /**
      * @return Collection<int, Project>
      */
-    private function openProjects(): Collection
+    private function openProjects(bool $includePaid): Collection
     {
         // Match paidOnCents per invoice. A credit or money on another
         // invoice can settle the job without settling this invoice.
@@ -326,10 +364,15 @@ class ReadPaymentsFromQuickBooks
         $owed = ProjectInvoice::query()
             ->whereNull('voided_at')
             ->whereNotNull('quickbooks_invoice_id')
-            ->where('amount_cents', '>', $paid)
+            ->unless($includePaid, fn ($query) => $query->where('amount_cents', '>', $paid))
             ->pluck('project_id');
 
-        $ids = $owed->merge($this->unsent()->pluck('project_id'))->merge($this->unremoved()->pluck('project_id'))->unique();
+        $watch = ProjectPayment::query()->whereNotNull('quickbooks_payment_id')->whereNull('reversed_at')
+            ->where(fn ($query) => $query->whereNotNull('posting_missing_at')
+                ->orWhere(fn ($ach) => $ach->where('method', 'ach')->whereNotNull('provider')->whereNull('settled_at')))
+            ->pluck('project_id');
+
+        $ids = $owed->merge($watch)->merge($this->unsent()->pluck('project_id'))->merge($this->unremoved()->pluck('project_id'))->unique();
 
         return Project::query()->with('location')->whereIn('id', $ids->all())->orderBy('id')->get();
     }

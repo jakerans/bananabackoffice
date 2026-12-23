@@ -9,7 +9,7 @@ use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
-#[Signature('backoffice:quickbooks-payments')]
+#[Signature('backoffice:quickbooks-payments {--include-paid}')]
 #[Description('Read the payments customers made in QuickBooks onto their jobs, and send QuickBooks what Backoffice recorded')]
 class QuickBooksPayments extends Command
 {
@@ -24,7 +24,7 @@ class QuickBooksPayments extends Command
             return self::SUCCESS;
         }
 
-        $done = $readPaymentsFromQuickBooks->open();
+        $done = $readPaymentsFromQuickBooks->open((bool) $this->option('include-paid'));
 
         $this->components->info(sprintf('QuickBooks payments: %d jobs checked, %d read, %d removed, %d sent.', $done['projects'], $done['read'], $done['removed'], $done['sent']));
 

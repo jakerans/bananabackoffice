@@ -32,6 +32,8 @@ Schedule::command('backoffice:attention')->everyFifteenMinutes()->withoutOverlap
 
 // Payments customers made in QuickBooks, read back onto their jobs, and what
 // Backoffice recorded that QuickBooks has not been sent (slice 38, step 38d).
+Schedule::command('backoffice:square-payments')->everyFiveMinutes()->withoutOverlapping();
+Schedule::command('backoffice:quickbooks-payments --include-paid')->dailyAt('03:07')->withoutOverlapping();
 Schedule::command('backoffice:quickbooks-payments')->everyFifteenMinutes()->withoutOverlapping(10);
 
 // Each Location's profit and loss from its QuickBooks company, this month and last

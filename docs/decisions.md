@@ -5579,6 +5579,25 @@ The original inquiry stays linked even if the recipient changes.
 Review the before and after screens with Jacob before changing the
 editor's visual design or starting another phase.
 
+## Payment foundation and ACH returns (2026-12-23)
+
+Jacob approved the payment foundation with one change to the recommendation.
+**An accepted ACH can release a job immediately.** Do not wait for bank
+settlement. The full required deposit and handoff rules still apply. If
+the bank returns a payment, restore only that amount, alert Finance and
+keep the job moving. Preserve the receipt, the accounting link, the
+assigned manager and the original release (decision 237). A missing
+posting by itself is insufficient evidence of an ACH return.
+
+Backoffice owns the operational balance and the history of successful,
+pending and failed payments. QuickBooks owns the books under decision 133.
+This narrows decision 236. Verify processor evidence on imported payments.
+Finance reviews unexplained entries and manual electronic receipts.
+Count captured cards and actual lender funding. Keep the receipt and
+approval rules for cash and check. Link payments already posted to the
+invoice, retry missing posts safely and surface discrepancies to Finance.
+Keep Square in this step. Stripe stays deferred.
+
 ## Future decisions already constrained by the brief
 
 - New estimates have one base scope and any number of selectable extras.
