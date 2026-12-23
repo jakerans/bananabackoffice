@@ -7,13 +7,13 @@
         "dev": "vp dev"
     },
     "dependencies": {
-        "@laravel/passkeys": "^0.2.0",
-        "@tailwindcss/vite": "^4.1.11",
-        "concurrently": "^10.0.3",
-        "laravel-vite-plugin": "^3.1",
+        "@laravel/passkeys": "^0.4.1",
+        "@tailwindcss/vite": "^4.3.5",
+        "concurrently": "^10.1.0",
+        "laravel-vite-plugin": "^3.2",
         "tailwindcss": "^4.0.7",
         "vite": "npm:@voidzero-dev/vite-plus-core@1.5.1",
-        "vite-plus": "1.5.1"
+        "vite-plus": "1.11.0"
     },
     "optionalDependencies": {
         "@laravel/multiplex": "^0.4.1",
