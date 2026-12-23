@@ -5555,6 +5555,14 @@ doors selected. A manual decision does not create signature evidence.
   issued copies, saved work packages, customer agreements, pricing and
   scope. This exception does not apply to lost estimates or line edits.
 
+### Estimating dependency fixes and staging release (2026-12-23)
+
+Jacob approved fixing the dependency advisories on the estimating branch,
+rerunning CI and merging into main for the automatic Forge staging release
+once the audits and both database jobs pass. Keep production separate.
+Fortify requires the matching PHP Passkeys update. Keep the existing
+authentication features, dependency constraints and audit thresholds.
+
 ## Future decisions already constrained by the brief
 
 - New estimates have one base scope and any number of selectable extras.

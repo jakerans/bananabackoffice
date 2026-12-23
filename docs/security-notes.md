@@ -596,3 +596,17 @@ Record any exception with evidence, an owner and an expiry. A
 completed successfully on `07e99e5`. Both lockfile scans reported zero
 findings. Verify required check settings, delivery of a test finding to
 the designated reviewer and the deployed audit before closing Q03.
+
+## Estimating branch dependency review (2026-12-23)
+
+The [branch audit](https://github.com/jakerans/bananabackoffice/actions/runs/51213789684)
+reported four Composer advisories and one npm advisory. The lockfiles now
+select Fortify 1.45.0, its required PHP Passkeys dependency 0.3.1,
+CommonMark 2.11.1, JMESPath 2.9.4 and es-toolkit 1.54.0. Existing manifest
+constraints and audit thresholds are unchanged. No advisory was ignored.
+
+Local Composer audits with and without development packages and the npm
+lockfile audit reported zero findings. Composer validation, PHP runtime
+requirements, a clean npm install and the frontend build passed. Verify
+both database jobs and both audits on the pushed revision before merging.
+Production deployment requires separate approval.
