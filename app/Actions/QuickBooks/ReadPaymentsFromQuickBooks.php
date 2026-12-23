@@ -143,20 +143,17 @@ class ReadPaymentsFromQuickBooks
             ProjectPayment::query()->where('project_invoice_id', $invoice->id)->whereNotNull('posting_missing_at')
                 ->whereIn('quickbooks_payment_id', $linked->all())->update(['posting_missing_at' => null]);
 
-            $gone = ProjectPayment::query()
+            $missing = ProjectPayment::query()
                 ->where('project_invoice_id', $invoice->id)
-                ->whereNotNull('quickbooks_payment_id')
+                ->whereIn('quickbooks_payment_id', $known->all())
                 ->whereNull('posting_missing_at')
                 ->whereNull('reversed_at')
-                ->whereNotIn('quickbooks_payment_id', $linked->all())
-                ->get();
+                ->whereNotIn('quickbooks_payment_id', $linked->all());
 
-            foreach ($gone as $payment) {
-                if ($payment->method === 'ach' || ! $payment->from_quickbooks) {
-                    $payment->forceFill(['posting_missing_at' => now()])->save();
+            (clone $missing)->where(fn ($query) => $query->where('method', 'ach')->orWhere('from_quickbooks', false))
+                ->update(['posting_missing_at' => now()]);
 
-                    continue;
-                }
+            foreach ($missing->where('from_quickbooks', true)->where('method', '!=', 'ach')->get() as $payment) {
                 $this->reverse($project, $payment, $actor);
                 $done['removed']++;
             }
