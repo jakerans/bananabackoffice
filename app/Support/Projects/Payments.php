@@ -214,7 +214,11 @@ final class Payments
         $remaining = $invoice === null ? $this->requiredDepositCents() : max(0, $invoice->amount_cents - $this->paidOnCents($invoice));
 
         if ($invoice !== null && $remaining > 0 && $this->paidOnCents($invoice, withAwaiting: true) >= $invoice->amount_cents) {
-            return __('Waiting for :amount deposit approval · Finance', ['amount' => Money::format($remaining)]);
+            $pending = $this->depositPaymentsAwaitingApproval();
+
+            return $pending->every(fn (ProjectPayment $payment): bool => $payment->isReadyForApproval() && ! $this->exceedsInvoiceBalance($payment))
+                ? __('Waiting for :amount deposit approval · Finance', ['amount' => Money::format($remaining)])
+                : __('Waiting for :amount deposit verification · Finance', ['amount' => Money::format($remaining)]);
         }
 
         return __('Waiting for :amount deposit balance · Finance', ['amount' => Money::format($remaining)]);
@@ -324,6 +328,27 @@ final class Payments
         $depositId = $this->deposit()?->id;
 
         return $this->payments->filter(fn (ProjectPayment $payment): bool => $payment->project_invoice_id === $depositId && $payment->isAwaitingApproval());
+    }
+
+    public function exceedsInvoiceBalance(ProjectPayment $payment): bool
+    {
+        $invoice = $this->invoices->firstWhere('id', $payment->project_invoice_id);
+
+        return $invoice === null || $this->paidOnCents($invoice) + $payment->amount_cents > $invoice->amount_cents;
+    }
+
+    public function depositHoldDetail(): string
+    {
+        $pending = $this->depositPaymentsAwaitingApproval();
+
+        return match (true) {
+            $pending->contains(fn (ProjectPayment $payment): bool => $payment->hasMismatch()) => __('Finance needs to resolve a payment discrepancy before this deposit can clear.'),
+            $pending->contains(fn (ProjectPayment $payment): bool => $this->exceedsInvoiceBalance($payment)) => __('Finance needs to check a payment against the invoice balance before this deposit can clear.'),
+            $pending->contains('outcome', ProjectPayment::PENDING) => __('A payment is processing. Wait for confirmation before collecting again.'),
+            $pending->isEmpty() => __('Waiting for the required deposit to be collected or waived.'),
+            $pending->every(fn (ProjectPayment $payment): bool => in_array($payment->method, ProjectPayment::NEEDS_APPROVAL, true)) => __('Payment recorded. Finance must verify it against the bank before it counts toward the deposit.'),
+            default => __('Finance must verify the payment evidence before it counts toward the deposit.'),
+        };
     }
 
     public function final(): ?ProjectInvoice

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\Role;
 use App\Support\Attachments\Attachable;
 use App\Support\Money;
 use Carbon\CarbonImmutable;
@@ -195,6 +196,30 @@ class ProjectPayment extends Model implements Attachable
     public function isAwaitingApproval(): bool
     {
         return ! $this->isReversed() && $this->needs_approval && $this->approved_at === null;
+    }
+
+    /** @param  Builder<self>  $query */
+    #[Scope]
+    protected function readyForApproval(Builder $query): void
+    {
+        $query->where('needs_approval', true)->whereNull('approved_at')->whereNull('reversed_at')
+            ->whereNull('posting_missing_at')
+            ->where(fn (Builder $payment) => $payment->whereNull('outcome')->orWhereNotIn('outcome', [self::PENDING, self::CONFLICT]));
+    }
+
+    public function hasMismatch(): bool
+    {
+        return $this->outcome === self::CONFLICT || $this->posting_missing_at !== null;
+    }
+
+    public function requiresOtherApprover(User $viewer): bool
+    {
+        return $this->recorded_by === $viewer->id && ! $viewer->holdsRole(Role::Owner);
+    }
+
+    public function isReadyForApproval(): bool
+    {
+        return $this->isAwaitingApproval() && ! $this->hasMismatch() && $this->outcome !== self::PENDING;
     }
 
     public function isReversed(): bool

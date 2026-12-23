@@ -2,12 +2,15 @@
 
 ## Where we are
 
-**Customer estimates (2026-12-23).** Jacob approved the
-[Phase 2 workspace](decisions.md#banana-estimating-workspace-phase-2-2026-12-23).
-[Phase 3](decisions.md#banana-customer-estimates-phase-3-2026-12-23)
-extends Banana styling to presentation, signing, email, print and the
-downloaded estimate. The PaintScout steps stay in place. Stop for
-[visual review](review/current.md).
+**Banana estimating (2026-12-23).** Jacob approved all three phases
+for [staging](decisions.md#banana-estimating-staging-release-2026-12-23).
+Use the [walkthrough](review/current.md#banana-estimating-on-staging)
+to check navigation, staff editing and the customer experience.
+
+**Customer journey (2026-12-23).** The [staff workflow review](review/current.md#customer-journey)
+covers intake, estimating, acceptance, Finance and Production pickup under
+the [existing job and payment rules](decisions.md#customer-journey-across-staff-roles-2026-12-23).
+The first-time staff trial remains open.
 
 **Payment foundation (2026-12-23).** The [approved decision](decisions.md#payment-foundation-and-ach-returns-2026-12-23)
 extends slices 17 and 38. Built on the payment branch with ACH return

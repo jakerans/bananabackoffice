@@ -156,7 +156,8 @@ test('a local production manager can read a held handoff while Finance owns the 
     $this->get($url)->assertOk()->assertSee('Waiting for $4,000 deposit approval · Finance')->assertDontSee('Take this job');
     $finance = User::factory()->withRoleAt(Role::Finance, $this->lakeview)->create();
     $record->approvePayment($job, $check->id, $finance);
-    $this->get($url)->assertOk()->assertSee('Take this job')->assertDontSee('deposit balance');
+    $this->get($url)->assertOk()->assertSeeInOrder(['Taking this job makes you its Production Manager.', 'make the welcome call.', 'Sales handoff notes', 'Take this job'])
+        ->assertSeeHtml('href="#claim-project"')->assertSeeHtml('id="claim-project"')->assertDontSee('deposit balance');
     Livewire::actingAs($this->pat)->test('pages::projects.handoff-review', ['project' => $job->fresh()])->call('take')
         ->assertRedirect(route('customers.journey', ['account' => $job->account_id, 'project' => $job->id, 'stage' => 'production', 'queue' => 'home']).'#project-step-welcome');
     $this->get($url)->assertForbidden();

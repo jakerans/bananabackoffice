@@ -15,7 +15,7 @@
 
     <section class="accept-selection min-w-0 px-4 pt-4 pb-5 sm:px-6 lg:row-span-2 lg:pb-6">
         <h2 class="pe-6 text-lg font-medium">{{ __('Want to add anything else?') }}</h2>
-        <p class="mt-1 text-zinc-600">{{ __('Select from any of the options below.') }}</p>
+        <p class="mt-1 text-zinc-600">{{ $this->details['property'] ?: __('Select from any of the options below.') }}</p>
         <ul class="mt-4 grid gap-3 max-lg:mt-5">
             @foreach ([...$this->rows['optional'], ...$this->rows['added']] as $original)
                 @php
@@ -51,6 +51,9 @@
 
     <section class="accept-breakdown min-w-0 border-(--quote-border) px-4 pt-4 sm:max-lg:border-t sm:max-lg:pb-5 lg:border-s">
         <h2 class="mb-4 text-xl font-semibold sm:ms-2">{{ __('Breakdown') }}</h2>
+        @if ($this->details['property'])
+            <p class="mb-4 text-sm text-zinc-600 sm:hidden">{{ $this->details['property'] }}</p>
+        @endif
         <div class="grid gap-3.5 tabular-nums sm:mx-4">
             <p class="flex justify-between gap-3">{{ __('Subtotal') }} <span>{{ Money::format($price->subtotalCents - $added, showCents: true) }}</span></p>
             @if ($choices['added'] !== [])

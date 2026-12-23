@@ -45,6 +45,7 @@ use App\Models\Service;
 use App\Models\User;
 use App\Support\Addresses\StructuredAddress;
 use App\Support\Contact\PhoneNumber;
+use App\Support\Customers\LeadJourneyStep;
 use App\Support\Queue\CallingHours;
 use App\Support\Queue\QueueTransaction;
 use App\Support\Leads\LeadAssignmentChoices;
@@ -185,12 +186,26 @@ return new #[Title('Lead')] class extends AddressCapturePage {
         $this->startAddressCapture();
     }
 
+    /**
+     * @return array{stage: string, action: string, owner: string, detail: string, url: ?string}|null
+     */
+    #[Computed]
+    public function nextStep(): ?array
+    {
+        return $this->lead->isActive() ? LeadJourneyStep::for($this->lead, Auth::user()) : null;
+    }
+
     /** @return Collection<int, Project> */
     #[Computed]
     public function soldJobs(): Collection
     {
         return $this->lead->projects()->visibleOnJourneyTo(Auth::user())
             ->where('account_id', $this->lead->account_id)->standing()->with('proposal.agreement')->get();
+    }
+
+    public function hydrate(): void
+    {
+        $this->authorize('view', $this->lead);
     }
 
     public function dehydrate(): void
@@ -223,6 +238,7 @@ return new #[Title('Lead')] class extends AddressCapturePage {
      * again.
      */
     #[On('lead-appointment-changed')]
+    #[On('lead-changed')]
     public function appointmentChanged(): void
     {
         $this->lead->refresh();
@@ -1357,35 +1373,75 @@ return new #[Title('Lead')] class extends AddressCapturePage {
                 {{ __('Received') }} <x-local-time :at="$lead->received_at" />
                 &middot;
                 {{ $lead->location?->name ?? __('Not yet routed to a location') }}
+                @if ($lead->status === LeadStatus::Qualified && $lead->first_qualified_at)
+                    <span data-test="lead-qualified">&middot; {{ __('First qualified') }} <x-local-time :at="$lead->first_qualified_at" /></span>
+                @endif
             </flux:subheading>
+            @if ($lead->inquiry_phone_normalized)
+                <a href="tel:{{ $lead->inquiry_phone_normalized }}" class="mt-1 inline-flex min-h-9 items-center gap-1.5 text-sm font-semibold text-wall-teal underline underline-offset-2">
+                    <flux:icon.phone variant="micro" /> {{ $lead->displayPhone() }}
+                </a>
+            @endif
         </div>
 
-        <div id="booking-qualification" class="flex scroll-mt-24 flex-wrap gap-2">
-            @if ($lead->status === LeadStatus::Qualified)
-                @can('bookAppointment', $lead)
-                    <flux:button href="#lead-appointment" variant="primary">{{ __('Book appointment') }}</flux:button>
-                @endcan
-            @endif
+        @if ($next = $this->nextStep)
+            <section id="booking-qualification" aria-label="{{ __('Next step') }}" data-test="lead-next-step" class="flex w-full scroll-mt-24 flex-col items-start gap-3 rounded-lg border-s-4 border-wall-teal bg-zinc-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div class="min-w-0 space-y-1 wrap-anywhere">
+                    <p class="text-sm font-semibold text-wall-teal">{{ __('Next step') }}</p>
+                    <p class="text-sm font-semibold text-ink">{{ __('Owner') }} · {{ $next['owner'] }}</p>
+                    @if (! $next['url'] && $lead->status !== LeadStatus::New)
+                        <flux:heading level="2">{{ $next['action'] }}</flux:heading>
+                    @endif
+                    <flux:text size="sm">{{ $next['detail'] }}</flux:text>
+                </div>
+                @if ($next['url'])
+                    @if ($lead->isUnrouted())
+                        <flux:button variant="primary" wire:click="openRouting">{{ __('Choose location') }}</flux:button>
+                    @elseif ($lead->status === LeadStatus::New)
+                        <flux:button variant="primary" wire:click="startWorking" data-test="start-working">{{ $lead->isAssigned() ? __('Start working') : __('Start working (assigns it to you)') }}</flux:button>
+                    @elseif ($lead->status === LeadStatus::Working)
+                        @php($gaps = $lead->qualificationGaps())
+                        @if (in_array('assignee', $gaps, true) && Auth::user()->can('assign', $lead))
+                            <flux:button variant="primary" wire:click="openAssign">{{ __('Assign the inquiry') }}</flux:button>
+                        @elseif (array_intersect(['customer', 'contact', 'property'], $gaps) && Auth::user()->can('resolveCustomer', $lead))
+                            <flux:button variant="primary" :href="route('leads.customer', ['lead' => $lead, 'from' => $fromAppointment ? 'appointment' : null])" wire:navigate>{{ __('Link customer and property') }}</flux:button>
+                        @elseif (array_intersect(['service', 'project_size'], $gaps) && Auth::user()->can('update', $lead))
+                            <flux:button variant="primary" wire:click="edit">{{ __('Add work details') }}</flux:button>
+                        @else
+                            <flux:button variant="primary" wire:click="openQualify" data-test="qualify-lead">{{ $gaps === [] ? __('Qualify') : __('Review requirements') }}</flux:button>
+                        @endif
+                    @elseif ($lead->status === LeadStatus::Nurture)
+                        <flux:button variant="primary" wire:click="openReturnToWorking" data-test="resume-working">{{ __('Resume working') }}</flux:button>
+                    @elseif ($lead->status === LeadStatus::Qualified && ! $lead->wasReleasedFromSales() && ! $lead->isInRehash())
+                        <flux:button href="#lead-appointment" variant="primary">{{ $lead->bookingGaps() === [] ? __('Book appointment') : __('Review booking details') }}</flux:button>
+                    @else
+                        <flux:button variant="primary" :href="$next['url']" wire:navigate>{{ $next['action'] }}</flux:button>
+                    @endif
+                @endif
+            </section>
+        @endif
+
+        <div class="flex flex-wrap gap-2">
             @can('update', $lead)
                 <flux:button wire:click="openContactAttempt" data-test="lead-record-attempt">{{ __('Record attempt') }}</flux:button>
                 <flux:button wire:click="edit" icon="pencil-square" data-test="edit-lead">{{ __('Correct details') }}</flux:button>
             @endcan
 
-            @if ($lead->status === LeadStatus::New)
+            @if ($lead->isUnrouted() && $lead->status === LeadStatus::New)
                 @can('startWorking', $lead)
-                    <flux:button variant="primary" wire:click="startWorking" data-test="start-working">
-                        {{ $lead->isAssigned() ? __('Start working') : __('Start working (assigns it to you)') }}
-                    </flux:button>
+                    <flux:button wire:click="startWorking" data-test="start-working">{{ $lead->isAssigned() ? __('Start working') : __('Start working (assigns it to you)') }}</flux:button>
                 @endcan
             @endif
 
             @can('changeStatus', $lead)
-                @if ($lead->status === LeadStatus::Working)
-                    <flux:button variant="primary" wire:click="openQualify" data-test="qualify-lead">{{ __('Qualify') }}</flux:button>
+                @if ($lead->status === LeadStatus::Working && $this->qualificationGaps !== [])
+                    <flux:button wire:click="openQualify">{{ __('Qualification checklist') }}</flux:button>
                 @endif
 
                 @if ($lead->status === LeadStatus::Nurture)
-                    <flux:button variant="primary" wire:click="openReturnToWorking" data-test="resume-working">{{ __('Resume working') }}</flux:button>
+                    @if ($lead->isUnrouted())
+                        <flux:button wire:click="openReturnToWorking" data-test="resume-working">{{ __('Resume working') }}</flux:button>
+                    @endif
                     <flux:button wire:click="openNurture" data-test="reschedule-follow-up">{{ __('Reschedule follow-up') }}</flux:button>
                 @endif
 
@@ -1434,15 +1490,7 @@ return new #[Title('Lead')] class extends AddressCapturePage {
         @endforeach
     @endif
 
-    @if ($lead->status === LeadStatus::Qualified)
-        <div class="rounded-lg border border-green-300 bg-green-50 p-4 text-sm text-ink" data-test="lead-qualified">
-            <span class="font-semibold">{{ __('Qualified') }}</span>
-            <span>{{ __('Booking an appointment, issuing the lead and recording a sale are separate steps.') }}</span>
-            @if ($lead->first_qualified_at)
-                &middot; {{ __('first qualified') }} <x-local-time :at="$lead->first_qualified_at" />
-            @endif
-        </div>
-    @elseif ($lead->status === LeadStatus::Nurture)
+    @if ($lead->status === LeadStatus::Nurture)
         <div class="rounded-lg border p-4 text-sm text-ink {{ $lead->followUpIsDue() ? 'border-amber-300 bg-amber-50' : 'border-zinc-200 bg-card' }}" data-test="lead-follow-up">
             <div class="flex flex-wrap items-center gap-2">
                 <span class="font-semibold">{{ __('Follow up on :date', ['date' => $lead->follow_up_on?->format('M j, Y')]) }}</span>

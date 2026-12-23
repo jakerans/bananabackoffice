@@ -40,6 +40,12 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
     public bool $accepted = false;
 
     #[Locked]
+    public string $acceptedDeposit = '';
+
+    #[Locked]
+    public bool $depositRequired = false;
+
+    #[Locked]
     public bool $confirmingDecline = false;
 
     #[Locked]
@@ -267,6 +273,8 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
             throw ValidationException::withMessages($errors ?: ['signature' => __('We could not confirm this estimate. Please contact your estimator.')]);
         }
         $this->accepted = true;
+        $this->acceptedDeposit = AgreementDetails::depositLine($agreement->details);
+        $this->depositRequired = $agreement->deposit_cents > 0;
         $this->reviewedTotalCents = $agreement->total_cents;
         $this->reset('reviewSelection', 'signing', 'signerName', 'agreed');
         $this->js('window.scrollTo(0, 0)');
@@ -304,6 +312,15 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
                     <p class="mt-2 text-zinc-600">{{ $accepted
                         ? __('Thank you for choosing Banana Painting. Your signed agreement has been recorded.')
                         : __('We recorded your decision and closed this link. If you change your mind, please reply to your estimator.') }}</p>
+                    @if ($accepted)
+                        <p class="mt-4 font-medium" data-test="accepted-deposit">{{ $acceptedDeposit }}</p>
+                        <p class="mt-1 text-zinc-600">{{ __('Signing did not charge you.') }}</p>
+                        @if ($depositRequired)
+                            <p class="mt-4 text-zinc-700">{{ __('Use the payment instructions on your separate deposit invoice. If you haven’t received it, reply to the estimate email to request it.') }}</p>
+                        @else
+                            <p class="mt-4 text-zinc-700">{{ __('For scheduling questions, reply to the estimate email.') }}</p>
+                        @endif
+                    @endif
                 </section>
             </main>
         </div>

@@ -5623,6 +5623,30 @@ approval rules for cash and check. Link payments already posted to the
 invoice, retry missing posts safely and surface discrepancies to Finance.
 Keep Square in this step. Stripe stays deferred.
 
+### Customer journey across staff roles (2026-12-23)
+
+Jacob asked for one understandable path from intake through estimating,
+acceptance, payments and Production handoff. Show the current task, who
+owns it and what needs to happen next. Keep the selected customer, visit,
+estimate and signed job together when someone returns from a work list.
+When a different team owns the action, explain the wait and show only
+actions the viewer can perform.
+
+Keep existing location, access and audit rules. Signing records the
+customer's choices and deposit terms. It does not collect payment.
+Finance reviews exceptions and independent approvals under the existing
+rules. Production can review the scope during a hold and take the job
+once the required handoff and deposit conditions are both satisfied.
+
+## Banana estimating staging release (2026-12-23)
+
+Jacob approved the [navigation](#banana-estimating-navigation-phase-1-2026-12-23),
+[workspace](#banana-estimating-workspace-phase-2-2026-12-23) and
+[customer documents](#banana-customer-estimates-phase-3-2026-12-23).
+Fix the intermittent recipient picker browser check, verify the combined
+changes with the current staff journey, merge to main and release to
+Forge staging for a walkthrough. Production remains separate.
+
 ## Future decisions already constrained by the brief
 
 - New estimates have one base scope and any number of selectable extras.

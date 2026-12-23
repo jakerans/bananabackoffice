@@ -233,13 +233,13 @@ test('an emailed link lets a guest try options and sign the reviewed amount once
     $review = sendLivewireAction($snapshot, 'reviewAgreement')->assertOk();
     $selected = sendLivewireAction(json_decode($review->json('components.0.snapshot'), true), 'chooseReviewExtra', [$this->doors->scopeKey(), true])->assertOk();
     $confirm = sendLivewireAction(json_decode($selected->json('components.0.snapshot'), true), 'continueToSignature')->assertOk();
-    expect($confirm->json('components.0.effects.html'))->toContain('signature-pad', 'data-test="signature-price">$1,299.00')
+    expect($confirm->json('components.0.effects.html'))->toContain('signature-pad', 'Signing will not charge you.', 'data-test="signature-price">$1,299.00')
         ->and($this->doors->fresh()->scope_status)->toBe('optional');
     $signing = json_decode($confirm->json('components.0.snapshot'), true);
     sendLivewireAction($signing, 'chooseReviewExtra', [$this->doors->scopeKey(), false])->assertForbidden();
     $signature = [array_map(fn (int $x) => [$x / 20, 0.4], range(1, 14))];
     $accepted = sendLivewireAction($signing, 'sign', [$signature], ['signerName' => 'Test Homeowner', 'agreed' => true])->assertOk();
-    expect($accepted->json('components.0.effects.html'))->toContain('Estimate accepted', 'accepted-total', '$1,299.00')
+    expect($accepted->json('components.0.effects.html'))->toContain('Estimate accepted', 'accepted-total', '$1,299.00', 'Deposit due on acceptance: $649.50', 'Signing did not charge you.', 'separate deposit invoice')
         ->not->toContain('Living room', 'signature-pad')
         ->and(Agreement::sole()->total_cents)->toBe(129900)
         ->and(Agreement::sole()->details['signature_method'])->toBe('drawn')
@@ -249,7 +249,10 @@ test('an emailed link lets a guest try options and sign the reviewed amount once
     $this->assertGuest();
     $this->flushHeaders();
     ($this->page)()->assertSee('Estimate was Accepted')->assertSee('Estimate was Viewed')
-        ->assertSee(route('leads.agreement', [$lead, Agreement::sole()]));
+        ->assertSee(route('leads.agreement', [$lead, Agreement::sole()]))
+        ->assertSeeHtml('data-test="estimate-handoff"')
+        ->assertSee(route('projects.handoff', Agreement::sole()->proposal->project))
+        ->assertDontSeeHtml('data-test="sent-visit-notice"');
 });
 
 test('an emailed estimate records a typed signature only after review and explicit consent', function () {
@@ -257,7 +260,7 @@ test('an emailed estimate records a typed signature only after review and explic
     $this->travelTo($lead->standingAppointment()->starts_at->addHour());
     $visit = runAppointment($lead, $this->rep);
     $this->params['estimate']->forceFill([
-        'appointment_id' => $visit->id, 'recipient_name' => 'Taylor Recipient', 'recipient_email' => 'taylor@example.org',
+        'appointment_id' => $visit->id, 'deposit_flat_cents' => 0, 'recipient_name' => 'Taylor Recipient', 'recipient_email' => 'taylor@example.org',
     ])->save();
     $delivery = ($this->send)();
     $snapshot = Utils::extractAttributeDataFromHtml($this->get($delivery->customerUrl())->assertOk()->assertSee('Taylor Recipient')->getContent(), 'wire:snapshot');
@@ -279,7 +282,8 @@ test('an emailed estimate records a typed signature only after review and explic
 
     $accepted = sendLivewireAction($signing, 'signTyped', [], $name + ['agreed' => true])->assertOk();
     $agreement = Agreement::sole();
-    expect($accepted->json('components.0.effects.html'))->toContain('Estimate accepted', 'accepted-total', '$1,009.00')
+    expect($accepted->json('components.0.effects.html'))->toContain('Estimate accepted', 'accepted-total', '$1,009.00', 'No deposit is due', 'For scheduling questions')
+        ->not->toContain('separate deposit invoice')
         ->and($agreement->hasTypedSignature())->toBeTrue()
         ->and($agreement->details['customer'])->toBe('Taylor Recipient')
         ->and($agreement->latestEmail->to_address)->toBe('taylor@example.org')
@@ -313,6 +317,23 @@ test('a guest can download a customer PDF with trial options without changing th
         ->not->toContain('Internal only', 'Crew only', 'Not included in your total.')
         ->and($this->doors->fresh()->scope_status)->toBe('optional');
     $this->assertGuest();
+});
+
+test('the sender sees the signing restriction and can open the correct report once the visit starts', function () {
+    $lead = $this->params['lead'];
+    $visit = $lead->standingAppointment();
+    $this->params['estimate']->forceFill(['appointment_id' => $visit->id])->save();
+
+    ($this->page)()->call('openEstimateEmail')->assertSee('Online signing requires a visit report')
+        ->call('sendEstimate')->assertHasNoErrors()
+        ->assertSeeHtml('data-test="sent-visit-notice"')->assertDontSee('Open visit report');
+    $this->travelTo($visit->starts_at->copy()->addMinutes(10));
+    ($this->page)()->assertSee('Open visit report')->assertSee(route('leads.report', [$lead, $visit]));
+    expect($lead->fresh()->standingAppointment()->id)->toBe($visit->id);
+
+    runAppointment($lead, $this->rep);
+    ($this->page)()->call('openEstimateEmail')->assertDontSeeHtml('data-test="sent-visit-notice"')
+        ->assertDontSeeHtml('data-test="send-visit-notice"');
 });
 
 test('the emailed view never makes a booked visit run or lets a guest skip review', function () {

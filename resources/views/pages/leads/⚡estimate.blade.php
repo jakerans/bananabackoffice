@@ -1248,6 +1248,24 @@ return new #[Title('Estimate')] class extends Component {
                     </div>
                 </div>
 
+                @if ($tab === 'estimate' && $project && auth()->user()->can('completeHandoff', $project) && ! $project->hasHandoff())
+                    <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-teal-50 p-3 text-sm text-teal-950" data-test="estimate-handoff">
+                        <span>{{ __('Estimate accepted. Sales handoff pending for :job.', ['job' => $project->customerAndJobNumber()]) }}</span>
+                        @if ($visit = \App\Support\Sales\VisitContext::signedReportForHandoff($project, auth()->user()))
+                            <flux:button size="sm" :href="route('leads.report', [$leadId, $visit])" wire:navigate>{{ __('Finish visit report') }}</flux:button>
+                        @else
+                            <flux:button size="sm" :href="route('projects.handoff', $project)" wire:navigate>{{ $project->handoff_draft === null ? __('Complete handoff') : __('Resume handoff') }}</flux:button>
+                        @endif
+                    </div>
+                @elseif ($tab === 'estimate' && $editable && in_array($status, [__('Sent'), __('Viewed')], true) && ! $this->latestSentEstimate->declined_at && $this->latestSentEstimate->expiresAt()->isFuture() && ($notice = $this->emailVisitNotice))
+                    <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" data-test="sent-visit-notice">
+                        <span class="min-w-48 flex-1">{{ $notice['detail'] }}</span>
+                        @if ($notice['report'])
+                            <flux:button size="sm" :href="$notice['report']" wire:navigate>{{ __('Open visit report') }}</flux:button>
+                        @endif
+                    </div>
+                @endif
+
                 <flux:error name="selection" />
                 <div class="quote-paper min-w-0" wire:key="document-{{ $tab }}-{{ $this->option->id }}">
                     @switch($tab)

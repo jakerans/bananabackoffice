@@ -165,25 +165,37 @@ return new class extends Component
             </ul>
         </section>
     @endif
-    <h2 class="font-nav text-lg font-bold text-ink">{{ __('Open a work list') }}</h2>
-    <div class="flex flex-wrap gap-2 *:h-auto! *:min-h-10 *:max-w-full *:py-2 *:text-center *:whitespace-normal!">
-        @if ($queueUrl !== null)
-            <flux:button :href="$queueUrl" wire:navigate>{{ __('Work the call queue') }}</flux:button>
-        @endif
-        @can(\App\Enums\Permission::SalesAccess)
-            <flux:button :href="route('sales.workspace')" wire:navigate>{{ __('Open today’s sales visits') }}</flux:button>
-        @endcan
-        @can(\App\Enums\Permission::ProductionAccess)
-            <flux:button :href="route('production.workspace', ['location' => $context?->location?->id])" wire:navigate>{{ __('Open production jobs') }}</flux:button>
-        @endcan
-        @can(\App\Enums\Permission::FinanceAccess)
-            <flux:button :href="route('finance.receivables', ['location' => $context?->location?->id])" wire:navigate>{{ __('Review customer receivables') }}</flux:button>
-            <flux:button :href="route('finance.job-costing', ['location' => $context?->location?->id])" wire:navigate>{{ __('Review job costs and close jobs') }}</flux:button>
-        @endcan
+    <h2 class="font-nav text-lg font-bold text-ink">{{ $tasks === [] && $blockers->isEmpty() ? __('Where to start') : __('Open a work list') }}</h2>
+    <div class="grid gap-3 sm:grid-cols-2">
         @can(\App\Enums\Permission::ManageLeads)
             @can(\App\Enums\Permission::ViewAccounts)
-                <flux:button :href="route('customers', ['intake' => 1])" wire:navigate>{{ __('Find a customer or start an inquiry') }}</flux:button>
+                <x-attention.work-list-link :href="route('customers', ['intake' => 1])" icon="magnifying-glass" :label="__('Find a customer or start an inquiry')">
+                    {{ __('Search by phone or name first to avoid creating a duplicate.') }}
+                </x-attention.work-list-link>
             @endcan
+        @endcan
+        @if ($queueUrl !== null)
+            <x-attention.work-list-link :href="$queueUrl" icon="phone" :label="__('Work the call queue')">
+                {{ __('Call the next lead, record the outcome and book a visit.') }}
+            </x-attention.work-list-link>
+        @endif
+        @can(\App\Enums\Permission::SalesAccess)
+            <x-attention.work-list-link :href="route('sales.workspace')" icon="clipboard-document-check" :label="__('Open today’s sales visits')">
+                {{ __('Prepare for upcoming visits, build estimates and finish visit reports.') }}
+            </x-attention.work-list-link>
+        @endcan
+        @can(\App\Enums\Permission::ProductionAccess)
+            <x-attention.work-list-link :href="route('production.workspace', ['location' => $context?->location?->id])" icon="clipboard-document-list" :label="__('Open production jobs')">
+                {{ __('Review handoffs, take ready jobs and plan the work.') }}
+            </x-attention.work-list-link>
+        @endcan
+        @can(\App\Enums\Permission::FinanceAccess)
+            <x-attention.work-list-link :href="route('finance.receivables', ['location' => $context?->location?->id])" icon="banknotes" :label="__('Review customer receivables')">
+                {{ __('Verify payments, resolve discrepancies and follow up on balances.') }}
+            </x-attention.work-list-link>
+            <x-attention.work-list-link :href="route('finance.job-costing', ['location' => $context?->location?->id])" icon="calculator" :label="__('Review job costs and close jobs')">
+                {{ __('Check submitted costs and approve the final margin.') }}
+            </x-attention.work-list-link>
         @endcan
     </div>
     @if ($blockers->isNotEmpty())

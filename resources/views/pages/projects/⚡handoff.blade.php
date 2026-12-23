@@ -27,6 +27,14 @@ return new #[Title('Handoff to Production')] class extends Component {
     #[Locked]
     public int $projectId;
 
+    #[Locked]
+    public string $revision;
+
+    #[Locked]
+    public bool $editing;
+
+    private bool $savedDraftThisRequest = false;
+
     /** @var array<string, string> The answers, by question. */
     public array $handoff = [
         'includedScope' => '',
@@ -63,6 +71,8 @@ return new #[Title('Handoff to Production')] class extends Component {
         $this->queueContext = ProjectQueueReturn::parameters($journeyAccountId === null ? request()->query() : $queueContext, Auth::user());
 
         $saved = $project->handoff;
+        $this->editing = $saved !== null;
+        $this->revision = HandoffDraft::revision($project);
 
         // Started from the option signed for and from discovery; checked and saved by the salesperson (slice 34, step 34b; decision 212).
         if ($saved === null) {
@@ -107,10 +117,43 @@ return new #[Title('Handoff to Production')] class extends Component {
     {
         $this->resetValidation($property);
 
-        // Kept as it is typed, until the handoff is complete (slice 41).
-        if (str_starts_with($property, 'handoff.') && app(SaveHandoffDraft::class)->handle($this->project, $this->handoff, Auth::user())) {
-            unset($this->project);
+        if (! $this->editing && str_starts_with($property, 'handoff.')) {
+            $this->saveDraft();
         }
+    }
+
+    private function saveDraft(): void
+    {
+        if ($this->savedDraftThisRequest) {
+            return;
+        }
+
+        $this->revision = app(SaveHandoffDraft::class)->handle($this->project, $this->handoff, Auth::user(), $this->revision) ?? abort(409);
+        $this->savedDraftThisRequest = true;
+        unset($this->project);
+    }
+
+    public function leave(bool $toCustomer = false): void
+    {
+        $this->authorize('completeHandoff', $this->project);
+        if (! $this->editing) {
+            $this->saveDraft();
+            Flux::toast(variant: 'success', text: __('Draft saved. Return to this job to finish the handoff.'));
+        }
+
+        $back = ProjectQueueReturn::link($this->queueContext);
+        if ($toCustomer) {
+            $this->redirect($this->customerUrl(), navigate: true);
+        } else {
+            $this->redirect($back['url'] ?? route('projects.show', $this->projectId), navigate: true);
+        }
+    }
+
+    private function customerUrl(): string
+    {
+        $project = $this->project;
+
+        return route('customers.journey', ['account' => $project->account_id, 'lead' => Auth::user()->can('view', $project->lead) ? $project->lead_id : null, 'project' => $project, 'stage' => 'handoff', ...$this->queueContext]);
     }
 
     #[Computed]
@@ -127,7 +170,7 @@ return new #[Title('Handoff to Production')] class extends Component {
         $this->authorize('completeHandoff', $this->project);
         $this->resetValidation();
 
-        $handoff = $completeProjectHandoff->handle($this->project, $this->handoff, Auth::user());
+        $handoff = $completeProjectHandoff->handle($this->project, $this->handoff, Auth::user(), $this->revision);
         $project = $this->project->refresh();
 
         Flux::toast(variant: 'success', text: match (true) {
@@ -165,18 +208,23 @@ return new #[Title('Handoff to Production')] class extends Component {
     @if ($journeyAccountId === null)
     <div class="flex flex-wrap gap-3">
         @if (($back = ProjectQueueReturn::link($queueContext)) !== null)
-            <flux:link :href="$back['url']" wire:navigate class="text-sm">{{ $back['label'] }}</flux:link>
+            <flux:link :href="$back['url']" wire:click.prevent="leave" class="text-sm">{{ $back['label'] }}</flux:link>
         @endif
-        <flux:link :href="route('customers.journey', ['account' => $project->account_id, 'lead' => Auth::user()->can('view', $project->lead) ? $project->lead_id : null, 'project' => $project, 'stage' => 'handoff', ...$queueContext])" wire:navigate class="text-sm">&larr; {{ __('Back to customer') }}</flux:link>
+        <flux:link :href="$this->customerUrl()" wire:click.prevent="leave(true)" class="text-sm">&larr; {{ __('Back to customer') }}</flux:link>
     </div>
     @endif
 
     <div>
-        <flux:heading size="xl" :level="$journeyAccountId === null ? 1 : 2">{{ $project->handoff === null ? __('Handoff to Production') : __('Change the handoff answers') }}</flux:heading>
+        <flux:heading size="xl" :level="$journeyAccountId === null ? 1 : 2">{{ $editing ? __('Change the handoff answers') : __('Handoff to Production') }}</flux:heading>
         <flux:subheading>
-            {{ $project->handoff === null
-                ? __('Production cannot take this project until these are answered. Every question needs an answer; "None" is an answer.')
-                : __('What the answers were before is kept, and the Production Manager is told.') }}
+            @if ($editing)
+                {{ __('Save to update the handoff. Previous answers stay in the job history.') }}
+            @else
+                {{ __('Answer questions 1–8. Write “None” where applicable. Questions 9 and 10 are optional.') }}
+                {{ $project->awaiting_deposit
+                    ? __('Finance can verify the deposit while you work. Production needs both the handoff and deposit clearance.')
+                    : __('Complete the handoff so Production can take the job and call the customer.') }}
+            @endif
         </flux:subheading>
     </div>
 
@@ -208,7 +256,7 @@ return new #[Title('Handoff to Production')] class extends Component {
     <form wire:submit="save" class="flex flex-col gap-6">
         <div class="flex flex-col gap-5 rounded-xl border border-zinc-200 bg-card p-5">
             @foreach ($questions as $name => [$label, $hint])
-                <flux:textarea wire:model.live.debounce.800ms="handoff.{{ $name }}" rows="3" :label="$label" :description="$hint" wire:key="handoff-{{ $name }}" data-test="handoff-{{ $name }}" />
+                <flux:textarea maxlength="{{ ProjectHandoff::ANSWER_LENGTH }}" wire:input.debounce.800ms="$refresh" wire:model="handoff.{{ $name }}" rows="3" :label="$label" :description="$hint" wire:key="handoff-{{ $name }}" data-test="handoff-{{ $name }}" />
             @endforeach
 
             <div class="flex flex-col gap-3" data-test="handoff-colors">
@@ -219,18 +267,18 @@ return new #[Title('Handoff to Production')] class extends Component {
                 </flux:radio.group>
 
                 @if ($handoff['colorsStatus'] === HandoffColors::Chosen->value)
-                    <flux:textarea wire:model.live.debounce.800ms="handoff.colorsDetails" rows="2" :label="__('Which colors?')" :description="__('By area, with the brand and sheen if you have them.')" data-test="handoff-colorsDetails" />
+                    <flux:textarea maxlength="{{ ProjectHandoff::ANSWER_LENGTH }}" wire:input.debounce.800ms="$refresh" wire:model="handoff.colorsDetails" rows="2" :label="__('Which colors?')" :description="__('By area, with the brand and sheen if you have them.')" data-test="handoff-colorsDetails" />
                 @endif
             </div>
 
             @foreach ($later as $name => [$label, $hint])
-                <flux:textarea wire:model.live.debounce.800ms="handoff.{{ $name }}" rows="3" :label="$label" :description="$hint" wire:key="handoff-{{ $name }}" data-test="handoff-{{ $name }}" />
+                <flux:textarea maxlength="{{ ProjectHandoff::ANSWER_LENGTH }}" wire:input.debounce.800ms="$refresh" wire:model="handoff.{{ $name }}" rows="3" :label="$label" :description="$hint" wire:key="handoff-{{ $name }}" data-test="handoff-{{ $name }}" />
             @endforeach
 
-            <flux:textarea wire:model.live.debounce.800ms="handoff.otherNotes" rows="3" :label="__('9. Anything else Production should know? (optional)')" data-test="handoff-otherNotes" />
+            <flux:textarea maxlength="{{ ProjectHandoff::ANSWER_LENGTH }}" wire:input.debounce.800ms="$refresh" wire:model="handoff.otherNotes" rows="3" :label="__('9. Anything else Production should know? (optional)')" data-test="handoff-otherNotes" />
 
             <flux:input
-                wire:model.live.debounce.800ms="handoff.companyCamUrl"
+                wire:input.debounce.800ms="$refresh" wire:model="handoff.companyCamUrl"
                 type="url"
                 inputmode="url"
                 maxlength="{{ ProjectHandoff::URL_LENGTH }}"
@@ -241,7 +289,12 @@ return new #[Title('Handoff to Production')] class extends Component {
             />
         </div>
 
-        @if ($project->handoff === null)
+        @if ($errors->has('handoffChanged'))
+            <flux:callout color="amber" role="alert">
+                <flux:callout.text>{{ $errors->first('handoffChanged') }}</flux:callout.text>
+                <flux:link :href="route('projects.handoff', ['project' => $project, ...$queueContext])">{{ __('Reopen handoff') }}</flux:link>
+            </flux:callout>
+        @elseif (! $editing)
             <flux:text size="sm" class="text-end" data-test="handoff-draft-saved">
                 @if ($project->handoff_draft_saved_at === null)
                     {{ __('Your answers are saved as you type. You can leave and come back.') }}
@@ -252,8 +305,12 @@ return new #[Title('Handoff to Production')] class extends Component {
         @endif
 
         <div class="flex flex-wrap justify-end gap-2">
-            <flux:button :href="route('projects.show', ['project' => $project, ...$queueContext])" wire:navigate variant="ghost">{{ __('Cancel') }}</flux:button>
-            <flux:button type="submit" variant="primary" data-test="handoff-submit">{{ $project->handoff === null ? __('Complete the handoff') : __('Save') }}</flux:button>
+            @if ($editing)
+                <flux:button :href="route('projects.show', ['project' => $project, ...$queueContext])" wire:navigate variant="ghost">{{ __('Cancel') }}</flux:button>
+            @else
+                <flux:button type="button" wire:click="leave" data-test="handoff-leave">{{ __('Save draft and leave') }}</flux:button>
+            @endif
+            <flux:button type="submit" variant="primary" data-test="handoff-submit">{{ $editing ? __('Save') : __('Complete the handoff') }}</flux:button>
         </div>
     </form>
 </section>

@@ -246,6 +246,59 @@ test('the location switcher offers all locations only with a company-wide grant'
         ->assertSee('All Locations');
 });
 
+test('an unfinished first visit stays on Home until the assigned rep records the outcome', function () {
+    $this->travelTo('2026-12-01 14:00:00');
+    $branch = Location::factory()->create();
+    $rep = User::factory()->withRoleAt(Role::SalesConsultant, $branch)->create();
+    $other = User::factory()->withRoleAt(Role::SalesConsultant, $branch)->create();
+    $lead = bookableLead($branch);
+    $visit = bookAppointment($lead, $rep, User::factory()->withRoleAt(Role::LocationManager, $branch)->create())->appointment;
+    $report = route('leads.report', [$lead, $visit]);
+    $this->travelTo($visit->ends_at);
+    $this->actingAs($other)->get(route('dashboard'))->assertOk()->assertDontSee($report);
+    $this->actingAs($rep)->get(route('dashboard'))->assertOk()->assertSeeInOrder(['Report due', $report, 'Finish visit report']);
+    $this->travel(1)->day();
+    $this->get(route('dashboard'))->assertOk()->assertSee($report);
+    runAppointment($lead->refresh(), $rep);
+    $this->get(route('dashboard'))->assertOk()->assertDontSee($report);
+});
+
+test('Finance sees deposits that need an invoice before older unpaid invoices fill Home', function () {
+    $this->travelTo('2026-12-02 14:00:00');
+    $location = Location::factory()->create();
+    $finance = User::factory()->withRoleAt(Role::Finance, $location)->create();
+    $rep = User::factory()->withRoleAt(Role::SalesConsultant, $location)->create();
+    foreach (['D100', 'D101'] as $number) {
+        $older = soldProject($location, $rep, ['awaiting_deposit' => true, 'sold_at' => now()->subDay()]);
+        app(RecordPayments::class)->recordInvoice($older, 'deposit', $number, '2,500', '2026-12-02', $finance);
+    }
+    $new = soldProject($location, $rep, ['awaiting_deposit' => true, 'sold_at' => now()]);
+
+    $this->actingAs($finance)->get(route('dashboard'))->assertOk()
+        ->assertSee(route('projects.show', ['project' => $new, 'queue' => 'home']).'#project-step-payments')
+        ->assertSeeInOrder(['Prepare deposit invoice', 'Check deposit balance']);
+});
+
+test('Finance sees outstanding deposits only in the active location and without a competing approval', function () {
+    $this->travelTo('2026-12-02 14:00:00');
+    [$north, $south] = Location::factory()->count(2)->create();
+    $finance = User::factory()->withRoleAt(Role::Finance, $north)->withRoleAt(Role::Finance, $south)->create();
+    $rep = User::factory()->withRoleAt(Role::SalesConsultant, $north)->create();
+    $manager = User::factory()->withRoleAt(Role::LocationManager, $north)->create();
+    $job = soldProject($north, $rep, ['awaiting_deposit' => true]);
+    $elsewhere = soldProject($south, User::factory()->withRoleAt(Role::SalesConsultant, $south)->create(), ['awaiting_deposit' => true]);
+    $target = fn (Project $project) => route('projects.show', ['project' => $project, 'queue' => 'home']);
+    $url = $target($job).'#project-step-payments';
+    $this->actingAs($rep)->get(route('dashboard'))->assertOk()->assertDontSee($url);
+    $this->actingAs($finance)->withSession([CurrentLocation::SESSION_KEY => $north->id])->get(route('dashboard'))
+        ->assertOk()->assertSee($url)->assertSee('Prepare deposit invoice')->assertDontSee($target($elsewhere));
+    $record = app(RecordPayments::class);
+    $invoice = $record->recordInvoice($job, 'deposit', 'D100', '2,500', '2026-12-02', $finance);
+    $this->get(route('dashboard'))->assertSee('Check deposit balance');
+    $receipt = $record->recordPayment($job, $invoice->id, '2,500', 'card', '2026-12-02', 'test-card', null, $manager);
+    $this->get(route('dashboard'))->assertOk()->assertSee($target($job).'#payment-'.$receipt->id)->assertDontSee($url);
+});
+
 test('today opens the salesperson’s exact visit and due callback at the selected location', function () {
     $this->travelTo('2026-12-02 14:00:00');
     $north = Location::factory()->create(['timezone' => 'America/New_York']);

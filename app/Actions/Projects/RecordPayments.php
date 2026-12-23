@@ -7,7 +7,6 @@ use App\Actions\Audit\RecordAuditEvent;
 use App\Actions\Compensation\RecordCommission;
 use App\Actions\QuickBooks\SendPaymentToQuickBooks;
 use App\Enums\AuditAction;
-use App\Enums\Role;
 use App\Models\Project;
 use App\Models\ProjectCollectionContact;
 use App\Models\ProjectDepositChange;
@@ -440,7 +439,7 @@ class RecordPayments
                 throw ValidationException::withMessages(['payment' => __('This payment does not wait for approval.')]);
             }
 
-            if ($payment->posting_missing_at || $payment->outcome === ProjectPayment::CONFLICT) {
+            if ($payment->hasMismatch()) {
                 throw ValidationException::withMessages(['payment' => __('Resolve the payment mismatch before approving it.')]);
             }
 
@@ -448,11 +447,11 @@ class RecordPayments
                 throw ValidationException::withMessages(['payment' => __('Wait for Square to confirm the result.')]);
             }
 
-            if ($payment->invoice->isVoided() || Payments::for($project)->paidOnCents($payment->invoice) + $payment->amount_cents > $payment->invoice->amount_cents) {
+            if (Payments::for($project)->exceedsInvoiceBalance($payment)) {
                 throw ValidationException::withMessages(['payment' => __('Check the invoice balance before approving this payment.')]);
             }
 
-            if ($payment->recorded_by === $actor->id && ! $actor->holdsRole(Role::Owner)) {
+            if ($payment->requiresOtherApprover($actor)) {
                 throw ValidationException::withMessages(['payment' => __('You recorded this payment. Someone else in Finance approves it once they see it in the bank account.')]);
             }
 

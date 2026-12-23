@@ -80,10 +80,10 @@ test('someone who may not correct the lead cannot correct its received time', fu
     $consultant->accessGrants()->delete();
     $consultant->refresh();
 
-    $page->set('correctedReceivedAt', '2026-10-04T21:15')
-        ->set('receivedTimeReason', 'Trying anyway.')
-        ->call('correctReceivedTime')
-        ->assertForbidden();
+    $page->update(
+        calls: [['method' => 'correctReceivedTime', 'params' => [], 'path' => '']],
+        updates: ['correctedReceivedAt' => '2026-10-04T21:15', 'receivedTimeReason' => 'Trying anyway.'],
+    )->assertForbidden();
 
     expect($lead->fresh()->received_at->toDateTimeString())->toBe('2026-10-05 17:00:00');
 });

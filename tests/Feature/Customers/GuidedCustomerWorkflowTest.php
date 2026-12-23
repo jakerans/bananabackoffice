@@ -1,13 +1,16 @@
 <?php
 
+use App\Actions\Estimates\EmailEstimate;
 use App\Enums\LeadStatus;
 use App\Enums\ProposalResult;
 use App\Enums\Role;
+use App\Models\AgreementWording;
 use App\Models\Appointment;
 use App\Models\Location;
 use App\Models\Proposal;
 use App\Models\User;
 use App\Support\Customers\LeadJourneyStep;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 test('the estimate breadcrumb returns to the selected customer visit and stays off the homeowner presentation', function () {
@@ -62,6 +65,55 @@ test('the next action differentiates multiple drafts, a visit that has ended, an
     expect($next['owner'])->toBe($rep->name)
         ->and($next['detail'])->toContain('Dec 4, 2026')
         ->and($next['url'])->toEndWith('#estimate-follow-up-'.$proposal->id);
+});
+
+test('a draft cannot displace booking and only current estimates can lead a booked visit', function () {
+    $location = Location::factory()->create();
+    $manager = User::factory()->withRoleAt(Role::LocationManager, $location)->create();
+    $rep = User::factory()->withRoleAt(Role::SalesConsultant, $location)->create();
+    $lead = bookableLead($location, $manager);
+    $estimate = estimateFor($lead, $manager);
+
+    $booking = LeadJourneyStep::for($lead->fresh(), $manager);
+    expect($booking['action'])->toBe('Book the appointment')
+        ->and($booking['url'])->toEndWith('#lead-appointment');
+
+    $visit = bookAppointment($lead, $rep, $manager)->appointment;
+    $estimate->forceFill(['appointment_id' => $visit->id, 'archived_at' => now()])->save();
+    $discovery = LeadJourneyStep::forVisit($lead->fresh(), $visit, $rep);
+    expect($discovery['action'])->toBe('Review the visit and discovery')
+        ->and($discovery['url'])->toEndWith('appointment='.$visit->id.'#discovery');
+});
+
+test('a current invitation changes the rep’s next step until the estimate changes', function () {
+    config(['mail.customers.enabled' => true, 'mail.customers.to_anyone' => false,
+        'mail.customers.test_domains' => ['example.org'], 'mail.mailers.customers.transport' => 'array']);
+    Storage::fake('files');
+    AgreementWording::factory()->create();
+    $location = Location::factory()->create();
+    $manager = User::factory()->withRoleAt(Role::LocationManager, $location)->create();
+    $rep = User::factory()->withRoleAt(Role::SalesConsultant, $location)->create();
+    $lead = bookableLead($location, null, ['inquiry_email' => 'homeowner@example.org']);
+    $visit = bookAppointment($lead, $rep, $manager)->appointment;
+    $estimate = estimateFor($lead->fresh(), $rep)->refresh();
+    $option = $estimate->options->sole();
+    $delivery = app(EmailEstimate::class)->handle($estimate, $option->id, EmailEstimate::version($estimate, $option), 'Review', 'Thank you', $rep);
+
+    expect(LeadJourneyStep::for($lead->fresh(), $rep)['action'])->toBe('Review sent estimate');
+    $delivery->forceFill(['opened_at' => now()])->save();
+    $this->actingAs($rep)->get(route('leads.show', $lead))->assertOk()->assertSee('The customer opened this estimate.');
+    $this->travelTo($visit->starts_at);
+    runAppointment($lead->fresh(), $rep);
+    $this->travelTo($delivery->expiresAt());
+    expect(LeadJourneyStep::for($lead->fresh(), $rep)['action'])->toBe('Review expired invitation');
+    $this->travelTo($visit->ends_at);
+    $delivery->forceFill(['declined_at' => now()])->save();
+    $declined = LeadJourneyStep::for($lead->fresh(), $rep);
+    expect($declined['action'])->toBe('Review customer feedback')
+        ->and($declined['url'])->toBe(route('leads.estimate', [$lead, $estimate]));
+
+    $estimate->increment('draft_revision');
+    expect(LeadJourneyStep::for($lead->fresh(), $rep)['action'])->toBe('Present the estimate');
 });
 
 test('a customer timeline rejects a visit belonging to a different inquiry', function () {

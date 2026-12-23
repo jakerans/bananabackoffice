@@ -6,11 +6,14 @@ use App\Actions\QuickBooks\DeliverQuickBooksInvoice;
 use App\Actions\QuickBooks\FinalizeSaleInQuickBooks;
 use App\Actions\QuickBooks\MakeFinalInvoiceInQuickBooks;
 use App\Actions\QuickBooks\ReadPaymentsFromQuickBooks;
+use App\Enums\ProjectProductionState;
 use App\Models\Project;
 use App\Models\ProjectInvoice;
 use App\Models\ProjectPayment;
 use App\Support\Money;
+use App\Support\Projects\JobJourneyStep;
 use App\Support\Projects\Payments;
+use App\Support\Projects\ProjectQueueReturn;
 use App\Support\Projects\RoughTimeframe;
 use App\Support\QuickBooks\QuickBooksUnavailable;
 use Flux\Flux;
@@ -38,6 +41,10 @@ return new class extends Component {
 
     #[Locked]
     public int $projectId;
+
+    /** @var array<string, string> */
+    #[Locked]
+    public array $queueContext = [];
 
     public string $invoiceKind = '';
 
@@ -107,18 +114,21 @@ return new class extends Component {
      * A change order was signed (slice 18): the final invoice's suggestion
      * follows the contract total.
      */
+    #[On('project-readiness-changed')]
     #[On('project-job-costing-changed')]
     #[On('project-payments-changed')]
     public function refresh(): void
     {
-        unset($this->project, $this->standing, $this->invoices, $this->quickBooksDeposit, $this->quickBooksFinal, $this->checksQuickBooks);
+        unset($this->project, $this->standing, $this->nextOwner, $this->invoices, $this->quickBooksDeposit, $this->quickBooksFinal, $this->checksQuickBooks);
     }
 
-    public function mount(Project $project): void
+    /** @param  array<string, mixed>  $queueContext */
+    public function mount(Project $project, array $queueContext = []): void
     {
         $this->authorize('view', $project);
 
         $this->projectId = $project->id;
+        $this->queueContext = ProjectQueueReturn::parameters($queueContext, Auth::user());
     }
 
     /**
@@ -136,7 +146,10 @@ return new class extends Component {
     #[Computed]
     public function project(): Project
     {
-        return Project::query()->with('location')->findOrFail($this->projectId);
+        $project = Project::query()->with('location')->findOrFail($this->projectId);
+        $this->authorize('view', $project);
+
+        return $project;
     }
 
     #[Computed]
@@ -154,6 +167,35 @@ return new class extends Component {
     public function invoices(): Collection
     {
         return $this->project->invoices()->with(['payments.receipts'])->get();
+    }
+
+    /** @return array{action: string, owner: string, url: ?string}|null */
+    #[Computed]
+    public function nextOwner(): ?array
+    {
+        $project = $this->project;
+        $state = $this->standing->state();
+
+        if ($state === Payments::PAID_IN_FULL) {
+            $cost = JobJourneyStep::costingStep($project, Auth::user(), $this->standing);
+            if ($cost !== null && $cost['url'] !== null) {
+                $cost['url'] = '#'.\Illuminate\Support\Str::after($cost['url'], '#');
+            }
+
+            return $cost;
+        }
+
+        if ($project->isCancelled() || $project->awaiting_deposit || $project->production_state !== ProjectProductionState::NewFromSales
+            || ! in_array($state, [Payments::DEPOSIT_PAID, Payments::NO_DEPOSIT], true)) {
+            return null;
+        }
+
+        $next = JobJourneyStep::for($project, Auth::user());
+        if ($next['url'] !== null) {
+            $next['url'] = ProjectQueueReturn::carry($next['url'], $this->queueContext);
+        }
+
+        return $next;
     }
 
     #[Computed]
@@ -582,6 +624,10 @@ return new class extends Component {
     @php
         $standing = $this->standing;
         $state = $standing->state();
+        $deposit = $standing->deposit();
+        $needsDepositInvoice = $state === Payments::DEPOSIT_DUE && $deposit === null;
+        $showManualDeposit = $needsDepositInvoice && $this->mayRecord && ! $this->quickBooksDeposit;
+        $finalStage = in_array($this->project->production_state, [ProjectProductionState::WorkComplete, ProjectProductionState::SignedOff], true);
         $mayRecord = $this->mayRecord;
         $billingEmail = $mayRecord ? $this->project->billingEmail() : null;
         $mayApprove = $this->mayApprove;
@@ -593,45 +639,71 @@ return new class extends Component {
         $chosenPayment = $paymentId === null ? null : $standing->payments->firstWhere('id', $paymentId);
     @endphp
 
-    <div class="flex flex-wrap items-start justify-between gap-3">
-        <div>
-            <flux:heading size="lg" level="2">{{ __('Payments') }}</flux:heading>
-            <flux:subheading>{{ __('The deposit and final invoices as QuickBooks sent them, and what the customer paid against each, in QuickBooks or another way.') }}</flux:subheading>
-        </div>
-
-        <flux:badge :color="match ($state) { Payments::PAID_IN_FULL => 'emerald', Payments::DEPOSIT_PAID, Payments::NO_DEPOSIT => 'sky', default => 'amber' }" data-test="payment-state">{{ __(Payments::STATES[$state]) }}</flux:badge>
+    <div class="flex flex-wrap items-center justify-between gap-2">
+        <flux:heading size="lg" level="2">{{ __('Payments') }}</flux:heading>
+        <flux:badge :color="match ($state) { Payments::PAID_IN_FULL, Payments::DEPOSIT_PAID => 'emerald', Payments::NO_DEPOSIT => 'sky', default => 'amber' }" data-test="payment-state">{{ __(Payments::STATES[$state]) }}</flux:badge>
     </div>
 
-    {{-- The deposit asked for (step 17b): the Location's policy, unless a manager lowered or waived it. --}}
+    @php
+        $change = $standing->depositChange;
+        $next = $this->nextOwner;
+    @endphp
     <div class="flex flex-wrap items-start justify-between gap-3 rounded-lg bg-zinc-50 p-3" data-test="deposit-asked">
-        <div class="flex min-w-56 flex-1 flex-col text-sm">
-            @php
-                $change = $standing->depositChange;
-            @endphp
-            <span class="text-ink">
-                @if ($change === null)
-                    {{ __('Deposit asked for: :amount, :percent% of the sold price before tax.', ['amount' => Money::format($standing->policyDepositCents()), 'percent' => $this->project->location->deposit_percent]) }}
-                @elseif ($change->required_cents === 0)
-                    {{ __('No deposit: waived by :name.', ['name' => $change->set_by_name ?? __('Unknown')]) }}
-                @else
-                    {{ $change->required_cents < $standing->policyDepositCents() ? __('Deposit asked for: :amount, lowered from :policy by :name.', ['amount' => $change->amount(), 'policy' => Money::format($standing->policyDepositCents()), 'name' => $change->set_by_name ?? __('Unknown')]) : __('Deposit asked for: :amount, set by :name.', ['amount' => $change->amount(), 'name' => $change->set_by_name ?? __('Unknown')]) }}
-                @endif
-            </span>
-            @if ($change !== null)
-                <span class="text-zinc-500">&ldquo;{{ $change->reason }}&rdquo;</span>
+        <div class="flex min-w-0 flex-1 basis-56 flex-col gap-1 text-sm wrap-anywhere">
+            @if ($state === Payments::DEPOSIT_PAID && $deposit !== null)
+                <strong class="text-base font-semibold text-ink">{{ __(':amount deposit verified', ['amount' => Money::format($standing->paidOnCents($deposit))]) }}</strong>
+            @elseif ($needsDepositInvoice)
+                <strong class="text-base font-semibold text-ink">{{ __(':amount deposit required', ['amount' => Money::format($standing->requiredDepositCents())]) }}</strong>
             @endif
-            @if ($standing->fullDepositCollected())
+            @if ($change === null)
+                @if ($needsDepositInvoice)
+                    <span>{{ __(':percent% of the sold price before tax.', ['percent' => $this->project->location->deposit_percent]) }}</span>
+                @elseif ($state !== Payments::DEPOSIT_PAID)
+                    <span>{{ __('Deposit requested: :amount (:percent% before tax).', ['amount' => Money::format($standing->policyDepositCents()), 'percent' => $this->project->location->deposit_percent]) }}</span>
+                @endif
+            @else
+                <span>{{ $change->required_cents === 0 ? __('No deposit: waived by :name.', ['name' => $change->set_by_name ?? __('Unknown')]) : __('Deposit set to :amount by :name. Standard deposit: :policy.', ['amount' => $change->amount(), 'policy' => Money::format($standing->policyDepositCents()), 'name' => $change->set_by_name ?? __('Unknown')]) }}</span>
+                <span class="text-zinc-600">&ldquo;{{ $change->reason }}&rdquo;</span>
+            @endif
+            @if ($standing->fullDepositCollected() && $state !== Payments::DEPOSIT_PAID)
                 <span class="text-emerald-700" data-test="full-deposit">{{ __('The full deposit was collected.') }}</span>
             @endif
             @if ($this->project->deposit_paid_at !== null)
-                <span class="text-zinc-500" data-test="deposit-paid-at">{{ __('Deposit paid') }} <x-local-time :at="$this->project->deposit_paid_at" /></span>
+                <span class="text-zinc-600" data-test="deposit-paid-at">{{ __('Deposit paid') }} <x-local-time :at="$this->project->deposit_paid_at" /></span>
+            @endif
+            @if ($this->invoices->isEmpty() && ! $this->quickBooksDeposit)
+                <span data-test="invoices-none">{{ __('No invoice recorded yet.') }}</span>
             @endif
         </div>
 
-        @if ($this->mayChangeDeposit && $standing->deposit() === null)
+        @if ($this->mayChangeDeposit && $deposit === null)
             <flux:button size="sm" variant="ghost" wire:click="openDeposit" data-test="change-deposit">{{ __('Change the deposit') }}</flux:button>
         @endif
     </div>
+
+    @if ($next)
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border-s-4 border-wall-teal bg-zinc-50 p-3" data-test="payment-next-owner">
+            <div class="min-w-0 flex-1 basis-56 wrap-anywhere">
+                <p class="text-sm font-semibold text-wall-teal">{{ __('Next for :owner', ['owner' => $next['owner']]) }}</p>
+                @if ($next['url'] === null)
+                    <p class="text-sm text-ink">{{ $next['action'] }}</p>
+                    @if (($next['stage'] ?? null) === 'production')
+                        <p class="text-sm text-zinc-600">{{ __('The job appears automatically in the Production queue.') }}</p>
+                    @endif
+                @endif
+            </div>
+            @if ($next['url'] !== null)
+                <flux:button size="sm" variant="primary" :href="$next['url']">{{ $next['action'] }}</flux:button>
+            @endif
+        </div>
+    @endif
+
+    @if ($showManualDeposit)
+        <div class="flex flex-wrap items-center gap-3">
+            <p class="min-w-0 flex-1 basis-64 text-sm text-ink"><strong class="block">{{ $this->project->customerAndJobNumber() }}</strong>{{ __('Automatic invoicing is unavailable. Find or create the deposit invoice in QuickBooks. Once sent, record its number, amount and date here.') }}</p>
+            <flux:button variant="primary" icon="plus" wire:click="openInvoice('deposit')" data-test="record-deposit-invoice">{{ __('Record the deposit invoice') }}</flux:button>
+        </div>
+    @endif
 
     @if ($this->quickBooksDeposit)
         <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3" data-test="quickbooks-deposit">
@@ -644,35 +716,21 @@ return new class extends Component {
 
     <flux:error name="quickBooksDeposit" />
 
-    <dl class="grid grid-cols-3 gap-3" data-test="payment-totals">
-        <div>
-            <dt class="text-sm text-zinc-500">{{ __('Invoiced') }}</dt>
-            <dd class="font-nav text-lg font-bold tabular-nums text-ink">{{ Money::format($standing->invoicedCents()) }}</dd>
-        </div>
-        <div>
-            <dt class="text-sm text-zinc-500">{{ __('Paid') }}</dt>
-            <dd class="font-nav text-lg font-bold tabular-nums text-ink">{{ Money::format($standing->paidCents()) }}</dd>
-        </div>
-        <div>
-            <dt class="text-sm text-zinc-500">{{ __('Balance') }}</dt>
-            <dd class="font-nav text-lg font-bold tabular-nums text-ink" data-test="payment-balance">{{ $standing->balance() }}</dd>
-        </div>
-    </dl>
-
-    @if ($state === Payments::PAID_IN_FULL)
-        @php
-            $nextCost = \App\Support\Projects\JobJourneyStep::costingStep($this->project, Auth::user(), $standing);
-        @endphp
-        @if ($nextCost !== null)
-            <div class="flex flex-wrap items-center justify-between gap-3" data-test="payment-next-owner">
-                <flux:text>{{ __('Next for :owner', ['owner' => $nextCost['owner']]) }}</flux:text>
-                @if ($nextCost['url'] !== null)
-                    <flux:button size="sm" :href="'#'.\Illuminate\Support\Str::after($nextCost['url'], '#')">{{ $nextCost['action'] }}</flux:button>
-                @else
-                    <flux:text>{{ $nextCost['action'] }}</flux:text>
-                @endif
+    @if ($standing->invoices->isNotEmpty())
+        <dl class="grid grid-cols-3 gap-2 text-xs sm:text-sm" data-test="payment-totals">
+            <div class="min-w-0">
+                <dt class="text-zinc-600">{{ __('Invoiced') }}</dt>
+                <dd class="font-nav text-base font-bold tabular-nums text-ink wrap-anywhere sm:text-lg">{{ Money::format($standing->invoicedCents()) }}</dd>
             </div>
-        @endif
+            <div class="min-w-0">
+                <dt class="text-zinc-600">{{ __('Paid') }}</dt>
+                <dd class="font-nav text-base font-bold tabular-nums text-ink wrap-anywhere sm:text-lg">{{ Money::format($standing->paidCents()) }}</dd>
+            </div>
+            <div class="min-w-0">
+                <dt class="text-zinc-600">{{ __('Invoice balance') }}</dt>
+                <dd class="font-nav text-base font-bold tabular-nums text-ink wrap-anywhere sm:text-lg" data-test="payment-balance">{{ $standing->balance() }}</dd>
+            </div>
+        </dl>
     @endif
 
     @if ($this->checksQuickBooks)
@@ -688,12 +746,10 @@ return new class extends Component {
     <flux:error name="deliveryReview" />
 
     @if ($awaiting > 0)
-        <flux:text class="text-sm text-amber-700" data-test="payment-awaiting">{{ __(':amount awaits payment verification.', ['amount' => Money::format($awaiting)]) }}</flux:text>
+        <flux:text class="text-sm text-amber-700" data-test="payment-awaiting">{{ __(':amount awaits payment verification.', ['amount' => Money::format($awaiting)]) }} {{ __('This amount is still in the balance. Check these payments before collecting again.') }}</flux:text>
     @endif
 
-    @if ($this->invoices->isEmpty())
-        <flux:text class="text-sm" data-test="invoices-none">{{ __('No invoice recorded yet.') }}</flux:text>
-    @else
+    @if ($this->invoices->isNotEmpty())
         <ul class="flex flex-col divide-y divide-zinc-200" data-test="invoices">
             @foreach ($this->invoices as $invoice)
                 @php
@@ -789,7 +845,9 @@ return new class extends Component {
                             </div>
 
                             @if ($mayRecord)
-                                @php($call = $this->followUpCall)
+                                @php
+                                    $call = $this->followUpCall;
+                                @endphp
                                 <div class="flex flex-col gap-2">
                                     @if ($invoice->canRequestEmail())
                                         <p class="text-sm text-ink">{{ __('Ask “How would you like to receive your invoice?”') }}</p>
@@ -810,6 +868,9 @@ return new class extends Component {
                     @if ($invoice->payments->isNotEmpty())
                         <ul class="flex flex-col gap-2 rounded-lg bg-zinc-50 p-3" data-test="payments">
                             @foreach ($invoice->payments as $payment)
+                                @php
+                                    $overBalance = $payment->isReadyForApproval() && $standing->exceedsInvoiceBalance($payment);
+                                @endphp
                                 <li id="payment-{{ $payment->id }}" wire:key="payment-{{ $payment->id }}" class="flex scroll-mt-20 flex-wrap items-start justify-between gap-2" data-test="payment">
                                     <div class="flex min-w-56 flex-1 flex-col text-sm wrap-anywhere">
                                         <strong class="font-medium text-ink">{{ $payment->statusLabel() }}</strong>
@@ -828,7 +889,13 @@ return new class extends Component {
                                             <span class="text-zinc-600" data-test="payment-reversed">{{ __('Reversed by :name: ":reason"', ['name' => $payment->reversed_by_name ?? __('Unknown'), 'reason' => $payment->reversed_reason]) }}</span>
                                         @elseif ($payment->outcome === ProjectPayment::PENDING)
                                             <span>{{ __('Do not charge again. Backoffice will check Square automatically.') }}</span>
-                                        @elseif ($payment->isAwaitingApproval())
+                                        @elseif ($overBalance)
+                                            <span class="text-amber-700">{{ $payment->from_quickbooks
+                                                ? __('This payment exceeds the invoice balance. Check the allocation in QuickBooks, then check QuickBooks again here.')
+                                                : __('This payment exceeds the invoice balance. Verify the entries before reversing any incorrect receipt.') }}</span>
+                                        @elseif ($payment->isReadyForApproval() && $mayApprove && $payment->requiresOtherApprover(Auth::user()))
+                                            <span class="text-amber-700">{{ __('You recorded this payment. Another Finance approver or the Owner must verify it.') }}</span>
+                                        @elseif ($payment->isReadyForApproval())
                                             <span class="text-amber-700" data-test="payment-awaiting-approval">{{ __('Waits for Finance\'s approval; it does not count until then.') }}</span>
                                         @elseif ($payment->approved_at !== null)
                                             <span class="text-zinc-500">{{ __('Approved by :name', ['name' => $payment->approved_by_name ?? __('Unknown')]) }}</span>
@@ -851,7 +918,7 @@ return new class extends Component {
                                     @endif
                                     @if ($mayApprove && ! $payment->isReversed() && $payment->outcome !== ProjectPayment::PENDING)
                                         <div class="flex shrink-0 flex-wrap gap-1">
-                                            @if ($payment->isAwaitingApproval() && $payment->outcome !== ProjectPayment::CONFLICT && ! $payment->posting_missing_at)
+                                            @if (! $overBalance && $payment->isReadyForApproval() && ! $payment->requiresOtherApprover(Auth::user()))
                                                 <flux:button size="sm" variant="primary" wire:click="openApprove({{ $payment->id }})" data-test="approve-payment">{{ __('Approve') }}</flux:button>
                                             @endif
                                             @if (! $payment->from_quickbooks)
@@ -873,17 +940,17 @@ return new class extends Component {
             <div class="min-w-56 flex-1 text-sm text-ink">
                 {{ filled($billingEmail) ? __('QuickBooks will create the final invoice and email it to :email.', ['email' => $billingEmail]) : __('QuickBooks will create the final invoice. Add a customer email address if you want to send it.') }}
             </div>
-            <flux:button size="sm" variant="primary" icon="document-text" wire:click="openFinal" data-test="make-final-invoice">{{ __('Make the final invoice') }}</flux:button>
+            <flux:button size="sm" :variant="$finalStage && ! $needsDepositInvoice ? 'primary' : 'ghost'" icon="document-text" wire:click="openFinal" data-test="make-final-invoice">{{ __('Make the final invoice') }}</flux:button>
         </div>
     @endif
 
-    @if ($mayRecord && ($standing->deposit() === null || ($standing->final() === null && ! $this->quickBooksFinal)))
+    @if ($mayRecord && (($deposit === null && ! $showManualDeposit) || ($standing->final() === null && ! $this->quickBooksFinal)))
         <div class="flex flex-wrap gap-2">
-            @if ($standing->deposit() === null)
-                <flux:button size="sm" icon="plus" wire:click="openInvoice('deposit')" data-test="record-deposit-invoice">{{ __('Record the deposit invoice') }}</flux:button>
+            @if ($deposit === null && ! $showManualDeposit)
+                <flux:button size="sm" variant="ghost" icon="plus" wire:click="openInvoice('deposit')" data-test="record-deposit-invoice">{{ __('Record the deposit invoice') }}</flux:button>
             @endif
             @if ($standing->final() === null && ! $this->quickBooksFinal)
-                <flux:button size="sm" icon="plus" wire:click="openInvoice('final')" data-test="record-final-invoice">{{ __('Record the final invoice') }}</flux:button>
+                <flux:button size="sm" :variant="$finalStage && ! $needsDepositInvoice ? 'primary' : 'ghost'" icon="plus" wire:click="openInvoice('final')" data-test="record-final-invoice">{{ __('Record the final invoice') }}</flux:button>
             @endif
         </div>
     @endif

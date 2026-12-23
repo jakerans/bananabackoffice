@@ -83,8 +83,8 @@ test('a page of balances retains every eligible cent and changing location retur
         ->set('locationId', (string) Location::factory()->create()->id)
         ->assertDontSee('Repaint')->assertDontSee('$1,040')->assertSee('$0');
 
-    $queue = ProjectQueueReturn::parameters(['queue' => 'receivables', 'queue_location' => 'all', 'queue_not_duePage' => '2', 'queue_other' => '3'], $viewer);
-    expect(ProjectQueueReturn::link($queue)['url'])->toBe(route('finance.receivables', ['location' => 'all', 'not_duePage' => '2']));
+    $queue = ProjectQueueReturn::parameters(['queue' => 'receivables', 'queue_location' => 'all', 'queue_not_duePage' => '2', 'queue_exceptionsPage' => '3', 'queue_other' => '3'], $viewer);
+    expect(ProjectQueueReturn::link($queue)['url'])->toBe(route('finance.receivables', ['location' => 'all', 'not_duePage' => '2', 'exceptionsPage' => '3']));
 });
 
 test('summary and ledger agree on partial payments, approvals, reversals, voids and adjustments', function () {

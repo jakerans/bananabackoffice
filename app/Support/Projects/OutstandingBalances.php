@@ -32,7 +32,7 @@ final class OutstandingBalances
     /** @return list<string> */
     public static function sections(): array
     {
-        return [...array_keys(self::AGES), 'deposits', 'approvals', 'adjustments'];
+        return [...array_keys(self::AGES), 'deposits', 'approvals', 'adjustments', 'exceptions'];
     }
 
     /**

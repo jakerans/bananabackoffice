@@ -72,10 +72,19 @@ return new #[Title('Handoff review')] class extends Component {
         <flux:text>{{ $project->customerAndJobNumber() }} · {{ $project->title }} · {{ $project->location->name }}</flux:text>
     </div>
     @if ($project->awaiting_deposit)
-        <flux:callout icon="clock">
-            <flux:callout.heading>{{ Payments::for($project)->depositHoldLabel() }}</flux:callout.heading>
-            <flux:callout.text>{{ __('A Production Manager can take this job after Finance clears the deposit.') }}</flux:callout.text>
-        </flux:callout>
+        <div class="flex w-full min-w-0 items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-ink">
+            <flux:icon.clock class="size-5 shrink-0" />
+            <div class="min-w-0 flex-1 space-y-1 wrap-anywhere">
+                <p class="font-semibold">{{ Payments::for($project)->depositHoldLabel() }}</p>
+                <p>{{ __('Review the scope now. A Production Manager can take this job after Finance clears the deposit. Look for “Ready to take” on Home.') }}</p>
+            </div>
+        </div>
+    @elseif (Auth::user()->can('take', $project))
+        <div class="w-full space-y-1 rounded-lg border-s-4 border-wall-teal bg-zinc-50 p-3 text-sm text-ink">
+            <p class="font-semibold">{{ __('Taking this job makes you its Production Manager.') }}</p>
+            <p>{{ __('Review the scope and crew notes below. Once you take the job, make the welcome call.') }}</p>
+            <flux:link href="#claim-project">{{ __('Jump to “Take this job”') }}</flux:link>
+        </div>
     @endif
     <div class="w-full"><x-project.signed-scope :project="$project" :for-review="true" /></div>
     <section class="w-full space-y-2">
@@ -101,7 +110,7 @@ return new #[Title('Handoff review')] class extends Component {
     </section>
     <flux:error name="productionManagerId" />
     @can('take', $project)
-        <flux:button variant="primary" wire:click="take" wire:loading.attr="disabled" data-test="take-project">{{ __('Take this job') }}</flux:button>
+        <flux:button id="claim-project" class="scroll-mt-20" variant="primary" wire:click="take" wire:loading.attr="disabled" data-test="take-project">{{ __('Take this job') }}</flux:button>
     @else
         @if ($project->production_manager_name !== null)
             <flux:text>{{ __('Production Manager: :name', ['name' => $project->production_manager_name]) }}</flux:text>

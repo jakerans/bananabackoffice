@@ -321,6 +321,9 @@ return new #[Title('Customer')] class extends Component {
         $choices = $this->jobs->count() + $this->separateInquiries->count();
         $context = array_filter(['account' => $account, 'lead' => $lead?->id, 'project' => $job?->id, 'appointment' => $appointmentId, ...$queueContext]);
         $next = $this->nextStep;
+        $ownHandoff = $job !== null && ! $job->handoff_exists && $job->salesperson_id === Auth::id()
+            && $job->production_state === ProjectProductionState::NewFromSales && Auth::user()->can('completeHandoff', $job);
+        $stages = $lead === null ? array_slice($this::STAGES, 3, preserve_keys: true) : $this::STAGES;
         $queueLink = ProjectQueueReturn::link(ProjectQueueReturn::parameters($queueContext, Auth::user()));
         $contact = $this->contact;
         $phone = $contact?->displayPhone() ?? $lead?->displayPhone();
@@ -420,24 +423,32 @@ return new #[Title('Customer')] class extends Component {
             @if ($visit !== null)
                 <flux:text size="sm">{{ __('Visit') }} · {{ $visit->starts_at->copy()->timezone($visit->timezone)->format('M j, Y g:i A T') }} · {{ $visit->salesperson_name }}</flux:text>
             @endif
-            @if ($job !== null && ! $job->handoff_exists)
-                <livewire:pages::sales.handoff-prompt :project-id="$job->id" :key="'customer-handoff-prompt-'.$job->id" />
-            @endif
             @if ($next)
-                <section aria-label="{{ __('Next step') }}" data-test="journey-next-step" class="mt-4 flex flex-col items-start gap-3 rounded-lg border-s-4 border-wall-teal bg-zinc-50 p-4 sm:flex-row sm:items-center sm:justify-between">
-                    <div class="min-w-0 space-y-1">
-                        <p class="text-sm font-semibold text-wall-teal">{{ __('Next step') }} · {{ __($this::STAGES[$next['stage']]) }}</p>
-                        @unless ($next['url'])
-                            <flux:heading level="3">{{ $next['action'] }}</flux:heading>
-                        @endunless
-                        <p class="text-sm font-semibold text-ink">{{ __('Owner') }} · {{ $next['owner'] }}</p>
-                        <flux:text size="sm">{{ $next['detail'] }}</flux:text>
+                <section aria-label="{{ __('Next step') }}" data-test="journey-next-step" class="mt-4 rounded-lg border-s-4 border-wall-teal bg-zinc-50 p-4">
+                    <div class="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between" @if ($ownHandoff) data-test="handoff-prompt" role="status" @endif>
+                        <div class="min-w-0 space-y-1">
+                            <p class="text-sm font-semibold text-wall-teal">{{ __('Next step') }} · {{ __($this::STAGES[$next['stage']]) }}</p>
+                            @unless ($next['url'])
+                                <flux:heading level="3">{{ $next['action'] }}</flux:heading>
+                            @endunless
+                            <p class="text-sm font-semibold text-ink">{{ __('Owner') }} · {{ $next['owner'] }}</p>
+                            @if ($ownHandoff)
+                                <p class="text-sm text-zinc-700">{{ __('This job is waiting for your handoff.') }}</p>
+                            @endif
+                            <flux:text size="sm">{{ $next['detail'] }}</flux:text>
+                        </div>
+                        @if ($viewing === 'handoff' && $job !== null && Auth::user()->can('take', $job))
+                            <flux:button variant="primary" href="#production-handoff-review">{{ __('Review handoff') }}</flux:button>
+                        @elseif ($next['url'])
+                            @php
+                                $prepareHandoff = $ownHandoff && $next['stage'] === 'handoff';
+                                $destination = $prepareHandoff ? route('projects.handoff', $job) : $next['url'];
+                            @endphp
+                            <flux:button variant="primary" class="max-w-full h-auto! min-h-10 whitespace-normal! py-2 wrap-anywhere" :href="ProjectQueueReturn::carry($destination, $queueContext)" wire:navigate>
+                                {{ $prepareHandoff && $job->handoff_draft_saved_at !== null ? __('Resume sales handoff') : $next['action'] }}
+                            </flux:button>
+                        @endif
                     </div>
-                    @if ($viewing === 'handoff' && $job !== null && Auth::user()->can('take', $job))
-                        <flux:button variant="primary" href="#production-handoff-review">{{ __('Review handoff') }}</flux:button>
-                    @elseif ($next['url'])
-                        <flux:button variant="primary" :href="ProjectQueueReturn::carry($next['url'], $queueContext)" wire:navigate>{{ $next['action'] }}</flux:button>
-                    @endif
                 </section>
             @else
                 <p data-test="journey-previous-work" class="mt-3 text-sm text-zinc-700">{{ __('Previous work') }} · {{ $job === null ? __(($visit?->state ?? $lead->status)->label()) : ($job->isCancelled() ? __('Cancelled sale') : __('Financially closed')) }} · {{ __('No next step') }}</p>
@@ -453,15 +464,15 @@ return new #[Title('Customer')] class extends Component {
                 </nav>
             @endif
             <nav aria-label="{{ __('Job stages') }}" class="mt-4">
-                <ol class="flex flex-col sm:flex-row">
-                    @foreach ($this::STAGES as $key => $label)
-                        <li wire:key="stage-{{ $key }}" class="relative flex sm:flex-1 sm:justify-center">
+                <ol class="grid grid-cols-3 gap-y-2 sm:flex">
+                    @foreach ($stages as $key => $label)
+                        <li wire:key="stage-{{ $key }}" class="relative flex justify-center sm:flex-1">
                             @unless ($loop->last)
-                                <span aria-hidden="true" class="absolute start-[0.68rem] top-4 h-full w-0.5 bg-zinc-300 sm:start-1/2 sm:top-[0.68rem] sm:h-0.5 sm:w-full"></span>
+                                <span aria-hidden="true" @class(['absolute start-1/2 top-[0.68rem] h-0.5 w-full bg-zinc-300', 'max-sm:hidden' => $loop->iteration % 3 === 0])></span>
                             @endunless
                             <a href="{{ route('customers.journey', [...$context, 'stage' => $key]) }}" wire:navigate
                                 @if ($viewing === $key) aria-current="page" @endif
-                                @class(['relative flex min-h-11 items-center gap-3 rounded-sm py-1 text-sm focus-visible:outline-2 focus-visible:outline-wall-teal sm:flex-col sm:gap-1 sm:px-1 sm:py-0 sm:text-center', 'font-bold text-ink underline underline-offset-4' => $viewing === $key, 'text-zinc-700' => $viewing !== $key])>
+                                @class(['relative flex min-h-11 flex-col items-center gap-1 rounded-sm px-1 text-center text-sm focus-visible:outline-2 focus-visible:outline-wall-teal', 'font-bold text-ink underline underline-offset-4' => $viewing === $key, 'text-zinc-700' => $viewing !== $key])>
                                 <span aria-hidden="true" @class(['size-6 shrink-0 rounded-full border-2', 'border-ink bg-banana' => $current === $key, 'border-zinc-400 bg-card' => $current !== $key])></span>
                                 <span>{{ __($label) }} @if ($current === $key)<span class="block text-xs font-normal text-ink">{{ __('Current stage') }}</span>@endif</span>
                             </a>

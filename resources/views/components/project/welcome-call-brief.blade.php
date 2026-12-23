@@ -32,19 +32,28 @@
 <details class="w-full rounded-lg border border-zinc-200 p-4 text-sm text-ink" data-test="welcome-call-brief" @if ($project->welcome_call_on === null) open @endif>
     <summary class="cursor-pointer font-semibold">{{ $project->welcome_call_on === null ? __('Welcome call brief') : __('Review welcome call details') }}</summary>
 
-    <dl class="mt-3 grid gap-3 sm:grid-cols-2">
-        @if (filled($handoff?->promises))
-            <div>
-                <dt class="font-medium">{{ __('Sales promises') }}</dt>
-                <dd class="whitespace-pre-line break-words">{{ $handoff->promises }}</dd>
-            </div>
-        @endif
-        @if (filled($handoff?->timing))
-            <div>
-                <dt class="font-medium">{{ __('Sales timing notes') }}</dt>
-                <dd class="whitespace-pre-line break-words">{{ $handoff->timing }}</dd>
-            </div>
-        @endif
+    @if (filled($handoff?->promises) || filled($handoff?->timing))
+        <dl class="mt-3 grid gap-3 sm:grid-cols-2">
+            @if (filled($handoff?->promises))
+                <div>
+                    <dt class="font-medium">{{ __('Sales promises') }}</dt>
+                    <dd class="whitespace-pre-line break-words">{{ $handoff->promises }}</dd>
+                </div>
+            @endif
+            @if (filled($handoff?->timing))
+                <div>
+                    <dt class="font-medium">{{ __('Sales timing notes') }}</dt>
+                    <dd class="whitespace-pre-line break-words">{{ $handoff->timing }}</dd>
+                </div>
+            @endif
+        </dl>
+    @endif
+
+    @if ($slot->isNotEmpty())
+        <div class="mt-3">{{ $slot }}</div>
+    @endif
+
+    <dl class="mt-3">
         <div>
             <dt class="font-medium">{{ __('Production’s rough start window') }}</dt>
             <dd>

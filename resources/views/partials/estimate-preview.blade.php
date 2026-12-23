@@ -171,10 +171,17 @@
                             <summary class="flex cursor-pointer items-center gap-2 px-4 py-3.5">
                                 <flux:icon.user variant="micro" />
                                 <span class="shrink-0 text-zinc-600">{{ __('Prepared for') }}</span>
-                                {{ $estimate->recipientName() }}
+                                <span class="min-w-0 wrap-anywhere">
+                                    {{ $estimate->recipientName() }}
+                                    @if ($property)
+                                        <span class="block text-xs text-zinc-600">{{ $property }}</span>
+                                    @endif
+                                </span>
                                 <flux:icon.chevron-right variant="micro" class="ms-auto shrink-0 group-open:rotate-90" />
                             </summary>
-                            <p class="px-4 pb-4">{{ __('Job Address') }} · {{ $property ?: __('No address on file') }}</p>
+                            @unless ($property)
+                                <p class="px-4 pb-4">{{ __('Job Address') }} · {{ __('No address on file') }}</p>
+                            @endunless
                             @if (filled($estimate->created_by_name))
                                 <p class="px-4 pb-4">{{ __('Prepared by') }} · {{ $estimate->created_by_name }}</p>
                             @endif

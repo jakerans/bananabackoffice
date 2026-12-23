@@ -5,33 +5,49 @@ No secrets or customer information belong here.
 
 **Updated** 2026-12-23
 
-## Banana customer estimates and agreements
+## Banana estimating on staging
 
-**Phase 3 built for visual review.** Jacob approved the staff workspace
-and requested the [customer design](../decisions.md#banana-customer-estimates-phase-3-2026-12-23).
-The presentation, homeowner link and signatures now share Banana's web
-styles. The invitation and signed copy use matching inline email colors.
-The download uses the existing PDF renderer and fonts. Its customer styles
-exclude the work order. Browser print uses dark labels and omits the
-decorative initials next to the estimator's full name. No pricing, consent,
-terms, delivery, authorization or signed record changes.
+Jacob approved the three estimating phases for a staging walkthrough.
+Use fictional records. Staging can send real email. Use Preview and
+cancel before sending or signing unless testing with an approved mailbox.
 
-**Review on desktop, tablet and phone** using the paired fictional examples.
+1. Open Sales Center → Estimates. Filter by Draft and sort by Value.
+   Open an estimate, switch between Estimate, Work Order and Notes, then
+   return to the same list. Check the sidebar and phone menu.
+2. In Sales visits, open a priced estimate. Check its room, line item,
+   options and total. Open Send and choose To. Close the picker with
+   Escape. Check that focus returns to To and the draft remains open.
+   Cancel Send.
+3. Open Preview/Accept, check Terms, then Exit Preview. Follow the return
+   link to the same visit. Download the estimate PDF from the editor and
+   compare the prices and terms. Use an authorized test link for online
+   option review, Draw, Type and customer print. Stop before acceptance.
 
-1. Compare Estimate and Terms. Check the sticky price, included work and
-   optional doors. Compare Preview and the in-person agreement.
-2. In Options and Breakdown check that adding $290 to $1,009 shows $1,299.
-   On a phone, Review opens the breakdown. Compare Draw, Type and the
-   expanded agreement. Check that Back preserves the selection. Exit
-   without submitting a signature.
-3. Compare the download and both browser print pages. They show the
-   original $1,009 estimate before adding doors. Check that prices, terms
-   and signature lines are legible. The two email examples use separate
-   test records. No customer outreach is needed.
+## Customer journey
 
-The screenshots use Chrome at 1440, 768 and 390 pixels. Email examples
-show rendered HTML. Physical devices, mail clients and printers can vary.
-Stop for Jacob's visual review before any further work.
+Use an isolated test location, synthetic contacts, a local mail sink and
+disconnected payment, accounting and messaging providers. Run on a phone
+and desktop. Give each role only its task and start at Home.
+
+1. As a setter, find a returning customer, create another inquiry, qualify
+   and book a visit. Check the assigned rep and leave the old inquiry alone.
+2. As that rep, open the visit, capture discovery and price $1,550 of work
+   plus optional doors at $290. Check the report guidance before sending.
+   Record the visit and send the estimate to the test mailbox.
+3. As the guest, select the doors, review the $1,840 total, consent and
+   sign. Check that the receipt explains the $920 deposit and no charge.
+4. Return as the rep. Save and resume the handoff, then submit it. Confirm
+   Production can read the selected work and cannot take a held job.
+5. As Finance, open the deposit task and record a $920 test invoice.
+   Check a pending check needs a different authorized approver and never
+   prompts duplicate collection. Approve it as that second reviewer.
+6. As Production, review the matching scope, take the job and find the
+   promises, timing and welcome call. Stop before contacting anyone.
+
+Record time, wrong turns and help needed for each role. The first-time
+staff target is 15 minutes unaided with no wrong job or unauthorized
+action. Automated scenarios and rendered comparisons leave the human
+trial open.
 
 ## Payment foundation
 

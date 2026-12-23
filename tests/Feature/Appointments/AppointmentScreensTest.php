@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Appointments\MarkAppointmentBookedInError;
+use App\Actions\Leads\SaveDiscovery;
 use App\Enums\AuditAction;
 use App\Enums\LeadStatus;
 use App\Enums\Role;
@@ -45,6 +46,35 @@ test('the lead page shows the appointment card', function () {
         ->assertOk()
         ->assertSeeHtml('data-test="lead-appointment"')
         ->assertSee('Book appointment');
+});
+
+test('the lead transfers the next action to the booked salesperson and keeps the setter informed', function () {
+    $setter = User::factory()->withRoleAt(Role::CallCenterAgent, $this->lakeview)->create(['name' => 'Taylor Setter']);
+    $lead = bookableLead($this->lakeview, $setter);
+    $page = Livewire::actingAs($setter)->test('pages::leads.show', ['lead' => $lead])
+        ->assertSeeInOrder(['Next step', 'Taylor Setter', 'Book appointment', 'Record attempt']);
+
+    $visit = bookAppointment($lead, $this->sam, $setter)->appointment;
+    $discovery = route('customers.journey', ['account' => $lead->account_id, 'lead' => $lead->id, 'stage' => 'appointment', 'appointment' => $visit->id]).'#discovery';
+
+    $page->dispatch('lead-appointment-changed')
+        ->assertSee('The visit is booked. The salesperson will confirm the scope, budget and timing.')
+        ->assertSeeInOrder(['Next step', 'Sam Sales', 'Visit assigned to Sales', 'Record attempt'])
+        ->assertDontSee($discovery);
+
+    $this->actingAs($this->sam)->get(route('leads.show', $lead))
+        ->assertOk()->assertSeeInOrder(['Next step', 'Sam Sales', $discovery, 'Review the visit and discovery', 'Record attempt']);
+
+    $this->travelTo($visit->starts_at);
+    $repPage = Livewire::actingAs($this->sam)->test('pages::leads.show', ['lead' => $lead->fresh()])
+        ->assertSee('Ask what matters most');
+    app(SaveDiscovery::class)->handle($lead->fresh(), ['wants' => 'Fresh paint in the guest room'], $this->sam);
+    $repPage->dispatch('lead-changed')->assertSee('Use the discovery notes')->assertSee('Build the estimate');
+
+    $this->travelTo($visit->ends_at);
+    $this->get(route('leads.show', $lead))->assertOk()
+        ->assertSeeInOrder(['Next step', 'Sam Sales', route('leads.report', [$lead, $visit]), 'Finish the visit report'])
+        ->assertDontSee($discovery);
 });
 
 test('a lead that is not ready says what is missing and offers no booking', function () {

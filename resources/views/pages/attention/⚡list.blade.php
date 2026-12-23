@@ -114,7 +114,7 @@ return new class extends Component {
     </div>
 
     @if ($this->rows->isEmpty())
-        <flux:text class="text-sm" data-test="attention-none">{{ __('Nothing needs attention.') }}</flux:text>
+        <flux:text class="text-sm" data-test="attention-none">{{ __('No alerts from the last check.') }}</flux:text>
     @else
         <ul class="flex flex-col divide-y divide-zinc-200">
             @foreach ($this->rows as $row)

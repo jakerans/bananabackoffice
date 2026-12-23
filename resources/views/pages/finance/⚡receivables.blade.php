@@ -96,7 +96,6 @@ return new #[Title('Receivables')] class extends Component {
 
     public function updatedLocationId(): void
     {
-        $this->resetPage('exceptionsPage');
         foreach (OutstandingBalances::sections() as $key) {
             $this->resetPage($key.'Page');
         }
@@ -115,7 +114,7 @@ return new #[Title('Receivables')] class extends Component {
     }
 
     /**
-     * Cash and check received and waiting for Finance's approval.
+     * Keep processing payments visible without asking Finance to approve them.
      *
      * @return LengthAwarePaginator<int, ProjectPayment>
      */
@@ -124,10 +123,10 @@ return new #[Title('Receivables')] class extends Component {
     {
         return ProjectPayment::query()
             ->whereHas('project', fn (Builder $project) => $project->whereIn('location_id', $this->shownLocationIds()))
-            ->where('needs_approval', true)
-            ->whereNull('approved_at')
-            ->whereNull('reversed_at')
-            ->with(['project', 'invoice'])
+            ->where(fn (Builder $payments) => $payments->readyForApproval()
+                ->orWhere(fn (Builder $processing) => $processing->where('outcome', ProjectPayment::PENDING)
+                    ->whereNull('posting_missing_at')->whereNull('reversed_at')))
+            ->with('project')
             ->orderBy('received_on')
             ->orderBy('id')
             ->paginate(OutstandingBalances::PER_PAGE, pageName: 'approvalsPage');
@@ -202,14 +201,18 @@ return new #[Title('Receivables')] class extends Component {
         <div class="flex flex-col gap-4 rounded-xl border border-amber-300 bg-card p-5" data-test="receivables-awaiting">
             <div>
                 <flux:heading size="lg" level="2">{{ __('Payments awaiting verification') }}</flux:heading>
-                <flux:subheading>{{ __('Open the job to verify the receipt, processor result or lender disbursement.') }}</flux:subheading>
+                <flux:subheading>{{ __('Check the status before collecting again. Only payments marked for review need your approval.') }}</flux:subheading>
             </div>
 
             <ul class="flex flex-col divide-y divide-zinc-200">
                 @foreach ($this->awaitingApproval as $payment)
                     <li wire:key="awaiting-{{ $payment->id }}" class="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0" data-test="receivables-awaiting-payment">
                         <div class="flex min-w-0 flex-1 basis-64 flex-col wrap-anywhere">
-                            <flux:link :href="route('projects.show', ['project' => $payment->project, ...$queue]).'#payment-'.$payment->id" wire:navigate class="font-semibold">{{ __('Job #:number', ['number' => $payment->project->id]) }} · {{ $payment->project->title }} · {{ __('Review payment') }}</flux:link>
+                            <flux:link :href="route('projects.show', ['project' => $payment->project, ...$queue]).'#payment-'.$payment->id" wire:navigate class="font-semibold">{{ __('Job #:number', ['number' => $payment->project->id]) }} · {{ $payment->project->title }} · {{ match (true) {
+                                $payment->outcome === ProjectPayment::PENDING => __('Waiting for Square'),
+                                $payment->requiresOtherApprover(Auth::user()) => __('Waiting for another approver'),
+                                default => __('Review payment'),
+                            } }}</flux:link>
                             <span class="text-sm text-zinc-700">{{ $payment->amount() }} &middot; {{ __($payment->methodLabel()) }} &middot; {{ __('received :day', ['day' => $payment->received_on->format('M j, Y')]) }} &middot; {{ __('recorded by :name', ['name' => $payment->recorded_by_name ?? __('Unknown')]) }}</span>
                         </div>
                     </li>

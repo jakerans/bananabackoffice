@@ -3,7 +3,6 @@
 namespace App\Support\Projects;
 
 use App\Enums\ProjectProductionState;
-use App\Enums\Role;
 use App\Models\Project;
 use App\Models\ProjectAmbassadorObligation;
 use App\Models\ProjectCompletionStep;
@@ -70,26 +69,20 @@ final readonly class JobJourneyStep
         }
 
         if ($new && $job->awaiting_deposit) {
-            $canRecord = $this->viewer->can('recordPayments', $job);
-            $payments = Payments::for($job);
-            $pending = $payments->depositPaymentsAwaitingApproval();
-            if ($pending->isNotEmpty()) {
-                $approval = null;
-                if ($this->viewer->can('approvePayments', $job)) {
-                    $isOwner = $this->viewer->holdsRole(Role::Owner);
-                    $approval = $pending->first(fn (ProjectPayment $payment): bool => $isOwner || $payment->recorded_by !== $this->viewer->id);
-                }
-
-                return $this->step('handoff', $approval !== null ? __('Review the deposit payment') : __('Waiting for deposit approval'), __('Finance at :location', ['location' => $job->location->name]), $approval !== null ? __('Verify the payment against the bank before approving it.') : __('A finance approver or the Owner must verify the payment against the bank.'), $approval !== null ? route('projects.show', $job).'#payment-'.$approval->id : null);
-            }
-
-            return $this->step('handoff', $canRecord ? __('Review the deposit') : __('Waiting for the deposit'), __('Finance at :location', ['location' => $job->location->name]), __('Production can take this job when its deposit is collected or waived.'), $canRecord ? route('projects.show', $job).'#project-step-payments' : null);
+            return $this->deposit();
         }
 
         if ($job->production_manager_id === null) {
             $canTake = $this->viewer->can('take', $job);
 
-            return $this->step('production', $canTake ? __('Review handoff') : __('Assign a Production Manager'), __('Production at :location', ['location' => $job->location->name]), __('The handoff is ready. A Production Manager can take the job, or a location manager can assign it.'), $canTake ? self::reviewHandoffUrl($job) : $this->journey('production', 'project-step-owner', 'assignProductionManager'));
+            $assignment = $this->journey('production', 'project-step-owner', 'assignProductionManager');
+            $action = match (true) {
+                $canTake => __('Review handoff'),
+                $assignment !== null => __('Assign a Production Manager'),
+                default => __('Waiting for Production to take the job'),
+            };
+
+            return $this->step('production', $action, __('Production at :location', ['location' => $job->location->name]), __('The handoff is ready. A Production Manager can take the job, or a location manager can assign it.'), $canTake ? self::reviewHandoffUrl($job) : $assignment);
         }
 
         $preparing = $new || $job->production_state === ProjectProductionState::PreProduction;
@@ -179,6 +172,55 @@ final readonly class JobJourneyStep
         };
 
         return $this->step('production', $action, $pm, __('Work package: :name.', ['name' => $package->name]), $this->journey('production', 'work-package-'.$package->id, $ability));
+    }
+
+    /** @return Step */
+    private function deposit(): array
+    {
+        $job = $this->job;
+        $owner = __('Finance at :location', ['location' => $job->location->name]);
+        $payments = Payments::for($job);
+        $pending = $payments->depositPaymentsAwaitingApproval();
+        $canRecord = $this->viewer->can('recordPayments', $job);
+        $canApprove = $this->viewer->can('approvePayments', $job);
+        $url = $canRecord ? route('projects.show', $job).'#project-step-payments' : null;
+        if ($pending->isEmpty()) {
+            return $this->step('handoff', $canRecord ? __('Review the deposit') : __('Waiting for the deposit'), $owner,
+                $canRecord ? $payments->depositHoldLabel() : __('Production can take this job when its deposit is collected or waived.'), $url);
+        }
+
+        $mismatch = $pending->first(fn (ProjectPayment $payment): bool => $payment->hasMismatch());
+        if ($mismatch !== null) {
+            return $this->step('handoff', $canApprove ? PaymentExceptions::action($mismatch) : __('Waiting for Finance'), $owner,
+                $payments->depositHoldDetail(), $canApprove ? route('projects.show', $job).'#payment-'.$mismatch->id : null);
+        }
+
+        $ready = $pending->filter(fn (ProjectPayment $payment): bool => $payment->isReadyForApproval());
+        $excess = $ready->first(fn (ProjectPayment $payment): bool => $payments->exceedsInvoiceBalance($payment));
+        if ($excess !== null) {
+            return $this->step('handoff', $canApprove ? __('Check the invoice balance') : __('Waiting for Finance'), $owner,
+                $payments->depositHoldDetail(), $canApprove ? route('projects.show', $job).'#payment-'.$excess->id : null);
+        }
+
+        $approval = $canApprove ? $ready->first(fn (ProjectPayment $payment): bool => ! $payment->requiresOtherApprover($this->viewer)) : null;
+        if ($approval !== null) {
+            $detail = match ($approval->method) {
+                'ach' => __('Verify that the bank accepted this transfer before approving it.'),
+                'card' => __('Verify the card capture before approving it.'),
+                'financing' => __('Verify that the lender disbursed these funds before approving them.'),
+                'cash', 'check' => __('Verify the payment against the bank before approving it.'),
+                default => __('Verify the payment evidence before approving it.'),
+            };
+
+            return $this->step('handoff', __('Review the deposit payment'), $owner, $detail, route('projects.show', $job).'#payment-'.$approval->id);
+        }
+
+        if ($ready->isNotEmpty()) {
+            return $this->step('handoff', __('Waiting for deposit approval'), $owner,
+                $canApprove ? __('You recorded this payment. Another Finance approver or the Owner must verify it.') : $payments->depositHoldDetail(), null);
+        }
+
+        return $this->step('handoff', $canRecord ? __('Waiting for Square') : __('Waiting for payment confirmation'), $owner, $payments->depositHoldDetail(), null);
     }
 
     /** @return Step */

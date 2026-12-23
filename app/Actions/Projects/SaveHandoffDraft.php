@@ -5,7 +5,9 @@ namespace App\Actions\Projects;
 use App\Models\Project;
 use App\Models\ProjectHandoff;
 use App\Models\User;
+use App\Support\Projects\HandoffDraft;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -23,30 +25,34 @@ class SaveHandoffDraft
     public const array ANSWERS = ['includedScope', 'exclusions', 'promises', 'timing', 'access', 'colorsStatus', 'colorsDetails', 'conditionPrep', 'customerPriorities', 'otherNotes', 'companyCamUrl'];
 
     /**
-     * Whoever may complete the handoff. Returns whether a draft was kept:
-     * not once the handoff is complete.
+     * Return the saved revision, or null if the handoff is already complete.
      *
      * @param  array<string, mixed>  $answers
      *
      * @throws AuthorizationException
      */
-    public function handle(Project $project, array $answers, User $actor): bool
+    public function handle(Project $project, array $answers, User $actor, ?string $expectedRevision = null): ?string
     {
-        Gate::forUser($actor)->authorize('completeHandoff', $project);
+        return DB::transaction(function () use ($project, $answers, $actor, $expectedRevision): ?string {
+            $project = Project::query()->lockForUpdate()->findOrFail($project->id);
+            Gate::forUser($actor)->authorize('completeHandoff', $project);
+            HandoffDraft::checkRevision($project, $expectedRevision);
 
-        if ($project->handoff()->exists()) {
-            return false;
-        }
+            if ($project->handoff !== null) {
+                return null;
+            }
 
-        $draft = [];
+            $draft = [];
 
-        foreach (self::ANSWERS as $question) {
-            $draft[$question] = mb_substr(is_string($answers[$question] ?? null) ? $answers[$question] : '', 0, ProjectHandoff::ANSWER_LENGTH);
-        }
+            foreach (self::ANSWERS as $question) {
+                $draft[$question] = mb_substr(is_string($answers[$question] ?? null) ? $answers[$question] : '', 0, ProjectHandoff::ANSWER_LENGTH);
+            }
 
-        // Its own two columns only: the Project is not otherwise changed, and keeps when it was last changed.
-        Project::query()->whereKey($project->id)->toBase()->update(['handoff_draft' => json_encode($draft), 'handoff_draft_saved_at' => now()]);
+            // Only touch the draft columns. Keep the project's own last change time.
+            Project::query()->whereKey($project->id)->toBase()->update(['handoff_draft' => json_encode($draft, JSON_THROW_ON_ERROR), 'handoff_draft_saved_at' => now()]);
+            $project->handoff_draft = $draft;
 
-        return true;
+            return HandoffDraft::revision($project);
+        });
     }
 }

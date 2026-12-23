@@ -94,6 +94,23 @@ test('a lead cannot be qualified while a qualification requirement is missing', 
     'no project size' => [fn (LeadFactory $lead) => $lead->unclassified(), 'a project size'],
 ]);
 
+test('a setter sees missing work before qualification and can go straight to the missing details', function () {
+    $location = Location::factory()->create();
+    $setter = User::factory()->withRoleAt(Role::CallCenterAgent, $location)->create(['name' => 'Taylor Setter']);
+    $lead = Lead::factory()->at($location)->unclassified()->create();
+    Livewire::actingAs($setter)->test('pages::leads.show', ['lead' => $lead])
+        ->assertSeeInOrder(['Next step', 'Contact Center', 'Start working', 'Record attempt'])
+        ->call('startWorking')->assertHasNoErrors()
+        ->assertSeeHtml(route('leads.customer', $lead))
+        ->assertSeeInOrder(['Next step', 'Taylor Setter', 'a customer', 'a project size', 'Link customer and property', 'Record attempt']);
+
+    expect($lead->fresh()->assigned_user_id)->toBe($setter->id);
+
+    $linked = leadReadyToQualify($location, $setter)->unclassified()->create();
+    $this->get(route('leads.show', $linked))->assertOk()
+        ->assertSeeInOrder(['Next step', 'a project size', 'Add work details', 'Record attempt']);
+});
+
 test('the qualify dialog lists what is missing and offers nothing to submit', function () {
     $lakeview = Location::factory()->create();
     $consultant = User::factory()->withRoleAt(Role::SalesConsultant, $lakeview)->create();

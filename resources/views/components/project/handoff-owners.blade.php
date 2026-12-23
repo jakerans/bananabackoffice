@@ -4,7 +4,6 @@
     $location = $job?->location ?? $lead?->location;
     $salesperson = $job?->salesperson_name ?? $visit?->salesperson_name ?? ($lead?->isWithSales() ? $lead->assignee?->name : null) ?? __('Sales');
     $manager = $job?->production_manager_name ?? __('The assigned Production Manager');
-    $pendingApproval = $job?->awaiting_deposit && \App\Support\Projects\Payments::for($job)->depositPaymentsAwaitingApproval()->isNotEmpty();
 @endphp
 
 <section class="rounded-xl border border-zinc-200 bg-card p-4 sm:p-5" data-test="handoff-ownership">
@@ -42,7 +41,7 @@
                 @if ($job === null)
                     {{ __('Finance checks any required deposit while Sales prepares the handoff.') }}
                 @elseif ($job->awaiting_deposit)
-                    {{ $pendingApproval ? __('Payment recorded. Finance must verify it against the bank before it counts toward the deposit.') : __('Waiting for the required deposit to be collected or waived.') }}
+                    {{ \App\Support\Projects\Payments::for($job)->depositHoldDetail() }}
                     @if (! $job->hasHandoff() && $job->production_state === \App\Enums\ProjectProductionState::NewFromSales)
                         {{ __('Sales can complete the handoff in the meantime.') }}
                     @endif

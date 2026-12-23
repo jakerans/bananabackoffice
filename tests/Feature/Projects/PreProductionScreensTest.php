@@ -101,8 +101,12 @@ test('the assigned manager prepares a manually sold job before dialing and can r
         ->and($dial->getAttribute('href'))->toBe('tel:'.$contact->alternate_phone_normalized)
         ->and($dial->textContent)->toContain('Call '.$contact->first_name, $contact->displayAlternatePhone())
         ->and($panel->textContent)->toContain('Log welcome call');
-    expect(strpos($document->saveHtml($panel), 'data-test="welcome-call-brief"'))->toBeLessThan(strpos($document->saveHtml($panel), 'href="tel:'));
-    $this->actingAs($this->pam)->get(route('projects.show', $project))->assertOk()->assertDontSeeHtml('data-test="welcome-call-brief"');
+    $page->assertSeeInOrder(['Sales promises', 'Sales timing notes', 'Call '.$contact->first_name, 'Log welcome call', 'No signed scope recorded.']);
+    $other = $this->actingAs($this->pam)->get(route('projects.show', $project))->assertOk()->assertDontSeeHtml('data-test="welcome-call-brief"')
+        ->assertSee('Pat Production will call the customer and log the conversation.');
+    $readOnly = HTMLDocument::createFromString($other->getContent(), LIBXML_NOERROR)->querySelector('#project-step-welcome');
+    expect($readOnly->querySelector('a[href^="tel:"]'))->toBeNull();
+    expect($readOnly->textContent)->not->toContain('Log welcome call');
 
     preProductionPage($this->pat, $project)->call('openWelcomeCall')->assertSee('Save call')
         ->set('welcomeCallNote', 'Confirmed access with the homeowner.')->call('saveWelcomeCall')->assertHasNoErrors();
