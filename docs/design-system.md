@@ -23,8 +23,14 @@ uses the shared Banana header, logo, sidebar and mobile menu for both
 the Estimates list and the editor. Keep the active section visible.
 The list uses the regular staff typography, Cream canvas, Card surfaces,
 teal links and yellow New Estimate button. Keep the compact sidebar
-option on both pages. Inter and the blue document controls remain inside
-the editor pending separate review. Use tabular amounts with cents, a right
+option on both pages.
+[Phase 2](decisions.md#banana-estimating-workspace-phase-2-2026-12-23)
+extends these styles into the staff workspace and dialogs. Use Outfit
+for body text and Poppins for headings and actions. Yellow marks primary
+actions and the active document tab. Use teal for links and keyboard focus.
+Keep the customer presentation and signing styles separate.
+
+Use tabular amounts with cents, a right
 Details column and separate Estimate and Options tables inside each area.
 At tablet widths use the document menu, a Details shortcut and a full-width
 total. Keep the painting logo, sticky preview total and yellow Accept

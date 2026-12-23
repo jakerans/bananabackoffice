@@ -1,7 +1,7 @@
 <section class="space-y-4 p-4 text-sm" data-test="estimate-notes">
-    <header class="border-b border-slate-200 pb-4">
+    <header class="border-b border-zinc-200 pb-4">
         <h2 class="text-xl font-medium">{{ __('Estimator Notes') }}</h2>
-        <p class="mt-1 text-slate-600">{{ __('Only staff can see these notes. They stay off the customer estimate and work order.') }}</p>
+        <p class="mt-1 text-zinc-600">{{ __('Only staff can see these notes. They stay off the customer estimate and work order.') }}</p>
     </header>
     @if ($editable && $noteField === 'internal_notes')
         <form wire:submit="saveEstimateNote">

@@ -22,7 +22,7 @@
     x-on:keydown.escape.prevent.stop="returnToProducts()">
     <header class="quote-heading relative">
         <h2>{{ __('Select Product') }}</h2>
-        <button type="button" class="absolute inset-y-0 end-4 grid w-8 place-items-center text-zinc-500" x-on:click="returnToProducts()" aria-label="{{ __('Close product picker') }}">
+        <button type="button" class="absolute inset-y-0 end-4 grid w-8 place-items-center text-zinc-600" x-on:click="returnToProducts()" aria-label="{{ __('Close product picker') }}">
             <flux:icon.x-mark class="size-5" />
         </button>
     </header>
@@ -60,7 +60,7 @@
         x-on:keydown.escape.prevent.stop="$refs.productBack.click()" data-test="{{ $target === 'surface' ? 'custom-product' : 'custom-line-product' }}">
         <header class="quote-heading relative">
             <h2>{{ __('Add Product') }}</h2>
-            <button type="button" class="absolute inset-y-0 end-4 grid w-8 place-items-center text-zinc-500" x-on:click="step = 'details'" wire:loading.attr="disabled" aria-label="{{ __('Close product editor') }}">
+            <button type="button" class="absolute inset-y-0 end-4 grid w-8 place-items-center text-zinc-600" x-on:click="step = 'details'" wire:loading.attr="disabled" aria-label="{{ __('Close product editor') }}">
                 <flux:icon.x-mark class="size-5" />
             </button>
         </header>
@@ -85,7 +85,7 @@
         </div>
         <footer class="quote-footer flex-wrap">
             <button type="button" x-ref="productBack" x-on:click="step = 'products'; $nextTick(() => $el.closest('dialog').querySelector('[data-product-search]').focus())" wire:loading.attr="disabled">{{ __('Back') }}</button>
-            <p class="order-last w-full text-sm text-slate-600 sm:order-none sm:w-auto sm:min-w-0 sm:flex-1 sm:text-center">
+            <p class="order-last w-full text-sm text-zinc-600 sm:order-none sm:w-auto sm:min-w-0 sm:flex-1 sm:text-center">
                 {{ __('Save adds the product to :book for :type. Color stays on this estimate.', ['book' => $estimate->priceBook?->label(), 'type' => $estimate->estimate_type->label()]) }}
             </p>
             <button class="substrate-confirm" type="submit" wire:loading.attr="disabled">{{ __('Save') }}</button>

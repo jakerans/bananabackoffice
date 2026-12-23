@@ -8,10 +8,10 @@
 
 @if ($tab === 'archived')
     <div class="p-4">
-        <header class="flex flex-wrap justify-between gap-2 border-b border-slate-200 pb-5 pt-2">
+        <header class="flex flex-wrap justify-between gap-2 border-b border-zinc-200 pb-5 pt-2">
             <div>
                 <h2 class="text-lg font-medium">{{ __('Archived') }}</h2>
-                <p class="text-slate-500">{{ __('These items won’t show anywhere except here.') }}</p>
+                <p class="text-zinc-600">{{ __('These items won’t show anywhere except here.') }}</p>
             </div>
             <flux:dropdown align="end" position="bottom">
                 <flux:button size="sm" icon="cube" icon:trailing="chevron-down">{{ $bySubstrate ? __('Substrate View') : __('Area View') }}</flux:button>
@@ -22,7 +22,7 @@
             </flux:dropdown>
         </header>
         @if (empty($sections['archived']))
-            <p class="py-6 text-center text-slate-500">{{ __('There are no archived items on this estimate.') }}<br>{{ __('To archive an item, choose Archive from its actions menu.') }}</p>
+            <p class="py-6 text-center text-zinc-600">{{ __('There are no archived items on this estimate.') }}<br>{{ __('To archive an item, choose Archive from its actions menu.') }}</p>
         @else
             @include('partials.estimate-items', ['section' => 'archived'])
         @endif
@@ -33,7 +33,7 @@
             <img class="h-24 w-24 object-contain" src="{{ asset('images/banana-painting-horizontal.png') }}" alt="{{ __('Banana Painting') }}">
             <div>
                 <div class="text-lg font-medium">{{ __('Banana Painting') }} {{ $estimate->location->name }}</div>
-                <div class="mt-2 flex flex-wrap items-center gap-2 text-slate-500">
+                <div class="mt-2 flex flex-wrap items-center gap-2 text-zinc-600">
                     <flux:icon.map-pin variant="micro" />{{ $estimate->location->name }}
                     <flux:icon.calendar-days variant="micro" class="ms-2" />{{ $estimate->created_at?->timezone(config('app.display_timezone'))->format('M j') }}
                 </div>
@@ -41,34 +41,34 @@
         </div>
         <div class="sm:text-end">
             <h2 class="text-lg font-medium">{{ __('Estimate') }}</h2>
-            <p class="mt-1 text-slate-500">{{ __('ID :id', ['id' => $estimate->id]) }}</p>
+            <p class="mt-1 text-zinc-600">{{ __('ID :id', ['id' => $estimate->id]) }}</p>
             @include('partials.estimate-status', ['inDetails' => false])
         </div>
     </header>
     <dl class="quote-contact">
         <div class="justify-between lg:hidden">
             <dt>{{ __('Estimate') }}</dt>
-            <dd class="flex flex-1 justify-between text-slate-500">{{ __('ID :id', ['id' => $estimate->id]) }} <span>{{ $estimate->created_at?->timezone(config('app.display_timezone'))->format('M j, Y') }}</span></dd>
+            <dd class="flex flex-1 justify-between text-zinc-600">{{ __('ID :id', ['id' => $estimate->id]) }} <span>{{ $estimate->created_at?->timezone(config('app.display_timezone'))->format('M j, Y') }}</span></dd>
         </div>
         <div>
-            <dt class="border-s-2 border-slate-300 ps-2 text-xs text-slate-500">{{ __('Prepared for') }}</dt>
+            <dt class="border-s-2 border-zinc-300 ps-2 text-xs text-zinc-600">{{ __('Prepared for') }}</dt>
             <dd class="mt-2 font-medium">@include('partials.estimate-contact', ['placement' => 'document'])</dd>
         </div>
         <div>
-            <dt class="border-s-2 border-slate-300 ps-2 text-xs text-slate-500">{{ __('Job Address') }}</dt>
+            <dt class="border-s-2 border-zinc-300 ps-2 text-xs text-zinc-600">{{ __('Job Address') }}</dt>
             <dd class="mt-2 font-medium">
                 @if ($manageContact && $swapContact && $estimate->lead->property_id)
-                    <button type="button" x-on:click="contactTrigger = $el" wire:click="openEstimateContact('address')" class="text-start hover:text-blue-700 hover:underline" data-test="edit-job-address">{{ $address ?: __('Add Address') }}</button>
+                    <button type="button" x-on:click="contactTrigger = $el" wire:click="openEstimateContact('address')" class="text-start hover:text-wall-teal hover:underline" data-test="edit-job-address">{{ $address ?: __('Add Address') }}</button>
                 @else
                     {{ $address ?: '—' }}
                 @endif
             </dd>
         </div>
         <div class="quote-author relative hidden lg:block">
-            <dt class="border-s-2 border-slate-300 ps-2 pe-8 text-xs text-slate-500">{{ __('Prepared by') }}</dt>
+            <dt class="border-s-2 border-zinc-300 ps-2 pe-8 text-xs text-zinc-600">{{ __('Prepared by') }}</dt>
             <dd class="mt-2 font-medium">
                 @if ($estimate->created_by_name)
-                    <span aria-hidden="true" class="absolute top-5 end-5 grid size-8 place-items-center rounded-full bg-slate-700 text-xs text-white">{{ \Illuminate\Support\Str::substr(\Illuminate\Support\Str::initials($estimate->created_by_name, true), 0, 2) }}</span>
+                    <span aria-hidden="true" class="absolute top-5 end-5 grid size-8 place-items-center rounded-full bg-zinc-700 text-xs text-white">{{ \Illuminate\Support\Str::substr(\Illuminate\Support\Str::initials($estimate->created_by_name, true), 0, 2) }}</span>
                 @endif
                 {{ $estimate->created_by_name ?: '—' }}
             </dd>
@@ -92,7 +92,7 @@
                 @foreach ([0 => __('Area View'), 1 => __('Substrate View')] as $mode => $modeLabel)
                     <button type="button" wire:key="estimate-view-{{ $mode }}" wire:click="$set('bySubstrate', {{ $mode ? 'true' : 'false' }})"
                         aria-pressed="{{ $bySubstrate === (bool) $mode ? 'true' : 'false' }}"
-                        @class(['inline-flex items-center gap-2 rounded-lg border px-2 py-1.5 hover:bg-slate-50', 'border-slate-200 shadow-xs' => $bySubstrate === (bool) $mode, 'border-transparent' => $bySubstrate !== (bool) $mode])>
+                        @class(['inline-flex items-center gap-2 rounded-lg border px-2 py-1.5 hover:bg-zinc-50', 'border-zinc-200 shadow-xs' => $bySubstrate === (bool) $mode, 'border-transparent' => $bySubstrate !== (bool) $mode])>
                         <flux:icon :name="$mode ? 'squares-2x2' : 'cube'" variant="micro" />{{ $modeLabel }}
                     </button>
                 @endforeach
@@ -101,7 +101,7 @@
                 <div class="ms-auto">@include('partials.estimate-swap')</div>
             @endif
             @if ($editable && $this->closetCount > 0)
-                <button class="py-2 text-blue-700 hover:underline" wire:click="setClosetsOut({{ $this->option->closets_out ? 'false' : 'true' }})" data-test="toggle-closets">
+                <button class="py-2 text-wall-teal hover:underline" wire:click="setClosetsOut({{ $this->option->closets_out ? 'false' : 'true' }})" data-test="toggle-closets">
                     {{ $this->option->closets_out ? trans_choice('Put the closet back|Put the :count closets back', $this->closetCount) : trans_choice('Take the closet out|Take the :count closets out', $this->closetCount) }}
                 </button>
             @endif
@@ -206,7 +206,7 @@
                 @include('partials.estimate-select-work', ['section' => 'optional'])
                 <div class="min-w-0">
                     <h3>{{ __('Options') }}</h3>
-                    <p class="text-slate-600">{{ __('Your customer can add these to the estimate. They’re not in the total until added.') }}</p>
+                    <p class="text-zinc-600">{{ __('Your customer can add these to the estimate. They’re not in the total until added.') }}</p>
                 </div>
                 @if ($sections['optional'])
                     <button type="button" class="ms-auto inline-flex shrink-0 items-center gap-1 py-2" data-test="toggle-options"

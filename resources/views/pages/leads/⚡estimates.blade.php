@@ -786,14 +786,14 @@ return new #[Title('Estimates')] class extends Component {
                 <button type="button" wire:click="changeView('{{ $key }}')" aria-pressed="{{ explode(',', $status)[0] === $key ? 'true' : 'false' }}"
                     class="min-h-11 border-b-2 border-transparent font-medium text-zinc-600 hover:text-wall-teal aria-pressed:border-wall-teal aria-pressed:font-semibold aria-pressed:text-wall-teal">{{ __($label) }}</button>
                 @if ($key === 'mine')
-                    <span class="my-3 border-e border-slate-400" aria-hidden="true"></span>
+                    <span class="my-3 border-e border-zinc-400" aria-hidden="true"></span>
                 @endif
             @endforeach
         </nav>
 
         <div class="mb-4 rounded-xl border border-zinc-200 bg-card p-3">
             <div class="flex items-center gap-3">
-                <flux:icon.magnifying-glass class="ms-1 size-5 shrink-0 text-slate-500" />
+                <flux:icon.magnifying-glass class="ms-1 size-5 shrink-0 text-zinc-600" />
                 <input type="search" wire:model.live.debounce.300ms="search" data-test="estimate-search" maxlength="160"
                     aria-label="{{ __('Search estimates') }}" title="{{ __('Search by client, ID, job address, or value') }}" placeholder="{{ __('Search estimates') }}" class="min-h-9 min-w-0 flex-1 text-base placeholder:text-ellipsis">
                 <button type="button" class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-zinc-300 px-3 font-nav text-sm font-semibold hover:bg-zinc-100 aria-expanded:bg-wall-teal/10"
@@ -828,8 +828,8 @@ return new #[Title('Estimates')] class extends Component {
                     }
                 ">
                     <legend class="mb-1">{{ __('Amount ($)') }}</legend>
-                    <input wire:model="filters.minimum" class="h-[38px] min-w-0 rounded border border-(--quote-border) px-2 text-base placeholder:text-slate-500" inputmode="decimal" aria-label="{{ __('Minimum amount') }}" placeholder="{{ __('Min') }}">
-                    <input wire:model="filters.maximum" class="h-[38px] min-w-0 rounded border border-(--quote-border) px-2 text-base placeholder:text-slate-500" inputmode="decimal" aria-label="{{ __('Maximum amount') }}" placeholder="{{ __('Max') }}">
+                    <input wire:model="filters.minimum" class="h-[38px] min-w-0 rounded border border-(--quote-border) px-2 text-base placeholder:text-zinc-600" inputmode="decimal" aria-label="{{ __('Minimum amount') }}" placeholder="{{ __('Min') }}">
+                    <input wire:model="filters.maximum" class="h-[38px] min-w-0 rounded border border-(--quote-border) px-2 text-base placeholder:text-zinc-600" inputmode="decimal" aria-label="{{ __('Maximum amount') }}" placeholder="{{ __('Max') }}">
                     <flux:error name="filters.minimum" /><flux:error name="filters.maximum" />
                 </fieldset>
                 @include('partials.estimate-filter-choices', [
@@ -838,7 +838,7 @@ return new #[Title('Estimates')] class extends Component {
                 <div class="col-span-full mt-[10px] flex items-center gap-4 text-base">
                     <button type="button" class="me-auto min-h-10 rounded px-1 hover:bg-zinc-100" wire:click="clearFilters" data-test="clear-filters">{{ __('Clear') }}</button>
                     <button type="button" wire:click="exportFiltered" wire:loading.attr="disabled" data-test="export-filtered">{{ __('Export') }}</button>
-                    <button type="submit" class="h-[42px] rounded bg-(--quote-blue) px-4 text-white">{{ __('Search') }}</button>
+                    <button type="submit" class="h-[42px] rounded-lg bg-banana px-4 font-nav font-semibold text-ink hover:bg-banana/85">{{ __('Search') }}</button>
                 </div>
             </form>
         </div>
@@ -851,9 +851,9 @@ return new #[Title('Estimates')] class extends Component {
                         <div class="mt-2 flex flex-wrap gap-2">
                             @foreach ($chips as $choice => $value)
                                 <button type="button" wire:click="removeFilter('{{ $key }}', '{{ $choice }}')" aria-label="{{ __('Remove :label filter for :value', ['label' => $label, 'value' => $value]) }}"
-                                    class="flex h-[27px] min-w-0 flex-auto items-center justify-between gap-1 rounded bg-(--quote-pale) ps-2 hover:bg-slate-200">
+                                    class="flex h-[27px] min-w-0 flex-auto items-center justify-between gap-1 rounded bg-(--quote-pale) ps-2 hover:bg-zinc-200">
                                     <span class="truncate">{{ $value }}</span>
-                                    <span class="grid size-[26px] shrink-0 place-items-center border-s border-slate-200"><flux:icon.x-mark variant="micro" /></span>
+                                    <span class="grid size-[26px] shrink-0 place-items-center border-s border-zinc-200"><flux:icon.x-mark variant="micro" /></span>
                                 </button>
                             @endforeach
                         </div>
@@ -908,7 +908,7 @@ return new #[Title('Estimates')] class extends Component {
                             <tr wire:key="estimate-{{ $estimate->id }}" data-test="estimate-{{ $estimate->id }}" class="cursor-pointer hover:bg-wall-teal/5 [&>td]:px-3 [&>td]:py-4 [&>td]:leading-[22px]"
                                 x-on:click="if (!$event.target.closest('a, button, input, label')) $refs.link{{ $estimate->id }}.click()">
                                 <td class="py-0! pe-0! ps-2! sm:ps-4!" x-on:click.stop>
-                                    <label class="flex size-9 cursor-pointer items-center justify-center rounded-full hover:bg-slate-100">
+                                    <label class="flex size-9 cursor-pointer items-center justify-center rounded-full hover:bg-zinc-100">
                                         <input type="checkbox" x-model="checked" value="{{ $estimate->id }}" data-test="select-estimate-{{ $estimate->id }}"
                                             data-archived="{{ (int) $archivedRow }}" data-mutable="{{ (int) $mutable }}"
                                             aria-label="{{ __('Select estimate #:id', ['id' => $estimate->id]) }}"
@@ -929,7 +929,7 @@ return new #[Title('Estimates')] class extends Component {
                                 </td>
                                 <td x-show="!hidden.includes('status')">
                                     <span @class(['flex items-center gap-2 before:size-2 before:shrink-0 before:rounded-full before:bg-current',
-                                        'text-zinc-500' => in_array($state, ['draft', 'pending'], true),
+                                        'text-zinc-600' => in_array($state, ['draft', 'pending'], true),
                                         'opacity-75 before:hidden' => $archivedRow,
                                         'text-sky-700' => $state === 'viewed',
                                         'text-teal-700' => $state === 'accepted',
@@ -987,7 +987,7 @@ return new #[Title('Estimates')] class extends Component {
                                 </td>
                             </tr>
                         @empty
-                            <tr><td colspan="{{ count($this::COLUMNS) + 2 }}" class="h-[100px] text-center text-base text-slate-600">{{ __('No estimates found.') }}</td></tr>
+                            <tr><td colspan="{{ count($this::COLUMNS) + 2 }}" class="h-[100px] text-center text-base text-zinc-600">{{ __('No estimates found.') }}</td></tr>
                         @endforelse
                     </tbody>
                 </table>
@@ -995,7 +995,7 @@ return new #[Title('Estimates')] class extends Component {
             <div x-cloak x-show="columns" x-trap="columns" x-on:keydown.escape.stop="columns = false"
                     x-on:click.outside="if (!$refs.columnButton.contains($event.target)) columns = false"
                     x-bind:class="columnRoom >= 260 ? 'absolute end-6 top-14' : 'fixed end-4 top-1/2 -translate-y-1/2'"
-                    class="z-40 flex w-[min(250px,calc(100vw-60px))] flex-col rounded border border-slate-200 bg-white text-base shadow-md"
+                    class="z-40 flex w-[min(250px,calc(100vw-60px))] flex-col rounded border border-zinc-200 bg-white text-base shadow-md"
                     x-bind:style="{ maxHeight: columnRoom >= 260 ? columnRoom + 'px' : '90dvh' }">
                 <div x-ref="columnList" class="min-h-0 max-h-[385px] space-y-1.5 overflow-y-auto overscroll-contain px-4 pb-1 [scrollbar-gutter:stable] [scrollbar-width:thin]">
                     @foreach ($this::COLUMNS as $key => $label)
@@ -1007,14 +1007,14 @@ return new #[Title('Estimates')] class extends Component {
                         </button>
                     @endforeach
                 </div>
-                <div class="flex shrink-0 justify-between border-t border-slate-200 px-5 py-3.5 text-sm font-medium">
+                <div class="flex shrink-0 justify-between border-t border-zinc-200 px-5 py-3.5 text-sm font-medium">
                     <button type="button" x-on:click="columns = false">{{ __('Cancel') }}</button>
-                    <button type="button" class="h-[38px] rounded bg-(--quote-blue) px-4 text-white disabled:opacity-50"
+                    <button type="button" class="h-[38px] rounded-lg bg-banana px-4 font-nav font-semibold text-ink hover:bg-banana/85 disabled:opacity-50"
                             x-bind:disabled="pending.length === {{ count($this::COLUMNS) }}" x-on:click="hidden = [...pending]; columns = false">{{ __('Done') }}</button>
                 </div>
             </div>
             @if ($this->entries->isNotEmpty() || $this->entries->hasPages())
-                <div class="flex h-12 items-center justify-center gap-6 border-t border-slate-200 text-(--quote-muted)">
+                <div class="flex h-12 items-center justify-center gap-6 border-t border-zinc-200 text-(--quote-muted)">
                     <button type="button" wire:click="previousPage" aria-label="{{ __('Previous page') }}" class="disabled:opacity-40" @disabled($this->entries->onFirstPage())><flux:icon.chevron-left variant="micro" /></button>
                     {{ $this->entries->hasMorePages() ? __('Page :page', ['page' => $this->entries->currentPage()]) : __('Page :page of :page', ['page' => $this->entries->currentPage()]) }}
                     <button type="button" wire:click="nextPage" aria-label="{{ __('Next page') }}" class="disabled:opacity-40" @disabled(! $this->entries->hasMorePages())><flux:icon.chevron-right variant="micro" /></button>
@@ -1041,8 +1041,8 @@ return new #[Title('Estimates')] class extends Component {
                         <button type="button" class="quote-choice flex-col items-start!" wire:key="lead-{{ $lead->id }}" wire:click="chooseLead({{ $lead->id }})"
                                 wire:loading.attr="disabled" data-test="estimate-lead-{{ $lead->id }}">
                             <span>{{ $lead->displayName() ?? __('Lead #:id', ['id' => $lead->id]) }}</span>
-                            <span class="text-sm text-slate-500">{{ $lead->property?->address }}</span>
-                            <span class="text-sm text-slate-500">{{ $lead->appointments->first()?->starts_at->timezone(config('app.display_timezone'))->format('M j, Y g:i a') }}</span>
+                            <span class="text-sm text-zinc-600">{{ $lead->property?->address }}</span>
+                            <span class="text-sm text-zinc-600">{{ $lead->appointments->first()?->starts_at->timezone(config('app.display_timezone'))->format('M j, Y g:i a') }}</span>
                         </button>
                     @empty
                         <p>{{ __('No matching appointments. Try another name or address.') }}</p>

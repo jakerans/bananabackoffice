@@ -8,7 +8,7 @@
                     : route('attachments.open', $file);
             @endphp
             <li wire:key="gallery-{{ $file->id }}">
-                <a href="{{ $fileUrl }}" target="_blank" rel="noopener noreferrer" class="flex items-center gap-3 rounded-lg border border-slate-200 p-2 text-sm hover:border-blue-500">
+                <a href="{{ $fileUrl }}" target="_blank" rel="noopener noreferrer" class="flex items-center gap-3 rounded-lg border border-slate-200 p-2 text-sm hover:border-blue-500 in-[.quote-workspace]:hover:border-wall-teal in-[.quote-dialog]:hover:border-wall-teal">
                     @if ($file->isImage())
                         <img src="{{ $fileUrl }}" loading="lazy" referrerpolicy="no-referrer" alt="" class="size-16 shrink-0 rounded object-cover">
                     @else

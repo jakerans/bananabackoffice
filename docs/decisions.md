@@ -5579,6 +5579,19 @@ The original inquiry stays linked even if the recipient changes.
 Review the before and after screens with Jacob before changing the
 editor's visual design or starting another phase.
 
+## Banana estimating workspace, Phase 2 (2026-12-23)
+
+Jacob approved the [Phase 1 navigation](#banana-estimating-navigation-phase-1-2026-12-23)
+and asked for Banana branding throughout staff estimating. This replaces
+the remaining PaintScout visual styling inside the staff editor. Preserve
+the PaintScout workflow, control placement, field order and calculations.
+Use the same Banana typography, surfaces and action colors as Sales Center
+for the estimate, work order, notes, settings, editing dialogs and Send.
+
+Compare the before and after screens with Jacob before moving on. Keep
+the homeowner presentation, agreement, printed documents and delivery
+behavior unchanged.
+
 ## Payment foundation and ACH returns (2026-12-23)
 
 Jacob approved the payment foundation with one change to the recommendation.

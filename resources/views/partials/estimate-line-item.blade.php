@@ -105,18 +105,18 @@
             <label class="block text-xs font-medium">
                 {{ __('Name') }}
                 <input wire:model="lineItemForm.name" x-ref="lineName" maxlength="200" data-test="line-item-name"
-                    class="mt-1 block h-[38px] w-full rounded border border-(--quote-border) px-2 text-base font-normal focus:outline-2 focus:outline-[#0969ed]" />
+                    class="mt-1 block h-[38px] w-full rounded border border-(--quote-border) px-2 text-base font-normal focus:outline-2 focus:outline-wall-teal" />
             </label>
             <flux:error name="lineItemForm.name" />
             <flux:error name="lineItemForm.line_item_template_id" />
             <x-estimate-rich-text wire:model="lineItemForm.description" :label="__('Description')" class="mt-4 [&_.estimate-prose]:min-h-[87px]!" />
-            <div class="mt-3 mb-6 flex flex-wrap gap-x-6 gap-y-3 [&_[data-flux-label]]:text-base! [&_[data-flux-label]]:font-normal [&_[data-flux-checkbox-indicator]]:rounded-xs [&_ui-checkbox:not([data-checked])_[data-flux-checkbox-indicator]]:bg-[#c4ccd9]">
+            <div class="mt-3 mb-6 flex flex-wrap gap-x-6 gap-y-3 [&_[data-flux-label]]:text-base! [&_[data-flux-label]]:font-normal [&_[data-flux-checkbox-indicator]]:rounded-xs [&_ui-checkbox:not([data-checked])_[data-flux-checkbox-indicator]]:bg-zinc-300">
                 <flux:checkbox wire:model="lineItemForm.hidden_on_work_order" :label="__('Hidden on Work Order')" data-test="line-item-hidden" />
                 @if ($lineItemForm['is_closet'] ?? false)
                     <flux:checkbox wire:model="lineItemForm.is_closet" :label="__('This is a closet')" data-test="line-item-is-closet" />
                 @else
                     <flux:dropdown align="end" class="ms-auto">
-                        <button type="button" aria-label="{{ __('Line item settings') }}" class="px-2 text-slate-500"><flux:icon.ellipsis-horizontal /></button>
+                        <button type="button" aria-label="{{ __('Line item settings') }}" class="px-2 text-zinc-600"><flux:icon.ellipsis-horizontal /></button>
                         <flux:menu>
                             <flux:menu.checkbox wire:model.live="lineItemForm.is_closet">{{ __('This is a closet') }}</flux:menu.checkbox>
                         </flux:menu>
@@ -131,20 +131,20 @@
             @if ($errors->hasAny(['lineItemForm.hours', 'lineItemForm.work_order_hours', 'lineItemForm.hourly_rate', 'lineItemForm.price', 'lineItemForm.pricing', 'lineItemForm.quantity', 'lineItemForm.hours_each', 'lineItemForm.price_each']))
                 <span x-init="cost = true; workHours = true"></span>
             @endif
-            <section id="line-item-cost" x-show="cost" x-cloak class="border-t border-slate-200 pt-4 pb-4">
+            <section id="line-item-cost" x-show="cost" x-cloak class="border-t border-zinc-200 pt-4 pb-4">
                 <fieldset>
                     <legend class="mb-2 text-sm font-medium">{{ __('Calculate Price By') }}</legend>
                     <div class="flex flex-wrap gap-x-4 gap-y-2">
                         @foreach (['hours' => 'Hourly Rate', 'quantity' => 'Quantity', 'price' => 'Custom'] as $mode => $label)
                             <label wire:key="line-mode-{{ $mode }}" class="flex cursor-pointer items-center gap-2.5 text-base">
-                                <input type="radio" name="line-pricing" wire:model="lineItemForm.pricing" value="{{ $mode }}" class="size-5 accent-[#0969ed]" data-test="line-mode-{{ $mode }}">
+                                <input type="radio" name="line-pricing" wire:model="lineItemForm.pricing" value="{{ $mode }}" class="size-5 accent-wall-teal" data-test="line-mode-{{ $mode }}">
                                 {{ __($label) }}
                             </label>
                         @endforeach
                     </div>
                     <flux:error name="lineItemForm.pricing" />
                 </fieldset>
-                <div :class="{ 'custom-pricing': $wire.lineItemForm.pricing === 'price' }" class="line-cost-fields mt-6 grid gap-3 text-xs font-medium sm:grid-cols-[25%_10%_29%_10%_26%] sm:gap-0 [&_input]:mt-1.5 [&_input]:block [&_input]:h-[38px] [&_input]:w-full [&_input]:rounded [&_input]:border [&_input]:border-(--quote-border) [&_input]:px-2 [&_input]:text-base [&_input]:font-normal [&_input]:focus:outline-[#0969ed]">
+                <div :class="{ 'custom-pricing': $wire.lineItemForm.pricing === 'price' }" class="line-cost-fields mt-6 grid gap-3 text-xs font-medium sm:grid-cols-[25%_10%_29%_10%_26%] sm:gap-0 [&_input]:mt-1.5 [&_input]:block [&_input]:h-[38px] [&_input]:w-full [&_input]:rounded [&_input]:border [&_input]:border-(--quote-border) [&_input]:px-2 [&_input]:text-base [&_input]:font-normal [&_input]:focus:outline-wall-teal">
                     <div x-show="$wire.lineItemForm.pricing === 'hours'">
                         <label>{{ __('Hours') }}<input wire:model="lineItemForm.hours" inputmode="decimal" data-test="line-item-hours"></label>
                         <flux:error name="lineItemForm.hours" />
@@ -154,13 +154,13 @@
                         <flux:error name="lineItemForm.quantity" />
                     </div>
                     <div x-show="$wire.lineItemForm.pricing !== 'price'" aria-hidden="true" class="relative mt-[25px] hidden h-8 items-center justify-center text-sm before:absolute before:w-full before:border-t before:border-current sm:flex">
-                        <span class="z-10 grid size-8 place-items-center rounded-full bg-slate-200">×</span>
+                        <span class="z-10 grid size-8 place-items-center rounded-full bg-zinc-200">×</span>
                     </div>
                     <div x-show="$wire.lineItemForm.pricing === 'hours'">
                         <label>{{ __('Hourly Rate ($/HR)') }}
                             <input wire:model="lineItemForm.hourly_rate" inputmode="decimal" data-test="line-item-rate"
                                 placeholder="{{ \App\Support\Pricing\Decimal::plain(number_format($this->estimate->hourly_rate_cents / 100, 2, '.', '')) }}"
-                                class="placeholder:text-(--quote-ink) read-only:bg-slate-50" @readonly(! $this->rateEditable)>
+                                class="placeholder:text-(--quote-ink) read-only:bg-zinc-50" @readonly(! $this->rateEditable)>
                         </label>
                         <flux:error name="lineItemForm.hourly_rate" />
                     </div>
@@ -169,10 +169,10 @@
                         <flux:error name="lineItemForm.price_each" />
                     </div>
                     <div x-show="$wire.lineItemForm.pricing !== 'price'" aria-hidden="true" class="relative mt-[25px] hidden h-8 items-center justify-center text-sm before:absolute before:w-full before:border-t before:border-current sm:flex">
-                        <span class="z-10 grid size-8 place-items-center rounded-full bg-slate-200">=</span>
+                        <span class="z-10 grid size-8 place-items-center rounded-full bg-zinc-200">=</span>
                     </div>
                     <label x-show="$wire.lineItemForm.pricing !== 'price'">{{ __('Price ($)') }}
-                        <output class="mt-1.5 block min-h-[38px] rounded border border-(--quote-border) bg-[#e8ebef] px-2 py-1.5 text-base font-normal tabular-nums wrap-anywhere"
+                        <output class="mt-1.5 block min-h-[38px] rounded border border-(--quote-border) bg-zinc-100 px-2 py-1.5 text-base font-normal tabular-nums wrap-anywhere"
                             title="{{ __('Line item prices round up to the next whole dollar.') }}" data-test="line-item-total"
                             x-text="linePrice($wire.lineItemForm, '{{ $this->estimate->hourly_rate_cents / 100 }}')"></output>
                     </label>
@@ -185,7 +185,7 @@
                         <flux:error name="lineItemForm.price" />
                     </div>
                     <div x-show="$wire.lineItemForm.pricing === 'price'" class="sm:col-start-3">
-                        <button type="button" class="mt-5 inline-flex h-10 items-center gap-1 rounded hover:bg-slate-200 px-2 text-base text-slate-600"
+                        <button type="button" class="mt-5 inline-flex h-10 items-center gap-1 rounded hover:bg-zinc-200 px-2 text-base text-zinc-600"
                             x-show="!workHours && !$wire.lineItemForm.work_order_hours" data-test="add-work-hours"
                             x-on:click="workHours = true; $nextTick(() => requestAnimationFrame(() => $refs.workHours.focus()))">
                             <flux:icon.plus variant="micro" /> {{ __('Hrs for Work Order') }}
@@ -197,7 +197,7 @@
                     </div>
                 </div>
             </section>
-            <section id="line-item-notes" x-show="notes" x-cloak class="grid gap-8 border-t border-slate-200 py-4 [&_.estimate-prose]:min-h-[87px]!">
+            <section id="line-item-notes" x-show="notes" x-cloak class="grid gap-8 border-t border-zinc-200 py-4 [&_.estimate-prose]:min-h-[87px]!">
                 <x-estimate-rich-text wire:model="lineItemForm.crew_note" :label="__('Crew Note')" />
                 <x-estimate-rich-text wire:model="lineItemForm.client_note" :label="__('Client Note')" />
             </section>
@@ -218,11 +218,11 @@
                             <span>{{ filled($caption['title'] ?? null) ? $caption['title'] : $upload->getClientOriginalName() }}<span class="block whitespace-pre-line">{{ $caption['description'] ?? '' }}</span></span>
                         </div>
                     @endforeach
-                    <p class="mt-2 text-center text-xs text-slate-500">{{ __('Choose :action to keep file changes. Closing this line item discards them.', ['action' => $lineContext['item'] ? __('Done') : __('Confirm')]) }}</p>
+                    <p class="mt-2 text-center text-xs text-zinc-600">{{ __('Choose :action to keep file changes. Closing this line item discards them.', ['action' => $lineContext['item'] ? __('Done') : __('Confirm')]) }}</p>
                 @endif
             @endif
         </div>
-        <div class="grid min-h-14 grid-cols-4 items-center justify-items-center gap-1 border-t border-slate-200 px-2 sm:px-7">
+        <div class="grid min-h-14 grid-cols-4 items-center justify-items-center gap-1 border-t border-zinc-200 px-2 sm:px-7">
             @foreach (['cost' => ['calculator', __('Hours/Cost')], 'notes' => ['document-text', __('Notes')], 'materials' => ['shopping-cart', __('Materials')]] as $key => [$icon, $label])
                 <button type="button" data-test="line-item-{{ $key }}" title="{{ $label }}"
                     x-on:click="{{ $key }} = !{{ $key }}; if ({{ $key }}) $nextTick(() => requestAnimationFrame(() => {
@@ -232,12 +232,12 @@
                         panel.scrollIntoView({block: 'nearest'})
                     }))"
                     x-bind:aria-expanded="{{ $key }}" aria-controls="line-item-{{ $key }}"
-                    class="inline-flex min-h-10 items-center gap-2 rounded px-2 text-sm max-sm:flex-col max-sm:gap-1 max-sm:px-0 max-sm:text-xs font-medium text-[#546378] hover:bg-slate-100 aria-expanded:bg-[#f7f8fa] sm:px-3 sm:text-base">
+                    class="inline-flex min-h-10 items-center gap-2 rounded px-2 text-sm max-sm:flex-col max-sm:gap-1 max-sm:px-0 max-sm:text-xs font-medium text-zinc-600 hover:bg-zinc-100 aria-expanded:bg-cream sm:px-3 sm:text-base">
                     <flux:icon :name="$icon" variant="micro" /> <span class="md:max-xl:sr-only">{{ $label }}</span>
                 </button>
             @endforeach
             <button type="button" data-test="line-item-media" wire:click="openLineMedia" title="{{ __('Media') }}"
-                class="inline-flex min-h-10 items-center gap-2 rounded px-2 text-sm max-sm:flex-col max-sm:gap-1 max-sm:px-0 max-sm:text-xs font-medium text-[#546378] hover:bg-slate-100 sm:px-3 sm:text-base">
+                class="inline-flex min-h-10 items-center gap-2 rounded px-2 text-sm max-sm:flex-col max-sm:gap-1 max-sm:px-0 max-sm:text-xs font-medium text-zinc-600 hover:bg-zinc-100 sm:px-3 sm:text-base">
                 <flux:icon.camera variant="micro" /> <span class="md:max-xl:sr-only">{{ __('Media') }}</span>
             </button>
         </div>

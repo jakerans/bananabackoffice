@@ -114,9 +114,9 @@
                     aria-labelledby="estimate-date-{{ $key }}-label estimate-date-{{ $key }}-text" aria-controls="estimate-date-picker"
                     x-bind:aria-expanded="trigger === '{{ $key }}Date'" x-on:click="showCalendar('{{ $key }}Date')"
                     class="flex h-[38px] min-w-0 items-center justify-between gap-1 rounded border border-(--quote-border) px-2 text-start text-base aria-expanded:border-(--quote-blue) aria-expanded:ring-1 aria-expanded:ring-(--quote-blue)">
-                <span id="estimate-date-{{ $key }}-text" class="truncate" x-bind:class="{ 'text-slate-400': !$wire.filters.{{ $key }}Date }"
+                <span id="estimate-date-{{ $key }}-text" class="truncate" x-bind:class="{ 'text-zinc-400': !$wire.filters.{{ $key }}Date }"
                       x-text="format($wire.filters.{{ $key }}Date)"></span>
-                <flux:icon.pencil variant="micro" class="shrink-0 text-slate-400 max-sm:hidden" />
+                <flux:icon.pencil variant="micro" class="shrink-0 text-zinc-400 max-sm:hidden" />
             </button>
             <flux:error name="filters.{{ $key }}Date" />
         </div>
@@ -124,14 +124,14 @@
 
     <div x-cloak x-show="trigger" x-bind:style="position" x-ref="calendar" x-trap.noautofocus.noreturn="!!trigger"
         role="dialog" tabindex="-1" aria-label="{{ __('Date range') }}" data-test="estimate-date-picker" id="estimate-date-picker"
-        class="fixed z-50 w-[min(720px,calc(100vw-16px))] overflow-y-auto overscroll-contain rounded border border-slate-200 bg-white text-sm shadow-lg outline-none [scrollbar-gutter:stable]">
-        <div class="border-b border-slate-200 px-3 pt-4 pb-5 sm:px-13 sm:pt-7">
+        class="fixed z-50 w-[min(720px,calc(100vw-16px))] overflow-y-auto overscroll-contain rounded border border-zinc-200 bg-white text-sm shadow-lg outline-none [scrollbar-gutter:stable]">
+        <div class="border-b border-zinc-200 px-3 pt-4 pb-5 sm:px-13 sm:pt-7">
             <p class="mb-4 ps-1 font-medium text-(--quote-muted) uppercase">{{ __('Jump to') }}</p>
             <div class="flex flex-wrap gap-2">
                 @foreach ($presets as $key => [$label, $from, $to])
                     <button wire:key="estimate-date-{{ $key }}" type="button" data-test="estimate-date-{{ $key }}"
                             x-on:click="stage('{{ $from?->toDateString() }}', '{{ $to?->toDateString() }}')"
-                            class="h-8 rounded bg-[#dbe0e9] px-3 text-xs text-zinc-900 hover:bg-slate-300">{{ $label }}</button>
+                            class="h-8 rounded bg-zinc-100 px-3 text-xs text-zinc-900 hover:bg-zinc-300">{{ $label }}</button>
                 @endforeach
             </div>
         </div>
@@ -141,7 +141,7 @@
                     <div class="flex items-center justify-center gap-2 min-[690px]:gap-4 {{ $offset === 0 ? 'min-[690px]:pe-10' : 'min-[690px]:ps-10' }}">
                         @if ($offset === 0)
                             <button type="button" x-on:click="changeMonth(month - 1)" data-test="estimate-date-previous"
-                                    aria-label="{{ __('Previous month') }}" class="grid size-8 place-items-center rounded hover:bg-slate-100">
+                                    aria-label="{{ __('Previous month') }}" class="grid size-8 place-items-center rounded hover:bg-zinc-100">
                                 <flux:icon.chevron-left variant="micro" />
                             </button>
                         @endif
@@ -163,7 +163,7 @@
                         </select>
                         @if ($offset === 1)
                             <button type="button" x-on:click="changeMonth(month + 1)" data-test="estimate-date-next"
-                                    aria-label="{{ __('Next month') }}" class="grid size-8 place-items-center rounded hover:bg-slate-100">
+                                    aria-label="{{ __('Next month') }}" class="grid size-8 place-items-center rounded hover:bg-zinc-100">
                                 <flux:icon.chevron-right variant="micro" />
                             </button>
                         @endif
@@ -181,10 +181,10 @@
                                 x-bind:aria-pressed="day.iso === start || day.iso === end || (day.iso > start && start !== '' && day.iso < end)"
                                 x-bind:class="{
                                     'bg-(--quote-blue) text-white': day.iso === start || day.iso === end,
-                                    'bg-blue-50': start && day.iso > start && day.iso < end,
-                                    'ring-1 ring-blue-400': day.iso === today,
+                                    'bg-wall-teal/10': start && day.iso > start && day.iso < end,
+                                    'ring-1 ring-wall-teal': day.iso === today,
                                 }"
-                                class="h-10 rounded hover:bg-blue-100 hover:text-(--quote-ink) min-[690px]:h-11" x-text="day.label">
+                                class="h-10 rounded hover:bg-wall-teal/15 hover:text-(--quote-ink) min-[690px]:h-11" x-text="day.label">
                             </button>
                         </template>
                     </div>
@@ -195,7 +195,7 @@
             <button type="button" data-test="estimate-date-clear" x-on:click="stage('', '')" class="min-h-9 px-1">{{ __('Clear') }}</button>
             <span aria-live="polite" class="text-center text-xs" x-text="[start, end].filter(Boolean).map(iso => format(iso)).join(' – ')"></span>
             <button type="button" data-test="estimate-date-confirm" x-on:click="stage(start, end)"
-                    class="h-[38px] rounded bg-(--quote-blue) px-4 font-medium text-white hover:bg-blue-700">{{ __('Confirm') }}</button>
+                    class="h-[38px] rounded bg-banana px-4 font-nav font-semibold text-ink hover:bg-banana/85">{{ __('Confirm') }}</button>
         </div>
     </div>
 </div>

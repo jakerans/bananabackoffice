@@ -24,7 +24,7 @@
                     @endif
                     <flux:menu.item icon="eye" data-url="{{ route('leads.estimate.present', [$leadId, $estimateId, 'composer' => 1]) }}"
                         x-on:click="copyDocument($el.dataset.url)" data-test="copy-preview">
-                        <span>{{ __('Estimate preview') }}<small class="block font-normal text-slate-500">{{ __('no view tracking') }}</small></span>
+                        <span>{{ __('Estimate preview') }}<small class="block font-normal text-zinc-600">{{ __('no view tracking') }}</small></span>
                     </flux:menu.item>
                     <flux:menu.item icon="clipboard-document-list" data-url="{{ route('leads.estimate', [$leadId, $estimateId, 'view' => 'work-order', 'option' => $this->option->id]) }}"
                         x-on:click="copyDocument($el.dataset.url)" data-test="copy-work-order">{{ __('Work Order') }}</flux:menu.item>

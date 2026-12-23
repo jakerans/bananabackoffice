@@ -19,7 +19,7 @@
                     :aria-label="__('Search')" />
             </div>
             <button type="button" wire:loading.attr="disabled"
-                class="inline-flex min-h-10 items-center gap-1 rounded border border-[#0969ed] px-4 text-sm font-medium text-[#0969ed] hover:bg-blue-50 disabled:opacity-50"
+                class="inline-flex min-h-10 items-center gap-1 rounded border border-wall-teal px-4 text-sm font-medium text-wall-teal hover:bg-wall-teal/10 disabled:opacity-50"
                 x-on:click="
                     if ($wire.{{ $binding }}) await $wire.$set('{{ $binding }}', '')
                     @if ($test === 'area-template')
@@ -48,10 +48,10 @@
                         {{ $template->name }}
                     </button>
                 @empty
-                    <p class="col-span-full py-3 text-sm text-slate-500">{{ __('No templates available.') }}</p>
+                    <p class="col-span-full py-3 text-sm text-zinc-600">{{ __('No templates available.') }}</p>
                 @endforelse
                 @if ($templates->isNotEmpty())
-                    <p class="col-span-full py-3 text-sm text-slate-500" x-show="query.trim() && !Array.from($el.parentElement.querySelectorAll('button')).some(row => row.textContent.toLowerCase().includes(query.trim().toLowerCase()))">{{ __('No matches found.') }}</p>
+                    <p class="col-span-full py-3 text-sm text-zinc-600" x-show="query.trim() && !Array.from($el.parentElement.querySelectorAll('button')).some(row => row.textContent.toLowerCase().includes(query.trim().toLowerCase()))">{{ __('No matches found.') }}</p>
                 @endif
             </div>
         </div>

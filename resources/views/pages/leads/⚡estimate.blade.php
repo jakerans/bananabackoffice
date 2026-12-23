@@ -1144,7 +1144,7 @@ return new #[Title('Estimate')] class extends Component {
         <div class="min-w-0">
             <h1 class="flex items-center gap-2">
                 @if ($editable)
-                    <button type="button" class="text-start hover:text-blue-700" wire:click="openEstimateSettings" aria-label="{{ __('Estimate settings for :name', ['name' => $title]) }}" data-test="title-settings">{{ $title }}</button>
+                    <button type="button" class="text-start hover:text-wall-teal" wire:click="openEstimateSettings" aria-label="{{ __('Estimate settings for :name', ['name' => $title]) }}" data-test="title-settings">{{ $title }}</button>
                 @else
                     {{ $title }}
                 @endif
@@ -1152,11 +1152,11 @@ return new #[Title('Estimate')] class extends Component {
                     <span class="size-2 rounded-full {{ $statusColor }}"></span>{{ $status }}
                 </span>
             </h1>
-            <p class="mt-2 text-sm font-normal text-slate-500 lg:hidden">{{ $status }} · {{ $shortType }} {{ $tabs[$tab] ?? __('Estimate') }}</p>
+            <p class="mt-2 text-sm font-normal text-zinc-600 lg:hidden">{{ $status }} · {{ $shortType }} {{ $tabs[$tab] ?? __('Estimate') }}</p>
         </div>
         <div class="quote-actions">
             @if ($editable)
-                <span class="hidden items-center gap-1.5 rounded-md bg-slate-100 px-2 py-1.5 text-xs font-medium text-slate-600 lg:inline-flex" role="status">
+                <span class="hidden items-center gap-1.5 rounded-md bg-zinc-100 px-2 py-1.5 text-xs font-medium text-zinc-600 lg:inline-flex" role="status">
                     <flux:icon.check variant="micro" />
                     <span wire:loading.remove>{{ __('Saved') }}</span>
                     <span wire:loading style="display:none">{{ __('Working…') }}</span>
@@ -1218,7 +1218,7 @@ return new #[Title('Estimate')] class extends Component {
                     </nav>
                     <div class="lg:hidden">
                         <flux:dropdown position="bottom" align="start">
-                            <flux:button size="sm" class="rounded-full! bg-blue-50!" icon:trailing="chevron-down" data-test="document-switcher">{{ $tabs[$tab] ?? __('Estimate') }}</flux:button>
+                            <flux:button size="sm" class="rounded-lg! bg-banana! text-ink!" icon:trailing="chevron-down" data-test="document-switcher">{{ $tabs[$tab] ?? __('Estimate') }}</flux:button>
                             <flux:menu>
                                 @foreach ($tabs as $value => $label)
                                     <flux:menu.item wire:key="mobile-tab-{{ $value }}" wire:click="$set('tab', '{{ $value }}')">{{ $label }}</flux:menu.item>
@@ -1264,8 +1264,8 @@ return new #[Title('Estimate')] class extends Component {
             </div>
 
             <aside id="estimate-details" x-cloak x-show="details" class="min-w-0" aria-label="{{ __('Estimate details') }}">
-                <details open class="rounded-lg border border-slate-200 bg-white p-4">
-                    <summary class="cursor-pointer font-semibold text-slate-800">{{ __('Details') }}</summary>
+                <details open class="rounded-lg border border-zinc-200 bg-card p-4">
+                    <summary class="cursor-pointer font-semibold text-zinc-800">{{ __('Details') }}</summary>
                     <dl class="mt-3 grid grid-cols-[32%_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5 text-sm">
                         <dt>{{ __('Status') }}</dt><dd>@include('partials.estimate-status', ['inDetails' => true])</dd>
                         <dt>{{ __('Type') }}</dt><dd><flux:icon.home variant="micro" />{{ $shortType }}</dd>
@@ -1273,7 +1273,7 @@ return new #[Title('Estimate')] class extends Component {
                         <dt>{{ __('Presentation') }}</dt>
                         <dd>
                             @if ($editable)
-                                <button class="font-medium text-blue-700 hover:underline" wire:click="editPresentation">{{ $estimate->homeowner_presentation ? __('Custom') : __('Default') }}</button>
+                                <button class="font-medium text-wall-teal hover:underline" wire:click="editPresentation">{{ $estimate->homeowner_presentation ? __('Custom') : __('Default') }}</button>
                             @else
                                 {{ $estimate->homeowner_presentation ? __('Custom') : __('Default') }}
                             @endif
@@ -1282,9 +1282,9 @@ return new #[Title('Estimate')] class extends Component {
                         <dt>{{ __('Contact') }}</dt><dd><flux:icon.user variant="micro" />@include('partials.estimate-contact', ['placement' => 'sidebar'])</dd>
                     </dl>
                 </details>
-                <details x-ref="activity" class="relative rounded-lg border border-slate-200 bg-white p-4" open>
+                <details x-ref="activity" class="relative rounded-lg border border-zinc-200 bg-card p-4" open>
                     <summary class="cursor-pointer font-semibold">{{ __('Activity') }}
-                        <button type="button" class="absolute end-3 top-2.5 rounded-md p-2 text-slate-500 hover:bg-slate-100"
+                        <button type="button" class="absolute end-3 top-2.5 rounded-md p-2 text-zinc-600 hover:bg-zinc-100"
                             x-on:click.stop.prevent="$flux.modal('estimate-activity').show()" aria-label="{{ __('Expand activity') }}" data-test="expand-activity">
                             <flux:icon.arrows-pointing-out variant="micro" />
                         </button>
@@ -1292,7 +1292,7 @@ return new #[Title('Estimate')] class extends Component {
                     @include('partials.estimate-activity')
                 </details>
                 @include('partials.estimate-dialog-buttons')
-                <details class="rounded-lg border border-slate-200 bg-white p-4 md:col-span-2 xl:col-span-1">
+                <details class="rounded-lg border border-zinc-200 bg-card p-4 md:col-span-2 xl:col-span-1">
                     <summary class="cursor-pointer font-semibold">{{ __('Discovery') }}</summary>
                     <livewire:pages::leads.discovery :lead="$estimate->lead" :key="'discovery-'.$estimate->lead_id" />
                 </details>

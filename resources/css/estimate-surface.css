@@ -11,7 +11,7 @@ body:has(dialog[open]:is([data-modal="estimate-surface"], [data-modal="estimate-
 .estimate-substrate .quote-footer {
     position: sticky;
     bottom: 0;
-    background: white;
+    background: var(--color-card);
     height: 70px;
     font-size: 16px;
     font-weight: 500;
@@ -20,14 +20,13 @@ body:has(dialog[open]:is([data-modal="estimate-surface"], [data-modal="estimate-
 .estimate-substrate button:disabled { opacity: .6; }
 .substrate-outline, .substrate-confirm {
     padding: 8px 15px;
-    font-weight: 500;
-    font-size: 16px;
-    border-radius: 4px;
-    border: 1px solid var(--quote-blue);
+    font: 600 14px/1.4 var(--font-nav);
+    border-radius: 8px;
+    border: 1px solid var(--color-wall-teal);
 }
-.substrate-outline { color: var(--quote-blue); min-width: 144px; height: 44px; }
+.substrate-outline { color: var(--color-wall-teal); min-width: 144px; height: 44px; }
 .substrate-outline:hover { background: var(--quote-pale); }
-.substrate-confirm { background: var(--quote-blue); color: white; height: 42px; }
+.substrate-confirm { background: var(--color-banana); color: var(--color-ink); border-color: transparent; height: 42px; }
 .substrate-confirm:hover { filter: brightness(.95); }
 .substrate-details {
     display: grid;
@@ -65,19 +64,19 @@ body:has(dialog[open]:is([data-modal="estimate-surface"], [data-modal="estimate-
     text-overflow: ellipsis;
 }
 .substrate-field .substrate-control { margin-top: 5px; }
-.substrate-control:focus { outline: 2px solid var(--quote-blue); outline-offset: 1px; }
-.substrate-control::placeholder { color: #a8b3c3; }
+.substrate-control:focus { outline: 2px solid var(--color-wall-teal); outline-offset: 1px; }
+.substrate-control::placeholder { color: var(--color-zinc-500); }
 .substrate-control:disabled { background: var(--quote-backdrop); }
 output.substrate-control { overflow: hidden; white-space: nowrap; }
 .substrate-check { display: flex; align-items: center; align-self: end; gap: 12px; min-height: 40px; font-size: 16px; }
-.substrate-check input { width: 18px; height: 18px; accent-color: var(--quote-blue); }
+.substrate-check input { width: 18px; height: 18px; accent-color: var(--color-wall-teal); }
 .substrate-formula { display: flex; flex-wrap: wrap; align-items: start; justify-content: center; gap: 12px; font-size: 16px; line-height: 1.5; }
-.substrate-formula > div { color: var(--quote-blue); }
-.substrate-formula b { display: block; margin-bottom: 4px; padding-inline: 16px; border-radius: 20px; color: white; background: var(--quote-blue); font-weight: 500; }
-.substrate-formula > div:last-child b { background: #dce1e9; color: var(--quote-ink); }
+.substrate-formula > div { color: var(--color-wall-teal); }
+.substrate-formula b { display: block; margin-bottom: 4px; padding-inline: 16px; border-radius: 20px; color: white; background: var(--color-wall-teal); font-weight: 500; }
+.substrate-formula > div:last-child b { background: var(--quote-border); color: var(--quote-ink); }
 @media (forced-colors: none) {
-    .substrate-check input:not(:checked) { appearance: none; border-radius: 2px; background: #c4ccd9; }
-    .substrate-check input:focus-visible { outline: 2px solid var(--quote-blue); outline-offset: 2px; }
+    .substrate-check input:not(:checked) { appearance: none; border-radius: 4px; background: white; border: 1px solid var(--color-zinc-400); }
+    .substrate-check input:focus-visible { outline: 2px solid var(--color-wall-teal); outline-offset: 2px; }
 }
 .substrate-product {
     display: grid;
@@ -87,18 +86,18 @@ output.substrate-control { overflow: hidden; white-space: nowrap; }
     margin-bottom: 24px;
 }
 .substrate-product [data-product-move] button { color: var(--quote-muted); border-radius: 4px; }
-.substrate-product [data-product-move] button:is(:hover, :focus-visible) { color: var(--quote-blue); background: var(--quote-pale); }
+.substrate-product [data-product-move] button:is(:hover, :focus-visible) { color: var(--color-wall-teal); background: var(--quote-pale); }
 .substrate-product [data-product-name] span { overflow-wrap: anywhere; }
 .substrate-product .substrate-grid { column-gap: 18px; }
 .substrate-product .substrate-grid .substrate-field:last-child output { font-weight: 600; }
 .substrate-fields .quote-add { min-height: 44px; border-radius: 4px; border: 2px dashed var(--quote-border); font-size: 16px; }
-.substrate-note { border-bottom: 1px solid #e4e7ec; padding-bottom: 16px; margin-bottom: 16px; }
+.substrate-note { border-bottom: 1px solid var(--quote-border); padding-bottom: 16px; margin-bottom: 16px; }
 .substrate-note .estimate-prose { padding: 8px; min-height: 80px; margin-top: 5px; background: var(--quote-backdrop); border-radius: 4px; }
 .substrate-fields .estimate-editor .estimate-prose { min-height: 86px; }
 .substrate-navigation {
     display: grid;
     grid-template-columns: repeat(4,minmax(0,1fr));
-    border-top: 1px solid #e2e5ea;
+    border-top: 1px solid var(--quote-border);
     color: var(--quote-muted);
     padding: 6px 16px;
     min-height: 55px;

@@ -46,8 +46,8 @@
                             @endif
                         </div>
                         @if ($sourceId !== null)
-                            <div class="swap-surfaces rounded-md bg-sky-50 p-3 text-sm text-sky-900">
-                                <button type="button" class="float-end flex min-h-8 items-center gap-1 rounded px-2 text-slate-600 hover:bg-sky-100"
+                            <div class="swap-surfaces rounded-md bg-wall-teal/10 p-3 text-sm text-ink">
+                                <button type="button" class="float-end flex min-h-8 items-center gap-1 rounded px-2 text-zinc-600 hover:bg-wall-teal/15"
                                     wire:click="chooseSwapSource({{ $index }}, '')" data-test="reset-product-swap">
                                     <flux:icon.arrow-uturn-left variant="micro" /> {{ __('Reset') }}
                                 </button>

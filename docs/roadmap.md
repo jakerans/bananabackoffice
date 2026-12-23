@@ -2,11 +2,11 @@
 
 ## Where we are
 
-**Estimating navigation (2026-12-23).** Jacob approved
-[Phase 1](decisions.md#banana-estimating-navigation-phase-1-2026-12-23).
-The shared menu, Estimates list and staff return paths are built on the
-working branch for [visual review](review/current.md). Editor restyling
-and customer presentation changes remain proposed.
+**Estimating workspace (2026-12-23).** Jacob approved the
+[Phase 1 navigation](decisions.md#banana-estimating-navigation-phase-1-2026-12-23)
+and requested [Phase 2 staff branding](decisions.md#banana-estimating-workspace-phase-2-2026-12-23).
+The editor and dialogs are ready for [visual review](review/current.md).
+Keep the PaintScout workflow. Customer presentation changes await approval.
 
 **Payment foundation (2026-12-23).** The [approved decision](decisions.md#payment-foundation-and-ach-returns-2026-12-23)
 extends slices 17 and 38. Built on the payment branch with ACH return

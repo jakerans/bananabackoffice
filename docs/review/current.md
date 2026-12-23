@@ -5,32 +5,34 @@ No secrets or customer information belong here.
 
 **Updated** 2026-12-23
 
-## Banana navigation through estimating
+## Banana branding throughout staff estimating
 
-**Phase 1 built for visual review.** The [decision](../decisions.md#banana-estimating-navigation-phase-1-2026-12-23)
-replaces the separate blue header and shortcuts with the same Banana
-menu, logo, location and alerts used by Sales visits and Calendar.
-Estimates uses Banana's list styling. Contact sits beside the estimate
-number so the name is visible on a phone. Wider columns scroll within the
-table. The editor keeps its existing document design, with the number,
-recipient, status and a named return link. No pricing or access changes.
+**Phase 2 built for visual review.** Jacob approved the navigation and
+[staff styling](../decisions.md#banana-estimating-workspace-phase-2-2026-12-23).
+The estimate, area and rate dialogs, line items, work order, notes,
+settings and Send use Banana typography, cream and card backgrounds,
+yellow primary actions and teal links and focus. The staff styles use
+the existing design system. No workflow, pricing, access or delivery
+changes. No changes planned for customer documents in this phase.
 
-**For Jacob to review** with a synthetic booked visit and a draft on
+**For Jacob to review** with a synthetic booked visit and draft on a
 desktop, tablet and phone.
 
-1. Go to Sales Center → Calendar → Estimates. Compare the menu, location
-   and alerts. Choose Draft, sort by Value and open the customer's name.
-   Switch to Work Order, then Estimate. Use Back to Estimates and check
-   the same filters, page and order.
-2. In Sales visits choose Open estimate. From the arrow beside Send choose
-   Preview/Accept. Exit Preview and use Back to Sales visits. Check the
-   original appointment and, as a manager, the salesperson filter.
-3. Open the draft through its inquiry. Check Back to inquiry and the
-   recipient link. On desktop collapse and expand the menu. On a phone
-   open Menu and choose Calendar. Do not send or sign.
+1. In Sales Center → Estimates open a draft. Compare the contact block,
+   Estimate and Work Order tabs, Details and total. On a phone, use the
+   document menu and Details button.
+2. Open an area and compare the Estimate and Options tables. Choose Add
+   Substrate, inspect a rate and go back. Open Add Area or Line Item,
+   choose a line item, inspect the editing tools and cancel without saving.
+3. Switch to Work Order and Notes, then return to Estimate. Open the
+   settings gear and check the tabs and Confirm button. Close the dialog.
+4. Open Send, check the recipient picker and cancel. Choose Preview/Accept
+   from the arrow beside Send. Check the homeowner presentation and Exit
+   Preview. Do not send, sign or change the draft.
 
-Stop for review. The document's blue controls and the homeowner view
-remain separate work pending Jacob's approval.
+The comparison uses fictional Chrome fixtures at 1440, 768 and 390 pixels.
+The homeowner preview matches the baseline at each width. Review with
+Jacob before beginning any further work.
 
 ## Payment foundation
 

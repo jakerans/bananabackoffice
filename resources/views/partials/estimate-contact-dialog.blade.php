@@ -32,12 +32,12 @@
                             <flux:input type="search" wire:model.live.debounce.200ms="contactQuery" :loading="false" :label="__('Contact')" :placeholder="$contactFromEmail ? __('Search') : __('Search existing contacts')" icon="magnifying-glass" autofocus maxlength="255" data-test="estimate-contact-query"
                                 x-on:keydown.down.prevent="$el.closest('form').querySelector('[data-test=estimate-contact-results] button')?.focus()" />
                             @if (! $contactFromEmail && filled($contactQuery))
-                                <span class="contact-count pointer-events-none absolute end-3 bottom-0 hidden h-10 items-center text-sm text-slate-600 sm:flex" aria-hidden="true">
+                                <span class="contact-count pointer-events-none absolute end-3 bottom-0 hidden h-10 items-center text-sm text-zinc-600 sm:flex" aria-hidden="true">
                                     {{ trans_choice('{0} No matches|{1} 1 result|[2,*] :count results', count($this->matchingEstimateContacts)) }}
                                 </span>
                             @endif
                         </div>
-                        <flux:button type="button" class="rounded! border-blue-600! text-blue-600!" icon="plus" wire:click="openEstimateContact('create')" data-test="estimate-new-contact"
+                        <flux:button type="button" class="rounded! border-wall-teal! text-wall-teal!" icon="plus" wire:click="openEstimateContact('create')" data-test="estimate-new-contact"
                             :aria-label="__('New account contact')" :title="__('Create a contact on this account')">{{ __('New') }}</flux:button>
                     </div>
                     @if ($contactFromEmail || filled($contactQuery))
@@ -45,15 +45,15 @@
                             x-on:keydown.down.prevent="$event.target.nextElementSibling?.focus()"
                             x-on:keydown.up.prevent="($event.target.previousElementSibling?.matches('button') ? $event.target.previousElementSibling : $el.closest('form').querySelector('input'))?.focus()">
                             @if ($contactFromEmail && ! $this->matchingEstimateContacts)
-                                <p class="text-center text-sm text-slate-500">{{ __('No options') }}</p>
+                                <p class="text-center text-sm text-zinc-600">{{ __('No options') }}</p>
                             @else
-                                <p @class(['mb-2 text-sm text-slate-500', 'sr-only' => $contactFromEmail, 'sm:sr-only' => ! $contactFromEmail])>{{ trans_choice('{0} No matches on this account|{1} 1 result|[2,*] :count results', count($this->matchingEstimateContacts)) }}</p>
+                                <p @class(['mb-2 text-sm text-zinc-600', 'sr-only' => $contactFromEmail, 'sm:sr-only' => ! $contactFromEmail])>{{ trans_choice('{0} No matches on this account|{1} 1 result|[2,*] :count results', count($this->matchingEstimateContacts)) }}</p>
                             @endif
                             @foreach ($this->matchingEstimateContacts as $person)
-                                <button type="button" wire:key="contact-result-{{ $person['id'] }}" class="flex w-full flex-wrap justify-between gap-2 border-t border-slate-200 px-2 py-3 text-start hover:bg-slate-50"
+                                <button type="button" wire:key="contact-result-{{ $person['id'] }}" class="flex w-full flex-wrap justify-between gap-2 border-t border-zinc-200 px-2 py-3 text-start hover:bg-zinc-50"
                                     wire:click="openEstimateContact('swap', {{ $person['id'] }})">
                                     <span class="min-w-0 font-medium wrap-anywhere">{{ $person['name'] }}</span>
-                                    <span class="min-w-0 text-slate-500 wrap-anywhere">{{ $person['email'] }}</span>
+                                    <span class="min-w-0 text-zinc-600 wrap-anywhere">{{ $person['email'] }}</span>
                                 </button>
                             @endforeach
                         </div>
@@ -64,7 +64,7 @@
                         $email = $mode === 'swap' ? $contactReview['email'] : $estimate->lead->inquiry_email;
                     @endphp
                     <p>{{ __('Use this recipient for this estimate and its agreement?') }}</p>
-                    <div class="rounded-lg bg-slate-50 p-4">
+                    <div class="rounded-lg bg-zinc-50 p-4">
                         <strong>{{ $name }}</strong>
                         <p>{{ $email ?: __('No email address. Email delivery will be unavailable.') }}</p>
                     </div>
@@ -81,10 +81,10 @@
                         <flux:input wire:model="contactForm.postal" :label="__('Zip / Postal')" :placeholder="__('Enter ZIP / postal code')" maxlength="20" />
                     </div>
                     <div>
-                        <flux:button type="button" wire:click="useInquiryAddress" :disabled="blank($estimate->lead->inquiry_address)" class="rounded! border-blue-600! text-blue-600!" data-test="copy-inquiry-address">{{ __('Use Inquiry Address') }}</flux:button>
-                        <p class="mt-2 text-sm text-slate-600">{{ $estimate->lead->inquiry_address ?: __('The original inquiry has no address. Enter the job address above.') }}</p>
+                        <flux:button type="button" wire:click="useInquiryAddress" :disabled="blank($estimate->lead->inquiry_address)" class="rounded! border-wall-teal! text-wall-teal!" data-test="copy-inquiry-address">{{ __('Use Inquiry Address') }}</flux:button>
+                        <p class="mt-2 text-sm text-zinc-600">{{ $estimate->lead->inquiry_address ?: __('The original inquiry has no address. Enter the job address above.') }}</p>
                     </div>
-                    <p class="text-sm text-slate-600">{{ __('This updates the shared property wherever it is used. Changing the address closes the current invitation.') }}</p>
+                    <p class="text-sm text-zinc-600">{{ __('This updates the shared property wherever it is used. Changing the address closes the current invitation.') }}</p>
                 @else
                     <div class="grid gap-x-4 gap-y-5 sm:grid-cols-2">
                         <flux:input wire:model="contactForm.first_name" :label="__('First Name')" maxlength="255" autofocus data-test="estimate-contact-first" />
@@ -102,13 +102,13 @@
                         @endif
                     </div>
                     @if ($mode === 'edit')
-                        <p class="text-sm text-slate-600">{{ __('Changes update this person’s contact information wherever they’re used in Backoffice.') }}</p>
+                        <p class="text-sm text-zinc-600">{{ __('Changes update this person’s contact information wherever they’re used in Backoffice.') }}</p>
                     @endif
                     @if ($swapContact)
-                        <div class="space-y-2 rounded-lg bg-slate-50 p-4">
+                        <div class="space-y-2 rounded-lg bg-zinc-50 p-4">
                             <p class="text-sm">{{ __('Current recipient') }} · {{ $estimate->recipientName() }} · {{ $estimate->recipientEmail() ?: __('No email') }}</p>
                             <flux:checkbox wire:model="useContactRecipient" :label="__('Use this name and email for this estimate and its agreement')" data-test="use-contact-recipient" />
-                            <p class="text-sm text-slate-600">{{ __('Changing the recipient closes the previous link. Send a new invitation when ready. The original inquiry stays unchanged.') }}</p>
+                            <p class="text-sm text-zinc-600">{{ __('Changing the recipient closes the previous link. Send a new invitation when ready. The original inquiry stays unchanged.') }}</p>
                         </div>
                     @endif
                 @endif
