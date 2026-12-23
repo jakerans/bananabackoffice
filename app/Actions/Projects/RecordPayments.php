@@ -302,17 +302,21 @@ class RecordPayments
      * @throws ValidationException
      * @throws AuthorizationException
      */
-    public function recordPayment(Project $project, int $invoiceId, ?string $amount, ?string $method, ?string $receivedOn, ?string $reference, ?UploadedFile $receipt, User $actor): ProjectPayment
+    public function recordPayment(Project $project, int $invoiceId, ?string $amount, ?string $method, ?string $receivedOn, ?string $reference, ?UploadedFile $receipt, User $actor, bool $failed = false): ProjectPayment
     {
         if ($receipt !== null) {
             AttachFile::ensureAccepted($receipt);
         }
 
-        $payment = $this->held($project, $actor, 'recordPayments', function (Project $project) use ($invoiceId, $amount, $method, $receivedOn, $reference, $receipt, $actor): ProjectPayment {
+        $payment = $this->held($project, $actor, 'recordPayments', function (Project $project) use ($invoiceId, $amount, $method, $receivedOn, $reference, $receipt, $actor, $failed): ProjectPayment {
             $payments = Payments::for($project);
             $invoice = $payments->invoices->firstWhere('id', $invoiceId)
                 ?? throw ValidationException::withMessages(['paymentInvoice' => __('Choose the invoice it pays.')]);
 
+            $square = $method === ProjectPayment::SQUARE;
+            if ($square) {
+                $method = 'card';
+            }
             $methodLabel = ProjectPayment::METHODS[(string) $method] ?? throw ValidationException::withMessages(['paymentMethod' => __('Choose how they paid.')]);
 
             $cents = Money::toCents($amount)
@@ -327,18 +331,39 @@ class RecordPayments
 
             $received = $this->pastDay($project, $receivedOn, 'paymentReceivedOn', __('Choose the day it was received.'), __('The day it was received cannot be in the future.'));
             $reference = trim((string) $reference);
-            $needsApproval = in_array($method, ProjectPayment::NEEDS_APPROVAL, true);
+            $physical = in_array($method, ProjectPayment::NEEDS_APPROVAL, true);
 
             if (mb_strlen($reference) > ProjectPayment::REFERENCE_LENGTH) {
                 throw ValidationException::withMessages(['paymentReference' => __('Keep this to :max characters or fewer.', ['max' => ProjectPayment::REFERENCE_LENGTH])]);
             }
 
-            if ($reference === '' && ! $needsApproval) {
+            if ($reference === '' && ! $physical) {
                 throw ValidationException::withMessages(['paymentReference' => __('Give the payment\'s reference from the processor or QuickBooks.')]);
             }
 
-            if ($needsApproval && $receipt === null) {
+            if ($physical && $receipt === null) {
                 throw ValidationException::withMessages(['paymentReceipt' => __('Add a photo or scan of the receipt. Cash and check need it.')]);
+            }
+
+            if ($physical && $failed) {
+                throw ValidationException::withMessages(['paymentMethod' => __('Choose an electronic payment for a failed attempt.')]);
+            }
+
+            $provider = $square ? ProjectPayment::SQUARE : match ($method) {
+                'financing' => 'lender',
+                'ach' => 'bank',
+                default => 'manual',
+            };
+            if ($square && ! preg_match('/^[a-zA-Z0-9_-]+$/D', $reference)) {
+                throw ValidationException::withMessages(['paymentReference' => __('Enter the Square payment ID without a URL or spaces.')]);
+            }
+
+            $checkSquare = $square && CheckSquarePayment::configured($project->location_id);
+            $needsApproval = ! $failed && ($physical || $checkSquare || ! Gate::forUser($actor)->allows('approvePayments', $project));
+            $key = $physical ? null : hash('sha256', ($method === 'card' ? 'card' : $project->location_id.':'.$method).':'.$reference);
+            if ($key !== null && (ProjectPayment::query()->where('transaction_key', $key)->exists()
+                || $invoice->payments()->where('reference', $reference)->where('method', $method)->exists())) {
+                throw ValidationException::withMessages(['paymentReference' => __('That transaction is already recorded. Check the original payment.')]);
             }
 
             $payment = new ProjectPayment;
@@ -349,6 +374,13 @@ class RecordPayments
                 'method' => $method,
                 'received_on' => $received,
                 'reference' => $reference === '' ? null : $reference,
+                'provider' => $provider,
+                'transaction_key' => $key,
+                'outcome' => $failed ? ProjectPayment::FAILED : ($checkSquare ? ProjectPayment::PENDING : null),
+                'reversed_at' => $failed ? now() : null,
+                'reversed_by' => $failed ? $actor->id : null,
+                'reversed_by_name' => $failed ? $actor->name : null,
+                'reversed_reason' => $failed ? __('Failed attempt. No money received.') : null,
                 'needs_approval' => $needsApproval,
                 'recorded_by' => $actor->id,
                 'recorded_by_name' => $actor->name,
@@ -361,7 +393,8 @@ class RecordPayments
                 after: [
                     'invoice' => $invoice->label(),
                     'amount_cents' => $cents,
-                    'method' => $methodLabel,
+                    'method' => $square ? $payment->methodLabel() : $methodLabel,
+                    ...($failed ? ['outcome' => ProjectPayment::FAILED] : []),
                     'received_on' => $received->toDateString(),
                     'awaiting_approval' => $needsApproval,
                 ],
@@ -377,8 +410,15 @@ class RecordPayments
             return $payment;
         });
 
-        // Taken another way than through QuickBooks: QuickBooks is told, once it counts (slice 38, step 38d).
-        $this->sendPaymentToQuickBooks->afterCounting($payment);
+        if ($payment->outcome === ProjectPayment::PENDING) {
+            app(CheckSquarePayment::class)->handle($payment);
+
+            return $payment->refresh();
+        }
+
+        if ($payment->counts()) {
+            $this->sendPaymentToQuickBooks->afterCounting($payment);
+        }
 
         return $payment;
     }
@@ -400,11 +440,23 @@ class RecordPayments
                 throw ValidationException::withMessages(['payment' => __('This payment does not wait for approval.')]);
             }
 
+            if ($payment->posting_missing_at || $payment->outcome === ProjectPayment::CONFLICT) {
+                throw ValidationException::withMessages(['payment' => __('Resolve the payment mismatch before approving it.')]);
+            }
+
+            if ($payment->outcome === ProjectPayment::PENDING) {
+                throw ValidationException::withMessages(['payment' => __('Wait for Square to confirm the result.')]);
+            }
+
+            if ($payment->invoice->isVoided() || Payments::for($project)->paidOnCents($payment->invoice) + $payment->amount_cents > $payment->invoice->amount_cents) {
+                throw ValidationException::withMessages(['payment' => __('Check the invoice balance before approving this payment.')]);
+            }
+
             if ($payment->recorded_by === $actor->id && ! $actor->holdsRole(Role::Owner)) {
                 throw ValidationException::withMessages(['payment' => __('You recorded this payment. Someone else in Finance approves it once they see it in the bank account.')]);
             }
 
-            $payment->forceFill(['approved_at' => now(), 'approved_by' => $actor->id, 'approved_by_name' => $actor->name])->save();
+            $payment->forceFill(['outcome' => null, 'approved_at' => now(), 'approved_by' => $actor->id, 'approved_by_name' => $actor->name])->save();
 
             $this->recordAuditEvent->handle(
                 AuditAction::ProjectPaymentApproved,
@@ -435,6 +487,10 @@ class RecordPayments
     {
         $payment = $this->held($project, $actor, 'approvePayments', function (Project $project) use ($paymentId, $reason, $actor): ProjectPayment {
             $payment = $this->paymentOf($project, $paymentId);
+
+            if ($payment->outcome === ProjectPayment::PENDING) {
+                throw ValidationException::withMessages(['paymentReason' => __('Check Square before reversing a pending attempt.')]);
+            }
 
             if ($payment->from_quickbooks) {
                 throw ValidationException::withMessages(['paymentReason' => __('This payment was made in QuickBooks. Remove it there, then press "Check QuickBooks": it is reversed here by itself.')]);

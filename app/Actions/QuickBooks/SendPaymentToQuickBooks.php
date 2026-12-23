@@ -78,6 +78,24 @@ class SendPaymentToQuickBooks
             return false;
         }
 
+        // A connector or a prior write with a lost reply may have posted first.
+        // Defer unknown links to the reader instead of creating a second payment.
+        $snapshot = $this->client->get($connection, 'invoice/'.$invoice->quickbooks_invoice_id)['Invoice'] ?? null;
+        if (! is_array($snapshot) || ($snapshot['Id'] ?? null) !== $invoice->quickbooks_invoice_id
+            || (isset($snapshot['Balance']) && (int) round((float) $snapshot['Balance'] * 100) < $payment->amount_cents)) {
+            return false;
+        }
+
+        $known = $invoice->payments()->whereNotNull('quickbooks_payment_id')->pluck('quickbooks_payment_id');
+        foreach ($snapshot['LinkedTxn'] ?? [] as $link) {
+            if (($link['TxnType'] ?? null) === 'Payment' && ! $known->containsStrict((string) ($link['TxnId'] ?? ''))) {
+                return false;
+            }
+        }
+        if ($invoice->payments()->where('from_quickbooks', true)->whereNull('reversed_at')->where('needs_approval', true)->whereNull('approved_at')->exists()) {
+            return false;
+        }
+
         $methodId = PaymentMethods::idFor($this->client->query($connection, 'PaymentMethod', 'select * from PaymentMethod where Active = true maxresults 100'), $payment->method);
 
         $kept = $this->client->post($connection, 'payment', array_filter([
@@ -112,7 +130,7 @@ class SendPaymentToQuickBooks
     {
         $payment = ProjectPayment::query()->with('project.location')->findOrFail($payment->id);
 
-        if ($payment->from_quickbooks || $payment->quickbooks_payment_id === null || ! $payment->isReversed()) {
+        if ($payment->outcome !== null || $payment->from_quickbooks || $payment->quickbooks_payment_id === null || ! $payment->isReversed()) {
             return false;
         }
 

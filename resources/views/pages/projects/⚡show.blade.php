@@ -53,7 +53,7 @@ return new #[Title('Project')] class extends Component {
         AuditAction::ProjectInspected, AuditAction::ProjectWalkthroughDone, AuditAction::ProjectSignedOff, AuditAction::ProjectNotSatisfied,
         AuditAction::AttachmentAdded, AuditAction::AttachmentRemoved, AuditAction::AttachmentPurged,
         AuditAction::ProjectInvoiceRecorded, AuditAction::ProjectInvoiceVoided,
-        AuditAction::ProjectPaymentRecorded, AuditAction::ProjectPaymentApproved, AuditAction::ProjectPaymentReversed,
+        AuditAction::ProjectPaymentReviewed, AuditAction::ProjectPaymentRecorded, AuditAction::ProjectPaymentApproved, AuditAction::ProjectPaymentReversed,
         AuditAction::ProjectDepositChanged, AuditAction::ProjectCollectionContactRecorded,
         AuditAction::ProjectChangeOrderDrafted, AuditAction::ProjectChangeOrderSigned, AuditAction::ProjectChangeOrderWithdrawn,
         AuditAction::ProjectWorkRevised,
@@ -176,7 +176,12 @@ return new #[Title('Project')] class extends Component {
             ]),
             AuditAction::ProjectInvoiceRecorded => __(':invoice recorded: #:number, :amount', ['invoice' => (string) ($event->values_after['invoice'] ?? ''), 'number' => (string) ($event->values_after['number'] ?? ''), 'amount' => Money::format((int) ($event->values_after['amount_cents'] ?? 0))]),
             AuditAction::ProjectInvoiceVoided => __(':invoice voided: #:number, :amount', ['invoice' => (string) ($event->values_before['invoice'] ?? ''), 'number' => (string) ($event->values_before['number'] ?? ''), 'amount' => Money::format((int) ($event->values_before['amount_cents'] ?? 0))]),
-            AuditAction::ProjectPaymentRecorded => (($event->values_after['awaiting_approval'] ?? false) === true
+            AuditAction::ProjectPaymentReviewed => match ($event->values_after['decision'] ?? null) {
+                'settle' => __('ACH settlement confirmed'),
+                'reconcile' => __('ACH return reconciled in QuickBooks'),
+                default => __('Payment review · :result', ['result' => (string) ($event->values_after['outcome'] ?? '')]),
+            },
+            AuditAction::ProjectPaymentRecorded => ($event->values_after['outcome'] ?? null) === 'failed' ? __('Failed payment attempt · no money received') : (($event->values_after['awaiting_approval'] ?? false) === true
                 ? __('Payment recorded, waiting for Finance\'s approval: :amount by :method toward the :invoice', ['amount' => Money::format((int) ($event->values_after['amount_cents'] ?? 0)), 'method' => mb_strtolower((string) ($event->values_after['method'] ?? '')), 'invoice' => mb_strtolower((string) ($event->values_after['invoice'] ?? ''))])
                 : __('Payment recorded: :amount by :method toward the :invoice', ['amount' => Money::format((int) ($event->values_after['amount_cents'] ?? 0)), 'method' => mb_strtolower((string) ($event->values_after['method'] ?? '')), 'invoice' => mb_strtolower((string) ($event->values_after['invoice'] ?? ''))])),
             AuditAction::ProjectPaymentApproved => __('Payment approved: :amount by :method', ['amount' => Money::format((int) ($event->values_after['amount_cents'] ?? 0)), 'method' => mb_strtolower((string) ($event->values_after['method'] ?? ''))]),

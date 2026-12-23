@@ -98,7 +98,9 @@ test('Production can review a completed handoff while its deposit is held and ge
     $record = app(RecordPayments::class);
     $today = now()->timezone(CallingHours::timezoneFor($this->lakeview))->toDateString();
     $invoice = $record->recordInvoice($project, 'deposit', '1001', '1,150', $today, $this->manager);
-    $record->recordPayment($project, $invoice->id, '1,150', 'card', $today, 'ch_1', null, $this->manager);
+    $receipt = $record->recordPayment($project, $invoice->id, '1,150', 'card', $today, 'ch_1', null, $this->manager);
+    expect($project->refresh()->awaiting_deposit)->toBeTrue();
+    $record->approvePayment($project, $receipt->id, User::factory()->withRoleAt(Role::Finance, $this->lakeview)->create());
 
     expect($project->refresh()->awaiting_deposit)->toBeFalse()
         ->and(readyNotices($this->pat))->toHaveCount(1)

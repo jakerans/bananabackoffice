@@ -12,6 +12,7 @@ use App\Actions\Estimates\SaveEstimateOption;
 use App\Actions\Estimates\SaveEstimateSurface;
 use App\Actions\Estimates\StartEstimate;
 use App\Actions\Projects\RecordPayments;
+use App\Actions\Projects\ReviewBankTransfer;
 use App\Actions\Proposals\MarkLeadLost;
 use App\Actions\Proposals\RecordProposalResult;
 use App\Actions\Proposals\UndoLeadLost;
@@ -199,7 +200,7 @@ function fakeQuickBooksCompany(): ArrayObject
                 ->map(fn (array $payment): array => ['TxnId' => $payment['Id'], 'TxnType' => 'Payment'])
                 ->values()->all();
 
-            return Http::response(['Invoice' => [...$company['invoices'][$found[1]], 'LinkedTxn' => $links]]);
+            return Http::response(['Invoice' => [...$company['invoices'][$found[1]], 'LinkedTxn' => ($company['delayLinks'] ?? false) ? [] : $links]]);
         }
 
         if (str_ends_with($path, '/invoice') && ($query['operation'] ?? null) === 'void') {
@@ -818,6 +819,7 @@ function paidInQuickBooks(ProjectInvoice $invoice, float $amount, string $method
 {
     test()->quickBooks['payments'][$id] = [
         'Id' => $id, 'SyncToken' => '0', 'TotalAmt' => $amount, 'TxnDate' => now()->toDateString(), 'PaymentMethodRef' => ['value' => $methodId],
+        'CreditCardPayment' => ['CreditChargeResponse' => ['CCTransId' => 'capture-'.$id]],
         'Line' => [['Amount' => $amount, 'LinkedTxn' => [['TxnId' => $invoice->quickbooks_invoice_id, 'TxnType' => 'Invoice']]]],
     ];
 }
@@ -915,8 +917,10 @@ test('a payment taken another way goes to QuickBooks once it counts, and a rever
     $record = app(RecordPayments::class);
     $today = now()->toDateString();
 
-    // A card run through Square counts at once.
+    // A manually recorded card waits for Finance to verify capture.
     $card = $record->recordPayment($project, $deposit->id, '100', 'card', $today, 'SQ-7781', null, $this->manager);
+    expect($card->counts())->toBeFalse();
+    $record->approvePayment($project, $card->id, $this->fran);
     $sent = $this->quickBooks['payments'][$card->refresh()->quickbooks_payment_id];
 
     expect($sent)->toMatchArray(['CustomerRef' => ['value' => '100'], 'TotalAmt' => 100, 'TxnDate' => $today, 'PaymentRefNum' => 'SQ-7781', 'PaymentMethodRef' => ['value' => '3']])
@@ -947,9 +951,11 @@ test('a payment taken another way goes to QuickBooks once it counts, and a rever
 test('a lost payment acknowledgement can be retried without creating another payment', function () {
     [$project, $deposit] = soldWithDepositInvoice();
     $this->quickBooks['loseReply'] = 'payment';
-    $payment = app(RecordPayments::class)->recordPayment($project, $deposit->id, '100', 'card', now()->toDateString(), 'SQ-7781', null, $this->manager);
+    $payment = app(RecordPayments::class)->recordPayment($project, $deposit->id, '100', 'card', now()->toDateString(), 'SQ-7781', null, $this->fran);
     expect($payment->refresh()->quickbooks_payment_id)->toBeNull();
 
+    // The invoice reader has not yet caught up with the accepted create.
+    $this->quickBooks['delayLinks'] = true;
     app(SendPaymentToQuickBooks::class)->send($payment);
 
     [$initial, $retry] = $this->quickBooks['createIds']['payment'];
@@ -963,7 +969,7 @@ test('a payment recorded while QuickBooks does not answer stands, and is sent wh
     [$project, $deposit] = soldWithDepositInvoice();
     $this->quickBooks['down'] = true;
 
-    $payment = app(RecordPayments::class)->recordPayment($project, $deposit->id, '176', 'financing', now()->toDateString(), 'LN-20931', null, $this->manager);
+    $payment = app(RecordPayments::class)->recordPayment($project, $deposit->id, '176', 'financing', now()->toDateString(), 'LN-20931', null, $this->fran);
 
     expect($payment->refresh()->quickbooks_payment_id)->toBeNull()
         ->and(Payments::for($project)->state())->toBe(Payments::DEPOSIT_PAID);
@@ -1434,4 +1440,49 @@ test('a sale marked on the lead\'s card is settled in QuickBooks too', function 
     expect($this->quickBooks['estimates'][$option->quickbooks_estimate_id]['TxnStatus'])->toBe('Accepted')
         ->and($project->invoices()->sole())->kind->toBe(ProjectInvoice::KIND_DEPOSIT)->amount_cents->toBe(17600)
         ->and($this->quickBooks['emailed'])->toHaveCount(1);
+});
+
+test('a fully paid ACH remains under review after the linked posting disappears and is never reposted on return', function () {
+    [$job, $invoice] = soldWithDepositInvoice();
+    paidInQuickBooks($invoice, 176, '6');
+    $this->quickBooks['payments']['900']['PaymentMethodRef']['name'] = 'ACH';
+    $this->artisan('backoffice:quickbooks-payments')->assertSuccessful();
+    $ach = $job->payments()->sole();
+    expect($ach->counts())->toBeTrue();
+    expect($job->refresh()->awaiting_deposit)->toBeFalse();
+    unset($this->quickBooks['payments']['900']);
+    $this->artisan('backoffice:quickbooks-payments')->assertSuccessful();
+    expect($ach->refresh()->posting_missing_at)->not->toBeNull();
+    expect($ach->counts())->toBeTrue();
+    app(ReviewBankTransfer::class)->handle($job, $ach->id, 'return', $this->fran);
+    $this->artisan('backoffice:quickbooks-payments')->assertSuccessful();
+    expect(Payments::for($job)->balanceCents())->toBe(17600);
+    expect($job->refresh()->awaiting_deposit)->toBeFalse();
+    expect($this->quickBooks['payments'])->toBeEmpty();
+    expect($ach->refresh()->quickbooks_payment_id)->toBe('900');
+});
+
+test('a QuickBooks method name alone waits for Finance and approval links the original posting', function () {
+    [$job, $invoice] = soldWithDepositInvoice();
+    paidInQuickBooks($invoice, 176);
+    unset($this->quickBooks['payments']['900']['CreditCardPayment']);
+    $this->artisan('backoffice:quickbooks-payments')->assertSuccessful();
+    $payment = $job->payments()->sole();
+    expect($payment->counts())->toBeFalse();
+    app(RecordPayments::class)->approvePayment($job, $payment->id, $this->fran);
+    expect(Payments::for($job)->depositIsPaid())->toBeTrue();
+    expect($this->quickBooks['payments'])->toHaveCount(1);
+});
+
+test('a Square receipt already linked by another importer is matched once instead of posting again', function () {
+    [$job, $invoice] = soldWithDepositInvoice();
+    paidInQuickBooks($invoice, 176);
+    $this->quickBooks['payments']['900']['PaymentRefNum'] = 'square-external';
+    $receipt = app(RecordPayments::class)->recordPayment($job, $invoice->id, '176', 'square', now()->toDateString(), 'square-external', null, $this->fran);
+    expect($this->quickBooks['payments'])->toHaveCount(1);
+    $this->artisan('backoffice:quickbooks-payments')->assertSuccessful();
+    $this->artisan('backoffice:quickbooks-payments', ['--include-paid' => true])->assertSuccessful();
+    expect($receipt->refresh()->quickbooks_payment_id)->toBe('900');
+    expect($job->payments()->count())->toBe(1);
+    expect($this->quickBooks['payments'])->toHaveCount(1);
 });

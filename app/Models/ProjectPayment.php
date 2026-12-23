@@ -19,7 +19,7 @@ use LogicException;
  * (docs/slice-17-customer-payments-plan.md, step 17a; decision 162; decision
  * 133).
  *
- * Card, bank and financing payments count at once. Cash and check need a
+ * Finance verifies manual electronic receipts. Cash and check need a
  * photo of the receipt and count only once Finance approves them. A wrong
  * payment is reversed by Finance with a reason. Changed only to approve or
  * reverse it; never deleted.
@@ -31,7 +31,13 @@ use LogicException;
  * @property string $method One of the METHODS keys, or QUICKBOOKS.
  * @property Carbon $received_on
  * @property string|null $reference The processor's or QuickBooks' reference.
- * @property bool $needs_approval Cash and check.
+ * @property bool $needs_approval
+ * @property string|null $provider
+ * @property string|null $transaction_key
+ * @property string|null $outcome
+ * @property Carbon|null $settled_at
+ * @property Carbon|null $posting_missing_at
+ * @property Carbon|null $reconciled_at
  * @property Carbon|null $approved_at
  * @property int|null $approved_by
  * @property string|null $approved_by_name
@@ -51,6 +57,18 @@ use LogicException;
  */
 class ProjectPayment extends Model implements Attachable
 {
+    public const string SQUARE = 'square';
+
+    public const string PENDING = 'pending';
+
+    public const string FAILED = 'failed';
+
+    public const string RETURNED = 'returned';
+
+    public const string CONFLICT = 'conflict';
+
+    public const string REVIEW = 'review';
+
     /** How a customer pays, with how each is said, in English (product-architecture.md, 9.2). */
     public const array METHODS = [
         'card' => 'Card',
@@ -78,11 +96,14 @@ class ProjectPayment extends Model implements Attachable
     protected static function booted(): void
     {
         static::updating(function (self $payment): void {
-            $allowed = ['approved_at', 'approved_by', 'approved_by_name', 'reversed_at', 'reversed_by', 'reversed_by_name', 'reversed_reason', 'quickbooks_payment_id', 'updated_at'];
+            $allowed = ['outcome', 'settled_at', 'posting_missing_at', 'reconciled_at', 'approved_at', 'approved_by', 'approved_by_name', 'reversed_at', 'reversed_by', 'reversed_by_name', 'reversed_reason', 'quickbooks_payment_id', 'updated_at'];
+            if ($payment->from_quickbooks && $payment->quickbooks_payment_id !== null && $payment->getOriginal('quickbooks_payment_id') === null) {
+                $allowed[] = 'from_quickbooks';
+            }
             $changed = array_keys($payment->getDirty());
 
-            // Once reversed, only which QuickBooks payment it is can still change: taken out there too.
-            if (array_diff($changed, $allowed) !== [] || ($payment->getOriginal('reversed_at') !== null && array_diff($changed, ['quickbooks_payment_id', 'updated_at']) !== [])) {
+            // A reversal stays immutable apart from the accounting follow-up.
+            if (array_diff($changed, $allowed) !== [] || ($payment->getOriginal('reversed_at') !== null && array_diff($changed, ['quickbooks_payment_id', 'reconciled_at', 'updated_at']) !== [])) {
                 throw new LogicException('A payment is kept as it was. Reverse it instead.');
             }
         });
@@ -105,6 +126,9 @@ class ProjectPayment extends Model implements Attachable
             'needs_approval' => 'boolean',
             'from_quickbooks' => 'boolean',
             'approved_at' => 'datetime',
+            'settled_at' => 'datetime',
+            'posting_missing_at' => 'datetime',
+            'reconciled_at' => 'datetime',
             'reversed_at' => 'datetime',
         ];
     }
@@ -178,8 +202,27 @@ class ProjectPayment extends Model implements Attachable
         return $this->reversed_at !== null;
     }
 
+    public function statusLabel(): string
+    {
+        return match (true) {
+            $this->outcome === self::RETURNED => __('ACH returned'),
+            $this->outcome === self::FAILED => __('Failed'),
+            $this->isReversed() => __('Reversed'),
+            $this->outcome === self::CONFLICT => __('Payment mismatch · verify and reverse the incorrect entry'),
+            $this->outcome === self::PENDING => __('Waiting for Square'),
+            $this->isAwaitingApproval() => __('Finance review'),
+            $this->method === 'ach' && $this->settled_at !== null => __('ACH settled'),
+            $this->method === 'ach' && $this->provider !== null => __('ACH accepted · settlement pending'),
+            default => __('Confirmed'),
+        };
+    }
+
     public function methodLabel(): string
     {
+        if ($this->provider === self::SQUARE) {
+            return 'Square card';
+        }
+
         return self::METHODS[$this->method] ?? ($this->method === self::QUICKBOOKS ? 'Paid in QuickBooks' : $this->method);
     }
 

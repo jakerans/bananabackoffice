@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Projects\RecordPayments;
+use App\Actions\Projects\ReviewBankTransfer;
 use App\Actions\QuickBooks\DeliverQuickBooksInvoice;
 use App\Actions\QuickBooks\FinalizeSaleInQuickBooks;
 use App\Actions\QuickBooks\MakeFinalInvoiceInQuickBooks;
@@ -68,6 +69,14 @@ return new class extends Component {
     #[Locked]
     public ?int $paymentId = null;
 
+    public bool $paymentFailed = false;
+
+    #[Locked]
+    public ?int $transferId = null;
+
+    #[Locked]
+    public string $transferDecision = '';
+
     public string $paymentReason = '';
 
     /** A smaller deposit, or none, and why (step 17b). */
@@ -118,6 +127,9 @@ return new class extends Component {
      */
     public function updated(string $property): void
     {
+        if ($property === 'paymentMethod') {
+            $this->paymentFailed = false;
+        }
         $this->resetValidation($property);
     }
 
@@ -473,6 +485,7 @@ return new class extends Component {
         $this->paymentInvoiceId = $invoice->id;
         $this->paymentAmount = $owed > 0 ? number_format($owed / 100, 2, '.', '') : '';
         $this->paymentMethod = '';
+        $this->paymentFailed = false;
         $this->paymentReceivedOn = RoughTimeframe::today($this->project->location)->toDateString();
         $this->paymentReference = '';
         $this->paymentReceipt = null;
@@ -485,11 +498,28 @@ return new class extends Component {
     {
         $receipt = in_array($this->paymentMethod, ProjectPayment::NEEDS_APPROVAL, true) && $this->paymentReceipt instanceof TemporaryUploadedFile ? $this->paymentReceipt : null;
 
-        $recordPayments->recordPayment($this->project, $this->paymentInvoiceId ?? 0, $this->paymentAmount, $this->paymentMethod, $this->paymentReceivedOn, $this->paymentReference, $receipt, Auth::user());
+        $payment = $recordPayments->recordPayment($this->project, $this->paymentInvoiceId ?? 0, $this->paymentAmount, $this->paymentMethod, $this->paymentReceivedOn, $this->paymentReference, $receipt, Auth::user(), $this->paymentFailed);
 
         $this->paymentInvoiceId = null;
         $this->paymentReceipt = null;
-        $this->done('project-payment', $receipt === null ? __('Payment recorded.') : __('Payment recorded. It counts once Finance approves it.'));
+        $this->done('project-payment', $payment->counts() ? __('Payment recorded.') : $payment->statusLabel());
+    }
+
+    public function openTransfer(int $id, string $decision): void
+    {
+        $this->authorize('approvePayments', $this->project);
+        $this->transferId = $this->project->payments()->where('method', 'ach')->findOrFail($id)->id;
+        abort_unless(in_array($decision, [ReviewBankTransfer::SETTLE, ReviewBankTransfer::RETURN, ReviewBankTransfer::RECONCILE], true), 404);
+        $this->transferDecision = $decision;
+        $this->resetValidation();
+        Flux::modal('review-bank-transfer')->show();
+    }
+
+    public function confirmTransfer(ReviewBankTransfer $review): void
+    {
+        $review->handle($this->project, $this->transferId ?? 0, $this->transferDecision, Auth::user());
+        $this->transferId = null;
+        $this->done('review-bank-transfer', __('ACH review recorded.'));
     }
 
     public function openApprove(int $paymentId): void
@@ -559,6 +589,7 @@ return new class extends Component {
         $paying = $paymentInvoiceId === null ? null : $standing->invoices->firstWhere('id', $paymentInvoiceId);
         $reviewable = $standing->invoices->filter(fn (ProjectInvoice $invoice): bool => $invoice->canReviewDelivery(Auth::user(), $this->project));
         $reviewing = $reviewable->firstWhere('id', $reviewInvoiceId);
+        $transfer = $transferId === null ? null : $this->invoices->flatMap(fn (ProjectInvoice $invoice) => $invoice->payments)->firstWhere('id', $transferId);
         $chosenPayment = $paymentId === null ? null : $standing->payments->firstWhere('id', $paymentId);
     @endphp
 
@@ -657,7 +688,7 @@ return new class extends Component {
     <flux:error name="deliveryReview" />
 
     @if ($awaiting > 0)
-        <flux:text class="text-sm text-amber-700" data-test="payment-awaiting">{{ __(':amount in cash or check waits for Finance\'s approval.', ['amount' => Money::format($awaiting)]) }}</flux:text>
+        <flux:text class="text-sm text-amber-700" data-test="payment-awaiting">{{ __(':amount awaits payment verification.', ['amount' => Money::format($awaiting)]) }}</flux:text>
     @endif
 
     @if ($this->invoices->isEmpty())
@@ -780,15 +811,23 @@ return new class extends Component {
                         <ul class="flex flex-col gap-2 rounded-lg bg-zinc-50 p-3" data-test="payments">
                             @foreach ($invoice->payments as $payment)
                                 <li id="payment-{{ $payment->id }}" wire:key="payment-{{ $payment->id }}" class="flex scroll-mt-20 flex-wrap items-start justify-between gap-2" data-test="payment">
-                                    <div class="flex min-w-56 flex-1 flex-col text-sm">
+                                    <div class="flex min-w-56 flex-1 flex-col text-sm wrap-anywhere">
+                                        <strong class="font-medium text-ink">{{ $payment->statusLabel() }}</strong>
+                                        @if ($payment->posting_missing_at && ! $payment->isReversed())
+                                            <span class="text-amber-700">{{ __('Missing in QuickBooks. Verify the bank result before collecting again.') }}</span>
+                                        @elseif ($payment->outcome === ProjectPayment::RETURNED)
+                                            <span class="text-red-700">{{ $payment->reconciled_at ? __('Return reconciled. Check the remaining balance.') : __('Finance must reconcile the return in QuickBooks. Check the balance before taking a replacement.') }}</span>
+                                        @endif
                                         <span class="{{ $payment->isReversed() ? 'text-zinc-500 line-through' : 'text-ink' }}">
                                             {{ $payment->amount() }} &middot; {{ __($payment->methodLabel()) }} &middot; {{ $payment->received_on->format('M j, Y') }}@if ($payment->reference !== null) &middot; {{ $payment->reference }}@endif
                                         </span>
                                         <span class="text-zinc-500">
-                                            {{ $payment->from_quickbooks ? __('Paid in QuickBooks, read from it') : __('Recorded by :name', ['name' => $payment->recorded_by_name ?? __('Unknown')]) }}@if (! $payment->from_quickbooks && $invoice->quickbooks_invoice_id !== null && ! $payment->isReversed() && $payment->counts()) &middot; <span data-test="payment-in-quickbooks">{{ $payment->quickbooks_payment_id !== null ? __('in QuickBooks') : __('not in QuickBooks yet') }}</span>@endif
+                                            {{ $payment->from_quickbooks ? __('Imported from QuickBooks') : __('Recorded by :name', ['name' => $payment->recorded_by_name ?? __('Unknown')]) }}@if (! $payment->from_quickbooks && $invoice->quickbooks_invoice_id !== null && ! $payment->isReversed() && $payment->counts()) &middot; <span data-test="payment-in-quickbooks">{{ $payment->quickbooks_payment_id !== null && ! $payment->posting_missing_at ? __('in QuickBooks') : __('not in QuickBooks yet') }}</span>@endif
                                         </span>
                                         @if ($payment->isReversed())
                                             <span class="text-zinc-600" data-test="payment-reversed">{{ __('Reversed by :name: ":reason"', ['name' => $payment->reversed_by_name ?? __('Unknown'), 'reason' => $payment->reversed_reason]) }}</span>
+                                        @elseif ($payment->outcome === ProjectPayment::PENDING)
+                                            <span>{{ __('Do not charge again. Backoffice will check Square automatically.') }}</span>
                                         @elseif ($payment->isAwaitingApproval())
                                             <span class="text-amber-700" data-test="payment-awaiting-approval">{{ __('Waits for Finance\'s approval; it does not count until then.') }}</span>
                                         @elseif ($payment->approved_at !== null)
@@ -799,9 +838,20 @@ return new class extends Component {
                                         @endforeach
                                     </div>
 
-                                    @if ($mayApprove && ! $payment->isReversed())
+                                    @if ($mayApprove && $payment->outcome === ProjectPayment::RETURNED && ! $payment->reconciled_at)
+                                        <flux:button size="sm" wire:click="openTransfer({{ $payment->id }}, 'reconcile')">{{ __('Confirm reconciliation') }}</flux:button>
+                                    @endif
+                                    @if ($mayApprove && $payment->method === 'ach' && $payment->counts())
+                                        <div class="flex flex-wrap gap-2">
+                                            @if (! $payment->settled_at && ! $payment->posting_missing_at)
+                                                <flux:button size="sm" wire:click="openTransfer({{ $payment->id }}, 'settle')">{{ __('Mark settled') }}</flux:button>
+                                            @endif
+                                            <flux:button size="sm" wire:click="openTransfer({{ $payment->id }}, 'return')">{{ __('Report ACH return') }}</flux:button>
+                                        </div>
+                                    @endif
+                                    @if ($mayApprove && ! $payment->isReversed() && $payment->outcome !== ProjectPayment::PENDING)
                                         <div class="flex shrink-0 flex-wrap gap-1">
-                                            @if ($payment->isAwaitingApproval())
+                                            @if ($payment->isAwaitingApproval() && $payment->outcome !== ProjectPayment::CONFLICT && ! $payment->posting_missing_at)
                                                 <flux:button size="sm" variant="primary" wire:click="openApprove({{ $payment->id }})" data-test="approve-payment">{{ __('Approve') }}</flux:button>
                                             @endif
                                             @if (! $payment->from_quickbooks)
@@ -906,6 +956,7 @@ return new class extends Component {
                 </div>
 
                 <flux:radio.group wire:model.live="paymentMethod" :label="__('How they paid')" data-test="payment-method">
+                    <flux:radio value="square" :label="__('Square card')" />
                     @foreach (ProjectPayment::METHODS as $key => $label)
                         <flux:radio :value="$key" :label="__($label)" wire:key="payment-method-{{ $key }}" />
                     @endforeach
@@ -915,6 +966,18 @@ return new class extends Component {
                     <flux:input wire:model="paymentAmount" inputmode="decimal" :label="__('Amount')" icon="currency-dollar" data-test="payment-amount" />
                     <flux:input wire:model="paymentReceivedOn" type="date" :label="__('Day received')" data-test="payment-received-on" />
                 </div>
+
+                @if ($paymentMethod === 'square')
+                    <flux:text>{{ __('Use the Square payment ID. The Square invoice reference for automatic matching is :ref.', ['ref' => 'invoice-'.$paymentInvoiceId]) }}</flux:text>
+                @elseif ($paymentMethod === 'financing')
+                    <flux:text>{{ __('Enter only funds the lender has disbursed. Record each installment with its own funding reference. Approval alone leaves the balance due.') }}</flux:text>
+                @elseif ($paymentMethod === 'ach')
+                    <flux:text>{{ __('Record an accepted bank transfer. It counts immediately after verification, even before settlement. For QuickBooks Payments, use Check QuickBooks instead.') }}</flux:text>
+                @endif
+                @if (in_array($paymentMethod, ['card', 'ach', 'financing', 'square'], true))
+                    <flux:checkbox wire:model="paymentFailed" :label="__('Failed attempt only · no money received')" />
+                    <flux:text>{{ __('By recording a successful payment, Finance confirms the payment evidence. Other staff entries wait for verification.') }}</flux:text>
+                @endif
 
                 <flux:input wire:model="paymentReference" maxlength="{{ ProjectPayment::REFERENCE_LENGTH }}" :label="in_array($paymentMethod, ProjectPayment::NEEDS_APPROVAL, true) ? __('Check number or note (optional)') : __('Reference from the processor: Square, the lender, the bank')" data-test="payment-reference" />
 
@@ -990,9 +1053,26 @@ return new class extends Component {
 
     @if ($mayApprove)
         <x-confirmation-modal
+            name="review-bank-transfer"
+            :title="match ($transferDecision) {
+                'return' => __('Report a returned ACH payment?'),
+                'settle' => __('Confirm bank settlement?'),
+                default => __('Confirm QuickBooks reconciliation?'),
+            }"
+            :description="$transfer === null ? '' : $transfer->amount().' · '.$transfer->reference.' · '.match ($transferDecision) {
+                'return' => __('Confirm only after the bank reports failure. This restores the balance and alerts Finance. Production continues. No refund or new charge will be sent.'),
+                'settle' => __('Confirm the bank has settled this transfer. The balance will stay the same.'),
+                default => __('Confirm Finance has checked the return and corrected the books. This does not record a replacement payment.'),
+            }"
+            action="confirmTransfer"
+            :confirm-label="$transferDecision === 'return' ? __('Report ACH return') : __('Confirm')"
+            :error="['payment']"
+        />
+
+        <x-confirmation-modal
             name="approve-payment"
-            :title="__('Is it in the bank account?')"
-            :description="$chosenPayment === null ? '' : __(':amount in :method, received :day. Approve it once you see it in the bank account; it counts from then on.', ['amount' => $chosenPayment->amount(), 'method' => mb_strtolower(__($chosenPayment->methodLabel())), 'day' => $chosenPayment->received_on->format('M j, Y')])"
+            :title="$chosenPayment && ! in_array($chosenPayment->method, ProjectPayment::NEEDS_APPROVAL, true) ? __('Verify payment evidence') : __('Is it in the bank account?')"
+            :description="$chosenPayment === null ? '' : __(in_array($chosenPayment->method, ProjectPayment::NEEDS_APPROVAL, true) ? ':amount in :method, received :day. Approve it once you see it in the bank account.' : ':amount in :method, received :day. Verify card capture, ACH acceptance or lender funding. Check for an existing posting first.', ['amount' => $chosenPayment->amount(), 'method' => mb_strtolower(__($chosenPayment->methodLabel())), 'day' => $chosenPayment->received_on->format('M j, Y')])"
             action="approvePayment"
             :confirm-label="__('Approve')"
             confirm-variant="primary"

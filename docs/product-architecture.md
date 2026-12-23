@@ -2214,6 +2214,16 @@ Change orders and later repeat purchases update lifetime sold value.
 
 22. PAYMENTS / PROVIDERS
 
+Customer payments direction LOCKED. Foundation built 2026-12-23 under
+the [payment decision](decisions.md#payment-foundation-and-ach-returns-2026-12-23).
+Backoffice applies verified receipts to each invoice. A posted entry
+without sufficient evidence waits for Finance. Accepted ACH counts while
+settlement is pending. A verified return reopens the amount owed and
+routes follow-up to Finance without withdrawing Production release.
+QuickBooks remains the formal ledger under 9.8. Existing Square card
+payments can be checked by ID. Financing counts as the lender funds it.
+Stripe is deferred.
+
 Methods:
 - cash
 - check
