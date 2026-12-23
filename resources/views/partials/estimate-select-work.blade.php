@@ -1,6 +1,6 @@
 @if ($editable)
     @php($keys = collect($sections[$section])->collapse()->map(fn ($row) => $row['part']->scopeKey())->values()->all())
-    <input type="checkbox" class="size-4 shrink-0 rounded accent-blue-600"
+    <input type="checkbox" class="size-4 shrink-0 rounded accent-wall-teal"
         aria-label="{{ $section === 'included' ? __('Select all included work') : __('Select all options') }}"
         data-test="select-{{ $section }}" wire:key="select-{{ $section }}-{{ md5(implode(',', $keys)) }}"
         x-data="{ keys: @js($keys) }"

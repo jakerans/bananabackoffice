@@ -8,6 +8,14 @@ and MySQL 8.4 CI, and was merged into `main` on 2026-10-07.
 
 ## Canonical target and compatibility migration
 
+**Estimating navigation, Phase 1 (2026-12-23).** Sales Center → Estimates
+opens the staff list. Open a record to work on the document. The same
+Sales menu stays available, including on mobile. The return link restores
+the filtered list, the originating Sales visits card and salesperson
+filter, or the inquiry. Exit Preview preserves this route back to work.
+Staff without Sales access keep their authorized navigation. See the
+[decision](decisions.md#banana-estimating-navigation-phase-1-2026-12-23).
+
 **Staff paths after Quality Phase 3, 2026-12-19.** The earlier maps below
 record how navigation evolved. For the current workflows use these paths.
 

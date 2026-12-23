@@ -2,7 +2,7 @@
      class="fixed inset-x-0 bottom-0 z-30 bg-(--quote-blue) px-3 text-base font-medium text-white">
     <div class="mx-auto grid min-h-[60px] max-w-[1590px] grid-cols-2 items-center gap-1 py-1 md:grid-cols-[1fr_auto_1fr]">
         <span aria-live="polite" class="max-md:text-sm" x-text="checked.length + (checked.length === 1 ? ' Estimate selected' : ' Estimates selected')"></span>
-        <div class="col-span-2 row-start-2 flex flex-wrap items-center justify-center gap-x-3 md:col-span-1 md:col-start-2 md:row-start-1 md:gap-x-8 [&_button]:inline-flex [&_button]:min-h-10 [&_button]:items-center [&_button]:gap-2 [&_button]:rounded [&_button]:px-1 [&_button:hover]:bg-blue-700">
+        <div class="col-span-2 row-start-2 flex flex-wrap items-center justify-center gap-x-3 md:col-span-1 md:col-start-2 md:row-start-1 md:gap-x-8 [&_button]:inline-flex [&_button]:min-h-10 [&_button]:items-center [&_button]:gap-2 [&_button]:rounded [&_button]:px-1 [&_button:hover]:bg-black/15">
             <button type="button" data-test="export-selected" x-on:click="$wire.exportSelected(checked)" wire:loading.attr="disabled">
                 <flux:icon.arrow-down-tray variant="micro" />{{ __('Export') }}
             </button>

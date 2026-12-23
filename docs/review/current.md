@@ -5,6 +5,24 @@ No secrets or customer information belong here.
 
 **Updated** 2026-12-23
 
+## Banana estimating on staging
+
+Jacob approved the three estimating phases for a staging walkthrough.
+Use fictional records. Staging can send real email. Use Preview and
+cancel before sending or signing unless testing with an approved mailbox.
+
+1. Open Sales Center → Estimates. Filter by Draft and sort by Value.
+   Open an estimate, switch between Estimate, Work Order and Notes, then
+   return to the same list. Check the sidebar and phone menu.
+2. In Sales visits, open a priced estimate. Check its room, line item,
+   options and total. Open Send and choose To. Close the picker with
+   Escape. Check that focus returns to To and the draft remains open.
+   Cancel Send.
+3. Open Preview/Accept, check Terms, then Exit Preview. Follow the return
+   link to the same visit. Download the estimate PDF from the editor and
+   compare the prices and terms. Use an authorized test link for online
+   option review, Draw, Type and customer print. Stop before acceptance.
+
 ## Customer journey
 
 Use an isolated test location, synthetic contacts, a local mail sink and

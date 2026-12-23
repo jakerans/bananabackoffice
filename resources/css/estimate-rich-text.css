@@ -1,19 +1,19 @@
 .estimate-editor {
     display: block;
-    border: 1px solid #d5d9df;
+    border: 1px solid var(--quote-border);
     border-radius: 4px;
-    font-family: Inter, Arial, sans-serif;
+    font-family: var(--font-sans);
     background: white;
-    color: #2e3b51;
+    color: var(--color-ink);
 }
-.estimate-editor:focus-within { outline: 2px solid #0969ed; outline-offset: 1px; }
+.estimate-editor:focus-within { outline: 2px solid var(--color-wall-teal); outline-offset: 1px; }
 .estimate-editor-bar {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     min-height: 31px;
-    border-bottom: 1px solid #e4e7ec;
-    color: #546378;
+    border-bottom: 1px solid var(--quote-border);
+    color: var(--color-zinc-600);
     font-size: 14px;
 }
 .estimate-editor-command {
@@ -41,16 +41,16 @@
 .estimate-editor-command:hover,
 .estimate-editor-command:focus-within,
 .estimate-editor-command[aria-expanded="true"],
-.estimate-editor-command[aria-pressed="true"] { background: #e8f1ff; color: #0969ed; }
+.estimate-editor-command[aria-pressed="true"] { background: color-mix(in srgb, var(--color-wall-teal) 10%, white); color: var(--color-wall-teal); }
 .estimate-editor-command input[type=color] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .estimate-editor .estimate-prose { padding: 8px; min-height: 127px; font-size: 16px; line-height: 1.4; outline: none; }
-.estimate-editor.compact .estimate-editor-bar { background: #f0f3f7; padding-inline: 14px; }
+.estimate-editor.compact .estimate-editor-bar { background: var(--color-zinc-100); padding-inline: 14px; }
 .estimate-editor-link { display: flex; align-items: center; width: min(212px, 100%); }
-.estimate-editor-link input:focus { outline: 2px solid #0969ed; outline-offset: -2px; }
-.estimate-prose::highlight(estimate-link) { background-color: #3269c7; color: white; }
+.estimate-editor-link input:focus { outline: 2px solid var(--color-wall-teal); outline-offset: -2px; }
+.estimate-prose::highlight(estimate-link) { background-color: var(--color-wall-teal); color: white; }
 .estimate-editor.compact .estimate-prose { min-height: 148px; padding: 15px; font-size: 14px; }
 .estimate-prose { white-space: pre-wrap; overflow-wrap: anywhere; }
 .estimate-prose :is(ul,ol) { padding-inline-start: 1.5em; }
 .estimate-prose ul { list-style: disc; }
 .estimate-prose ol { list-style: decimal; }
-.estimate-prose a { color: #0969ed; text-decoration: underline; }
+.estimate-prose a { color: var(--quote-blue, var(--color-wall-teal)); text-decoration: underline; }

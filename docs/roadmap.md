@@ -7,6 +7,11 @@ Budget reservations, GM approvals, expense capture, independent Finance
 review, shared QuickBooks location routing and sandbox posting. Relay,
 supplier feeds, automated matching and live cutover remain separate.
 
+**Banana estimating (2026-12-23).** Jacob approved all three phases
+for [staging](decisions.md#banana-estimating-staging-release-2026-12-23).
+Use the [walkthrough](review/current.md#banana-estimating-on-staging)
+to check navigation, staff editing and the customer experience.
+
 **Customer journey (2026-12-23).** The [staff workflow review](review/current.md#customer-journey)
 covers intake, estimating, acceptance, Finance and Production pickup under
 the [existing job and payment rules](decisions.md#customer-journey-across-staff-roles-2026-12-23).

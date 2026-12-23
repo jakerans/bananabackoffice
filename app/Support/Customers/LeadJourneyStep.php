@@ -179,9 +179,10 @@ final class LeadJourneyStep
 
     /**
      * @param  Collection<int, Estimate>  $visitEstimates  Estimates resolved for this appointment.
+     * @param  array{from?: string, who?: string}  $estimateOrigin
      * @return Step|null
      */
-    public static function presentation(Lead $lead, Appointment $visit, User $viewer, Collection $visitEstimates): ?array
+    public static function presentation(Lead $lead, Appointment $visit, User $viewer, Collection $visitEstimates, array $estimateOrigin = []): ?array
     {
         $priced = $visitEstimates->filter(fn (Estimate $estimate): bool => $estimate->options->max('total_cents') > 0);
         if ($priced->isEmpty()) {
@@ -191,7 +192,7 @@ final class LeadJourneyStep
         $owner = $visit->salesperson_name ?? $lead->assignee->name ?? __('Sales manager');
         $canManage = $viewer->can('manageProposals', $lead);
         if ($priced->count() === 1) {
-            return self::pricedEstimate($lead, $priced->firstOrFail(), $visit, $owner, $canManage);
+            return self::pricedEstimate($lead, $priced->firstOrFail(), $visit, $owner, $canManage, $estimateOrigin);
         }
 
         $url = route('customers.journey', ['account' => $lead->account_id, 'lead' => $lead->id, 'stage' => 'estimate', 'appointment' => $visit->id]).'#visit-presentations';
@@ -199,10 +200,13 @@ final class LeadJourneyStep
         return self::step('estimate', __('Choose the estimate for this visit'), $owner, __('Several estimates have options ready to present.'), $canManage ? $url : null);
     }
 
-    /** @return Step */
-    private static function pricedEstimate(Lead $lead, Estimate $estimate, ?Appointment $visit, string $owner, bool $canManage): array
+    /**
+     * @param  array{from?: string, who?: string}  $estimateOrigin
+     * @return Step
+     */
+    private static function pricedEstimate(Lead $lead, Estimate $estimate, ?Appointment $visit, string $owner, bool $canManage, array $estimateOrigin = []): array
     {
-        $parameters = ['lead' => $lead, 'estimate' => $estimate, 'appointment' => $visit?->id];
+        $parameters = ['lead' => $lead, 'estimate' => $estimate, 'appointment' => $visit?->id, ...$estimateOrigin];
         $url = route('leads.estimate.present', $parameters);
         if ($canManage && $estimate->proposal === null && $estimate->options->count() === 1
             && ($delivery = $estimate->latestDelivery) !== null

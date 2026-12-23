@@ -18,7 +18,7 @@
     @endif
     <div wire:key="estimate-types-{{ $estimateType }}" data-test="estimate-type">
         <h3>{{ __('Estimate Type') }}</h3>
-        <p class="mt-1 mb-3 text-[#546378]">{{ __('Rates, Line Items, and Areas are filtered by estimate type') }}</p>
+        <p class="mt-1 mb-3 text-zinc-600">{{ __('Rates, Line Items, and Areas are filtered by estimate type') }}</p>
         <div class="quote-choices" x-on:keydown.right.prevent="$event.target.nextElementSibling?.focus()" x-on:keydown.left.prevent="$event.target.previousElementSibling?.focus()">
             @foreach (Estimate::offeredTypes() as $type)
                 @continue($estimateType !== '' && $estimateType !== $type->value)
@@ -31,13 +31,13 @@
     </div>
     @if ($estimateType !== '' && $starters->isNotEmpty())
         <details x-data="{ query: '' }">
-            <summary class="cursor-pointer py-2 text-slate-600">{{ __('Start from an area or line item') }}</summary>
+            <summary class="cursor-pointer py-2 text-zinc-600">{{ __('Start from an area or line item') }}</summary>
             <flux:input type="search" x-model="query" icon="magnifying-glass" :placeholder="__('Search')" :aria-label="__('Search templates')" />
             <div class="quote-choices mt-3 max-h-[35dvh] overflow-y-auto">
                 @foreach ($starters as $key => $template)
                     <button type="button" wire:click="start('{{ $key }}')" wire:key="starter-{{ $key }}" wire:loading.attr="disabled"
                             x-show="$el.textContent.toLowerCase().includes(query.trim().toLowerCase())" class="quote-choice">
-                        {{ $template['name'] }} <span class="ms-auto text-xs text-slate-500">{{ $template['kind'] }}</span>
+                        {{ $template['name'] }} <span class="ms-auto text-xs text-zinc-600">{{ $template['kind'] }}</span>
                     </button>
                 @endforeach
             </div>

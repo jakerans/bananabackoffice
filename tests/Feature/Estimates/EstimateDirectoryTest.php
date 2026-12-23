@@ -57,6 +57,29 @@ test('the directory searches and sorts only estimates on visible leads and retai
         ->set('type', EstimateType::ResidentialInterior->value)->assertSee('No estimates found.');
 });
 
+test('staff keep Sales navigation through the list and editor without exposing the directory to other viewers', function () {
+    $editor = route('leads.estimate', [$this->lead, $this->estimate]);
+    foreach ([route('estimates.index'), $editor] as $url) {
+        $this->actingAs($this->rep)->get($url)->assertOk()
+            ->assertSee('Sales Center')->assertSee('Sales visits')->assertSee('Calendar')
+            ->assertSee('Customers')->assertDontSee('Back to Dashboard');
+    }
+
+    $reader = User::factory()->withRoleAt(Role::CallCenterAgent, $this->location)->create();
+    $this->actingAs($reader)->get($editor.'?from=estimates')->assertOk()
+        ->assertDontSee('data-estimates-link', false)->assertDontSee('Back to Estimates');
+});
+
+test('an unrecognized return destination uses the original inquiry', function () {
+    $this->actingAs($this->rep)->get(route('leads.estimate', [
+        $this->lead, $this->estimate, 'from' => 'https://example.org',
+    ]))->assertOk()->assertSee('Back to inquiry')
+        ->assertSee(route('customers.journey', [
+            'account' => $this->lead->account_id, 'lead' => $this->lead, 'stage' => 'estimate',
+            'appointment' => $this->lead->appointments()->sole()->id,
+        ]));
+});
+
 test('search filters agree with the list and survive the editor back link without putting a name in the URL', function () {
     $filters = ['status' => 'draft', 'sort' => 'value', 'direction' => 'asc', 'minimum' => '1500', 'page' => 2];
     $this->actingAs($this->rep)->get(route('leads.estimate', [

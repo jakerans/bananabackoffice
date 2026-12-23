@@ -138,15 +138,27 @@ class Shell
     public function estimateDirectoryUrl(): ?string
     {
         $url = $this->shortcutUrl('sales.estimates');
-        $filters = $this->estimateDirectoryContext();
+        $filters = $this->estimateReturnContext();
+        if (($filters['from'] ?? null) !== 'estimates') {
+            return $url;
+        }
+
         unset($filters['from']);
 
         return $url && $filters ? route('estimates.index', $filters) : $url;
     }
 
     /** @return array<string, int|string> */
-    public function estimateDirectoryContext(): array
+    public function estimateReturnContext(): array
     {
+        if ($this->request->query('from') === 'visits' && $this->shortcutUrl('sales.workspace.today')) {
+            $who = $this->request->query('who');
+
+            return is_string($who) && ($who === 'everyone' || ctype_digit($who))
+                ? ['from' => 'visits', 'who' => $who]
+                : ['from' => 'visits'];
+        }
+
         if ($this->request->query('from') !== 'estimates') {
             return [];
         }
@@ -200,14 +212,45 @@ class Shell
             $links[] = ['label' => $record->account->display_name, 'url' => route('customers.journey', [
                 'account' => $record->account_id, ...$selection, ...$this->queueContext(),
             ])];
+        } elseif ($this->request->routeIs('leads.estimate') && $record instanceof Lead && $this->user()->can('view', $record)) {
+            $links[] = ['label' => $record->displayName() ?? __('Lead'), 'url' => route('leads.show', $record)];
         }
 
         return $links;
     }
 
+    /**
+     * @param  array{label: string, url: string}  $parent
+     * @return array{label: string, url: string}
+     */
+    public function estimateReturnLink(string $directory, array $parent): array
+    {
+        $context = $this->estimateReturnContext();
+        if (($context['from'] ?? null) === 'estimates') {
+            return ['label' => __('Back to Estimates'), 'url' => $directory];
+        }
+
+        if (($context['from'] ?? null) === 'visits' && $this->request->integer('appointment') > 0) {
+            return [
+                'label' => __('Back to Sales visits'),
+                'url' => route('sales.workspace', ['who' => $context['who'] ?? null]).'#visit-'.$this->request->integer('appointment'),
+            ];
+        }
+
+        return ['label' => __('Back to inquiry'), 'url' => $parent['url']];
+    }
+
     private function navigationRoute(): ?string
     {
-        return $this->navigationRoute ??= ProjectQueueReturn::link($this->queueContext())['route'] ?? $this->request->route()?->getName();
+        if ($this->navigationRoute !== null) {
+            return $this->navigationRoute;
+        }
+
+        if ($this->request->routeIs('leads.estimate') && $this->shortcutUrl('sales.estimates')) {
+            return $this->navigationRoute = 'estimates.index';
+        }
+
+        return $this->navigationRoute = ProjectQueueReturn::link($this->queueContext())['route'] ?? $this->request->route()?->getName();
     }
 
     /** @return array<string, string> */

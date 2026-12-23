@@ -8,7 +8,7 @@
                 <div class="quote-choices">
                     @forelse ($this->shareableStaff as $person)
                         @php($role = $person->accessGrants->first(fn ($grant) => $grant->covers($estimate->location) && $grant->allows(\App\Enums\Permission::ViewLeads))?->role)
-                        <label wire:key="staff-{{ $person->id }}" class="quote-choice relative cursor-pointer has-checked:bg-blue-50 has-focus-visible:ring-2 has-focus-visible:ring-blue-700">
+                        <label wire:key="staff-{{ $person->id }}" class="quote-choice relative cursor-pointer has-checked:bg-wall-teal/10 has-focus-visible:ring-2 has-focus-visible:ring-wall-teal">
                             <input type="checkbox" wire:model="shareRecipients" value="{{ $person->id }}" class="peer sr-only">
                             <span class="flex min-w-0 flex-col gap-1">{{ $person->name }}<small>{{ $role?->label() }}</small></span>
                             <flux:icon.check class="ms-auto hidden size-5 peer-checked:block" />
@@ -29,7 +29,7 @@
     <div class="quote-content">
         <div x-show="manualLink">
             <label class="block text-sm">{{ __('Select and copy this private link') }}
-                <input readonly type="text" class="mt-2 block w-full rounded border border-slate-300 p-2" x-bind:value="manualLink" x-on:focus="$el.select()" x-on:click="$el.select()">
+                <input readonly type="text" class="mt-2 block w-full rounded border border-zinc-300 p-2" x-bind:value="manualLink" x-on:focus="$el.select()" x-on:click="$el.select()">
             </label>
         </div>
         <div x-show="!manualLink">

@@ -1,80 +1,63 @@
-/* Estimating shares Banana's navigation and uses the document workspace palette. */
-.estimate-shell, .quote-preview, .quote-customer, .quote-dialog {
-    --quote-ink: #2e3b51;
-    --quote-blue: #0969ed;
-    --quote-border: #d5d9df;
-    --quote-muted: #566478;
-    --quote-backdrop: #f7f8fa;
-    --quote-pale: #eef2f7;
-    --quote-font: Inter, Arial, Helvetica, sans-serif;
-    --font-nav: var(--quote-font);
+.estimate-directory, .quote-workspace, .quote-preview, .quote-customer, .quote-dialog {
+    --quote-border: var(--color-zinc-200);
+    --quote-muted: var(--color-zinc-600);
+    --quote-ink: var(--color-ink);
+    --quote-pale: var(--color-zinc-100);
+    --quote-backdrop: var(--color-cream);
+    --quote-font: var(--font-sans);
+    --quote-blue: var(--color-wall-teal);
+}
+.quote-workspace, .quote-preview, .quote-customer, .quote-dialog {
     font-family: var(--quote-font);
     color: var(--quote-ink);
     line-height: 1.4;
 }
-.estimate-shell, .quote-customer, .quote-dialog {
-    --color-accent: var(--quote-blue);
-    --color-accent-foreground: white;
-    --color-accent-content: var(--quote-blue);
+:is(.estimate-directory, .quote-workspace, .quote-preview, .quote-customer, .quote-dialog) :is(button, a, input, select, textarea, summary):focus-visible {
+    outline: 2px solid var(--color-wall-teal);
+    outline-offset: 2px;
 }
-.estimate-shell { --quote-rail: 189px; background: var(--quote-backdrop); }
-.estimate-shell [data-app-header] { background: var(--quote-blue); }
-.estimate-shell [data-app-header] > div { height: 53px; }
-.estimate-shell [data-app-header] > div > a:first-child { background: var(--quote-ink); width: var(--quote-rail); }
-.estimate-shell [data-app-header] > div > a:first-child img { filter: brightness(0) invert(1); height: auto; width: 134px; }
-.estimate-home { margin-left: 32px; white-space: nowrap; }
-.estimate-shell [data-test="location-switcher"] { color: var(--quote-ink); background: white; min-width: min(22vw, 380px); justify-content: start; }
-.estimate-shell [data-test="location-switcher"] > svg:last-child { margin-left: auto; }
-.estimate-shell :has(> #main-content) { grid-template-columns: var(--quote-rail) minmax(0, 1fr); min-height: calc(100dvh - 53px); }
-.estimate-shell #main-content { background: var(--quote-backdrop); position: relative; }
-.estimate-shell aside:has([data-test="primary-navigation"]) { background: var(--quote-ink); color: white; border: none; }
-.estimate-shell aside:has([data-test="primary-navigation"]) > div { padding: 0 8px 56px; }
-.estimate-shell aside [data-test="primary-navigation"] { gap: 8px; }
-.estimate-shell aside [data-test="primary-navigation"] > div > p { display: none; }
-.estimate-shell aside [data-test="primary-navigation"] a { color: white; border-radius: 4px; font-weight: 500; font-size: 15px; }
-.estimate-shell aside [data-test="primary-navigation"] a:is(:hover,[aria-current]) { background: #54637b; }
-.estimate-shell aside .estimate-nav a[aria-current] { font-weight: 650; }
-.estimate-shell aside .estimate-nav a { padding-inline: 11px; }
-.estimate-shell aside .estimate-nav { padding-block: 1px; }
-.quote-collapse { position: fixed; bottom: 10px; left: 10px; background: var(--quote-ink); padding: 10px; border: 1px solid #72809a; border-radius: 5px; }
-@media (min-width: 64rem) {
-    .estimate-shell.nav-compact { --quote-rail: 62px; }
-    .nav-compact aside .estimate-nav a { justify-content: center; }
-    .nav-compact aside .estimate-nav span { display: none; }
-    .nav-compact aside [data-test="primary-navigation"] a { font-size: 0; gap: 0; }
-    .nav-compact aside [data-test="primary-navigation"] ul ul { display: none; }
-    .nav-compact [data-app-header] > div > a:first-child { padding-inline: 6px; }
-    .nav-compact [data-app-header] > div > a:first-child img { width: 30px; height: 32px; object-fit: cover; object-position: left; }
-    .estimate-shell [data-test="location-label"] { min-width: min(23vw, 380px); min-height: 36px; background: white; border-radius: 5px; color: var(--quote-ink); }
+
+@media screen and (min-width: 64rem) {
+    .estimate-shell.nav-compact :has(> #main-content) { grid-template-columns: 4.5rem minmax(0, 1fr); }
+    .nav-compact #desktop-navigation nav > div > p,
+    .nav-compact #desktop-navigation nav > div > ul > li > ul > li:not(:has([data-estimates-link])) { display: none; }
+    .nav-compact #desktop-navigation nav a { justify-content: center; padding-inline: 0; font-size: 0; gap: 0; }
+    .nav-compact #desktop-navigation nav ul ul { padding: 0; margin-inline: 0; border: none; }
+    .nav-compact #desktop-navigation [data-estimates-link] svg { display: block; }
     .quote-name { max-width: 1000px; margin-inline: auto; }
     .quote-workspace:has(.with-details) > .quote-name { max-width: 1396px; }
 }
-.quote-trail { display: flex; align-items: center; min-height: 49px; background: white; padding: 8px 310px 8px 28px; border-bottom: 1px solid #e6e9ed; }
+.quote-trail { display: flex; align-items: center; min-height: 49px; background: var(--color-card); padding: 8px 310px 8px 24px; border-bottom: 1px solid var(--color-zinc-200); }
 @media screen and (min-width: 64rem) {
     .estimate-shell [data-app-header] { position: sticky; top: 0; z-index: 32; }
-    .estimate-shell aside:has([data-test="primary-navigation"]) > .sticky { top: 53px; max-height: calc(100dvh - 53px); }
-    .estimate-shell .quote-trail { position: sticky; top: 53px; z-index: 30; }
-    .estimate-shell .quote-actions { position: fixed; top: 62px; z-index: 31; }
+    .estimate-shell #desktop-navigation { top: 3.5rem; max-height: calc(100dvh - 3.5rem); }
+    .estimate-shell .quote-trail { position: sticky; top: 3.5rem; z-index: 30; }
+    .estimate-shell .quote-actions { position: fixed; top: 63px; z-index: 31; }
     .estimate-shell #main-content { scroll-padding-top: 106px; }
     .estimate-shell :is(button, input, select, [contenteditable]) { scroll-margin-top: 108px; }
 }
-.quote-trail nav { margin: 0; }
-.quote-trail a, .quote-trail [aria-current] { color: var(--quote-ink); }
+.quote-trail nav { width: 100%; margin: 0; }
 .quote-workspace { padding: 16px 24px 36px; font: 14px/1.4 var(--quote-font); color: var(--quote-ink); }
 .quote-actions { position: absolute; right: 30px; top: 9px; display: flex; gap: 8px; align-items: center; }
-.quote-actions [data-flux-button] { font: 500 13px/1.4 var(--quote-font); min-height: 30px; height: 30px; border-radius: 5px; }
-.quote-actions :is([data-test="present"], [data-test="open-email"]), .quote-actions [data-test="action-list"] { color: white; background: var(--quote-blue); border: 0; }
-.quote-actions:has([data-test="action-list"]) :is([data-test="present"], [data-test="open-email"]) { border-radius: 5px 0 0 5px; }
-.quote-actions [data-test="action-list"] { border-left: 1px solid #ffffff60; border-radius: 0 5px 5px 0; }
+.quote-actions [data-flux-button] { font: 600 13px/1.4 var(--font-nav); min-height: 34px; height: 34px; border-radius: 8px; color: var(--color-ink); background: var(--color-banana); border: 0; }
+.quote-actions [data-flux-button]:hover { filter: brightness(.96); }
+.quote-actions:has([data-test="action-list"]) :is([data-test="present"], [data-test="open-email"]) { border-radius: 8px 0 0 8px; }
+.quote-actions [data-test="action-list"] { border-left: 1px solid rgb(0 0 0 / 20%); border-radius: 0 8px 8px 0; }
 .quote-layout { margin: 0 auto; max-width: 1000px; display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; align-items: start; }
 .quote-layout.with-details { max-width: 1396px; grid-template-columns: minmax(0,1fr) minmax(320px, 27.6%); }
+.quote-name h1, .quote-paper-head h2, .quote-layout > aside > details > summary,
+.quote-workspace .quote-box > header h3, .quote-dialog :is(h2, h3),
+:is(.quote-preview, .quote-customer) :is(h1, h2, [data-flux-heading]) {
+    font-family: var(--font-nav);
+    font-weight: 600;
+}
 .quote-name { min-height: 33px; margin-bottom: 14px; font-size: 24px; font-weight: 600; }
-.quote-tabs button, .quote-tools :is([data-test="quick-add"], [data-test="settings-button"]) { border-radius: 20px; line-height: 18px; font-size: 13px; padding: 4px 12px; border: 1px solid #e0e4e9; background: white; }
-.quote-tabs button[aria-pressed="true"] { color: white; background: var(--quote-ink); border-color: var(--quote-ink); }
+.quote-tabs button, .quote-tools :is([data-test="quick-add"], [data-test="settings-button"]) { border-radius: 8px; font: 600 13px/18px var(--font-nav); padding: 7px 12px; border: 1px solid var(--quote-border); background: var(--color-card); }
+.quote-tabs button[aria-pressed="true"] { color: var(--color-ink); background: var(--color-banana); border-color: var(--color-banana); }
 .quote-tabs button:hover:not([aria-pressed="true"]), .quote-tools :is([data-test="quick-add"], [data-test="settings-button"]):hover { background: var(--quote-pale); }
 .quote-tabs button:nth-child(3) { margin-left: 12px; }
-.quote-tools [data-test="quick-add"] { border-radius: 18px 0 0 18px; }
-.quote-tools [data-test="settings-button"] { border-radius: 0 18px 18px 0; border-left: none; }
+.quote-tools [data-test="quick-add"] { border-radius: 8px 0 0 8px; }
+.quote-tools [data-test="settings-button"] { border-radius: 0 8px 8px 0; border-left: none; }
 dialog.estimate-activity-panel::backdrop { background-color: rgb(0 0 0 / 50%); }
 dialog.estimate-activity-panel {
     width: min(400px, calc(100vw - 24px));
@@ -87,20 +70,24 @@ dialog.estimate-activity-panel {
 @media screen and (min-width: 80rem) {
     .quote-layout > aside { position: sticky; top: 104px; max-height: calc(100dvh - 122px); overflow-y: auto; overscroll-behavior: contain; }
 }
-.quote-layout > aside > details { border: 1px solid var(--quote-border); border-radius: 10px; background: white; padding: 14px 16px; }
-.quote-layout > aside > details > summary { font-weight: 500; font-size: 16px; list-style: none; cursor: pointer; }
-.quote-layout > aside > details > summary::after { display: inline-block; content: '›'; margin-left: 8px; color: #758196; }
+.quote-layout > aside > details { border: 1px solid var(--quote-border); border-radius: 10px; background: var(--color-card); padding: 14px 16px; }
+.quote-layout > aside > details > summary { font-size: 15px; list-style: none; cursor: pointer; }
+.quote-layout > aside > details > summary::after { display: inline-block; content: '›'; margin-left: 8px; color: var(--color-wall-teal); }
 .quote-layout > aside > details[open] > summary::after { transform: rotate(90deg); }
 .quote-layout > aside dt { color: var(--quote-muted); }
 .quote-layout > aside dd { display: flex; align-items: center; gap: 9px; min-width: 0; }
-.quote-panel-toggle { display: flex; gap: 6px; align-items: center; border: 1px solid var(--quote-border); min-height: 36px; padding: 8px; border-radius: 9px; background: white; }
+.quote-panel-toggle { display: flex; gap: 6px; align-items: center; border: 1px solid var(--quote-border); min-height: 36px; padding: 8px; border-radius: 9px; background: var(--color-card); }
 .quote-panel-toggle[aria-expanded="true"] { background: var(--quote-blue); color: white; border-color: var(--quote-blue); }
 .quote-paper { border: 1px solid var(--quote-border); border-radius: 8px; background: white; }
+:is(.quote-workspace, .quote-preview) .quote-paper { background: var(--color-card); border-radius: 12px; }
+.quote-workspace .quote-box > header.quote-included { background: var(--color-zinc-100); color: var(--color-ink); }
+:is(.quote-workspace, .quote-preview) .quote-sum { background: var(--color-card); box-shadow: none; }
+:is(.quote-workspace, .quote-preview) .quote-sum > div:last-child { background: color-mix(in srgb, var(--color-banana) 20%, var(--color-card)); font-weight: 600; }
 .quote-paper-head { padding: 36px; min-height: 172px; }
-.quote-contact { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); min-height: 110px; border-block: 1px solid #e5e8ed; }
+.quote-contact { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); min-height: 110px; border-block: 1px solid var(--quote-border); }
 .quote-contact > div { padding: 16px 36px; overflow-wrap: anywhere; }
-.quote-contact > div + div { border-left: 1px solid #e5e8ed; }
-.quote-contact dt { color: #647085; font-size: 13px; padding-left: 6px; border-left: 3px solid #acb6c4; }
+.quote-contact > div + div { border-left: 1px solid var(--quote-border); }
+.quote-contact dt { color: var(--quote-muted); font-size: 13px; font-weight: 500; padding-left: 8px; border-left: 3px solid var(--color-banana); }
 .quote-contact dd { font-size: 15px; margin-top: 8px; }
 .quote-contact .quote-author { padding-right: 64px; }
 .estimate-contact-menu { width: min(380px, calc(100vw - 32px)); padding: 0; border-radius: 4px; }
@@ -132,10 +119,10 @@ dialog.estimate-activity-panel {
 }
 .quote-paper [data-test="estimate-extras"] > header { min-height: 70px; }
 .quote-paper [data-test="estimate-extras"] > header h3 { line-height: 1.5; }
-.quote-paper [data-test="estimate-extras"] > header button { color: #526278; }
+.quote-paper [data-test="estimate-extras"] > header button { color: var(--quote-muted); }
 .quote-paper [data-test="estimate-extras"] > header button:focus-visible { outline: 2px solid var(--quote-blue); }
 .quote-add { width: 100%; min-height: 48px; display: flex; align-items: center; justify-content: center; border-radius: 10px; gap: 4px; border: 1px dashed var(--quote-border); color: var(--quote-blue); margin-top: 4px; font-size: 15px; font-weight: 500; }
-.quote-add:hover { background: #f1f7ff; border-color: var(--quote-blue); }
+.quote-add:hover { background: color-mix(in srgb, var(--color-wall-teal) 8%, white); border-color: var(--quote-blue); }
 .quote-selection {
     position: fixed;
     inset: auto 0 0;
@@ -160,7 +147,7 @@ dialog.estimate-activity-panel {
     cursor: pointer;
     white-space: nowrap;
 }
-.quote-selection button:is(:hover, :focus-visible) { background: #0556c8; outline-offset: -2px; }
+.quote-selection button:is(:hover, :focus-visible) { background: rgb(0 0 0 / 18%); outline-offset: -2px; }
 .quote-selection .selection-scroll { padding-inline: 4px; }
 .quote-selection .selection-scroll:disabled { opacity: .5; cursor: default; }
 .estimate-shell #main-content:has(input[wire\:model="selectedWork"]:checked) { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
@@ -176,6 +163,17 @@ dialog.estimate-activity-panel {
 .quote-sum > div:last-child { margin-top: 10px; background: var(--quote-pale); border-radius: 9px; font-weight: 500; }
 .quote-sum > div:last-child dd { font-size: 20px; }
 [data-flux-modal] > dialog.quote-dialog[open] { transition-property: opacity, transform, display, overlay; }
+.quote-dialog:not(.quote-accept) {
+    background: var(--color-card);
+    border-radius: 12px;
+}
+.quote-dialog:not(.quote-accept) :is(.quote-heading, .quote-footer) {
+    background: var(--color-card);
+    border-color: var(--quote-border);
+}
+.quote-dialog:not(.quote-accept) :is(input, select, textarea):not([type=radio], [type=checkbox], [type=color], [type=file]):enabled {
+    background-color: white;
+}
 .quote-dialog { width: min(958px, calc(100vw - 32px)); min-width: 0; max-width: none; max-height: calc(100dvh - 64px); margin: 32px auto auto; padding: 0; border-radius: 4px; overflow-y: auto; font-size: 14px; }
 .quote-dialog:has([data-test="media-file-0"]),
 .quote-dialog:has(form.quote-wide),
@@ -190,7 +188,7 @@ dialog.estimate-activity-panel {
 .quote-confirmation:has([data-test="confirm-product-swap"]) form > .pe-9 { margin-bottom: 6px; }
 .quote-confirmation [data-test="add-product-swap"] { font-size: 16px; padding-inline: 0; color: var(--quote-ink); }
 .quote-confirmation select:is([data-test="swap-source"], [data-test="swap-replacement"]) { border-radius: 4px; border-color: var(--quote-border); box-shadow: none; font-size: 16px; }
-.quote-confirmation [data-test="confirm-product-swap"]:disabled { background: #d8dfea; color: #57677d; opacity: 1; box-shadow: none; }
+.quote-confirmation [data-test="confirm-product-swap"]:disabled { background: var(--color-zinc-200); color: var(--color-zinc-600); opacity: 1; box-shadow: none; }
 .quote-confirmation form { padding: 0 16px; gap: 16px; }
 .quote-confirmation form > .pe-9 [data-flux-heading] { padding: 12px 16px; margin-inline: -16px -52px; border-bottom: 1px solid #e2e5ea; font-size: 20px; font-weight: 500; }
 .quote-confirmation form > .pe-9 [data-flux-subheading] { margin-top: 12px; font-size: 14px; }
@@ -250,7 +248,7 @@ dialog.estimate-activity-panel {
         .recipient-choices .quote-content > .items-end { padding-inline-end: 32px; gap: 8px; }
         .recipient-choices [data-test="estimate-contact-results"] { margin-top: 10px; }
         .recipient-choices [data-test="estimate-new-contact"] { min-width: 0; padding-inline: 8px; font-size: 14px; }
-        .recipient-choices [data-test="estimate-contact-results"] button:focus-visible { background: #e8f1ff; }
+        .recipient-choices [data-test="estimate-contact-results"] button:focus-visible { background: var(--quote-pale); }
     }
 }
 .quote-line:has(.selecting-product) [data-flux-modal-close] { display: none; }
@@ -299,7 +297,7 @@ dialog.estimate-activity-panel {
 }
 .quote-share .quote-choice { min-height: 76px; }
 .quote-share .quote-choice:has(:checked) { background: var(--quote-blue); color: white; }
-.quote-share .substrate-confirm:disabled { cursor: not-allowed; background: #dce1e9; color: #667388; border-color: transparent; }
+.quote-share .substrate-confirm:disabled { cursor: not-allowed; background: var(--color-zinc-200); color: var(--color-zinc-600); border-color: transparent; }
 .quote-share .quote-content:has(.quote-choices) { padding-bottom: 16px; }
 .estimate-action-menu { min-width: 200px; font: 14px/1.4 var(--quote-font); color: var(--quote-ink); }
 .estimate-action-menu [data-flux-menu-item] { min-height: 36px; font-weight: 400; }
@@ -310,15 +308,22 @@ dialog.estimate-activity-panel {
 .estimate-row-menu [data-flux-menu-item] { min-height: 48px; color: var(--quote-ink); font-size: 16px; font-weight: 400; gap: 16px; padding-inline: 12px; border-radius: 0; }
 .estimate-row-menu [data-flux-menu-item] svg { color: #566478; width: 20px; height: 20px; }
 .estimate-row-menu [data-flux-menu-item]:is([data-active], :hover, :focus-visible) { background: #f5f5f5; color: var(--quote-ink); }
-.quote-preview [data-test="agreement-wording"] { background: white; }
+.quote-preview [data-test="agreement-wording"] { background: var(--color-card); }
+.quote-preview .quote-box > header.quote-included { background: var(--color-ink); border-bottom: 3px solid var(--color-banana); }
+.quote-preview .quote-box > header:not(.quote-included) { background: var(--quote-pale); }
+.quote-preview [data-test="items-added"] > header:not(.quote-included) { background: color-mix(in srgb, var(--color-wall-teal) 10%, white); }
+:is(.quote-preview, .quote-agreement) [data-test="agreement-toc"] a { color: var(--color-wall-teal); font-weight: 500; }
+.quote-agreement [data-test="agreement-deposit"] { background: color-mix(in srgb, var(--color-banana) 20%, var(--color-card)); }
+.quote-agreement [data-test="agreement-total"] { font-family: var(--font-nav); }
+.quote-agreement input[type="checkbox"] { accent-color: var(--color-wall-teal); }
 :is(.quote-preview, .quote-agreement) [data-test="agreement-toc"] {
-    border-radius: 6px; background: var(--quote-backdrop); border-color: var(--quote-border);
+    border-radius: 6px; background: white; border-color: var(--quote-border);
 }
 .quote-agreement > :is(section, article, [data-test="agree-at-top"]) {
-    background: white; border-color: var(--quote-border); border-radius: 8px; color: var(--quote-ink);
+    background: var(--color-card); border-color: var(--quote-border); border-radius: 12px; color: var(--quote-ink);
 }
 .quote-agreement :is([data-test="agree-and-sign"], [data-test="sign-agreement"]) {
-    background: var(--color-banana); color: #131a28; border-radius: 4px; box-shadow: none;
+    background: var(--color-banana); color: var(--color-ink); border-radius: 8px; box-shadow: none; font-family: var(--font-nav); font-weight: 600;
 }
 .quote-agreement :is([data-test="agree-and-sign"], [data-test="sign-agreement"]):hover { background: #ffe352; }
 .quote-send .quote-footer { padding-block: 12px; }
@@ -328,7 +333,7 @@ dialog.estimate-activity-panel {
 .quote-send > form { display: flex; flex-direction: column; max-height: calc(100dvh - 64px); }
 .quote-send > form > :nth-child(2) { min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .quote-send .quote-footer, .quote-send header { flex-shrink: 0; }
-.quote-send .estimate-editor { border: none; border-top: 1px solid #e4e7ec; border-radius: 0 0 12px 12px; }
+.quote-send .estimate-editor { border: none; border-top: 1px solid var(--quote-border); border-radius: 0 0 12px 12px; }
 .quote-email-preview { position: fixed; margin: 0; padding: 0; width: 100vw; min-width: 0; max-width: none; height: 100dvh; max-height: none; border-radius: 0; }
 [data-flux-modal] > dialog.quote-navigation::backdrop,
 [data-flux-modal] > dialog.quote-dialog::backdrop { background-color: rgb(0 0 0 / 50%); }
@@ -339,13 +344,13 @@ dialog.estimate-activity-panel {
 .quote-dialog input[data-flux-control]:focus { outline: 2px solid var(--quote-blue); outline-offset: -1px; }
 .quote-dialog input[data-flux-control][data-invalid] { border-color: #be123c; }
 .quote-dialog [data-flux-label] { font-size: 13px; color: var(--quote-ink); }
-.quote-dialog .quote-footer [data-flux-button] { font-size: 16px; border-radius: 4px; }
+.quote-dialog .quote-footer [data-flux-button] { font-size: 14px; border-radius: 8px; }
 .quote-footer { border-top: 1px solid #e2e5ea; padding: 14px 16px; display: flex; gap: 12px; align-items: center; justify-content: space-between; }
 .quote-choices { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
-.quote-choice { display: flex; align-items: center; gap: 8px; text-align: left; min-height: 58px; padding: 13px 20px 13px 26px; background: white; border: 1px solid var(--quote-border); border-left: 6px solid var(--quote-blue); border-radius: 4px; font-size: 16px; overflow-wrap: anywhere; }
-.quote-choice:hover { background: #f1f7ff; }
-.quote-choice[aria-pressed=true] { background: var(--quote-blue); color: white; font-weight: 600; }
-.quote-dialog :is([data-flux-button], [data-flux-heading], [data-flux-label]) { font-family: var(--quote-font); }
+.quote-choice { display: flex; align-items: center; gap: 8px; text-align: left; min-height: 58px; padding: 13px 20px 13px 26px; background: white; border: 1px solid var(--quote-border); border-left: 4px solid var(--color-wall-teal); border-radius: 8px; font-size: 16px; overflow-wrap: anywhere; }
+.quote-choice:hover { background: color-mix(in srgb, var(--color-wall-teal) 8%, white); }
+.quote-choice[aria-pressed=true] { background: var(--color-cream); color: var(--color-ink); border-color: var(--color-wall-teal); font-weight: 600; }
+.quote-dialog :is([data-flux-button], [data-flux-heading]) { font-family: var(--font-nav); font-weight: 600; }
 @media (min-width: 80rem) {
     .quote-workspace { padding-inline: 24px 52px; }
     .quote-layout .quote-panel-toggle { position: fixed; inset: 156px 10px auto auto; z-index: 15; box-shadow: 0 2px 7px #26395628; }
@@ -357,17 +362,15 @@ dialog.estimate-activity-panel {
     .quote-trail { padding-right: 250px; }
 }
 @media (max-width: 63.999rem) {
-    .estimate-shell [data-app-header] > div > a:first-child, .estimate-shell [data-app-header] .estimate-home { display: none; }
-    .estimate-shell [data-test="location-switcher"] { min-width: 0; }
     .quote-trail { padding: 8px 18px; }
-    .quote-workspace { background: white; padding: 20px 12px; }
+    .quote-workspace { padding: 20px 12px; }
     .quote-name { padding-inline: 8px; font-size: 16px; font-weight: 500; margin-bottom: 26px; }
     .quote-actions { position: static; margin-left: auto; flex-wrap: wrap; }
-    .quote-actions [data-flux-button] { font-size: 14px; min-height: 30px; }
+    .quote-actions [data-flux-button] { font-size: 14px; min-height: 40px; }
     .quote-paper:has(.quote-contact) { border: 0; }
     .quote-contact { display: block; margin: 0 8px 16px; border: 1px solid var(--quote-border); border-radius: 7px; }
     .quote-contact > div:not(.quote-author) { padding: 12px 16px; display: flex; align-items: center; gap: 8px; }
-    .quote-contact > div + div { border: none; border-top: 1px solid #e5e8ed; }
+    .quote-contact > div + div { border: none; border-top: 1px solid var(--quote-border); }
     .quote-contact dd { margin-top: 0; }
     .quote-sum { max-width: none; }
     .quote-tools [data-test="quick-add"] { border-radius: 18px; padding: 6px 10px; }
@@ -396,6 +399,7 @@ dialog.estimate-activity-panel {
 
 .quote-dialog.quote-accept {
     width: min(635px, calc(100vw - 24px));
+    background: var(--color-card);
     margin: auto;
     border: 1px solid var(--quote-border);
     border-radius: 16px;
@@ -403,12 +407,10 @@ dialog.estimate-activity-panel {
 }
 .quote-dialog.quote-accept:has(.accept-options) { width: min(960px, calc(100vw - 24px)); }
 .quote-accept button[autofocus]:focus:not(:focus-visible) { outline: none; }
-.quote-customer [data-test="agreement-summary"],
-.quote-customer [data-test="signing"] {
-    background: white;
-    border-radius: 8px;
-    border-color: var(--quote-border);
-}
+.quote-accept [data-test="agreement-summary"] { background: white; }
+.quote-accept [data-test="signing"] { background: var(--color-card); }
+.quote-accept .accept-selection li:has([aria-pressed=true]) { border-color: var(--color-wall-teal); background: color-mix(in srgb, var(--color-wall-teal) 7%, white); }
+.quote-accept .accept-total { background: color-mix(in srgb, var(--color-banana) 20%, var(--color-card)); border-radius: 8px; padding-inline: 12px; }
 .quote-customer [data-test="signature-pad"] {
     height: 168px;
     background: white;
@@ -416,8 +418,8 @@ dialog.estimate-activity-panel {
     border-radius: 10px;
 }
 .quote-accept [data-test="sign-agreement"]:disabled {
-    background: #b2bbce;
-    color: white;
+    background: var(--color-zinc-200);
+    color: var(--color-zinc-600);
     cursor: not-allowed;
 }
 @media (40rem <= width < 64rem) {
@@ -454,7 +456,7 @@ dialog.estimate-activity-panel {
         border-radius: 30px;
         font-size: 12px;
         color: var(--quote-muted);
-        box-shadow: 0 6px 24px rgb(15 23 42 / 12%);
+        font-weight: 500;
     }
     .quote-accept .show-breakdown .accept-total {
         justify-content: space-between;
@@ -475,15 +477,14 @@ dialog.estimate-activity-panel {
 .guest-actions [data-test="guest-decline"] { color: #d5483f; }
 .guest-actions [data-flux-menu-item] svg { color: inherit; }
 .quote-dialog[data-modal="decline-estimate"] { max-width: 728px; }
-.quote-dialog[data-modal="decline-estimate"] [data-test="confirm-decline"] { background: #ffdc00; color: var(--quote-ink); border-color: transparent; }
-.quote-dialog[data-modal="decline-estimate"] [data-test="confirm-decline"]:hover { background: #f6d300; }
+.quote-dialog[data-modal="decline-estimate"] [data-test="confirm-decline"] { background: var(--color-banana); color: var(--quote-ink); border-color: transparent; }
+.quote-dialog[data-modal="decline-estimate"] [data-test="confirm-decline"]:hover { background: #ffe352; }
 .recipient-sections { display: none; }
 .quote-preview :is(#estimate, #estimate-terms):focus:not(:focus-visible) { outline: none; }
 .quote-preview :is(#estimate, #estimate-terms):focus-visible { outline: 2px solid var(--quote-blue); outline-offset: 1px; }
 .quote-recipient { min-height: 100dvh; background: var(--quote-backdrop); }
-.quote-recipient #estimate-terms { background: white; border-radius: 8px; }
 @media screen and (width < 40rem) {
-    .quote-recipient [data-test="preview-menu"] { display: flex; margin: 0; padding: 0 12px; width: auto; height: 40px; gap: 8px; border: 1px solid #e4c500; font-weight: 600; font-size: 13px; }
+    .quote-recipient [data-test="preview-menu"] { display: flex; margin: 0; padding: 0 12px; width: auto; height: 40px; gap: 8px; border: 1px solid var(--color-zinc-300); font-weight: 600; font-size: 13px; }
     .quote-recipient [data-test="preview-menu"] svg { width: 14px; }
     .quote-recipient > header img, .quote-recipient :is(.preview-heading, .preview-contact) { display: none; }
     .quote-recipient [data-test^="accept-"] svg { display: block; }
@@ -493,7 +494,6 @@ dialog.estimate-activity-panel {
     .quote-recipient .recipient-info { display: block; }
     .quote-recipient #estimate { background: transparent; border: 0; }
     .quote-recipient .preview-items { padding: 18px 0 26px; }
-    .quote-recipient .quote-sum { background: white; }
 }
 @media screen and (40rem <= width < 84.375rem) {
     .quote-recipient > header > div:first-child { max-width: none; min-height: 74px; }
@@ -507,10 +507,10 @@ dialog.estimate-activity-panel {
     .quote-recipient > header > div:first-child { max-width: none; min-height: 66px; padding-inline: 24px; gap: 12px; }
     .quote-recipient [data-test="preview-menu"] { display: none; }
     .quote-recipient [role="status"] { display: flex; align-items: center; gap: 12px; font-size: 18px; }
-    .recipient-sections { position: fixed; top: 82px; left: calc(50% - 588px); display: grid; width: 170px; font-size: 16px; }
+    .recipient-sections { position: fixed; top: 82px; left: calc(50% - 588px); display: grid; gap: 4px; width: 164px; font: 14px var(--font-nav); }
     .recipient-sections a { padding: 10px 16px; color: var(--quote-muted); border-radius: 6px; }
     .recipient-sections a:hover { background: var(--quote-pale); }
-    .recipient-sections a[aria-current] { color: var(--quote-ink); font-weight: 600; }
+    .recipient-sections a[aria-current] { background: var(--color-banana); color: var(--quote-ink); font-weight: 600; }
     .quote-recipient .preview-content { margin-inline: calc(50% - 408px) 0; padding-top: 16px; }
     .quote-recipient .quote-box li { padding-block: 17px; }
     .quote-recipient .quote-box li button { min-height: 32px; }
@@ -537,7 +537,10 @@ dialog.estimate-activity-panel {
     .quote-recipient :is(button, dialog, ui-menu, .recipient-sections), .quote-recipient > header,
     .quote-recipient dialog::backdrop { display: none !important; }
     .quote-recipient .quote-box { overflow: visible; }
-    .quote-recipient :is(.quote-sum, li) { break-inside: avoid; }
+    .quote-recipient .quote-box > header.quote-included { color: var(--color-ink); background: white; }
+    .quote-recipient .preview-heading, .quote-recipient .quote-sum > div:last-child { border-bottom: 2pt solid var(--color-banana); }
+    .quote-recipient [data-test="prepared-by"] [aria-hidden] { display: none; }
+    .quote-recipient :is(.quote-sum, [data-test="agreement-lines"], li) { break-inside: avoid; }
     .quote-recipient :is(h2, h3, .quote-box > header) { break-after: avoid; }
     .quote-recipient #estimate-terms { break-before: page; }
 }
@@ -552,7 +555,7 @@ dialog.estimate-activity-panel {
         position: sticky;
         top: 0;
         z-index: 2;
-        background: white;
+        background: var(--color-card);
     }
     .quote-accept [data-test="signing"] footer { position: sticky; bottom: 0; z-index: 1; }
 }
@@ -562,7 +565,7 @@ dialog.estimate-activity-panel {
 }
 @media screen and (width >= 40rem) and (height >= 28rem) {
     .quote-accept:has(.accept-options) { scroll-padding-bottom: 152px; }
-    .quote-accept .accept-actions { position: sticky; bottom: 0; background: white; }
+    .quote-accept .accept-actions { position: sticky; bottom: 0; background: var(--color-card); }
 }
 @media screen and (width < 40rem) {
     .quote-accept [data-test="signing"] { padding-top: 18px; }

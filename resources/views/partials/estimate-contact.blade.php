@@ -1,8 +1,8 @@
 @if ($placement === 'sidebar' && $contactPage)
-    <a href="{{ $contactPage }}" wire:navigate class="hover:text-blue-700 hover:underline" data-test="contact-sidebar">{{ $customer }}</a>
+    <a href="{{ $contactPage }}" wire:navigate class="hover:text-wall-teal hover:underline" data-test="contact-sidebar">{{ $customer }}</a>
 @elseif ($contactPage || $swapContact)
     <flux:dropdown position="bottom" align="start">
-        <button type="button" x-on:click="contactTrigger = $el" data-test="contact-{{ $placement }}" class="text-start hover:text-blue-700 hover:underline">{{ $customer }}</button>
+        <button type="button" x-on:click="contactTrigger = $el" data-test="contact-{{ $placement }}" class="text-start hover:text-wall-teal hover:underline">{{ $customer }}</button>
         <flux:menu class="estimate-contact-menu">
             @if ($editContact)
                 <flux:menu.item icon="pencil" wire:click="openEstimateContact('edit')" data-test="edit-estimate-contact">{{ __('Edit Contact') }}</flux:menu.item>

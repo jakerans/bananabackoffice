@@ -1,6 +1,8 @@
 // Offline regression check for server-rendered pages. Each run owns a temporary
 // browser profile and only receives synthetic markup and test responses on stdin.
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { createInterface } from 'node:readline'
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -48,8 +50,24 @@ async function check(frame, scenario, fixtures) {
     await doc.fonts.ready
     assert(win.Livewire && win.Flux, 'missing page scripts')
     assert(doc.documentElement.scrollWidth <= Number(frame.width), 'page overflow')
-    if (['directory', 'crew', 'activity', 'media-empty', 'estimate', 'room', 'quantity', 'swap', 'customer', 'create', 'send', 'media', 'template', 'preview', 'staff', 'line', 'products', 'materials', 'saved-line'].includes(scenario)) {
+    if (['directory', 'crew', 'activity', 'media-empty', 'estimate', 'room', 'quantity', 'swap', 'customer', 'create', 'media', 'template', 'preview', 'staff', 'line', 'products', 'materials', 'saved-line'].includes(scenario)) {
         win.requestAnimationFrame = callback => win.setTimeout(() => callback(win.performance.now()), 16)
+    }
+    if (['directory', 'estimate'].includes(scenario)) {
+        const mobile = Number(frame.width) < 1024
+        const menu = find('[aria-controls="mobile-navigation"]')
+        const navigation = find(mobile ? '#mobile-navigation nav' : '#desktop-navigation nav')
+        if (mobile) {
+            menu.click()
+            await until(() => visible(navigation), 'mobile menu did not open')
+        }
+        const current = navigation.querySelector('[data-estimates-link][aria-current="page"]')
+        assert(visible(current) && current.innerText.trim() === 'Estimates', 'missing active Estimates link')
+        assert(navigation.innerText.includes('Calendar') && navigation.innerText.includes('Sales visits'), 'Sales menu changed')
+        if (mobile) {
+            find('#mobile-navigation').close()
+            assert(!visible(navigation), 'mobile menu did not close')
+        }
     }
     if (scenario === 'activity') {
         if (!visible(find('#estimate-details'))) {
@@ -557,7 +575,10 @@ async function check(frame, scenario, fixtures) {
             if (win.innerWidth >= 768 && win.CSS.supports('position-anchor', '--recipient')) {
                 assert(Math.abs(panel.top - recipient.bottom) < 3 && Math.abs(panel.left - recipient.left) < 3, 'recipient search detached from To ' + panel.top + '/' + recipient.bottom)
             }
+            let closed = false
+            picker.addEventListener('close', () => { closed = true }, { once: true })
             picker.requestClose()
+            await until(() => closed, 'recipient picker did not close')
             await until(() => !control('estimate-contact-query') && dialog.open && doc.activeElement === control('choose-email-recipient'), 'picker did not return to To')
             const editor = control('rich-estimateMessage')
             const field = editor.querySelector('[contenteditable]')
@@ -667,13 +688,13 @@ async function check(frame, scenario, fixtures) {
             control('reset-description').click()
             assert(description().innerText === 'Paint walls' && visible(control('area-next')), 'area reset failed')
         } else if (scenario === 'estimate') {
-            if (Number(frame.width) >= 1024 && find('aside .estimate-nav')) {
+            if (Number(frame.width) >= 1024) {
                 const rail = control('toggle-navigation')
-                const links = find('aside .estimate-nav')
+                const links = find('#desktop-navigation nav')
                 const expanded = links.clientWidth
                 rail.click()
                 await until(() => links.clientWidth < expanded && rail.getAttribute('aria-expanded') === 'false', 'navigation did not collapse')
-                assert(visible(links.querySelector('[aria-current] svg')), 'compact rail lost Estimates')
+                assert(visible(links.querySelector('[data-estimates-link][aria-current] svg')), 'compact rail lost Estimates')
                 rail.click()
                 await until(() => links.clientWidth === expanded, 'navigation did not expand')
             }
@@ -909,6 +930,26 @@ async function check(frame, scenario, fixtures) {
     }
 }
 
+// Native dialog close events run on a rendering frame. With virtual time,
+// Chrome can exhaust the entire polling budget before that frame arrives.
+// Read only the offline page's completion marker, never the browser log.
+async function checkWithRealTime(args, file) {
+    const chrome = spawn(process.argv[2], [...args, '--enable-logging=stderr', url(file)], {
+        stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true, timeout: 30000,
+    })
+    const exited = once(chrome, 'close')
+    try {
+        for await (const line of createInterface({ input: chrome.stderr })) {
+            const result = line.match(/BACKOFFICE_RESULT:([^"]{1,180})"/)
+            if (result) return result[1]
+        }
+        throw new Error('Chrome did not report the rendered page result')
+    } finally {
+        chrome.kill()
+        await exited
+    }
+}
+
 const root = realpathSync(tmpdir())
 const folder = mkdtempSync(join(root, 'backoffice-page-'))
 try {
@@ -918,16 +959,23 @@ try {
     const data = JSON.stringify(fixtures).replaceAll('<', '\\u003c')
     const script = 'window.onload = async () => { try { for (const frame of document.querySelectorAll("iframe")) ' +
         'await (' + check + ')(frame, "' + scenario + '", ' + data + '); document.body.innerText = "passed" ' +
-        '} catch(error) { document.body.innerText = error.message } }'
+        '} catch(error) { document.body.innerText = error.message } ' +
+        (scenario === 'send' ? 'console.info("BACKOFFICE_RESULT:" + document.body.innerText)' : '') + ' }'
     const file = join(folder, 'test.html')
     writeFileSync(file, '<!doctype html><body>' + frames.join('') + '<script>' + script + '</script></body>')
     writeFileSync(join(folder, 'app.css'), css)
-    const result = execFileSync(process.argv[2], ['--headless', '--disable-background-networking', '--no-first-run',
+    const args = ['--headless', '--disable-background-networking', '--no-first-run',
         '--disable-sync', '--hide-scrollbars', '--user-data-dir=' + join(folder, 'profile'),
-        '--window-size=1400,900', ['customer', 'directory', 'estimate', 'send'].includes(scenario) ? '--virtual-time-budget=9500' : '--virtual-time-budget=4500', '--dump-dom', url(file)],
-    { encoding: 'utf8', maxBuffer: 10_000_000, timeout: 30000, stdio: ['ignore', 'pipe', 'ignore'] })
-    // Never print a full DOM or snapshot when the renderer fails.
-    console.log(result.match(/<body>([^<]{1,180})<\/body>/)?.[1] ?? 'renderer did not finish')
+        '--window-size=1400,900']
+    if (scenario === 'send') {
+        console.log(await checkWithRealTime(args, file))
+    } else {
+        const budget = ['customer', 'directory', 'estimate'].includes(scenario) ? 9500 : 4500
+        const result = execFileSync(process.argv[2], [...args, '--virtual-time-budget=' + budget, '--dump-dom', url(file)],
+            { encoding: 'utf8', maxBuffer: 10_000_000, timeout: 30000, stdio: ['ignore', 'pipe', 'ignore'] })
+        // Never print a full DOM or snapshot when the renderer fails.
+        console.log(result.match(/<body>([^<]{1,180})<\/body>/)?.[1] ?? 'renderer did not finish')
+    }
 } finally {
     if (dirname(folder) !== root || realpathSync(folder) !== folder) throw new Error('Unexpected temporary directory')
     rmSync(folder, { recursive: true, force: true, maxRetries: 5 })

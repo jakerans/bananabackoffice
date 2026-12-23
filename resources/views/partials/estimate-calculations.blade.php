@@ -81,7 +81,7 @@
                 <div title="{{ __('Price after discounts and before tax, divided by total hours') }}">{{ __('Sales Rate') }}<strong>{{ $totalHours > 0 ? Money::format((int) round($priceBeforeTax / $totalHours), true).'/hr' : '—' }}</strong></div>
             </div>
             <label class="flex items-center gap-2" title="{{ __('Show the total in this editor') }}">
-                <input type="checkbox" x-model="draftTotal" class="size-4 accent-blue-600"> {{ __('Show Total') }}
+                <input type="checkbox" x-model="draftTotal" class="size-4 accent-wall-teal"> {{ __('Show Total') }}
             </label>
         </div>
         <footer class="quote-footer">

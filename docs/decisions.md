@@ -5563,6 +5563,47 @@ once the audits and both database jobs pass. Keep production separate.
 Fortify requires the matching PHP Passkeys update. Keep the existing
 authentication features, dependency constraints and audit thresholds.
 
+## Banana estimating navigation, Phase 1 (2026-12-23)
+
+Jacob approved the first pass on navigation and the Estimates list.
+This supersedes the PaintScout header, menu and directory styling in
+the [earlier direction](#paintscout-v2-estimating-direction-2026-12-19).
+Keep a single permission-aware Banana menu for staff. Make the document
+workspace recognizable by the estimate number, recipient, status and
+document controls. Keep the current document workflow and customer
+presentation separate.
+
+Opening an estimate from Sales visits keeps the visit and salesperson
+selection through Preview. Returning to the list keeps the filters.
+The original inquiry stays linked even if the recipient changes.
+Review the before and after screens with Jacob before changing the
+editor's visual design or starting another phase.
+
+## Banana estimating workspace, Phase 2 (2026-12-23)
+
+Jacob approved the [Phase 1 navigation](#banana-estimating-navigation-phase-1-2026-12-23)
+and asked for Banana branding throughout staff estimating. This replaces
+the remaining PaintScout visual styling inside the staff editor. Preserve
+the PaintScout workflow, control placement, field order and calculations.
+Use the same Banana typography, surfaces and action colors as Sales Center
+for the estimate, work order, notes, settings, editing dialogs and Send.
+
+Compare the before and after screens with Jacob before moving on. Keep
+the homeowner presentation, agreement, printed documents and delivery
+behavior unchanged.
+
+## Banana customer estimates, Phase 3 (2026-12-23)
+
+Jacob approved the [Phase 2 staff workspace](#banana-estimating-workspace-phase-2-2026-12-23)
+and requested Banana branding for the customer estimate, agreement and PDF.
+Preserve the PaintScout workflow for presentation, reviewing optional work,
+reading terms, signing and declining. Use the Banana Painting identity in
+the customer link, in-person presentation, signing screens, customer emails,
+browser printout and estimate download. Keep the existing prices, terms,
+consent requirements, signed records, permissions and delivery behavior.
+Leave crew documents alone. Show before and after examples and stop for
+Jacob's review.
+
 ## Payment foundation and ACH returns (2026-12-23)
 
 Jacob approved the payment foundation with one change to the recommendation.
@@ -5641,6 +5682,15 @@ A paid expense and an unpaid supplier bill take different accounting paths.
 Keep vendor payments with the existing executor. Provider-specific Relay,
 card and Sherwin-Williams connections are deferred. Verify QuickBooks
 posting in sandbox before any production rollout or historical cutover.
+
+## Banana estimating staging release (2026-12-23)
+
+Jacob approved the [navigation](#banana-estimating-navigation-phase-1-2026-12-23),
+[workspace](#banana-estimating-workspace-phase-2-2026-12-23) and
+[customer documents](#banana-customer-estimates-phase-3-2026-12-23).
+Fix the intermittent recipient picker browser check, verify the combined
+changes with the current staff journey, merge to main and release to
+Forge staging for a walkthrough. Production remains separate.
 
 ## Future decisions already constrained by the brief
 

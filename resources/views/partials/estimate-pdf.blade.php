@@ -32,6 +32,18 @@
         .signature td:first-child { width: 65%; }
         .signature td.gap { width: 5%; border-top: none; }
         .lines { white-space: pre-line; }
+        @unless (isset($work))
+            body { color: #111111; }
+            .head td { border-bottom: 3pt solid #ffd21f; }
+            .bar { background: #111111; font-weight: bold; }
+            .card, .item { border-color: #d6d3d1; }
+            .body, .signature td { color: #57534e; }
+            .tint { background: #f5f5f4; }
+            .total { background: #fff2be; }
+            .total td { border-bottom: 1.5pt solid #ffd21f; }
+            .signature td { border-top-color: #57534e; }
+            .signature { border-top: 1pt solid #d6d3d1; margin-top: 12pt; }
+        @endunless
     </style>
 </head>
 <body>

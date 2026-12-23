@@ -4,7 +4,7 @@
 @endphp
 <flux:dropdown :align="$slotName === 'details' ? 'start' : 'end'" position="bottom">
     <button type="button" data-test="status-{{ $slotName }}" aria-label="{{ __('Estimate status, :status', ['status' => $status]) }}"
-        @class(['inline-flex items-center gap-2 rounded-lg hover:bg-slate-100 aria-expanded:bg-zinc-100',
+        @class(['inline-flex items-center gap-2 rounded-lg hover:bg-zinc-100 aria-expanded:bg-zinc-100',
             'estimate-setting-value' => $slotName === 'settings',
             'mt-2 px-2 py-1 text-sm' => $slotName === 'document',
             'bg-green-100 text-green-800' => $slotName === 'document' && $status === __('Accepted'),
@@ -52,7 +52,7 @@
                 }
             @endphp
             <flux:menu.item :attributes="new \Illuminate\View\ComponentAttributeBag($attributesForStatus)" :disabled="! $action"
-                :class="$label === $status ? 'min-h-9 bg-slate-100' : 'min-h-9'">
+                :class="$label === $status ? 'min-h-9 bg-zinc-100' : 'min-h-9'">
                 <span class="inline-flex items-center gap-2"><span class="size-2.5 rounded-full {{ $color }}"></span>{{ $label }}</span>
                 @if ($label === $status)
                     <flux:icon.check class="ms-auto" variant="micro" />

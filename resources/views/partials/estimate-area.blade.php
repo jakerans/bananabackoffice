@@ -26,7 +26,7 @@
                 <div class="flex flex-wrap gap-x-6 gap-y-2">
                     @foreach (['room' => __('Room (4 Walls)'), 'surface' => __('Surface (Single-Wall)')] as $shape => $label)
                         <label class="flex items-center gap-4 text-base">
-                            <input class="size-5 accent-[#0969ed]" type="radio" value="{{ $shape }}" wire:model="areaForm.shape" name="room-shape">
+                            <input class="size-5 accent-wall-teal" type="radio" value="{{ $shape }}" wire:model="areaForm.shape" name="room-shape">
                             {{ $label }}
                         </label>
                     @endforeach
@@ -51,7 +51,7 @@
                     @foreach (['Linear (ft)' => 'linear', 'Walls (SQFT)' => 'linear * $wire.areaForm.height', 'Ceiling (SQFT)' => '$wire.areaForm.width * $wire.areaForm.length', 'Floor (SQFT)' => '$wire.areaForm.width * $wire.areaForm.length'] as $label => $formula)
                         <div>
                             <dt class="mb-1.5 text-xs font-medium">{{ __($label) }}</dt>
-                            <dd class="min-h-10 rounded border border-slate-300 bg-white px-3 py-2 text-base" x-text="measurement({{ $formula }})"></dd>
+                            <dd class="min-h-10 rounded border border-zinc-300 bg-white px-3 py-2 text-base" x-text="measurement({{ $formula }})"></dd>
                         </div>
                     @endforeach
                 </dl>

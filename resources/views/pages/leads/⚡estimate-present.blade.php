@@ -44,7 +44,7 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
 
     /** @var array<string, int|string> */
     #[Locked]
-    public array $directoryContext = [];
+    public array $returnContext = [];
 
     #[Locked]
     public bool $composerPreview = false;
@@ -154,7 +154,7 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
     public function mount(Lead $lead, Estimate $estimate): void
     {
         $this->visitId = \App\Support\Sales\VisitContext::fromEstimateQuery($lead, $estimate);
-        $this->directoryContext = app(\App\Support\Navigation\Shell::class)->estimateDirectoryContext();
+        $this->returnContext = app(\App\Support\Navigation\Shell::class)->estimateReturnContext();
         $this->composerPreview = request()->boolean('composer');
         $this->leadId = $lead->id;
         $this->estimateId = $estimate->id;
@@ -280,7 +280,7 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
     <main class="mx-auto flex w-full max-w-4xl flex-col gap-8 px-4 py-6 sm:px-6 sm:py-8">
         <header class="flex flex-col items-start gap-3">
             <flux:button
-                :href="route('leads.estimate', [$leadId, $estimateId, 'appointment' => $visitId, ...$directoryContext])"
+                :href="route('leads.estimate', [$leadId, $estimateId, 'appointment' => $visitId, ...$returnContext])"
                 wire:navigate
                 variant="ghost"
                 size="sm"

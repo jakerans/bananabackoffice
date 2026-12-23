@@ -144,7 +144,7 @@
         <header class="quote-heading relative">
             <h2>{{ __('Select Rate') }}</h2>
             <flux:modal.close>
-                <button type="button" class="absolute inset-y-0 end-4 grid w-8 place-items-center text-zinc-500 hover:text-zinc-900" aria-label="{{ __('Close') }}">
+                <button type="button" class="absolute inset-y-0 end-4 grid w-8 place-items-center text-zinc-600 hover:text-zinc-900" aria-label="{{ __('Close') }}">
                     <flux:icon.x-mark class="size-5" />
                 </button>
             </flux:modal.close>
@@ -314,7 +314,7 @@
                                 <div><b>{{ number_format($preview->workCents / 100, 2) }}</b></div>
                             </div>
                             @if ($preview->materialsCents)
-                                <p class="mt-2 text-xs text-slate-600">{{ __('With products') }} {{ Money::format($preview->workCents, true) }} + {{ Money::format($preview->materialsCents, true) }} = {{ Money::format($preview->totalCents(), true) }}</p>
+                                <p class="mt-2 text-xs text-zinc-600">{{ __('With products') }} {{ Money::format($preview->workCents, true) }} + {{ Money::format($preview->materialsCents, true) }} = {{ Money::format($preview->totalCents(), true) }}</p>
                             @endif
                         @endif
                     </div>
@@ -328,7 +328,7 @@
                     @if ($unitPrice)
                         <p>{{ __('This rate is priced per unit and does not use paint.') }}</p>
                     @else
-                        <div wire:sort="moveSurfaceProduct" class="divide-y divide-slate-200">
+                        <div wire:sort="moveSurfaceProduct" class="divide-y divide-zinc-200">
                             @foreach ($this->surfaceProducts as $index => $row)
                                 @php
                                     $productPrice = $preview?->products[$index] ?? null;
@@ -345,16 +345,16 @@
                                         <div data-product-move class="flex items-center gap-1 max-md:col-span-full md:flex-col">
                                             <span wire:sort:handle class="grid cursor-grab grid-cols-2 gap-[3px] p-2" title="{{ __('Drag to reorder') }}">
                                                 @for ($dot = 0; $dot < 8; $dot++)
-                                                    <span class="size-[3px] rounded-full bg-slate-400"></span>
+                                                    <span class="size-[3px] rounded-full bg-zinc-400"></span>
                                                 @endfor
                                             </span>
                                             @if (! $loop->first)
-                                                <button type="button" class="rounded p-2 hover:bg-slate-100 md:p-1" aria-label="{{ __('Move product up') }}" wire:click="moveSurfaceProduct({{ $index }}, {{ $index - 1 }})">
+                                                <button type="button" class="rounded p-2 hover:bg-zinc-100 md:p-1" aria-label="{{ __('Move product up') }}" wire:click="moveSurfaceProduct({{ $index }}, {{ $index - 1 }})">
                                                     <flux:icon.chevron-up variant="micro" />
                                                 </button>
                                             @endif
                                             @if (! $loop->last)
-                                                <button type="button" class="rounded p-2 hover:bg-slate-100 md:p-1" aria-label="{{ __('Move product down') }}" wire:click="moveSurfaceProduct({{ $index }}, {{ $index + 1 }})">
+                                                <button type="button" class="rounded p-2 hover:bg-zinc-100 md:p-1" aria-label="{{ __('Move product down') }}" wire:click="moveSurfaceProduct({{ $index }}, {{ $index + 1 }})">
                                                     <flux:icon.chevron-down variant="micro" />
                                                 </button>
                                             @endif
@@ -409,7 +409,7 @@
                                             @endif
                                         </div>
                                     </div>
-                                    <div class="flex flex-col items-center gap-5 border-s border-slate-200 pt-3">
+                                    <div class="flex flex-col items-center gap-5 border-s border-zinc-200 pt-3">
                                         <button type="button" title="{{ __('Remove product') }}" aria-label="{{ __('Remove product') }}" wire:click="removeSurfaceProduct({{ $index }})" @disabled(! $row['paint_product_id'] && count($this->surfaceProducts) === 1) class="disabled:opacity-30">
                                             <flux:icon.minus-circle variant="solid" />
                                         </button>
@@ -444,11 +444,11 @@
                         'substrate_description' => [__('Substrate View Description'), __('Describe this work when it is grouped by substrate or offered separately.')],
                         'crew_note' => [__('Crew Note'), __('Only your team can see this note on the work order.')],
                     ] as $field => [$label, $help])
-                        <div wire:key="surface-notes-{{ $field }}" class="not-last:mb-4 not-last:border-b not-last:border-slate-200 not-last:pb-4">
+                        <div wire:key="surface-notes-{{ $field }}" class="not-last:mb-4 not-last:border-b not-last:border-zinc-200 not-last:pb-4">
                             <div class="mb-1.5 flex items-center gap-1 text-xs font-medium">
                                 {{ $label }}
                                 <flux:tooltip :content="$help">
-                                    <button type="button" class="text-(--quote-blue)" aria-label="{{ $help }}">
+                                    <button type="button" class="text-wall-teal" aria-label="{{ $help }}">
                                         <flux:icon.question-mark-circle variant="micro" />
                                     </button>
                                 </flux:tooltip>
@@ -509,7 +509,7 @@
             @endif
 
             @if (! $stagingSurface && $surfaceForm['id'] === null && $otherAreas->isNotEmpty())
-                <div class="flex flex-col gap-3 rounded-lg bg-slate-50 p-3 dark:bg-zinc-900" data-test="surface-also">
+                <div class="flex flex-col gap-3 rounded-lg bg-zinc-50 p-3 dark:bg-zinc-900" data-test="surface-also">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <flux:label>{{ __('Add it to other rooms too') }}</flux:label>
                         <div class="flex gap-1">

@@ -15,7 +15,7 @@
             $descriptions = $descriptions->filter()->unique();
         @endphp
         <div class="quote-content pt-0!" wire:key="overview-{{ $roomId ?? 'new' }}" data-test="room-overview">
-            <div class="-mx-4 flex flex-wrap justify-between gap-3 border-b border-slate-200 px-4 py-2 text-base leading-[1.4] lg:gap-6 lg:py-1">
+            <div class="-mx-4 flex flex-wrap justify-between gap-3 border-b border-zinc-200 px-4 py-2 text-base leading-[1.4] lg:gap-6 lg:py-1">
                 <div @class(['min-w-0 flex-1 basis-48 wrap-anywhere', 'lg:max-w-fit' => $descriptions->isEmpty()])>
                     <h2 class="font-medium">{{ $roomDetails['name'] }}</h2>
                     @if ($summary)
@@ -51,7 +51,7 @@
                 <button type="button" wire:click="editRoomDetails" data-test="edit-room-details" class="inline-flex items-center self-center gap-2 py-2 font-medium text-(--quote-muted) hover:underline lg:me-auto lg:w-24">
                     <flux:icon.pencil variant="micro" /> {{ __('Edit') }}
                 </button>
-                <dl class="grid w-full content-center gap-1 tabular-nums sm:w-[210px] sm:border-s sm:border-slate-200 sm:ps-6 [&>div]:flex [&>div]:items-center [&>div]:justify-between">
+                <dl class="grid w-full content-center gap-1 tabular-nums sm:w-[210px] sm:border-s sm:border-zinc-200 sm:ps-6 [&>div]:flex [&>div]:items-center [&>div]:justify-between">
                     <div>
                         <dt class="font-medium">{{ __('Area Price') }}</dt>
                         <dd>{{ Money::format($figures->totalCents(), true) }}</dd>
@@ -72,14 +72,14 @@
                     <h3 class="mb-3 flex items-center gap-3 text-base font-medium">
                         {{ $optional ? __('Options') : __('Estimate') }}
                         <flux:tooltip :content="$optional ? __('Customers can add this work to their estimate.') : __('This work is included in the area price.')">
-                            <button type="button" class="text-(--quote-blue)" aria-label="{{ $optional ? __('About options') : __('About included work') }}">
+                            <button type="button" class="text-wall-teal" aria-label="{{ $optional ? __('About options') : __('About included work') }}">
                                 <flux:icon.question-mark-circle variant="micro" />
                             </button>
                         </flux:tooltip>
                     </h3>
                     <div class="relative overflow-x-auto rounded-t">
                         <table class="room-table w-full text-right text-base tabular-nums [&_td]:px-2 [&_td]:py-1 [&_th]:px-2 [&_th]:py-2 [&_th]:font-medium">
-                            <thead @class(['h-9 text-[13px]', 'bg-(--quote-blue) text-white' => ! $optional, 'bg-[#e8ebef]' => $optional])>
+                            <thead @class(['h-9 text-[13px]', 'bg-wall-teal/10 text-ink' => ! $optional, 'bg-zinc-100' => $optional])>
                                 <tr>
                                     <th scope="col" class="ps-4! text-left min-[961px]:w-1/5">{{ __('Description') }}</th>
                                     @foreach (['Qty' => '8%', 'Prep (hr)' => '9%', 'Painting (hr)' => '12.5%', 'Total (hr)' => '9.5%', 'Materials ($)' => '12%', 'Labor ($)' => '12.5%', 'Total ($)' => '12%'] as $column => $width)
@@ -88,13 +88,13 @@
                                     <th scope="col" class="w-11"><span class="sr-only">{{ __('Actions') }}</span></th>
                                 </tr>
                             </thead>
-                            <tbody class="divide-y divide-slate-200">
+                            <tbody class="divide-y divide-zinc-200">
                                 @foreach ($sectionRows as $index => $figure)
                                     @php
                                         $rate = $figure->input->rate;
                                         $status = $roomRows[$index]['attributes']['scope_status'];
                                     @endphp
-                                    <tr wire:key="room-substrate-{{ $index }}-{{ $status }}" class="hover:bg-slate-50 [&>td:not(:last-child)]:cursor-pointer"
+                                    <tr wire:key="room-substrate-{{ $index }}-{{ $status }}" class="hover:bg-zinc-50 [&>td:not(:last-child)]:cursor-pointer"
                                         x-on:click="if ($event.target.matches('td:not(:last-child)') && !window.getSelection()?.toString()) $el.querySelector('[data-edit-substrate]').click()">
                                         <td class="ps-4! text-left">
                                             <button type="button" class="w-full text-left hover:text-(--quote-blue)" data-edit-substrate wire:click="editRoomSurface({{ $index }})">
@@ -104,8 +104,8 @@
                                                     {{ $rate->name }} - {{ EstimateWorkOrder::quantity($figure->amount) }}{{ $rate->measure === RateMeasure::Count ? '' : str_replace(' ', '', $rate->measure->unit()) }}
                                                 </span>
                                             </button>
-                                            <details class="room-breakdown mt-1 text-xs text-slate-600">
-                                                <summary class="cursor-pointer text-[#0969ed]">{{ __('Details') }}</summary>
+                                            <details class="room-breakdown mt-1 text-xs text-zinc-600">
+                                                <summary class="cursor-pointer text-wall-teal">{{ __('Details') }}</summary>
                                                 <dl class="mt-1 space-y-1">
                                                     @foreach ([
                                                         'Qty' => EstimateWorkOrder::quantity($figure->amount),
@@ -153,11 +153,11 @@
                                 <tr><td colspan="9" class="p-0!">
                                     <button type="button" wire:click="addRoomSurface({{ $optional ? 'true' : 'false' }})" wire:loading.attr="disabled"
                                         data-test="{{ $optional ? 'room-add-option' : 'room-add-substrate' }}" @disabled($disabled)
-                                        class="flex min-h-11 w-full items-center justify-center gap-2 rounded border-2 border-dashed border-(--quote-border) font-medium text-(--quote-blue) hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50">
+                                        class="flex min-h-11 w-full items-center justify-center gap-2 rounded border-2 border-dashed border-(--quote-border) font-medium text-(--quote-blue) hover:bg-wall-teal/10 disabled:cursor-not-allowed disabled:opacity-50">
                                         <flux:icon.plus variant="micro" /> {{ __('Add Substrate') }}
                                     </button>
                                     @if ($disabled)
-                                        <p class="mt-2 text-center text-xs text-slate-500">{{ __('This entire area is an option. Move it to Estimate to offer individual substrates.') }}</p>
+                                        <p class="mt-2 text-center text-xs text-zinc-600">{{ __('This entire area is an option. Move it to Estimate to offer individual substrates.') }}</p>
                                     @endif
                                 </td></tr>
                                 @unless ($optional)

@@ -29,7 +29,7 @@
             </nav>
             <input type="search" x-cloak x-show="searching" x-model="query" x-ref="search" aria-label="{{ __('Search settings') }}" placeholder="{{ __('Search settings') }}"
                 x-on:keydown.enter.prevent x-on:keydown.escape.stop.prevent="query = ''; searching = false; $refs.searchSettings.focus()"
-                class="mt-3 w-full rounded-lg border border-slate-300 bg-white px-3 py-2">
+                class="mt-3 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2">
             <section x-show="matches('general', $el)">
                 <h3>{{ __('Estimate') }}</h3>
                 <div class="estimate-setting-group">

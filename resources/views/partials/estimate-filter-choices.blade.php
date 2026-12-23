@@ -58,17 +58,17 @@
     <button type="button" x-ref="picker" id="estimate-filter-{{ $field }}" data-test="filter-{{ $field }}"
         class="flex h-[38px] w-full items-center justify-between gap-2 rounded border border-(--quote-border) px-2 text-start text-base aria-expanded:border-(--quote-blue) aria-expanded:ring-1 aria-expanded:ring-(--quote-blue)"
         x-bind:aria-expanded="open" x-on:click="show($event.detail === 0)" aria-controls="filter-choices-{{ $field }}">
-        <span class="truncate" x-bind:class="current.length ? '' : 'text-[#8999ae]'"
+        <span class="truncate" x-bind:class="current.length ? '' : 'text-zinc-600'"
             x-text="current.map(k => choices[k]).join(', ') || @js($placeholder)"></span>
-        <flux:icon.chevron-down variant="micro" class="shrink-0 text-slate-400" x-bind:class="{ 'rotate-180': open }" />
+        <flux:icon.chevron-down variant="micro" class="shrink-0 text-zinc-400" x-bind:class="{ 'rotate-180': open }" />
     </button>
     <div x-cloak x-show="open" x-ref="list" id="filter-choices-{{ $field }}" role="group" aria-label="{{ $label }}"
-        class="absolute start-0 top-full z-30 flex max-h-[min(434px,60dvh)] w-[97%] flex-col rounded border border-slate-200 bg-white py-2 text-base shadow-md">
+        class="absolute start-0 top-full z-30 flex max-h-[min(434px,60dvh)] w-[97%] flex-col rounded border border-zinc-200 bg-white py-2 text-base shadow-md">
         @if (isset($query))
             <div class="mx-4 mt-3 mb-2 flex shrink-0 items-center gap-3 rounded border border-(--quote-border) px-2 focus-within:border-(--quote-blue) focus-within:ring-1 focus-within:ring-(--quote-blue)">
-                <flux:icon.magnifying-glass variant="mini" class="shrink-0 text-slate-400" />
+                <flux:icon.magnifying-glass variant="mini" class="shrink-0 text-zinc-400" />
                 <input x-model="term" type="search" x-ref="query" aria-label="{{ $query }}" placeholder="{{ $query }}"
-                       class="h-9 w-full min-w-0 outline-none placeholder:text-slate-500" x-on:keydown.enter.prevent="if (visibleKeys.length) toggle(visibleKeys[0])">
+                       class="h-9 w-full min-w-0 outline-none placeholder:text-zinc-600" x-on:keydown.enter.prevent="if (visibleKeys.length) toggle(visibleKeys[0])">
             </div>
         @endif
         <div x-ref="choices" class="min-h-0 max-h-[302px] overflow-auto overscroll-contain [scrollbar-gutter:stable] [scrollbar-width:thin]">
@@ -77,7 +77,7 @@
                     x-bind:disabled="!visibleKeys.length" x-on:click="toggleAll()" x-bind:aria-pressed="all" data-test="all-{{ $field }}">
                     {{ __('Select All') }}
                     <flux:icon.check-circle x-show="all" variant="mini" />
-                    <span x-show="!all" class="me-0.5 size-4 rounded-full border-2 border-slate-600"></span>
+                    <span x-show="!all" class="me-0.5 size-4 rounded-full border-2 border-zinc-600"></span>
                 </button>
             @endif
             <template x-for="key in visibleKeys" x-bind:key="key">
@@ -86,16 +86,16 @@
                     <span class="truncate" x-text="choices[key]"></span>
                     @if ($field !== 'archived')
                         <flux:icon.check-circle x-show="current.includes(key)" class="shrink-0" variant="mini" />
-                        <span x-show="!current.includes(key)" class="me-0.5 size-4 shrink-0 rounded-full border-2 border-slate-600"></span>
+                        <span x-show="!current.includes(key)" class="me-0.5 size-4 shrink-0 rounded-full border-2 border-zinc-600"></span>
                     @endif
                 </button>
             </template>
             <p class="p-3 text-sm text-(--quote-muted)" x-show="!visibleKeys.length">{{ __('No matches') }}</p>
         </div>
         @if ($field !== 'archived')
-            <div x-show="current.length" class="flex shrink-0 items-center justify-between border-t border-slate-200 px-5 pt-3.5 pb-1.5 text-sm font-medium">
+            <div x-show="current.length" class="flex shrink-0 items-center justify-between border-t border-zinc-200 px-5 pt-3.5 pb-1.5 text-sm font-medium">
                 <button type="button" class="px-3" x-on:click="set([]); term = ''; ($refs.query ?? $refs.picker).focus()">{{ __('Clear') }}</button>
-                <button type="button" class="h-[38px] rounded bg-(--quote-blue) px-4 text-white" data-test="done-{{ $field }}" x-on:click="close()">{{ __('Done') }}</button>
+                <button type="button" class="h-[38px] rounded bg-banana px-4 font-nav font-semibold text-ink" data-test="done-{{ $field }}" x-on:click="close()">{{ __('Done') }}</button>
             </div>
         @endif
     </div>

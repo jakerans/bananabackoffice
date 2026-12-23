@@ -137,7 +137,7 @@
                  x-on:keydown.right.prevent="$refs.typeButton.focus()" x-on:keydown.left.prevent="$refs.drawButton.focus()">
                 @foreach (['draw' => 'Draw', 'type' => 'Type'] as $method => $label)
                     <button type="button" data-test="method-{{ $method }}" x-ref="{{ $method }}Button" wire:key="signature-{{ $method }}"
-                            class="min-h-7 min-w-[72px] rounded-md px-3 font-medium text-slate-600 hover:bg-white/60 aria-pressed:bg-white aria-pressed:text-(--quote-ink) aria-pressed:shadow-sm"
+                            class="min-h-7 min-w-[72px] rounded-md px-3 font-medium text-zinc-600 hover:bg-white/60 aria-pressed:bg-banana aria-pressed:text-ink aria-pressed:shadow-sm"
                             x-bind:aria-pressed="{{ $method === 'type' ? 'typed' : '!typed' }}"
                             x-on:click="chooseMethod(@js($method === 'type'))">{{ __($label) }}</button>
                 @endforeach
@@ -145,8 +145,8 @@
             <div x-cloak x-bind:hidden="!typed" class="relative">
                 <input type="text" x-ref="typedName" wire:model="signerName" maxlength="200" autocomplete="name"
                     aria-label="{{ __('Type your full name to sign') }}" aria-describedby="typed-signature-help" placeholder="{{ __('Type your name') }}"
-                    class="h-[168px] w-full rounded-[10px] border border-(--quote-border) px-6 pt-9 font-serif text-2xl italic placeholder:font-sans placeholder:text-base placeholder:not-italic placeholder:text-slate-400 focus:outline-2 focus:-outline-offset-2 focus:outline-(--quote-blue) sm:text-3xl" data-test="typed-name">
-                <span id="typed-signature-help" class="pointer-events-none absolute inset-x-6 bottom-4 border-t border-slate-200 pt-1 text-[13px] text-slate-500">{{ __('Your typed name is your signature') }}</span>
+                    class="h-[168px] w-full rounded-[10px] border border-(--quote-border) bg-white px-6 pt-9 font-serif text-2xl italic placeholder:font-sans placeholder:text-base placeholder:not-italic placeholder:text-zinc-600 focus:outline-2 focus:-outline-offset-2 focus:outline-(--quote-blue) sm:text-3xl" data-test="typed-name">
+                <span id="typed-signature-help" class="pointer-events-none absolute inset-x-6 bottom-4 border-t border-zinc-200 pt-1 text-[13px] text-zinc-600">{{ __('Your typed name is your signature') }}</span>
             </div>
         @else
             <div class="flex items-end justify-between gap-3">
@@ -169,24 +169,24 @@
                 data-test="signature-pad"
             ></canvas>
             @if ($online ?? false)
-                <div class="pointer-events-none absolute inset-x-6 bottom-4 border-t border-slate-200 pt-1 text-[13px] text-slate-500">{{ __('Sign here') }}</div>
+                <div class="pointer-events-none absolute inset-x-6 bottom-4 border-t border-zinc-200 pt-1 text-[13px] text-zinc-600">{{ __('Sign here') }}</div>
             @endif
         </div>
         @if ($online ?? false)
-            <button type="button" class="min-h-8 self-start rounded px-2 text-[13px] text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+            <button type="button" class="min-h-8 self-start rounded px-2 text-[13px] text-zinc-600 hover:bg-zinc-50 disabled:opacity-50"
                     x-on:click="clearSignature()" x-bind:disabled="typed ? !$wire.signerName : !lines.length" data-test="clear-signature">{{ __('Clear signature') }}</button>
             <p role="alert" x-cloak x-show="!typed && (points > {{ SignAgreement::MOST_POINTS }} || lines.length > {{ SignAgreement::MOST_LINES }})" class="text-sm text-red-700">
                 {{ __('Clear the signature and draw a shorter one.') }}
             </p>
-            <p class="text-sm text-slate-600">
+            <p class="text-sm text-zinc-600">
                 @if ($this->details['property'])
                     <span class="block font-medium text-(--quote-ink)">{{ $this->details['property'] }}</span>
                 @endif
                 {{ __('Signing will not charge you.') }}
             </p>
-            <details class="group rounded-lg border border-slate-200 bg-(--quote-backdrop) px-4 py-3" data-test="accept-details" x-ref="agreementDetails"
+            <details class="group rounded-lg border border-zinc-200 bg-white px-4 py-3" data-test="accept-details" x-ref="agreementDetails"
                      x-on:toggle="if ($el.open) $refs.agreementToggle.scrollIntoView({ block: 'start' })">
-                <summary x-ref="agreementToggle" class="cursor-pointer list-none text-slate-600 [&::-webkit-details-marker]:hidden">{{ \App\Support\Agreements\AgreementDetails::depositLine($this->details) }}
+                <summary x-ref="agreementToggle" class="cursor-pointer list-none text-zinc-600 [&::-webkit-details-marker]:hidden">{{ \App\Support\Agreements\AgreementDetails::depositLine($this->details) }}
                     <span class="inline-flex items-center gap-1 align-bottom font-medium text-(--quote-blue)">{{ __('Estimate and Terms') }} <flux:icon.chevron-down variant="micro" class="group-open:rotate-180" /></span>
                 </summary>
                 <x-agreement.summary :details="$this->details" class="mt-4 p-4!" />
@@ -202,7 +202,7 @@
     @if ($online ?? false)
         <div x-show="!typed">
             <input type="text" wire:model="signerName" maxlength="200" autocomplete="name" aria-label="{{ __('Your full name') }}"
-                   placeholder="{{ __('Your full name') }}" class="min-h-10 w-full rounded-md border border-(--quote-border) px-3 text-base" data-test="signer-name">
+                   placeholder="{{ __('Your full name') }}" class="min-h-10 w-full rounded-md border border-(--quote-border) bg-white px-3 text-base" data-test="signer-name">
         </div>
         <flux:error name="signerName" />
         <flux:checkbox wire:model="agreed" :label="__('I have read and agree to the :title, and accept this option at this price.', ['title' => $this->wording->title])" data-test="signer-agrees" />
@@ -221,12 +221,12 @@
     @endif
 
     @if ($online ?? false)
-        <footer class="-mx-4 mt-2 flex flex-wrap items-center justify-end gap-3 border-t border-(--quote-border) bg-white p-3">
-            <button type="button" class="me-auto min-h-9 rounded px-2 text-slate-600 hover:bg-slate-50"
+        <footer class="-mx-4 mt-2 flex flex-wrap items-center justify-end gap-3 border-t border-(--quote-border) bg-card p-3">
+            <button type="button" class="me-auto min-h-9 rounded px-2 text-zinc-600 hover:bg-zinc-50"
                     wire:click="{{ $this->rows['optional'] || $this->rows['added'] ? 'backToOptions' : 'backToEstimate' }}" wire:loading.attr="disabled" data-test="back-accept">
                 {{ __('Back') }}
             </button>
-            <span class="text-slate-500 tabular-nums">{{ __('Total') }} <strong class="font-medium text-(--quote-ink)" data-test="signature-price">{{ \App\Support\Money::format($this->details['total_cents'], showCents: true) }}</strong></span>
+            <span class="text-zinc-600 tabular-nums">{{ __('Total') }} <strong class="font-semibold text-(--quote-ink)" data-test="signature-price">{{ \App\Support\Money::format($this->details['total_cents'], showCents: true) }}</strong></span>
             <button type="button" class="min-h-9 rounded-md px-3 font-medium" disabled data-test="sign-agreement"
                     x-bind:disabled="!ready" x-on:click="accept()">
                 {{ __('Accept Estimate') }}

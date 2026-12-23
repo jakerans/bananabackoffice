@@ -65,6 +65,21 @@ test('the salesperson sees today, then the coming days, with each estimate and w
         ->assertDontSee('data-test="workspace-who"', false);
 });
 
+test('an estimate opened from a filtered sales day returns to the same visit after preview', function () {
+    $day = route('sales.workspace', ['who' => $this->sam->id]);
+    $visit = $this->todayAppointment->id;
+    $parameters = [$this->today, $this->estimate, 'appointment' => $visit, 'from' => 'visits', 'who' => $this->sam->id];
+    $editor = route('leads.estimate', $parameters);
+    $preview = route('leads.estimate.present', $parameters);
+
+    $this->actingAs($this->manager)->get($day)->assertOk()
+        ->assertSeeHtml('id="visit-'.$visit.'"')->assertSee($editor);
+    $this->get($editor)->assertOk()->assertSee('Back to Sales visits')
+        ->assertSeeHtml('href="'.e($day.'#visit-'.$visit).'" data-test="estimate-return"')
+        ->assertSee($preview);
+    $this->get($preview)->assertOk()->assertSee($editor)->assertDontSee('data-test="primary-navigation"', false);
+});
+
 test('Home, the customer and Sales visits resume a pending presentation for the booked return appointment', function () {
     $this->travelTo('2026-10-08 19:30:00');
     runAppointment($this->today->fresh(), $this->sam);

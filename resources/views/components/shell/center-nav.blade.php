@@ -16,13 +16,17 @@
                 @endif
                 <x-shell.section-nav :$section :$shell :nested="false" />
             @else
-                <a href="{{ route($landing->route) }}" wire:navigate
+                <a @if ($section->id === 'sales.estimates') data-estimates-link title="{{ $section->label }}" @endif
+                    href="{{ $section->id === 'sales.estimates' ? $shell->estimateDirectoryUrl() : route($landing->route) }}" wire:navigate
                     @if ($active && $section->children === []) aria-current="page" @endif
                     @class([
                         'flex min-h-11 items-center rounded-md px-2.5 py-1.5 text-sm hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-wall-teal lg:min-h-9',
                         'bg-wall-teal/10 font-bold text-ink' => $active,
                         'font-medium text-zinc-700' => ! $active,
                     ])>
+                    @if ($section->id === 'sales.estimates')
+                        <flux:icon.clipboard-document-list class="hidden size-5" variant="mini" />
+                    @endif
                     {{ $section->label }}
                 </a>
                 @if ($active && $section->children !== [])
