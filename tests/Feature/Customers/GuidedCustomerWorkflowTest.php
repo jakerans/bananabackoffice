@@ -100,6 +100,11 @@ test('a current invitation changes the rep’s next step until the estimate chan
     $delivery = app(EmailEstimate::class)->handle($estimate, $option->id, EmailEstimate::version($estimate, $option), 'Review', 'Thank you', $rep);
 
     expect(LeadJourneyStep::for($lead->fresh(), $rep)['action'])->toBe('Review sent estimate');
+    $origin = ['from' => 'visits', 'who' => (string) $rep->id];
+    $step = LeadJourneyStep::presentation($lead, $visit, $manager, $lead->estimates()->get(), $origin);
+    expect($step['action'])->toBe('Review sent estimate')
+        ->and($step['url'])->toBe(route('leads.estimate.present', [$lead, $estimate, 'appointment' => $visit->id, ...$origin]));
+
     $delivery->forceFill(['opened_at' => now()])->save();
     $this->actingAs($rep)->get(route('leads.show', $lead))->assertOk()->assertSee('The customer opened this estimate.');
     $this->travelTo($visit->starts_at);
