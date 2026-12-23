@@ -5,34 +5,33 @@ No secrets or customer information belong here.
 
 **Updated** 2026-12-23
 
-## Banana branding throughout staff estimating
+## Banana customer estimates and agreements
 
-**Phase 2 built for visual review.** Jacob approved the navigation and
-[staff styling](../decisions.md#banana-estimating-workspace-phase-2-2026-12-23).
-The estimate, area and rate dialogs, line items, work order, notes,
-settings and Send use Banana typography, cream and card backgrounds,
-yellow primary actions and teal links and focus. The staff styles use
-the existing design system. No workflow, pricing, access or delivery
-changes. No changes planned for customer documents in this phase.
+**Phase 3 built for visual review.** Jacob approved the staff workspace
+and requested the [customer design](../decisions.md#banana-customer-estimates-phase-3-2026-12-23).
+The presentation, homeowner link and signatures now share Banana's web
+styles. The invitation and signed copy use matching inline email colors.
+The download uses the existing PDF renderer and fonts. Its customer styles
+exclude the work order. Browser print uses dark labels and omits the
+decorative initials next to the estimator's full name. No pricing, consent,
+terms, delivery, authorization or signed record changes.
 
-**For Jacob to review** with a synthetic booked visit and draft on a
-desktop, tablet and phone.
+**Review on desktop, tablet and phone** using the paired fictional examples.
 
-1. In Sales Center → Estimates open a draft. Compare the contact block,
-   Estimate and Work Order tabs, Details and total. On a phone, use the
-   document menu and Details button.
-2. Open an area and compare the Estimate and Options tables. Choose Add
-   Substrate, inspect a rate and go back. Open Add Area or Line Item,
-   choose a line item, inspect the editing tools and cancel without saving.
-3. Switch to Work Order and Notes, then return to Estimate. Open the
-   settings gear and check the tabs and Confirm button. Close the dialog.
-4. Open Send, check the recipient picker and cancel. Choose Preview/Accept
-   from the arrow beside Send. Check the homeowner presentation and Exit
-   Preview. Do not send, sign or change the draft.
+1. Compare Estimate and Terms. Check the sticky price, included work and
+   optional doors. Compare Preview and the in-person agreement.
+2. In Options and Breakdown check that adding $290 to $1,009 shows $1,299.
+   On a phone, Review opens the breakdown. Compare Draw, Type and the
+   expanded agreement. Check that Back preserves the selection. Exit
+   without submitting a signature.
+3. Compare the download and both browser print pages. They show the
+   original $1,009 estimate before adding doors. Check that prices, terms
+   and signature lines are legible. The two email examples use separate
+   test records. No customer outreach is needed.
 
-The comparison uses fictional Chrome fixtures at 1440, 768 and 390 pixels.
-The homeowner preview matches the baseline at each width. Review with
-Jacob before beginning any further work.
+The screenshots use Chrome at 1440, 768 and 390 pixels. Email examples
+show rendered HTML. Physical devices, mail clients and printers can vary.
+Stop for Jacob's visual review before any further work.
 
 ## Payment foundation
 

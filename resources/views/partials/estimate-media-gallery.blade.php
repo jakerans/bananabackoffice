@@ -8,7 +8,7 @@
                     : route('attachments.open', $file);
             @endphp
             <li wire:key="gallery-{{ $file->id }}">
-                <a href="{{ $fileUrl }}" target="_blank" rel="noopener noreferrer" class="flex items-center gap-3 rounded-lg border border-slate-200 p-2 text-sm hover:border-blue-500 in-[.quote-workspace]:hover:border-wall-teal in-[.quote-dialog]:hover:border-wall-teal">
+                <a href="{{ $fileUrl }}" target="_blank" rel="noopener noreferrer" class="flex items-center gap-3 rounded-lg border border-zinc-200 p-2 text-sm hover:border-wall-teal">
                     @if ($file->isImage())
                         <img src="{{ $fileUrl }}" loading="lazy" referrerpolicy="no-referrer" alt="" class="size-16 shrink-0 rounded object-cover">
                     @else
@@ -17,9 +17,9 @@
                     <span class="min-w-0 wrap-anywhere">
                         <span class="block font-medium">{{ filled($caption['title'] ?? null) ? $caption['title'] : $file->original_name }}</span>
                         @if (filled($caption['description'] ?? null))
-                            <span class="mt-1 block whitespace-pre-line text-slate-600">{{ $caption['description'] }}</span>
+                            <span class="mt-1 block whitespace-pre-line text-zinc-600">{{ $caption['description'] }}</span>
                         @endif
-                        <span class="block text-xs text-slate-500">
+                        <span class="block text-xs text-zinc-600">
                             @if (filled($caption['title'] ?? null)){{ $file->original_name }} · @endif
                             {{ $file->size() }}
                         </span>

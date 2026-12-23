@@ -5592,6 +5592,18 @@ Compare the before and after screens with Jacob before moving on. Keep
 the homeowner presentation, agreement, printed documents and delivery
 behavior unchanged.
 
+## Banana customer estimates, Phase 3 (2026-12-23)
+
+Jacob approved the [Phase 2 staff workspace](#banana-estimating-workspace-phase-2-2026-12-23)
+and requested Banana branding for the customer estimate, agreement and PDF.
+Preserve the PaintScout workflow for presentation, reviewing optional work,
+reading terms, signing and declining. Use the Banana Painting identity in
+the customer link, in-person presentation, signing screens, customer emails,
+browser printout and estimate download. Keep the existing prices, terms,
+consent requirements, signed records, permissions and delivery behavior.
+Leave crew documents alone. Show before and after examples and stop for
+Jacob's review.
+
 ## Payment foundation and ACH returns (2026-12-23)
 
 Jacob approved the payment foundation with one change to the recommendation.

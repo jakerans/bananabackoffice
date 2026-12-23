@@ -28,7 +28,14 @@ option on both pages.
 extends these styles into the staff workspace and dialogs. Use Outfit
 for body text and Poppins for headings and actions. Yellow marks primary
 actions and the active document tab. Use teal for links and keyboard focus.
-Keep the customer presentation and signing styles separate.
+
+[Phase 3](decisions.md#banana-customer-estimates-phase-3-2026-12-23)
+uses the same palette and web typography for the customer estimate and
+agreement. Keep the Banana Painting identity and customer navigation.
+Show selected extras in teal and highlight totals and deposits in pale
+yellow. Keep signature fields white. Use email-safe fonts in HTML mail
+and embedded DejaVu Sans in the PDF. Print with dark labels that remain
+legible when browser background printing is disabled.
 
 Use tabular amounts with cents, a right
 Details column and separate Estimate and Options tables inside each area.

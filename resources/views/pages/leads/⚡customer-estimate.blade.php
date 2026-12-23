@@ -273,14 +273,14 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
     }
 }; ?>
 
-<div class="quote-customer min-h-dvh bg-white" data-test="customer-estimate">
+<div class="quote-customer min-h-dvh bg-cream" data-test="customer-estimate">
     @if ($accepted || $declined)
         <div class="min-h-dvh bg-(--quote-backdrop)">
-            <header class="flex min-h-[66px] items-center border-b border-slate-200 bg-white px-6">
-                <img class="h-8 w-16 object-contain" src="{{ asset('images/banana-painting-horizontal.png') }}" alt="{{ __('Banana Painting') }}">
+            <header class="flex min-h-[66px] items-center border-b border-zinc-200 bg-card px-6">
+                <img class="h-9 w-24 object-contain" src="{{ asset('images/banana-painting-horizontal.png') }}" alt="{{ __('Banana Painting') }}">
                 @if ($accepted)
                     <p class="ms-auto flex flex-wrap items-center justify-end gap-3 text-sm sm:text-lg" data-test="accepted-total">
-                        <span class="text-slate-600">{{ __('Total') }}</span>
+                        <span class="text-zinc-600">{{ __('Total') }}</span>
                         <strong class="font-medium tabular-nums">{{ \App\Support\Money::format($reviewedTotalCents, true) }}</strong>
                     </p>
                 @endif
@@ -299,9 +299,9 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
                         {{ __('This estimate has been declined.') }}
                     @endif
                 </p>
-                <section class="mt-8 rounded-lg border border-(--quote-border) bg-white p-6 sm:p-9">
+                <section class="mt-8 rounded-lg border border-(--quote-border) bg-card p-6 sm:p-9">
                     <h1 class="text-lg font-medium focus:outline-none" tabindex="-1" x-init="$el.focus({ preventScroll: true })">{{ $accepted ? __('Estimate accepted') : __('Estimate declined') }}</h1>
-                    <p class="mt-2 text-slate-600">{{ $accepted
+                    <p class="mt-2 text-zinc-600">{{ $accepted
                         ? __('Thank you for choosing Banana Painting. Your signed agreement has been recorded.')
                         : __('We recorded your decision and closed this link. If you change your mind, please reply to your estimator.') }}</p>
                 </section>
@@ -324,7 +324,7 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
                     <header class="flex min-h-14 items-center justify-between gap-3 border-b border-(--quote-border) ps-4 pe-3">
                         <h2 class="text-lg font-medium">{{ __('Accept Estimate') }}</h2>
                         <button type="button" wire:click="backToEstimate" wire:loading.attr="disabled" x-init="$nextTick(() => $el.focus())" autofocus
-                                aria-label="{{ __('Close') }}" class="grid size-8 place-items-center rounded text-slate-600 hover:bg-slate-100" data-test="cancel-accept">
+                                aria-label="{{ __('Close') }}" class="grid size-8 place-items-center rounded text-zinc-600 hover:bg-zinc-100" data-test="cancel-accept">
                             <flux:icon.x-mark class="size-5" />
                         </button>
                     </header>

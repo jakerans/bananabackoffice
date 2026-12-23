@@ -1,21 +1,4 @@
-/* The presentation and signing screens keep their own palette. */
-.quote-preview, .quote-customer, .quote-accept {
-    --quote-ink: #2e3b51;
-    --quote-blue: #0969ed;
-    --quote-border: #d5d9df;
-    --quote-muted: #566478;
-    --quote-backdrop: #f7f8fa;
-    --quote-pale: #eef2f7;
-    --quote-font: Inter, Arial, Helvetica, sans-serif;
-    --font-nav: var(--quote-font);
-}
-.quote-customer, .quote-accept {
-    --color-accent: var(--quote-blue);
-    --color-accent-foreground: white;
-    --color-accent-content: var(--quote-blue);
-}
-
-.estimate-directory, .quote-workspace, .quote-dialog:not(.quote-accept) {
+.estimate-directory, .quote-workspace, .quote-preview, .quote-customer, .quote-dialog {
     --quote-border: var(--color-zinc-200);
     --quote-muted: var(--color-zinc-600);
     --quote-ink: var(--color-ink);
@@ -29,7 +12,7 @@
     color: var(--quote-ink);
     line-height: 1.4;
 }
-:is(.estimate-directory, .quote-workspace, .quote-dialog:not(.quote-accept)) :is(button, a, input, select, textarea, summary):focus-visible {
+:is(.estimate-directory, .quote-workspace, .quote-preview, .quote-customer, .quote-dialog) :is(button, a, input, select, textarea, summary):focus-visible {
     outline: 2px solid var(--color-wall-teal);
     outline-offset: 2px;
 }
@@ -63,7 +46,8 @@
 .quote-layout { margin: 0 auto; max-width: 1000px; display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; align-items: start; }
 .quote-layout.with-details { max-width: 1396px; grid-template-columns: minmax(0,1fr) minmax(320px, 27.6%); }
 .quote-name h1, .quote-paper-head h2, .quote-layout > aside > details > summary,
-.quote-workspace .quote-box > header h3, .quote-dialog:not(.quote-accept) :is(h2, h3) {
+.quote-workspace .quote-box > header h3, .quote-dialog :is(h2, h3),
+:is(.quote-preview, .quote-customer) :is(h1, h2, [data-flux-heading]) {
     font-family: var(--font-nav);
     font-weight: 600;
 }
@@ -95,10 +79,10 @@ dialog.estimate-activity-panel {
 .quote-panel-toggle { display: flex; gap: 6px; align-items: center; border: 1px solid var(--quote-border); min-height: 36px; padding: 8px; border-radius: 9px; background: var(--color-card); }
 .quote-panel-toggle[aria-expanded="true"] { background: var(--quote-blue); color: white; border-color: var(--quote-blue); }
 .quote-paper { border: 1px solid var(--quote-border); border-radius: 8px; background: white; }
-.quote-workspace .quote-paper { background: var(--color-card); border-radius: 12px; }
+:is(.quote-workspace, .quote-preview) .quote-paper { background: var(--color-card); border-radius: 12px; }
 .quote-workspace .quote-box > header.quote-included { background: var(--color-zinc-100); color: var(--color-ink); }
-.quote-workspace .quote-sum { background: var(--color-card); box-shadow: none; }
-.quote-workspace .quote-sum > div:last-child { background: color-mix(in srgb, var(--color-banana) 20%, var(--color-card)); font-weight: 600; }
+:is(.quote-workspace, .quote-preview) .quote-sum { background: var(--color-card); box-shadow: none; }
+:is(.quote-workspace, .quote-preview) .quote-sum > div:last-child { background: color-mix(in srgb, var(--color-banana) 20%, var(--color-card)); font-weight: 600; }
 .quote-paper-head { padding: 36px; min-height: 172px; }
 .quote-contact { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); min-height: 110px; border-block: 1px solid var(--quote-border); }
 .quote-contact > div { padding: 16px 36px; overflow-wrap: anywhere; }
@@ -324,15 +308,22 @@ dialog.estimate-activity-panel {
 .estimate-row-menu [data-flux-menu-item] { min-height: 48px; color: var(--quote-ink); font-size: 16px; font-weight: 400; gap: 16px; padding-inline: 12px; border-radius: 0; }
 .estimate-row-menu [data-flux-menu-item] svg { color: #566478; width: 20px; height: 20px; }
 .estimate-row-menu [data-flux-menu-item]:is([data-active], :hover, :focus-visible) { background: #f5f5f5; color: var(--quote-ink); }
-.quote-preview [data-test="agreement-wording"] { background: white; }
+.quote-preview [data-test="agreement-wording"] { background: var(--color-card); }
+.quote-preview .quote-box > header.quote-included { background: var(--color-ink); border-bottom: 3px solid var(--color-banana); }
+.quote-preview .quote-box > header:not(.quote-included) { background: var(--quote-pale); }
+.quote-preview [data-test="items-added"] > header:not(.quote-included) { background: color-mix(in srgb, var(--color-wall-teal) 10%, white); }
+:is(.quote-preview, .quote-agreement) [data-test="agreement-toc"] a { color: var(--color-wall-teal); font-weight: 500; }
+.quote-agreement [data-test="agreement-deposit"] { background: color-mix(in srgb, var(--color-banana) 20%, var(--color-card)); }
+.quote-agreement [data-test="agreement-total"] { font-family: var(--font-nav); }
+.quote-agreement input[type="checkbox"] { accent-color: var(--color-wall-teal); }
 :is(.quote-preview, .quote-agreement) [data-test="agreement-toc"] {
-    border-radius: 6px; background: var(--quote-backdrop); border-color: var(--quote-border);
+    border-radius: 6px; background: white; border-color: var(--quote-border);
 }
 .quote-agreement > :is(section, article, [data-test="agree-at-top"]) {
-    background: white; border-color: var(--quote-border); border-radius: 8px; color: var(--quote-ink);
+    background: var(--color-card); border-color: var(--quote-border); border-radius: 12px; color: var(--quote-ink);
 }
 .quote-agreement :is([data-test="agree-and-sign"], [data-test="sign-agreement"]) {
-    background: var(--color-banana); color: #131a28; border-radius: 4px; box-shadow: none;
+    background: var(--color-banana); color: var(--color-ink); border-radius: 8px; box-shadow: none; font-family: var(--font-nav); font-weight: 600;
 }
 .quote-agreement :is([data-test="agree-and-sign"], [data-test="sign-agreement"]):hover { background: #ffe352; }
 .quote-send .quote-footer { padding-block: 12px; }
@@ -359,8 +350,7 @@ dialog.estimate-activity-panel {
 .quote-choice { display: flex; align-items: center; gap: 8px; text-align: left; min-height: 58px; padding: 13px 20px 13px 26px; background: white; border: 1px solid var(--quote-border); border-left: 4px solid var(--color-wall-teal); border-radius: 8px; font-size: 16px; overflow-wrap: anywhere; }
 .quote-choice:hover { background: color-mix(in srgb, var(--color-wall-teal) 8%, white); }
 .quote-choice[aria-pressed=true] { background: var(--color-cream); color: var(--color-ink); border-color: var(--color-wall-teal); font-weight: 600; }
-.quote-dialog:not(.quote-accept) :is([data-flux-button], [data-flux-heading]) { font-family: var(--font-nav); font-weight: 600; }
-.quote-accept :is([data-flux-button], [data-flux-heading], [data-flux-label]) { font-family: var(--quote-font); }
+.quote-dialog :is([data-flux-button], [data-flux-heading]) { font-family: var(--font-nav); font-weight: 600; }
 @media (min-width: 80rem) {
     .quote-workspace { padding-inline: 24px 52px; }
     .quote-layout .quote-panel-toggle { position: fixed; inset: 156px 10px auto auto; z-index: 15; box-shadow: 0 2px 7px #26395628; }
@@ -409,6 +399,7 @@ dialog.estimate-activity-panel {
 
 .quote-dialog.quote-accept {
     width: min(635px, calc(100vw - 24px));
+    background: var(--color-card);
     margin: auto;
     border: 1px solid var(--quote-border);
     border-radius: 16px;
@@ -416,12 +407,10 @@ dialog.estimate-activity-panel {
 }
 .quote-dialog.quote-accept:has(.accept-options) { width: min(960px, calc(100vw - 24px)); }
 .quote-accept button[autofocus]:focus:not(:focus-visible) { outline: none; }
-.quote-customer [data-test="agreement-summary"],
-.quote-customer [data-test="signing"] {
-    background: white;
-    border-radius: 8px;
-    border-color: var(--quote-border);
-}
+.quote-accept [data-test="agreement-summary"] { background: white; }
+.quote-accept [data-test="signing"] { background: var(--color-card); }
+.quote-accept .accept-selection li:has([aria-pressed=true]) { border-color: var(--color-wall-teal); background: color-mix(in srgb, var(--color-wall-teal) 7%, white); }
+.quote-accept .accept-total { background: color-mix(in srgb, var(--color-banana) 20%, var(--color-card)); border-radius: 8px; padding-inline: 12px; }
 .quote-customer [data-test="signature-pad"] {
     height: 168px;
     background: white;
@@ -429,8 +418,8 @@ dialog.estimate-activity-panel {
     border-radius: 10px;
 }
 .quote-accept [data-test="sign-agreement"]:disabled {
-    background: #b2bbce;
-    color: white;
+    background: var(--color-zinc-200);
+    color: var(--color-zinc-600);
     cursor: not-allowed;
 }
 @media (40rem <= width < 64rem) {
@@ -467,7 +456,7 @@ dialog.estimate-activity-panel {
         border-radius: 30px;
         font-size: 12px;
         color: var(--quote-muted);
-        box-shadow: 0 6px 24px rgb(15 23 42 / 12%);
+        font-weight: 500;
     }
     .quote-accept .show-breakdown .accept-total {
         justify-content: space-between;
@@ -488,15 +477,14 @@ dialog.estimate-activity-panel {
 .guest-actions [data-test="guest-decline"] { color: #d5483f; }
 .guest-actions [data-flux-menu-item] svg { color: inherit; }
 .quote-dialog[data-modal="decline-estimate"] { max-width: 728px; }
-.quote-dialog[data-modal="decline-estimate"] [data-test="confirm-decline"] { background: #ffdc00; color: var(--quote-ink); border-color: transparent; }
-.quote-dialog[data-modal="decline-estimate"] [data-test="confirm-decline"]:hover { background: #f6d300; }
+.quote-dialog[data-modal="decline-estimate"] [data-test="confirm-decline"] { background: var(--color-banana); color: var(--quote-ink); border-color: transparent; }
+.quote-dialog[data-modal="decline-estimate"] [data-test="confirm-decline"]:hover { background: #ffe352; }
 .recipient-sections { display: none; }
 .quote-preview :is(#estimate, #estimate-terms):focus:not(:focus-visible) { outline: none; }
 .quote-preview :is(#estimate, #estimate-terms):focus-visible { outline: 2px solid var(--quote-blue); outline-offset: 1px; }
 .quote-recipient { min-height: 100dvh; background: var(--quote-backdrop); }
-.quote-recipient #estimate-terms { background: white; border-radius: 8px; }
 @media screen and (width < 40rem) {
-    .quote-recipient [data-test="preview-menu"] { display: flex; margin: 0; padding: 0 12px; width: auto; height: 40px; gap: 8px; border: 1px solid #e4c500; font-weight: 600; font-size: 13px; }
+    .quote-recipient [data-test="preview-menu"] { display: flex; margin: 0; padding: 0 12px; width: auto; height: 40px; gap: 8px; border: 1px solid var(--color-zinc-300); font-weight: 600; font-size: 13px; }
     .quote-recipient [data-test="preview-menu"] svg { width: 14px; }
     .quote-recipient > header img, .quote-recipient :is(.preview-heading, .preview-contact) { display: none; }
     .quote-recipient [data-test^="accept-"] svg { display: block; }
@@ -506,7 +494,6 @@ dialog.estimate-activity-panel {
     .quote-recipient .recipient-info { display: block; }
     .quote-recipient #estimate { background: transparent; border: 0; }
     .quote-recipient .preview-items { padding: 18px 0 26px; }
-    .quote-recipient .quote-sum { background: white; }
 }
 @media screen and (40rem <= width < 84.375rem) {
     .quote-recipient > header > div:first-child { max-width: none; min-height: 74px; }
@@ -520,10 +507,10 @@ dialog.estimate-activity-panel {
     .quote-recipient > header > div:first-child { max-width: none; min-height: 66px; padding-inline: 24px; gap: 12px; }
     .quote-recipient [data-test="preview-menu"] { display: none; }
     .quote-recipient [role="status"] { display: flex; align-items: center; gap: 12px; font-size: 18px; }
-    .recipient-sections { position: fixed; top: 82px; left: calc(50% - 588px); display: grid; width: 170px; font-size: 16px; }
+    .recipient-sections { position: fixed; top: 82px; left: calc(50% - 588px); display: grid; gap: 4px; width: 164px; font: 14px var(--font-nav); }
     .recipient-sections a { padding: 10px 16px; color: var(--quote-muted); border-radius: 6px; }
     .recipient-sections a:hover { background: var(--quote-pale); }
-    .recipient-sections a[aria-current] { color: var(--quote-ink); font-weight: 600; }
+    .recipient-sections a[aria-current] { background: var(--color-banana); color: var(--quote-ink); font-weight: 600; }
     .quote-recipient .preview-content { margin-inline: calc(50% - 408px) 0; padding-top: 16px; }
     .quote-recipient .quote-box li { padding-block: 17px; }
     .quote-recipient .quote-box li button { min-height: 32px; }
@@ -550,7 +537,10 @@ dialog.estimate-activity-panel {
     .quote-recipient :is(button, dialog, ui-menu, .recipient-sections), .quote-recipient > header,
     .quote-recipient dialog::backdrop { display: none !important; }
     .quote-recipient .quote-box { overflow: visible; }
-    .quote-recipient :is(.quote-sum, li) { break-inside: avoid; }
+    .quote-recipient .quote-box > header.quote-included { color: var(--color-ink); background: white; }
+    .quote-recipient .preview-heading, .quote-recipient .quote-sum > div:last-child { border-bottom: 2pt solid var(--color-banana); }
+    .quote-recipient [data-test="prepared-by"] [aria-hidden] { display: none; }
+    .quote-recipient :is(.quote-sum, [data-test="agreement-lines"], li) { break-inside: avoid; }
     .quote-recipient :is(h2, h3, .quote-box > header) { break-after: avoid; }
     .quote-recipient #estimate-terms { break-before: page; }
 }
@@ -565,7 +555,7 @@ dialog.estimate-activity-panel {
         position: sticky;
         top: 0;
         z-index: 2;
-        background: white;
+        background: var(--color-card);
     }
     .quote-accept [data-test="signing"] footer { position: sticky; bottom: 0; z-index: 1; }
 }
@@ -575,7 +565,7 @@ dialog.estimate-activity-panel {
 }
 @media screen and (width >= 40rem) and (height >= 28rem) {
     .quote-accept:has(.accept-options) { scroll-padding-bottom: 152px; }
-    .quote-accept .accept-actions { position: sticky; bottom: 0; background: white; }
+    .quote-accept .accept-actions { position: sticky; bottom: 0; background: var(--color-card); }
 }
 @media screen and (width < 40rem) {
     .quote-accept [data-test="signing"] { padding-top: 18px; }
