@@ -610,3 +610,10 @@ lockfile audit reported zero findings. Composer validation, PHP runtime
 requirements, a clean npm install and the frontend build passed. Verify
 both database jobs and both audits on the pushed revision before merging.
 Production deployment requires separate approval.
+
+The [Banana release audit](https://github.com/jakerans/bananabackoffice/actions/runs/51430635913)
+subsequently flagged [GHSA-p4fv-3wh4-fgcj](https://github.com/Spomky-Labs/pki-framework/security/advisories/GHSA-p4fv-3wh4-fgcj).
+Under the [estimating release approval](decisions.md#estimating-dependency-fixes-and-staging-release-2026-12-23),
+the lockfile moves only spomky-labs/pki-framework from 1.6.4 to 1.6.5.
+The WebAuthn constraints and audit policy stay in place. Both local
+Composer lockfile scans and the npm audit passed after the patch.
