@@ -17,6 +17,7 @@ use App\Models\Proposal;
 use App\Models\SalesLossReason;
 use App\Models\User;
 use App\Support\Audit\AuditLine;
+use Dom\HTMLDocument;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
@@ -152,13 +153,36 @@ test('sold for the option chosen: its price, its Project named for it, and the e
     // The page says so and offers no changes; it can still be presented.
     Livewire::actingAs($this->sam)->test('pages::leads.estimate', ['lead' => $this->lead, 'estimate' => $this->estimate])
         ->assertSeeHtml('data-test="estimate-settled"')
-        ->assertSee('Sold: Front only, $3,200. It can no longer be changed.')
+        ->assertSee('Sold: Front only, $3,200. Scope and price are locked.')
+        ->assertSee('Status changed to Accepted')->assertSee('Recorded by Sam Sales')
+        ->assertDontSeeHtml('data-test="activity-accepted"')
+        ->assertDontSeeHtml('data-test="estimate-agreement-link"')
         ->assertDontSeeHtml('data-test="copy-option"')
         ->assertDontSeeHtml('data-test="reprice"')
         ->assertSeeHtml('data-test="present"');
 
     proposalsCard($this->sam, $this->lead->fresh())
         ->assertSee('Sold: Front only, $3,200');
+});
+
+test('a staff sale keeps unselected options read only and separate from the crew order', function () {
+    app(SaveEstimateLineItem::class)->handle($this->estimate, $this->wholeExterior, null, [
+        'name' => 'Optional doors', 'pricing' => 'price', 'price' => '272', 'work_order_hours' => '1', 'scope_status' => 'optional',
+    ], $this->sam);
+    $proposal = presentEstimate($this->estimate->fresh(), $this->sam);
+    app(RecordProposalResult::class)->handle($this->lead->fresh(), $proposal, 'sold', [
+        'optionId' => $this->wholeExterior->id, 'note' => 'Walls only',
+    ], $this->sam);
+
+    $page = Livewire::actingAs($this->sam)->test('pages::leads.estimate', ['lead' => $this->lead, 'estimate' => $this->estimate])
+        ->set('tab', 'work-order')->assertSee('Walls only')->assertSee('Status changed to Accepted')
+        ->assertDontSeeHtml('data-test="add-option"')->assertDontSeeHtml('data-test="estimate-agreement-link"');
+    $document = HTMLDocument::createFromString($page->html(), LIBXML_NOERROR);
+    $options = $document->querySelector('[data-test="work-order-options"]');
+    expect($options->textContent)->toContain('Optional doors', '$272.00', 'excluded')
+        ->and($options->querySelector('button[wire\\:click]'))->toBeNull()
+        ->and($document->querySelector('[data-test="estimate-work-order"]')->textContent)->not->toContain('Optional doors')
+        ->and($proposal->fresh()->sold_cents)->toBe(845000);
 });
 
 test('lost, it is kept as it was until a manager corrects the result', function () {
@@ -172,7 +196,8 @@ test('lost, it is kept as it was until a manager corrects the result', function 
     expect(fn () => app(SaveEstimateOption::class)->copy($this->estimate, $this->frontOnly, $this->sam))->toThrow(AuthorizationException::class);
 
     Livewire::actingAs($this->sam)->test('pages::leads.estimate', ['lead' => $this->lead, 'estimate' => $this->estimate])
-        ->assertSee('Lost. It can no longer be changed unless a manager corrects the result.');
+        ->assertSee('Lost. It can no longer be changed unless a manager corrects the result.')
+        ->assertSee('Status changed to Declined')->assertDontSeeHtml('data-test="activity-accepted"');
 
     app(CorrectProposalResult::class)->handle($this->lead->fresh(), $proposal, 'Recorded on the wrong estimate.', $this->manager);
 

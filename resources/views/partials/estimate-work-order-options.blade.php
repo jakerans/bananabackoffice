@@ -10,6 +10,7 @@
     $lineHours = $this->option->lineItems->mapWithKeys(fn ($item, $index) => [$item->id => $priced->lineItems[$index]->hours]);
     $optionViews = ['price' => __('Customer/Price'), 'hours' => __('Crew/Hours')];
 @endphp
+@if ($editable || $extras->isNotEmpty())
 <section class="border-t border-slate-200 px-4 py-5 text-sm wrap-anywhere lg:px-5 print:hidden"
          x-data="{ visible: true, optionView: 'price' }" data-test="work-order-options" aria-label="{{ __('Estimate options') }}">
     <div class="mb-1.5 flex justify-end">
@@ -37,6 +38,9 @@
                 <span x-text="visible ? @js(__('Hide')) : @js(__('Show'))">{{ __('Hide') }}</span>
             </button>
         </header>
+        @unless ($editable)
+            <p class="border-b border-slate-200 px-4 py-2 text-sm text-slate-600">{{ __('These options are excluded from the work order and its hours.') }}</p>
+        @endunless
         <div id="work-order-option-rows" x-show="visible" class="divide-y divide-slate-200">
             @foreach ($extras as $row)
                 @php
@@ -56,7 +60,8 @@
                         : $surfaces->sum(fn ($surface) => $surface['price']->hours + $surface['price']->prepHours);
                 @endphp
                 <div class="flex items-start gap-4 px-4 py-3" wire:key="order-option-{{ $part->scopeKey() }}">
-                    <button type="button" wire:click="{{ $edit }}" class="min-w-0 flex-1 py-1 text-start text-[15px] leading-5 hover:text-blue-700">
+                    <button type="button" @if ($editable) wire:click="{{ $edit }}" @else disabled @endif
+                        class="min-w-0 flex-1 py-1 text-start text-[15px] leading-5 enabled:hover:text-blue-700 disabled:cursor-default">
                         {{ $row['name'] }}
                         @if ($summary)
                             <span x-show="optionView === 'price'" class="block">{{ $summary }}</span>
@@ -67,12 +72,17 @@
                         <span x-show="optionView === 'price'">{{ Money::format($row['cents'], showCents: true) }}</span>
                         <span x-show="optionView === 'hours'" x-cloak data-test="crew-option-duration">{{ __(':hours hr', ['hours' => EstimateWorkOrder::quantity($hours)]) }}</span>
                     </span>
-                    @include('partials.estimate-item-menu', ['target' => $part])
+                    @if ($editable)
+                        @include('partials.estimate-item-menu', ['target' => $part])
+                    @endif
                 </div>
             @endforeach
         </div>
     </div>
-    <button type="button" wire:click="chooseItem(true)" x-show="visible" class="quote-add" data-test="add-option">
-        <flux:icon.plus variant="mini" />{{ __('Add Option') }}
-    </button>
+    @if ($editable)
+        <button type="button" wire:click="chooseItem(true)" x-show="visible" class="quote-add" data-test="add-option">
+            <flux:icon.plus variant="mini" />{{ __('Add Option') }}
+        </button>
+    @endif
 </section>
+@endif

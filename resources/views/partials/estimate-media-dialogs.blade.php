@@ -99,7 +99,7 @@
                                 @else
                                     <span class="mx-auto grid size-16 place-items-center bg-white"><flux:icon.document-text class="size-8 text-slate-400" /></span>
                                 @endif
-                                <span class="w-full truncate">{{ $item['name'] }}</span>
+                                <span class="w-full truncate" x-text="$wire.mediaLabels['{{ $key }}']?.title?.trim() || $el.title" title="{{ $item['name'] }}">{{ $item['name'] }}</span>
                                 <span class="mt-auto flex max-w-full items-center gap-1 text-xs text-slate-600">
                                     <flux:icon.document variant="micro" />
                                     <span class="truncate">{{ $item['type'] }}</span>
@@ -136,7 +136,7 @@
                                         @endif
                                     </div>
                                 </div>
-                                <div class="grid h-[min(30dvh,260px)] place-items-center overflow-auto rounded border border-slate-200 md:h-[min(48dvh,536px)]">
+                                <div class="grid h-[min(30dvh,260px)] place-items-center overflow-auto rounded border border-slate-200 md:h-[clamp(160px,calc(100dvh-496px),414px)]">
                                     @if ($item['image'])
                                         <img src="{{ $item['url'] }}" alt="{{ $item['name'] }}" loading="lazy" referrerpolicy="no-referrer" class="size-full min-h-0 object-contain">
                                     @else
@@ -147,9 +147,11 @@
                                         </div>
                                     @endif
                                 </div>
-                                <div class="mt-4">
-                                    <p class="mb-1">{{ __('Title') }}</p>
-                                    <p class="rounded border border-slate-300 px-3 py-2 text-base wrap-anywhere">{{ $item['name'] }}</p>
+                                <div class="mt-4 space-y-3">
+                                    <flux:input wire:model="mediaLabels.{{ $key }}.title" :label="__('Title')" :placeholder="$item['name']"
+                                        :maxlength="EstimateMedia::TITLE_LENGTH" clearable data-test="media-title-{{ $loop->index }}" />
+                                    <flux:textarea wire:model="mediaLabels.{{ $key }}.description" :label="__('Description')" rows="2"
+                                        :maxlength="EstimateMedia::DESCRIPTION_LENGTH" data-test="media-description-{{ $loop->index }}" />
                                 </div>
                             </div>
                         @endforeach
@@ -182,7 +184,10 @@
                                 <li wire:key="summary-{{ $key }}">
                                     <button type="button" x-on:click="$refs.file{{ $loop->index }}.click(); $refs.file{{ $loop->index }}.focus()"
                                         class="flex w-full flex-wrap items-center justify-between gap-2 px-2 py-3 text-start hover:bg-slate-100">
-                                        <span class="min-w-0 wrap-anywhere">{{ $item['name'] }}</span>
+                                        <span class="min-w-0 wrap-anywhere">
+                                            <span x-text="$wire.mediaLabels['{{ $key }}']?.title" class="block font-medium"></span>
+                                            {{ $item['name'] }}
+                                        </span>
                                         <span class="text-sm text-slate-600" x-text="destinations[$wire.mediaAudiences['{{ $key }}']]"></span>
                                     </button>
                                 </li>
@@ -194,6 +199,10 @@
             <div class="shrink-0 px-4">
                 <flux:error name="mediaUploads" />
                 <flux:error name="mediaUploads.*" />
+                <flux:error name="mediaLabels" />
+                @if ($errors->has('mediaLabels.*'))
+                    <p role="alert" class="text-sm text-red-700">{{ __('Check the title and description of each file before saving.') }}</p>
+                @endif
                 <flux:error name="attachment" />
                 @if ($mediaRemovals)
                     <p class="pb-2 text-sm text-slate-600">{{ trans_choice(':count file will be removed on save.|:count files will be removed on save.', count($mediaRemovals)) }}</p>

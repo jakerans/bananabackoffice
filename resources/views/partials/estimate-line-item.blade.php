@@ -209,10 +209,14 @@
                         ? \App\Support\Attachments\EstimateMedia::editor($this->option, $line)->get()->except(array_keys($lineMedia['removals'] ?? []))
                         : new \Illuminate\Database\Eloquent\Collection;
                 @endphp
-                @include('partials.estimate-media-gallery', ['files' => $lineFiles])
+                @include('partials.estimate-media-gallery', ['files' => $lineFiles, 'draftLabels' => $lineMedia['labels'] ?? []])
                 @if ($lineMedia)
                     @foreach ($lineMedia['uploads'] as $upload)
-                        <div class="mt-2 flex items-center gap-2 text-sm wrap-anywhere"><flux:icon.paper-clip variant="mini" />{{ $upload->getClientOriginalName() }}</div>
+                        @php($caption = $lineMedia['labels'][\App\Support\Attachments\EstimateMedia::uploadKey($upload)] ?? [])
+                        <div class="mt-2 flex items-center gap-2 text-sm wrap-anywhere">
+                            <flux:icon.paper-clip variant="mini" />
+                            <span>{{ filled($caption['title'] ?? null) ? $caption['title'] : $upload->getClientOriginalName() }}<span class="block whitespace-pre-line">{{ $caption['description'] ?? '' }}</span></span>
+                        </div>
                     @endforeach
                     <p class="mt-2 text-center text-xs text-slate-500">{{ __('Choose :action to keep file changes. Closing this line item discards them.', ['action' => $lineContext['item'] ? __('Done') : __('Confirm')]) }}</p>
                 @endif

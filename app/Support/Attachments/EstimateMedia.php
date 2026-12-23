@@ -17,6 +17,10 @@ use Illuminate\Http\UploadedFile;
  */
 final class EstimateMedia
 {
+    public const int TITLE_LENGTH = 255;
+
+    public const int DESCRIPTION_LENGTH = 2000;
+
     public const array AUDIENCES = [
         'private' => 'Staff only',
         'customer' => 'Estimate',
@@ -101,22 +105,25 @@ final class EstimateMedia
     /** @return array<int, string> */
     public static function version(EstimateOption $option): array
     {
-        return self::query($option)->pluck('kind', 'id')->all();
+        return self::versions([$option->estimate_id])[$option->estimate_id] ?? [];
     }
 
     /**
-     * Read exactly the same ordered file IDs and audiences as version() for a
-     * page of estimates. File names, paths and contents stay out of the list.
+     * Keep the versions of untouched files stable for existing invitations.
+     * The directory only needs revision numbers, never the captions.
      *
      * @param  array<int, int>  $estimateIds
      * @return array<int, array<int, string>>
      */
     public static function versions(array $estimateIds): array
     {
-        $files = self::shown()->whereIn('attachable_id', $estimateIds)->get(['id', 'attachable_id', 'kind']);
+        $files = self::shown()->whereIn('attachable_id', $estimateIds)
+            ->get(['id', 'attachable_id', 'kind', 'estimate_caption_revision']);
         $versions = [];
         foreach ($files as $file) {
-            $versions[$file->attachable_id][$file->id] = $file->kind;
+            $versions[$file->attachable_id][$file->id] = $file->estimate_caption_revision === 0
+                ? $file->kind
+                : $file->kind.':'.$file->estimate_caption_revision;
         }
 
         return $versions;

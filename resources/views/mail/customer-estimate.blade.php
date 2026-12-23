@@ -14,6 +14,7 @@
         <strong>{{ $company }}</strong>
         <h1 style="margin:4px 0;font-size:22px">{{ __('Estimate #:number', ['number' => $number]) }}</h1>
         {{ $client }}<br>{{ $property }}
+        @if (filled($preparedBy))<br>{{ __('Prepared by') }} · {{ $preparedBy }}@endif
     </div>
     @if ($heading)<h2>{{ $heading }}</h2>@endif
     @if ($description)<div style="white-space:pre-line">{{ EstimateText::html($description) }}</div>@endif
@@ -56,6 +57,16 @@
             @endforeach
         </table>
     @endforeach
+    @if ($sharedFiles->isNotEmpty())
+        <h3>{{ __('Attachments') }}</h3>
+        @foreach ($sharedFiles as $file)
+            <p style="overflow-wrap:anywhere">
+                <strong>{{ $file->displayName() }}</strong>
+                @if (filled($file->estimate_title))<br>{{ $file->original_name }}@endif
+                @if (filled($file->estimate_description))<br><span style="white-space:pre-line">{{ $file->estimate_description }}</span>@endif
+            </p>
+        @endforeach
+    @endif
     <p>{{ __('This estimate is unsigned. Reply to your estimator with any questions or changes.') }}</p>
 </div>
 </body>

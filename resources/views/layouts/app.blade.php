@@ -87,6 +87,7 @@
                         @if ($directory)
                             @php
                                 $parent = \Illuminate\Support\Arr::last($shell->pageParents($currentDestination));
+                                $inquiry = request()->route('lead')->displayName() ?? $parent['label'];
                                 $back = request('from') === 'estimates' ? $directory : $parent['url'];
                             @endphp
                             <nav aria-label="{{ __('Breadcrumb') }}" class="flex min-w-0 items-center gap-2 text-sm" data-test="page-orientation">
@@ -95,7 +96,10 @@
                                 </a>
                                 <a href="{{ $directory }}" wire:navigate title="{{ __('Sales Center') }} · {{ __('Estimates') }}" class="font-medium hover:underline">{{ __('Estimates') }}</a>
                                 <flux:icon.chevron-right variant="micro" class="shrink-0 text-slate-400" />
-                                <a href="{{ $parent['url'] }}" wire:navigate class="truncate font-semibold hover:underline">{{ $parent['label'] }}</a>
+                                <a href="{{ $parent['url'] }}" wire:navigate class="truncate font-semibold hover:underline"
+                                    data-test="estimate-breadcrumb" data-inquiry="{{ $inquiry }}"
+                                    title="{{ __('Open original inquiry for :name', ['name' => $inquiry]) }}{{ $parent['label'] === $inquiry ? '' : ' · '.$parent['label'] }}"
+                                    x-on:estimate-recipient-changed.window="$el.textContent = $event.detail.name || $el.dataset.inquiry">{{ request()->route('estimate')->recipient_name ?? $inquiry }}</a>
                                 <span class="sr-only" aria-current="page">{{ $title ?? __('Estimate') }}</span>
                             </nav>
                         @else

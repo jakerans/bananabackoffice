@@ -27,7 +27,7 @@
             <div class="min-w-0 flex-1">
                 <div class="text-lg font-medium">{{ __('Banana Painting') }} {{ $job->location->name }}</div>
                 <div class="mt-3 flex flex-wrap items-center gap-2">
-                    <flux:icon.map-pin variant="micro" /> {{ $job->estimate_type->label() }}
+                    <flux:icon.map-pin variant="micro" /> {{ $job->location->name }}
                     <flux:icon.calendar-days variant="micro" class="ms-2" />{{ $job->created_at?->timezone(config('app.display_timezone'))->format('M j') }}
                 </div>
             </div>
@@ -86,7 +86,13 @@
                 </button>
             </div>
             <dl class="grid grid-cols-[96px_minmax(0,1fr)] sm:grid-cols-[120px_minmax(0,1fr)] gap-x-2 gap-y-2 lg:gap-y-4 pt-3 lg:pt-6">
-                <dt class="text-slate-500">{{ __('Sales Rep') }}</dt><dd>{{ $job->created_by_name }}</dd>
+                <dt class="text-slate-500">{{ __('Sales Rep') }}</dt>
+                <dd class="flex items-start gap-2">
+                    @if ($job->created_by_name)
+                        <span aria-hidden="true" class="grid size-5 shrink-0 place-items-center rounded-full bg-slate-700 text-[10px] font-medium text-white">{{ \Illuminate\Support\Str::substr(\Illuminate\Support\Str::initials($job->created_by_name, true), 0, 2) }}</span>
+                    @endif
+                    {{ $job->created_by_name }}
+                </dd>
                 <dt class="text-slate-500">{{ __('Job Address') }}</dt><dd class="flex items-start gap-2"><flux:icon.map-pin variant="outline" class="mt-0.5 size-4 shrink-0 text-slate-500" />{{ $job->proposal?->property?->address ?? $job->lead->property?->address ?? $job->lead->inquiry_address ?? '—' }}</dd>
                 <dt class="text-slate-500">{{ __('Contact') }}</dt><dd class="flex items-start gap-2"><flux:icon.user variant="outline" class="mt-0.5 size-4 shrink-0 text-slate-500" />{{ $customer }}</dd>
             </dl>
@@ -306,6 +312,6 @@
     </div>
 </section>
 
-@if ($editable)
+@if ($editable || ($job->isSettled() && auth()->user()->can('manageProposals', $job->lead)))
     @include('partials.estimate-work-order-options')
 @endif

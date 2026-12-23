@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Agreements\SignAgreement;
 use App\Actions\Estimates\SaveEstimateLineItem;
 use App\Actions\Estimates\SaveEstimateNote;
 use App\Actions\Projects\RecordPayments;
@@ -7,19 +8,23 @@ use App\Actions\Projects\TakeProject;
 use App\Actions\Proposals\RecordProposalResult;
 use App\Enums\AuditAction;
 use App\Enums\Role;
+use App\Models\AgreementWording;
 use App\Models\AuditEvent;
 use App\Models\EstimateArea;
 use App\Models\EstimateLineItem;
 use App\Models\EstimateSurface;
 use App\Models\Location;
+use App\Models\Objection;
 use App\Models\PaintProduct;
 use App\Models\Project;
+use App\Models\SalesLossReason;
 use App\Models\User;
 use App\Support\Pricing\EstimatePricing;
 use App\Support\Projects\EstimateWorkOrder;
 use App\Support\Projects\WorkFromEstimate;
 use App\Support\Queue\CallingHours;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
@@ -202,8 +207,10 @@ test('crew instructions go to Production review while internal notes stay privat
     app(RecordProposalResult::class)->handle($this->lead->fresh(), $proposal, 'sold', ['optionId' => $this->option->id], $this->rep);
     $project = Project::query()->where('lead_id', $this->lead->id)->sole();
 
-    expect(WorkFromEstimate::for($project)->scope)->toContain('Mask the trim', 'Use the labeled cans')->not->toContain('Private follow-up plan')
-        ->and(fn () => $notes->handle($this->estimate, 'crew_note', 'Late edit', 'Mask the trim', $this->manager))->toThrow(AuthorizationException::class);
+    expect(WorkFromEstimate::for($project)->scope)->toContain('Mask the trim', 'Use the labeled cans')->not->toContain('Private follow-up plan');
+    $notes->handle($this->estimate, 'crew_note', 'Mask the doors', 'Mask the trim', $this->manager);
+    expect(fn () => $notes->handle($this->estimate, 'product_description', 'Late edit', 'Use the labeled cans', $this->manager))->toThrow(AuthorizationException::class)
+        ->and(fn () => $notes->handle($this->estimate, 'internal_notes', 'Late edit', 'Private follow-up plan', $this->rep))->toThrow(AuthorizationException::class);
 
     $production = User::factory()->withRoleAt(Role::ProductionManager, $this->location)->create();
     completeHandoff($project, $this->rep);
@@ -213,9 +220,87 @@ test('crew instructions go to Production review while internal notes stay privat
         ->call('openScopeReview')
         ->assertSee('Cabinet enamel · 2 gal')
         ->assertDontSee('$187.00')
-        ->assertSee('Mask the trim')
+        ->assertSee('Mask the doors')
         ->assertSee('Use the labeled cans')
         ->assertDontSee('Private follow-up plan');
+});
+
+test('the assigned rep can revise the crew note after signing without changing the agreement, work or price', function () {
+    Mail::fake();
+    AgreementWording::factory()->create();
+    $this->estimate->forceFill(['crew_note' => 'Mask the trim'])->save();
+    $this->travelTo(now()->timezone(CallingHours::timezoneFor($this->location))->addDay()->setTime(15, 30));
+    $agreement = app(SignAgreement::class)->handle($this->lead, $this->estimate, $this->option, 'Pat Customer', true, [array_fill(0, 12, [0.5, 0.5])], $this->rep);
+    $signed = $agreement->refresh()->getAttributes();
+    $estimate = $this->estimate->refresh()->getAttributes();
+    $option = $this->option->refresh()->getAttributes();
+    $this->travel(1)->minute();
+
+    Livewire::actingAs($this->rep)->test('pages::leads.estimate', ['lead' => $this->lead, 'estimate' => $this->estimate])
+        ->set('tab', 'work-order')->assertSeeHtml('data-test="edit-crew_note"')
+        ->assertDontSeeHtml('data-test="edit-product_description"')
+        ->call('editEstimateNote', 'crew_note')->assertSeeHtml('data-test="editing-crew_note"')
+        ->set('noteText', 'Discard me')->call('cancelWorkOrderNote', 'crew_note')
+        ->call('editEstimateNote', 'crew_note')->assertSet('noteText', 'Mask the trim')
+        ->set('noteText', 'Cover the piano')->call('saveEstimateNote', 'crew_note')
+        ->assertHasNoErrors()->assertSee('Cover the piano');
+
+    expect($this->estimate->refresh()->getAttributes())->toBe([...$estimate, 'crew_note' => 'Cover the piano']);
+    expect($this->option->refresh()->getAttributes())->toBe($option);
+    expect($agreement->refresh()->getAttributes())->toBe($signed);
+    expect($agreement->proposal->sold_cents)->toBe(845000);
+    $this->get(route('leads.estimate.present', [$this->lead, $this->estimate]))->assertOk()->assertDontSee('Cover the piano');
+    $event = AuditEvent::query()->where('action', AuditAction::LeadEstimateNoteChanged)->sole();
+    expect($event->actor_id)->toBe($this->rep->id)
+        ->and($event->subject_id)->toBe($this->lead->id)
+        ->and($event->location_id)->toBe($this->location->id)
+        ->and(collect($event->before())->sortKeys()->all())->toBe(['characters' => 13, 'estimate' => $this->estimate->id, 'field' => 'crew_note'])
+        ->and(collect($event->after())->sortKeys()->all())->toBe(['characters' => 15, 'estimate' => $this->estimate->id, 'field' => 'crew_note']);
+});
+
+test('sold crew notes reject conflicting updates and staff without management access', function () {
+    $this->travelTo(now()->timezone(CallingHours::timezoneFor($this->location))->addDay()->setTime(15, 30));
+    runAppointment($this->lead, $this->rep);
+    $proposal = presentEstimate($this->estimate, $this->rep);
+    app(RecordProposalResult::class)->handle($this->lead->fresh(), $proposal, 'sold', ['optionId' => $this->option->id], $this->rep);
+    $params = ['lead' => $this->lead, 'estimate' => $this->estimate];
+    $page = Livewire::actingAs($this->manager)->test('pages::leads.estimate', $params)
+        ->set('tab', 'work-order')->assertSee('Add Crew Note')
+        ->call('editEstimateNote', 'crew_note')->set('noteText', 'Older draft');
+
+    $notes = app(SaveEstimateNote::class);
+    $notes->handle($this->estimate, 'crew_note', 'Cover the desk', null, $this->rep);
+    $page->call('saveEstimateNote', 'crew_note')->assertHasErrors('noteText')
+        ->assertSee('This note changed. Cancel and reopen it to see the saved text.')
+        ->call('cancelWorkOrderNote', 'crew_note')->assertSee('Cover the desk');
+
+    $viewer = User::factory()->withRoleAt(Role::SalesConsultant, $this->location)->create();
+    $other = User::factory()->withRoleAt(Role::LocationManager, Location::factory()->create())->create();
+    Livewire::actingAs($viewer)->test('pages::leads.estimate', $params)
+        ->set('tab', 'work-order')->assertSee('Cover the desk')->assertDontSeeHtml('data-test="edit-crew_note"')
+        ->call('editEstimateNote', 'crew_note')->assertForbidden();
+    foreach ([$viewer, $other] as $actor) {
+        expect(fn () => $notes->handle($this->estimate, 'crew_note', 'Overwrite', 'Cover the desk', $actor))->toThrow(AuthorizationException::class);
+    }
+    expect($this->estimate->refresh()->crew_note)->toBe('Cover the desk');
+    expect(AuditEvent::query()->where('action', AuditAction::LeadEstimateNoteChanged)->count())->toBe(1);
+});
+
+test('even a manager cannot add a crew note to a lost estimate', function () {
+    $this->travelTo(now()->timezone(CallingHours::timezoneFor($this->location))->addDay()->setTime(15, 30));
+    runAppointment($this->lead, $this->rep);
+    $proposal = presentEstimate($this->estimate, $this->rep);
+    app(RecordProposalResult::class)->handle($this->lead->fresh(), $proposal, 'lost', [
+        'lossReasonId' => SalesLossReason::query()->where('name', 'Price')->sole()->id,
+        'objectionId' => Objection::query()->where('name', 'Wants to think it over')->sole()->id,
+    ], $this->rep);
+
+    Livewire::actingAs($this->manager)->test('pages::leads.estimate', ['lead' => $this->lead, 'estimate' => $this->estimate])
+        ->set('tab', 'work-order')->assertDontSeeHtml('data-test="edit-crew_note"')
+        ->call('editEstimateNote', 'crew_note')->assertForbidden();
+    expect(fn () => app(SaveEstimateNote::class)->handle($this->estimate, 'crew_note', 'Late edit', null, $this->manager))
+        ->toThrow(AuthorizationException::class);
+    expect(AuditEvent::query()->where('action', AuditAction::LeadEstimateNoteChanged)->count())->toBe(0);
 });
 
 test('inline work order notes save before a field or tab switch and late blur events cannot save another draft', function () {

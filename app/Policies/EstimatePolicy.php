@@ -13,9 +13,8 @@ use Illuminate\Support\Facades\Gate;
  * Who may see and build a Lead's estimates (docs/slice-31-estimating-plan.md,
  * step 31c; decision 204): as for its proposals, anyone who may see the Lead
  * sees them; the salesperson the Lead is with, or a manager where the Lead
- * is, builds them; only a manager changes an estimate's hourly rate. Once
- * sold or lost, nobody changes it (step 31e; decision 207): a manager first
- * corrects the result.
+ * is, builds them; only a manager changes an estimate's hourly rate. Sold
+ * and lost estimates stay locked except for the crew note after a sale.
  */
 class EstimatePolicy
 {
@@ -38,6 +37,14 @@ class EstimatePolicy
         $result = $estimate->proposal()->first()?->result;
 
         return $estimate->archived_at === null && ($result === null || $result === ProposalResult::Pending) && Gate::forUser($user)->allows('manageProposals', $estimate->lead);
+    }
+
+    public function updateSoldCrewNote(User $user, Estimate $estimate): bool
+    {
+        return $this->view($user, $estimate)
+            && $estimate->location_id === $estimate->lead->location_id
+            && Gate::forUser($user)->allows('manageProposals', $estimate->lead)
+            && $estimate->proposal()->first()?->result === ProposalResult::Sold;
     }
 
     /**

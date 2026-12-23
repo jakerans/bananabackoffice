@@ -234,6 +234,7 @@ trait EditsEstimateContact
         $this->closeEstimateContact();
         unset($this->documentStatus, $this->emailPlaceholders);
         $this->changed(false);
+        $this->dispatch('estimate-recipient-changed', name: $this->estimate->recipient_name);
         if ($refreshEmail) {
             $this->prepareEstimateEmail();
         }

@@ -50,6 +50,7 @@ test('an explicit estimate recipient closes old links without changing the origi
         ->set('contactForm.first_name', 'New')->set('contactForm.last_name', 'Recipient')
         ->set('contactForm.email', 'recipient@example.org')->set('useContactRecipient', true)
         ->call('saveEstimateContact')->assertHasNoErrors()->assertSee('New Recipient')
+        ->assertDispatched('estimate-recipient-changed', name: 'New Recipient')
         ->call('openEstimateEmail')->assertSet('emailReview.address', 'recipient@example.org');
 
     $current = $this->estimate->fresh();
@@ -64,7 +65,11 @@ test('an explicit estimate recipient closes old links without changing the origi
     Livewire::actingAs($this->rep)->test('pages::leads.estimates')
         ->call('orderBy', 'contact')->set('search', 'recipient@example.org')
         ->assertSee('New Recipient')->assertDontSee('Original Customer');
-    $page->call('openEstimateContact', 'original')->call('saveEstimateContact')->assertHasNoErrors();
+    $this->get(route('leads.estimate', [$this->lead, $current]))->assertOk()
+        ->assertSee('Open original inquiry for Original Customer')
+        ->assertSeeInOrder(['data-test="estimate-breadcrumb"', '>New Recipient</a>'], false);
+    $page->call('openEstimateContact', 'original')->call('saveEstimateContact')->assertHasNoErrors()
+        ->assertDispatched('estimate-recipient-changed', name: null);
     expect($current->fresh()->recipientEmail())->toBe('original@example.org');
     $this->get($previous->customerUrl())->assertGone();
 });

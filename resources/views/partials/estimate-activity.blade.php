@@ -25,6 +25,19 @@
             <div>{{ Money::format($agreement->total_cents, true) }}</div>
             <time class="text-xs text-slate-500">{{ $agreement->signed_at->timezone($timezone)->format('M j, Y g:i a') }}</time>
         </li>
+    @elseif (! $agreement && $estimate->isSettled() && $estimate->proposal->result_at)
+        <li class="relative" data-test="activity-staff-result">
+            <span aria-hidden="true" class="absolute top-0 -left-10 grid size-8 place-items-center rounded-full bg-slate-700 text-xs font-medium text-white">{{ \Illuminate\Support\Str::substr(\Illuminate\Support\Str::initials((string) $estimate->proposal->result_by_name, true), 0, 2) }}</span>
+            <p class="font-medium"><span class="me-1 inline-block size-2 rounded-full {{ $statusColor }}"></span>{{ __('Status changed to :status', ['status' => $status]) }}</p>
+            <p class="text-xs text-slate-600">{{ __('Recorded by :name', ['name' => $estimate->proposal->result_by_name ?? __('Unknown')]) }}</p>
+            @if (filled($estimate->proposal->result_note) && auth()->user()->can('manageProposals', $estimate->lead))
+                <p class="my-1 rounded border border-slate-200 bg-slate-50 p-2 whitespace-pre-line">{{ $estimate->proposal->result_note }}</p>
+            @endif
+            @if ($estimate->proposal->sold_cents !== null)
+                <div>{{ Money::format($estimate->proposal->sold_cents, true) }}</div>
+            @endif
+            <time class="text-xs text-slate-500">{{ $estimate->proposal->result_at->timezone($timezone)->format('M j, Y g:i a') }}</time>
+        </li>
     @endif
     @foreach ($this->emailHistory as $attempt)
         @if ($attempt->declined_at)
@@ -54,8 +67,17 @@
                         <p>{{ __('To') }} {{ $attempt->to_address }}</p>
                         <p class="font-medium">{{ $attempt->message['subject'] }}</p>
                         <div class="estimate-prose">{{ EstimateText::html($attempt->message['body']) }}</div>
-                        @foreach ($attempt->message['files'] as $filename)
-                            <p><flux:icon.paper-clip variant="micro" class="inline" /> {{ $filename }}</p>
+                        @foreach ($attempt->message['files'] as $index => $filename)
+                            @php($caption = $attempt->message['captions'][$index] ?? null)
+                            <p>
+                                <flux:icon.paper-clip variant="micro" class="inline" /> {{ $caption['title'] ?? $filename }}
+                                @if (filled($caption['title'] ?? null))
+                                    <span class="block text-xs text-slate-500">{{ $filename }}</span>
+                                @endif
+                                @if (filled($caption['description'] ?? null))
+                                    <span class="block whitespace-pre-line">{{ $caption['description'] }}</span>
+                                @endif
+                            </p>
                         @endforeach
                     </div>
                 </details>

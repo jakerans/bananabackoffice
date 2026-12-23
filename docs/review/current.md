@@ -11,15 +11,18 @@ The [disposable-copy review](../decisions.md#paintscout-workflow-comparisons-on-
 adds Prepared by on desktop, a duplicate preview, separate Estimate and Work
 Order media controls, batch confirmation labels and signature field guidance.
 Use the local gallery's All steps menu to jump to the 33 revisited screens.
-The 33 include 13 same-step pairs and 20 amber entries that compare related
-screens or different outcomes. These cannot establish parity. The live
-Accepted example came from a staff decision. No customer signed it.
+The 33 now include 20 same-step pairs and 13 amber entries for different
+actions or outcomes. Same-step pairs can still differ in layout. The
+[staff decision review](../decisions.md#paintscout-staff-outcomes-and-the-selected-recipient-2026-12-22)
+matches seven more states by comparing the same contact choice and base
+work. The live Accepted example came from staff. No customer signed it.
 Banana's post-signing examples come from isolated tests.
 
-The new migration adds an optional encrypted decline reason to each
-invitation. Back up before migrating. Rolling back loses these reasons.
-PDF downloads remain protected. File titles still use the uploaded name
-and the editor has no separate description field.
+The previous migration added optional encrypted decline reasons to
+invitations. The new attachment migration adds an encrypted title and
+description plus a revision counter. Back up before migrating. Rolling
+back drops the labels and revisions. Keep invitation access closed if
+restoring older file data. PDF downloads remain protected.
 
 1. Open Sales, Estimates and a synthetic two-room draft. Compare Prepared
    for, Job Address and Prepared by. Open Duplicate in the row menu and
@@ -42,6 +45,26 @@ and the editor has no separate description field.
    On a disposable local invitation only, enter a test reason and confirm.
    Check that the link closes, Activity shows the reason and the staff
    sales decision is unchanged. Never use a real agreement for this review.
+5. Change the recipient on a disposable draft. After confirming, check
+   the breadcrumb, title, Prepared for and sidebar. Reload and confirm
+   the breadcrumb still opens the original account. Archive a line and
+   switch between Area View and Substrate View. Check Archived (1).
+6. On the isolated staff sale, open the expanded Activity panel. Check
+   the recorded decision, name and amount. Verify the staff result has
+   no signature. Open Work Order and switch Customer/Price to Crew/Hours.
+   Bedroom and Hall total five hours. The doors remain separate and
+   read-only. Compare the signed example separately in the gallery.
+7. In Add Media, give one PDF a Title and Description. Select another,
+   return to the first and choose Done. Reopen it and verify the labels,
+   original download name and visibility. Check the work order, customer
+   preview, email and Activity for the intended audience only. In an
+   isolated mail test, verify Prepared by shows only the saved name.
+   Edit a shared title, verify the previous invitation closes and check
+   that restoring the title does not restore access.
+8. As a rep who manages the sold estimate, open Work Order, edit Crew
+   Note, save and reload. Check the audit entry for the actor and counts.
+   Confirm the agreement, price and previously saved work package are
+   unchanged. A viewer without management access cannot edit the note.
 
 [Selected products, settings and email controls](../decisions.md#paintscout-selected-products-settings-and-email-controls-2026-12-22)
 extend the directory, editor, templates, work order and delivery review.
@@ -70,12 +93,14 @@ clears and closes the editor together. Chrome checks opening, first-field
 focus, the unchecked recipient choice, closing, cleared fields and focus
 return at 320, 390, 768 and 1280 px.
 
-Local verification passed 4,387 tests with 24,799 assertions, Pint and
-PHPStan. Chrome exercised individual and mixed file visibility, the empty
-uploader, optional decline reason and Cancel focus. The frontend build
-passed with the existing custom highlight and optional font fallback
-warnings. The private gallery verified 384 image placements, navigation,
-downloads, zoom and the slider. The two PDFs have 192 and 33 pages.
+Local verification passed 4,397 tests with 24,945 assertions, Pint and
+PHPStan. Chrome exercised individual and mixed file visibility, switching
+files while editing titles, the empty uploader, the optional decline reason
+and Cancel focus. The frontend build passed with the existing custom
+highlight and optional font fallback warnings. The private gallery verified
+384 image placements, navigation, downloads, zoom and the slider. The PDFs
+have 192, 33 and seven pages. Use the supplemental links for saved labels,
+the current two-room presentation and editing the crew note after sale.
 
 The disposable test copies were verified in Only Archived. The unintended
 test invoice was removed with Jacob's approval. Keep all reference images

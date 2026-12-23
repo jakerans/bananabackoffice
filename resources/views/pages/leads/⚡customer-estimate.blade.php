@@ -260,14 +260,15 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
     {
         abort_unless(! $this->accepted && $this->signing && $this->reviewSelection !== null && $this->canAccept, 403);
         try {
-            $action->handle($this->delivery, $this->reviewSelection, $this->signerName, $this->agreed,
+            $agreement = $action->handle($this->delivery, $this->reviewSelection, $this->signerName, $this->agreed,
                 $signature, request()->ip(), request()->userAgent(), $this->reviewedTotalCents ?? abort(409), $typed);
         } catch (ValidationException $exception) {
             $errors = array_intersect_key($exception->errors(), array_flip(['signerName', 'agreed', 'signature']));
             throw ValidationException::withMessages($errors ?: ['signature' => __('We could not confirm this estimate. Please contact your estimator.')]);
         }
         $this->accepted = true;
-        $this->reset('reviewSelection', 'signing', 'reviewedTotalCents', 'signerName', 'agreed');
+        $this->reviewedTotalCents = $agreement->total_cents;
+        $this->reset('reviewSelection', 'signing', 'signerName', 'agreed');
         $this->js('window.scrollTo(0, 0)');
     }
 }; ?>
@@ -277,6 +278,12 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
         <div class="min-h-dvh bg-(--quote-backdrop)">
             <header class="flex min-h-[66px] items-center border-b border-slate-200 bg-white px-6">
                 <img class="h-8 w-16 object-contain" src="{{ asset('images/banana-painting-horizontal.png') }}" alt="{{ __('Banana Painting') }}">
+                @if ($accepted)
+                    <p class="ms-auto flex flex-wrap items-center justify-end gap-3 text-sm sm:text-lg" data-test="accepted-total">
+                        <span class="text-slate-600">{{ __('Total') }}</span>
+                        <strong class="font-medium tabular-nums">{{ \App\Support\Money::format($reviewedTotalCents, true) }}</strong>
+                    </p>
+                @endif
             </header>
             <main class="mx-auto max-w-[994px] px-4 pb-10 md:px-5" data-test="{{ $accepted ? 'estimate-accepted' : 'estimate-declined' }}">
                 <p role="status" @class([

@@ -62,7 +62,16 @@
                         <h3 class="font-medium">{{ __('Attachments') }}</h3>
                         @foreach ($files as $file)
                             <div wire:key="mail-file-{{ $file->id }}" class="mt-2 flex items-center gap-2 text-sm">
-                                <flux:icon.paper-clip variant="micro" /> <span class="min-w-0 wrap-anywhere">{{ $file->original_name }}</span>
+                                <flux:icon.paper-clip variant="micro" />
+                                <span class="min-w-0 wrap-anywhere">
+                                    {{ $file->displayName() }}
+                                    @if (filled($file->estimate_title))
+                                        <span class="block text-xs text-slate-500">{{ $file->original_name }}</span>
+                                    @endif
+                                    @if (filled($file->estimate_description))
+                                        <span class="block whitespace-pre-line text-slate-600">{{ $file->estimate_description }}</span>
+                                    @endif
+                                </span>
                                 <span class="ms-auto shrink-0 text-slate-500">{{ $file->size() }}</span>
                             </div>
                         @endforeach

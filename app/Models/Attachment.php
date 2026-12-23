@@ -28,6 +28,9 @@ use LogicException;
  * @property string $disk
  * @property string $path Where it is stored: a random name, never the uploaded one.
  * @property string $original_name The name it was uploaded with, for the person who downloads it.
+ * @property string|null $estimate_title
+ * @property string|null $estimate_description
+ * @property int $estimate_caption_revision
  * @property string $mime_type
  * @property int $size_bytes
  * @property int|null $uploaded_by
@@ -44,6 +47,8 @@ use LogicException;
  */
 class Attachment extends Model
 {
+    protected $hidden = ['estimate_title', 'estimate_description'];
+
     /** The types of file accepted, by extension (decision 157, question 5). */
     public const array TYPES = [
         'pdf' => 'application/pdf',
@@ -72,6 +77,12 @@ class Attachment extends Model
 
     protected static function booted(): void
     {
+        static::saving(function (Attachment $file): void {
+            if ($file->isDirty(['estimate_title', 'estimate_description'])) {
+                $file->estimate_caption_revision = ($file->estimate_caption_revision ?? 0) + 1;
+            }
+        });
+
         static::deleting(function (): never {
             throw new LogicException('An attachment record is kept. Remove the attachment instead.');
         });
@@ -86,6 +97,9 @@ class Attachment extends Model
     {
         return [
             'size_bytes' => 'integer',
+            'estimate_title' => 'encrypted',
+            'estimate_description' => 'encrypted',
+            'estimate_caption_revision' => 'integer',
             'removed_at' => 'datetime',
             'purged_at' => 'datetime',
             'copy_purged_at' => 'datetime',
@@ -114,6 +128,11 @@ class Attachment extends Model
     public function isRemoved(): bool
     {
         return $this->removed_at !== null;
+    }
+
+    public function displayName(): string
+    {
+        return $this->estimate_title ?? $this->original_name;
     }
 
     /**

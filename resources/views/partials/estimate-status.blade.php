@@ -6,7 +6,9 @@
     <button type="button" data-test="status-{{ $slotName }}" aria-label="{{ __('Estimate status, :status', ['status' => $status]) }}"
         @class(['inline-flex items-center gap-2 rounded-lg hover:bg-slate-100 aria-expanded:bg-zinc-100',
             'estimate-setting-value' => $slotName === 'settings',
-            'mt-2 px-2 py-1 text-sm' => $slotName === 'document'])>
+            'mt-2 px-2 py-1 text-sm' => $slotName === 'document',
+            'bg-green-100 text-green-800' => $slotName === 'document' && $status === __('Accepted'),
+            'bg-red-50 text-red-800' => $slotName === 'document' && $status === __('Declined')])>
         <span class="size-2.5 rounded-full {{ $statusColor }}"></span>{{ $status }}
         @if ($slotName === 'settings') <flux:icon.chevron-down variant="micro" /> @endif
     </button>
@@ -30,7 +32,7 @@
                             : 'details = true; $refs.activity.open = true; $nextTick(() => $refs.activity.firstElementChild.focus())',
                         'title' => __('Review activity'),
                     ],
-                    __('Accepted') => ['href' => $preview, 'wire:navigate' => true, 'title' => __('Preview/Accept')],
+                    __('Accepted') => ['href' => $preview, 'wire:navigate' => true, 'title' => $estimate->isSettled() ? __('Preview') : __('Preview/Accept')],
                     __('Declined') => $canReport && $estimate->proposal?->isOpen()
                         ? ['href' => $resultUrl('decline'), 'wire:navigate' => true] : [],
                     __('Invoiced') => $payments ? ['href' => $payments] : ($editable ? ['x-on:click' => "\$flux.modal('estimate-invoice').show()"] : []),

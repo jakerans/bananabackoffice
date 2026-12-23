@@ -2,6 +2,7 @@
     <ul class="grid gap-3 sm:grid-cols-2" aria-label="{{ __('Attachments') }}" data-test="estimate-media-gallery">
         @foreach ($files as $file)
             @php
+                $caption = $draftLabels['file-'.$file->id] ?? ['title' => $file->estimate_title, 'description' => $file->estimate_description];
                 $fileUrl = isset($delivery)
                     ? \Illuminate\Support\Facades\URL::temporarySignedRoute('customer.estimate.file', $delivery->expiresAt(), ['delivery' => $delivery, 'file' => $file->id])
                     : route('attachments.open', $file);
@@ -13,7 +14,16 @@
                     @else
                         <flux:icon.document variant="mini" class="ms-2 shrink-0" />
                     @endif
-                    <span class="min-w-0 wrap-anywhere">{{ $file->original_name }}<span class="block text-xs text-slate-500">{{ $file->size() }}</span></span>
+                    <span class="min-w-0 wrap-anywhere">
+                        <span class="block font-medium">{{ filled($caption['title'] ?? null) ? $caption['title'] : $file->original_name }}</span>
+                        @if (filled($caption['description'] ?? null))
+                            <span class="mt-1 block whitespace-pre-line text-slate-600">{{ $caption['description'] }}</span>
+                        @endif
+                        <span class="block text-xs text-slate-500">
+                            @if (filled($caption['title'] ?? null)){{ $file->original_name }} · @endif
+                            {{ $file->size() }}
+                        </span>
+                    </span>
                 </a>
             </li>
         @endforeach

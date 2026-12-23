@@ -151,6 +151,10 @@ class EmailEstimate
             return [$attempt, new CustomerEstimate($locked, $option, $priced, $actor, $subject, $message, $files, $attempt->customerUrl()), [
                 'subject' => $subject, 'body' => $message, 'total' => $priced->totalCents,
                 'files' => $files->pluck('original_name')->values()->all(),
+                'captions' => $files->map(fn (Attachment $file): array => [
+                    'title' => $file->estimate_title,
+                    'description' => $file->estimate_description,
+                ])->values()->all(),
             ]];
         });
 

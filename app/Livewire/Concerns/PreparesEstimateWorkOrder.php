@@ -53,7 +53,8 @@ trait PreparesEstimateWorkOrder
 
     public function editEstimateNote(string $field): void
     {
-        $this->authorize('update', $this->estimate);
+        $ability = $field === 'crew_note' && $this->estimate->isSettled() ? 'updateSoldCrewNote' : 'update';
+        $this->authorize($ability, $this->estimate);
         abort_unless(isset(SaveEstimateNote::FIELDS[$field]), 404);
 
         if ($this->editingWorkOrderNote() && $this->noteField !== $field) {

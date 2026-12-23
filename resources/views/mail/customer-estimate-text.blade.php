@@ -10,6 +10,9 @@
 {{ __('Estimate #:number', ['number' => $number]) }}
 {{ $client }}
 {{ $property }}
+@if (filled($preparedBy))
+{{ __('Prepared by') }} · {{ $preparedBy }}
+@endif
 
 {{ $heading }}
 {{ EstimateText::plain($description) }}
@@ -45,5 +48,18 @@
 @endforeach
 
 @endforeach
+
+@if ($sharedFiles->isNotEmpty())
+{{ __('Attachments') }}
+@foreach ($sharedFiles as $file)
+{{ $file->displayName() }}
+@if (filled($file->estimate_title))
+{{ $file->original_name }}
+@endif
+@if (filled($file->estimate_description))
+{{ $file->estimate_description }}
+@endif
+@endforeach
+@endif
 
 {{ __('This estimate is unsigned. Reply to your estimator with any questions or changes.') }}

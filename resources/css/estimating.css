@@ -64,7 +64,7 @@
 .quote-actions { position: absolute; right: 30px; top: 9px; display: flex; gap: 8px; align-items: center; }
 .quote-actions [data-flux-button] { font: 500 13px/1.4 var(--quote-font); min-height: 30px; height: 30px; border-radius: 5px; }
 .quote-actions :is([data-test="present"], [data-test="open-email"]), .quote-actions [data-test="action-list"] { color: white; background: var(--quote-blue); border: 0; }
-.quote-actions :is([data-test="present"], [data-test="open-email"]) { border-radius: 5px 0 0 5px; }
+.quote-actions:has([data-test="action-list"]) :is([data-test="present"], [data-test="open-email"]) { border-radius: 5px 0 0 5px; }
 .quote-actions [data-test="action-list"] { border-left: 1px solid #ffffff60; border-radius: 0 5px 5px 0; }
 .quote-layout { margin: 0 auto; max-width: 1000px; display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; align-items: start; }
 .quote-layout.with-details { max-width: 1396px; grid-template-columns: minmax(0,1fr) minmax(320px, 27.6%); }
@@ -213,6 +213,7 @@ dialog.estimate-activity-panel {
 .quote-contact-dialog [data-test="estimate-contact-pick"] [data-flux-input]:focus-within svg { color: var(--quote-blue); }
 .quote-contact-dialog [data-test="estimate-new-contact"] { min-width: 88px; font-size: 16px; }
 @media (min-width: 640px) {
+    [data-flux-modal] > dialog.quote-contact-dialog:has(.contact-count)::backdrop { background-color: rgb(0 0 0 / 65%); }
     .quote-contact-dialog:has(.contact-count) [data-test="estimate-contact-query"] { padding-inline-end: 106px; }
     .quote-contact-dialog [data-test="estimate-contact-pick"]:not(.recipient-choices) .quote-content > .items-end { margin-bottom: 0; }
     .quote-contact-dialog:has(.contact-count) [data-test="estimate-contact-results"]:has(button) {
@@ -498,7 +499,7 @@ dialog.estimate-activity-panel {
     .quote-recipient > header > div:first-child { max-width: none; min-height: 74px; }
     .quote-recipient [data-test="preview-total"] { font-size: 20px; }
     .quote-recipient .preview-content { padding-top: 16px; }
-    .quote-recipient .preview-heading { display: grid; grid-template-columns: 1fr auto; min-height: 172px; padding: 36px; }
+    .quote-recipient .preview-heading { display: grid; grid-template-columns: 1fr auto; min-height: 146px; padding: 25px 36px; }
     .quote-recipient .preview-contact > div { padding: 16px 36px; }
     .quote-recipient .quote-included h2 span { display: inline; }
 }

@@ -1130,9 +1130,15 @@ return new #[Title('Estimate')] class extends Component {
                 : $estimate->proposal->isOpen() && ($estimate->lead->isWithSales() || $estimate->lead->status === LeadStatus::Sold));
         $canPresent = $canReport && ! $estimate->proposal && $estimate->lead->appointments()->wereRun()->exists();
         $preview = route('leads.estimate.present', [$leadId, $estimateId, 'appointment' => $visitId, ...$directoryContext]);
-        $tabs = ['estimate' => __('Estimate'), 'work-order' => __('Work Order'), 'archived' => __('Archived'), 'notes' => __('Notes')];
         $shortType = $estimate->estimate_type === \App\Enums\EstimateType::ResidentialInterior ? __('Interior') : __('Exterior');
         $sections = \App\Support\Pricing\EstimateEditor::sections($this->option, $priced, $bySubstrate);
+        $archivedCount = collect($sections['archived'])->collapse()->count();
+        $tabs = [
+            'estimate' => __('Estimate'),
+            'work-order' => __('Work Order'),
+            'archived' => $archivedCount ? __('Archived (:count)', ['count' => $archivedCount]) : __('Archived'),
+            'notes' => __('Notes'),
+        ];
     @endphp
     <header class="quote-name flex flex-wrap items-center gap-2">
         <div class="min-w-0">
@@ -1158,7 +1164,7 @@ return new #[Title('Estimate')] class extends Component {
                 @if ($editable && $this->options->count() === 1)
                     <flux:button size="sm" wire:click="openEstimateEmail" data-test="open-email">{{ __('Send') }}</flux:button>
                 @else
-                    <flux:button size="sm" :href="$preview" wire:navigate data-test="present">{{ __('Preview/Accept') }}</flux:button>
+                    <flux:button size="sm" :href="$preview" wire:navigate data-test="present">{{ $estimate->isSettled() ? __('Preview') : __('Preview/Accept') }}</flux:button>
                 @endif
                 @include('partials.estimate-actions')
             </div>
@@ -1170,18 +1176,25 @@ return new #[Title('Estimate')] class extends Component {
             <div class="min-w-0 space-y-4">
                 {{-- Once sold or lost it is kept as it was (step 31e; decision 207). --}}
                 @if ($estimate->isSettled())
-                    <flux:callout icon="lock-closed" data-test="estimate-settled">
-                        <flux:callout.heading>
-                            {{ $estimate->proposal->result === ProposalResult::Sold
-                                ? __('Sold: :option, :price. It can no longer be changed.', ['option' => $estimate->proposal->option?->name ?? __('an option'), 'price' => $estimate->proposal->soldFor()])
-                                : __('Lost. It can no longer be changed unless a manager corrects the result.') }}
-                        </flux:callout.heading>
-                        @if ($estimate->proposal->result === ProposalResult::Sold && $estimate->proposal->agreement !== null)
-                            <x-slot name="actions">
-                                <flux:button size="sm" :href="route('leads.agreement', [$estimate->lead_id, $estimate->proposal->agreement])" wire:navigate data-test="estimate-agreement-link">{{ __('Signed agreement') }}</flux:button>
-                            </x-slot>
+                    @php($sold = $estimate->proposal->result === ProposalResult::Sold)
+                    <div data-test="estimate-settled" @class([
+                        'flex flex-wrap items-center gap-3 rounded-lg px-5 py-4 text-base font-medium wrap-anywhere',
+                        'bg-green-100 text-green-900' => $sold,
+                        'bg-red-50 text-red-900' => ! $sold,
+                    ])>
+                        <div class="flex min-w-0 flex-1 items-start gap-1.5">
+                            @if ($sold)
+                                <flux:icon.check-circle variant="solid" class="mt-0.5 size-5 shrink-0 text-green-600" />
+                                {{ __('Sold: :option, :price. Scope and price are locked.', ['option' => $estimate->proposal->option?->name ?? __('an option'), 'price' => $estimate->proposal->soldFor()]) }}
+                            @else
+                                <flux:icon.x-circle variant="solid" class="mt-0.5 size-5 shrink-0 text-red-500" />
+                                {{ __('Lost. It can no longer be changed unless a manager corrects the result.') }}
+                            @endif
+                        </div>
+                        @if ($sold && $estimate->proposal->agreement !== null)
+                            <flux:button size="sm" :href="route('leads.agreement', [$estimate->lead_id, $estimate->proposal->agreement])" wire:navigate data-test="estimate-agreement-link">{{ __('Signed agreement') }}</flux:button>
                         @endif
-                    </flux:callout>
+                    </div>
                 @elseif ($estimate->proposal !== null)
                     <flux:text class="text-sm" data-test="estimate-presented">{{ __('On Hold. Changes here update the price on the lead.') }}</flux:text>
                 @endif

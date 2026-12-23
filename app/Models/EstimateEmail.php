@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\URL;
  * @property int|null $sent_by
  * @property string|null $to_address
  * @property AgreementEmailOutcome|null $outcome
- * @property array{subject: string, body: string, total: int, files: list<string>}|null $message
+ * @property array{subject: string, body: string, total: int, files: list<string>, captions?: list<array{title: ?string, description: ?string}>}|null $message
  * @property string $version
  * @property CarbonInterface $created_at
  * @property CarbonInterface|null $opened_at

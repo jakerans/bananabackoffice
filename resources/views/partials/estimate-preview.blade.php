@@ -175,6 +175,9 @@
                                 <flux:icon.chevron-right variant="micro" class="ms-auto shrink-0 group-open:rotate-90" />
                             </summary>
                             <p class="px-4 pb-4">{{ __('Job Address') }} · {{ $property ?: __('No address on file') }}</p>
+                            @if (filled($estimate->created_by_name))
+                                <p class="px-4 pb-4">{{ __('Prepared by') }} · {{ $estimate->created_by_name }}</p>
+                            @endif
                         </details>
                     </div>
                 @endif
@@ -204,8 +207,11 @@
                         <p class="mt-2 text-xs text-slate-500">{{ __('ID :id', ['id' => $estimate->id]) }}</p>
                     </div>
                 </div>
-                <dl class="preview-contact grid divide-y divide-slate-200 border-y border-slate-200 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
-                    <div @class(['px-3 py-3 lg:px-9 lg:py-4', 'sm:col-span-2' => ! $property])>
+                <dl @class([
+                    'preview-contact grid divide-y divide-slate-200 border-y border-slate-200 sm:grid-cols-2 sm:divide-x sm:divide-y-0',
+                    'lg:grid-cols-3' => $property && filled($estimate->created_by_name),
+                ])>
+                    <div @class(['px-3 py-3 lg:px-9 lg:py-4', 'sm:col-span-2' => ! $property && blank($estimate->created_by_name)])>
                         <dt class="flex items-center gap-1.5 text-sm text-slate-500 before:h-3 before:w-[3px] before:rounded before:bg-current">{{ __('Prepared for') }}</dt>
                         <dd class="mt-1 font-medium">{{ $estimate->recipientName() }}</dd>
                     </div>
@@ -213,6 +219,15 @@
                         <div class="px-3 py-3 lg:px-9 lg:py-4">
                             <dt class="flex items-center gap-1.5 text-sm text-slate-500 before:h-3 before:w-[3px] before:rounded before:bg-current">{{ __('Job Address') }}</dt>
                             <dd class="mt-1 font-medium">{{ $property }}</dd>
+                        </div>
+                    @endif
+                    @if (filled($estimate->created_by_name))
+                        <div @class(['relative min-w-0 px-3 py-3 lg:px-9 lg:py-4', 'sm:max-lg:col-span-2 sm:max-lg:border-t' => $property])>
+                            <dt class="flex items-center gap-1.5 text-sm text-slate-500 before:h-3 before:w-[3px] before:rounded before:bg-current">{{ __('Prepared by') }}</dt>
+                            <dd class="mt-1 pe-10 font-medium" data-test="prepared-by">
+                                <span aria-hidden="true" class="absolute top-4 end-4 grid size-8 place-items-center rounded-full bg-slate-700 text-xs text-white">{{ \Illuminate\Support\Str::substr(\Illuminate\Support\Str::initials($estimate->created_by_name, true), 0, 2) }}</span>
+                                {{ $estimate->created_by_name }}
+                            </dd>
                         </div>
                     @endif
                 </dl>

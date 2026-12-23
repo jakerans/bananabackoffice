@@ -25,6 +25,7 @@ use Livewire\WithFileUploads;
  * @property-read EstimateOption $option
  *
  * @phpstan-import-type Draft from SaveEstimateMedia
+ * @phpstan-import-type Label from SaveEstimateMedia
  */
 trait ManagesEstimateMedia
 {
@@ -51,6 +52,9 @@ trait ManagesEstimateMedia
 
     /** @var array<string, string> */
     public array $mediaAudiences = [];
+
+    /** @var array<string, Label> */
+    public array $mediaLabels = [];
 
     /** @var array<int, string> */
     #[Locked]
@@ -103,13 +107,16 @@ trait ManagesEstimateMedia
         $this->resetValidation();
         $this->resetMediaEditor();
         $this->mediaContext = ['option' => $this->option->id, 'target' => $target, 'id' => $id, 'version' => $version];
-        $this->mediaAudiences = $this->mediaFiles()->mapWithKeys(fn (Attachment $file): array => [
-            'file-'.$file->id => EstimateMedia::audience($file),
-        ])->all();
-
-        if ($draft !== null) {
+        if ($draft === null) {
+            foreach ($this->mediaFiles() as $file) {
+                $key = 'file-'.$file->id;
+                $this->mediaAudiences[$key] = EstimateMedia::audience($file);
+                $this->mediaLabels[$key] = ['title' => $file->estimate_title ?? '', 'description' => $file->estimate_description ?? ''];
+            }
+        } else {
             $this->mediaUploads = $draft['uploads'];
             $this->mediaAudiences = $draft['audiences'];
+            $this->mediaLabels = $draft['labels'] ?? [];
             $this->mediaRemovals = $draft['removals'];
         }
         Flux::modal('estimate-media')->show();
@@ -117,7 +124,7 @@ trait ManagesEstimateMedia
 
     private function resetMediaEditor(): void
     {
-        $this->reset('mediaContext', 'mediaUploads', 'mediaAudiences', 'mediaRemovals', 'removingMedia', 'mediaReason');
+        $this->reset('mediaContext', 'mediaUploads', 'mediaAudiences', 'mediaLabels', 'mediaRemovals', 'removingMedia', 'mediaReason');
     }
 
     public function cancelEstimateMedia(): void
@@ -170,7 +177,9 @@ trait ManagesEstimateMedia
         $this->checkMediaEditor();
         $this->validate(['mediaUploads.*' => ['required', 'file']]);
         foreach ($this->mediaUploads as $upload) {
-            $this->mediaAudiences[EstimateMedia::uploadKey($upload)] ??= 'private';
+            $key = EstimateMedia::uploadKey($upload);
+            $this->mediaAudiences[$key] ??= 'private';
+            $this->mediaLabels[$key] ??= ['title' => '', 'description' => ''];
         }
     }
 
@@ -178,7 +187,8 @@ trait ManagesEstimateMedia
     {
         $this->checkMediaEditor();
         $upload = $this->mediaUploads[$index] ?? abort(404);
-        unset($this->mediaUploads[$index], $this->mediaAudiences[EstimateMedia::uploadKey($upload)]);
+        $key = EstimateMedia::uploadKey($upload);
+        unset($this->mediaUploads[$index], $this->mediaAudiences[$key], $this->mediaLabels[$key]);
         $this->mediaUploads = array_values($this->mediaUploads);
     }
 
@@ -198,6 +208,7 @@ trait ManagesEstimateMedia
         $this->mediaReason = trim($this->mediaReason);
         $this->validate(['mediaReason' => ['required', 'string', 'max:'.RemoveAttachment::REASON_LENGTH]]);
         $this->mediaRemovals[$file->id] = $this->mediaReason;
+        unset($this->mediaLabels['file-'.$file->id]);
         $this->reset('removingMedia', 'mediaReason');
         Flux::modal('remove-estimate-media')->close();
     }
@@ -216,7 +227,8 @@ trait ManagesEstimateMedia
         foreach ($this->mediaUploads as $upload) {
             AttachFile::ensureAccepted($upload);
         }
-        $draft = ['uploads' => $this->mediaUploads, 'audiences' => $this->mediaAudiences, 'removals' => $this->mediaRemovals];
+        $draft = ['uploads' => $this->mediaUploads, 'audiences' => $this->mediaAudiences,
+            'labels' => SaveEstimateMedia::labels($this->mediaLabels), 'removals' => $this->mediaRemovals];
         if ($this->mediaContext['target'] === 'room') {
             $this->roomMedia = $draft;
         } elseif ($this->mediaContext['target'] === 'line') {

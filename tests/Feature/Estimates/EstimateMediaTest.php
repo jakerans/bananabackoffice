@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Attachments\AttachFile;
+use App\Actions\Estimates\EmailEstimate;
 use App\Actions\Estimates\RemoveFromEstimate;
 use App\Actions\Estimates\SaveEstimateMedia;
 use App\Enums\AuditAction;
@@ -8,12 +9,14 @@ use App\Enums\Role;
 use App\Models\Attachment;
 use App\Models\AuditEvent;
 use App\Models\EstimateArea;
+use App\Models\EstimateEmail;
 use App\Models\Location;
 use App\Models\User;
 use App\Support\Attachments\EstimateMedia;
 use Dom\HTMLDocument;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
@@ -48,6 +51,99 @@ test('staff must opt files in individually and only authorized staff can open pr
         ->get(route('attachments.open', $file))->assertForbidden();
 });
 
+test('captions follow each file and its audience without renaming originals or recording caption text in the audit log', function () {
+    $this->page->call('openEstimateMedia')
+        ->set('mediaUploads', [($this->pdf)('discard.pdf'), ($this->pdf)('scope.pdf'), ($this->pdf)('private.pdf')]);
+    [, $shared, $private] = $this->page->get('mediaUploads');
+    $key = EstimateMedia::uploadKey($shared);
+    $this->page->set('mediaAudiences.'.$key, 'customer')
+        ->set('mediaLabels.'.$key.'.title', '  Door <finish>  ')
+        ->set('mediaLabels.'.$key.'.description', "Panel\n<script>bad()</script>")
+        ->set('mediaLabels.'.EstimateMedia::uploadKey($private).'.title', 'Staff reference')
+        ->call('discardMediaUpload', 0)
+        ->call('saveEstimateMedia')->assertHasNoErrors()->assertSet('mediaLabels', []);
+
+    $file = EstimateMedia::customer($this->option)->sole();
+    expect($file->original_name)->toBe('scope.pdf')
+        ->and($file->displayName())->toBe('Door <finish>')
+        ->and($file->getRawOriginal('estimate_title'))->not->toContain('Door')
+        ->and($file->getRawOriginal('estimate_description'))->not->toContain('Panel')
+        ->and(EstimateMedia::crew($this->option))->toBeEmpty();
+    $this->view('partials.estimate-media-gallery', ['files' => EstimateMedia::customer($this->option)])
+        ->assertSee('Door <finish>')->assertSee('<script>bad()</script>')->assertDontSee('Staff reference')
+        ->assertDontSee('<finish>', false)->assertDontSee('<script>bad()</script>', false);
+    $audit = AuditEvent::where('action', AuditAction::LeadEstimateScopeChanged)->get();
+    expect($audit->firstWhere('values_after.attachment', $file->id)->values_after)
+        ->toMatchArray(['title_changed' => true, 'description_changed' => true]);
+    expect($audit->toJson())->not->toContain('Door', 'Panel', 'Staff reference');
+    $this->page->call('openEstimateMedia')
+        ->assertSet('mediaLabels.file-'.$file->id.'.title', 'Door <finish>')
+        ->assertSet('mediaLabels.file-'.$file->id.'.description', "Panel\n<script>bad()</script>");
+});
+
+test('caption edits retire customer links and prevent stale edits even after restoring the original name', function () {
+    $this->estimate->lead->forceFill(['inquiry_email' => 'homeowner@example.org'])->save();
+    $file = app(AttachFile::class)->handle($this->estimate, EstimateMedia::kind($this->option, 'customer'),
+        ($this->pdf)('original.pdf'), 'update', $this->rep);
+    $delivery = EstimateEmail::factory()->create([
+        'estimate_id' => $this->estimate->id, 'sent_by' => $this->rep->id, 'to_address' => 'homeowner@example.org',
+        'version' => EmailEstimate::version($this->estimate, $this->option),
+    ]);
+    $url = URL::temporarySignedRoute('customer.estimate.file', $delivery->expiresAt(), ['delivery' => $delivery, 'file' => $file->id]);
+    $field = 'mediaLabels.file-'.$file->id.'.title';
+    $this->page->call('openEstimateMedia')->call('saveEstimateMedia')->assertHasNoErrors();
+    $this->get($url)->assertDownload('original.pdf');
+    $stale = Livewire::actingAs($this->rep)->test('pages::leads.estimate', ['lead' => $this->estimate->lead, 'estimate' => $this->estimate])
+        ->call('openEstimateMedia');
+    $this->page->call('openEstimateMedia')->set($field, 'Replacement')->call('saveEstimateMedia')->assertHasNoErrors();
+    $this->get($url)->assertGone();
+    $stale->set($field, 'Stale')->call('saveEstimateMedia')->assertHasErrors('attachment');
+    expect($file->fresh()->displayName())->toBe('Replacement');
+
+    $this->page->call('openEstimateMedia')->set($field, ' ')->call('saveEstimateMedia')->assertHasNoErrors();
+    expect($file->fresh()->displayName())->toBe('original.pdf');
+    $this->get($url)->assertGone();
+});
+
+test('invalid captions cannot be staged with a line upload', function () {
+    $this->page->call('newLineItem')->call('openLineMedia')->set('mediaUploads', [($this->pdf)('line.pdf')]);
+    $field = 'mediaLabels.'.EstimateMedia::uploadKey($this->page->get('mediaUploads')[0]);
+    $this->page->set($field.'.title', str_repeat('x', 256))->set($field.'.description', str_repeat('x', 2001))
+        ->call('saveEstimateMedia')->assertHasErrors([$field.'.title', $field.'.description'])->assertSet('lineMedia', null)
+        ->set($field, '')->call('saveEstimateMedia')->assertHasErrors($field)
+        ->set($field, ['title' => "Line\nBreak", 'description' => 'Detail'])
+        ->call('saveEstimateMedia')->assertHasErrors($field.'.title')
+        ->set($field, ['title' => 'Line', 'description' => 'Detail', 'original_name' => 'another.pdf'])
+        ->call('saveEstimateMedia')->assertHasErrors($field)->assertSet('lineMedia', null);
+    expect(Storage::disk('files')->allFiles())->toBeEmpty();
+});
+
+test('line captions can be staged and reopened without persisting until the line is saved', function () {
+    $item = $this->option->lineItems()->sole();
+    $file = app(AttachFile::class)->handle($this->estimate, EstimateMedia::kind($item, 'crew'),
+        ($this->pdf)('line.pdf'), 'update', $this->rep);
+    $field = 'mediaLabels.file-'.$file->id.'.description';
+    $this->page->call('editLineItem', $item->id)->call('openLineMedia')->set($field, 'Use a ladder')
+        ->call('saveEstimateMedia')->assertHasNoErrors()->assertSee('Use a ladder')
+        ->call('openLineMedia')->assertSet($field, 'Use a ladder')
+        ->set($field, 'Discard')->call('cancelEstimateMedia');
+    expect($file->fresh()->estimate_description)->toBeNull();
+
+    $this->page->call('saveLineItem')->assertHasNoErrors();
+    expect(EstimateMedia::crew($this->option)->sole()->estimate_description)->toBe('Use a ladder')
+        ->and(EstimateMedia::customer($this->option))->toBeEmpty();
+});
+
+test('a file caption from another editor cannot be changed using a forged key', function () {
+    $item = $this->option->lineItems()->sole();
+    $file = app(AttachFile::class)->handle($this->estimate, EstimateMedia::kind($item, 'private'),
+        ($this->pdf)('line.pdf'), 'update', $this->rep);
+    $this->page->call('openEstimateMedia')
+        ->set('mediaLabels.file-'.$file->id, ['title' => 'Wrong scope', 'description' => ''])
+        ->call('saveEstimateMedia')->assertForbidden();
+    expect($file->fresh()->estimate_title)->toBeNull();
+});
+
 test('the media editor previews saved photos through staff links and treats document names as text', function () {
     $attach = fn (UploadedFile $upload) => app(AttachFile::class)->handle(
         $this->estimate, EstimateMedia::kind($this->option, 'private'), $upload, 'update', $this->rep,
@@ -69,12 +165,14 @@ test('room uploads and removals are staged until the same room is saved', functi
         ->call('stageRoomDetails')->call('openEstimateMedia', true)
         ->set('mediaUploads', [($this->pdf)('study.pdf')]);
     $key = EstimateMedia::uploadKey($this->page->get('mediaUploads')[0]);
-    $this->page->set('mediaAudiences.'.$key, 'both')->call('saveEstimateMedia')->assertSee('study.pdf');
+    $this->page->set('mediaAudiences.'.$key, 'both')->set('mediaLabels.'.$key.'.description', 'Study reference')
+        ->call('saveEstimateMedia')->assertSee('study.pdf')->assertSee('Study reference');
     expect(Attachment::count())->toBe(0);
     $this->page->call('commitRoom')->assertHasNoErrors();
     $area = $this->option->areas()->sole();
     $file = EstimateMedia::customer($this->option)->sole();
-    expect(EstimateMedia::crew($this->option)->sole()->id)->toBe($file->id);
+    expect(EstimateMedia::crew($this->option)->sole()->id)->toBe($file->id)
+        ->and($file->estimate_description)->toBe('Study reference');
     $this->page->call('editArea', $area->id)->call('openEstimateMedia', true)
         ->call('confirmMediaRemoval', $file->id)->call('removeEstimateMedia')->assertHasErrors('mediaReason')
         ->set('mediaReason', 'Wrong room')->call('removeEstimateMedia')

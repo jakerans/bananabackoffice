@@ -51,6 +51,8 @@ class CustomerEstimate extends Mailable
                 'introduction' => $this->introduction,
                 'number' => $this->estimate->id,
                 'client' => $this->estimate->recipientName(),
+                'preparedBy' => $this->estimate->created_by_name,
+                'sharedFiles' => $this->files,
                 'property' => $this->estimate->proposal->property->address ?? $this->estimate->lead->property?->address,
                 'heading' => $this->option->name === 'Option 1' ? '' : $this->option->name,
                 'description' => $this->option->description,

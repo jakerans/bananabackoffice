@@ -5521,6 +5521,40 @@ customer signature. The guest decline used a separate test copy.
   estimate messages, limit it to 1,000 characters and keep it out of
   audit details. A decline still closes only that invitation.
 
+### PaintScout staff outcomes and the selected recipient (2026-12-22)
+
+Continue Jacob's workflow comparison using the approved $1,550 base for
+a staff-recorded sale. Keep it distinct from the $1,822 example with the
+doors selected. A manual decision does not create signature evidence.
+
+- Use the confirmed estimate name in the breadcrumb. Keep the original
+  customer journey and inquiry as its destination. Switching or restoring
+  the recipient still requires the existing explicit choice.
+- Show the count of archived work in both editor views. Settlement locks
+  scope and pricing. In Activity, distinguish a recorded staff result from a signed
+  agreement. Restrict result notes to staff who can manage the sale.
+- Staff who can manage the sale can see optional work separately below
+  the locked work order. Exclude it from hours, printed orders and the
+  crew copy. Do not change production, pricing or permissions.
+- Show the signed total on the one-time acceptance confirmation. The
+  invitation still closes and the agreement remains the record.
+- Jacob approved the saved preparer name alone on emailed estimates.
+  Use the estimate's snapshot in the email and customer view. Keep the
+  existing sender Reply-To. Do not add an email address to Prepared by.
+- Reps may label estimate files. Store an optional encrypted single-line
+  title (255 characters) and description (2,000 characters). Keep the
+  original download name. Labels travel with the file to audiences the
+  rep selects. Keep the sent labels with the encrypted message history.
+  A saved label change advances the file revision so an earlier invitation
+  cannot reopen, even if a rep later restores the same wording.
+- Jacob approved an audited exception for the top-level Crew Note after
+  sale. Recheck location, visibility and authority to manage the sale
+  under lock. Reject stale edits. Record actor, time, estimate, field and
+  character counts without copying the note into audit history. Show the
+  revision in the current work order and production review. Preserve
+  issued copies, saved work packages, customer agreements, pricing and
+  scope. This exception does not apply to lost estimates or line edits.
+
 ## Future decisions already constrained by the brief
 
 - New estimates have one base scope and any number of selectable extras.

@@ -7,10 +7,14 @@
     $files = $files->except(array_keys($staged['removals'] ?? []));
 @endphp
 <div class="mt-5 space-y-3" data-test="{{ $forRoom ? 'room-media' : 'estimate-media' }}">
-    @include('partials.estimate-media-gallery', ['files' => $files])
+    @include('partials.estimate-media-gallery', ['files' => $files, 'draftLabels' => $staged['labels'] ?? []])
     @if ($staged)
         @foreach ($staged['uploads'] as $upload)
-            <div class="flex items-center gap-2 text-sm wrap-anywhere"><flux:icon.paper-clip variant="mini" />{{ $upload->getClientOriginalName() }}</div>
+            @php($caption = $staged['labels'][\App\Support\Attachments\EstimateMedia::uploadKey($upload)] ?? [])
+            <div class="flex items-center gap-2 text-sm wrap-anywhere">
+                <flux:icon.paper-clip variant="mini" />
+                <span>{{ filled($caption['title'] ?? null) ? $caption['title'] : $upload->getClientOriginalName() }}<span class="block whitespace-pre-line">{{ $caption['description'] ?? '' }}</span></span>
+            </div>
         @endforeach
         <p class="text-center text-xs text-slate-500">{{ $roomId === null ? __('Choose Add Area to keep file changes. Cancel discards them.') : __('Choose Done to keep file changes. Cancel discards them.') }}</p>
     @endif

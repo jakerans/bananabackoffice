@@ -47,8 +47,9 @@ test('a rep can build a separate optional line and carry only selected work into
 
     $page->set('tab', 'notes')->assertSee('Add Note')
         ->set('tab', 'estimate')->call('moveWork', 'archived', $doors->scopeKey())
-        ->assertDontSee('Paint doors')->set('tab', 'archived')->assertSee('Paint doors')
-        ->call('moveWork', 'included', $doors->scopeKey())->assertDontSee('Paint doors');
+        ->assertSee('Archived (1)')->assertDontSee('Paint doors')->set('tab', 'archived')->assertSee('Paint doors')
+        ->set('bySubstrate', true)->assertSee('Archived (1)')
+        ->call('moveWork', 'included', $doors->scopeKey())->assertDontSee('Paint doors')->assertDontSee('Archived (1)');
     expect($this->estimate->options()->sole()->total_cents)->toBe(129900);
 });
 

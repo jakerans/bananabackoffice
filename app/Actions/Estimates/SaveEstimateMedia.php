@@ -6,6 +6,7 @@ use App\Actions\Attachments\AttachFile;
 use App\Actions\Attachments\RemoveAttachment;
 use App\Actions\Audit\RecordAuditEvent;
 use App\Enums\AuditAction;
+use App\Models\Attachment;
 use App\Models\Estimate;
 use App\Models\EstimateArea;
 use App\Models\EstimateLineItem;
@@ -17,10 +18,12 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
 /**
- * @phpstan-type Draft array{uploads: array<int, UploadedFile>, audiences: array<string, string>, removals: array<int, string>}
+ * @phpstan-type Label array{title: string, description: string}
+ * @phpstan-type Draft array{uploads: array<int, UploadedFile>, audiences: array<string, string>, labels?: array<string, Label>, removals: array<int, string>}
  */
 class SaveEstimateMedia
 {
@@ -30,6 +33,24 @@ class SaveEstimateMedia
         private RemoveAttachment $remove,
         private RecordAuditEvent $audit,
     ) {}
+
+    /**
+     * @param  array<string, mixed>  $labels
+     * @return array<string, Label>
+     */
+    public static function labels(array $labels): array
+    {
+        $values = Validator::make(['mediaLabels' => $labels], [
+            'mediaLabels.*' => ['required', 'array:title,description', 'required_array_keys:title,description'],
+            'mediaLabels.*.title' => ['nullable', 'string', 'max:'.EstimateMedia::TITLE_LENGTH, 'not_regex:/[\x00-\x1F\x7F]/'],
+            'mediaLabels.*.description' => ['nullable', 'string', 'max:'.EstimateMedia::DESCRIPTION_LENGTH],
+        ], attributes: ['mediaLabels.*.title' => 'file title', 'mediaLabels.*.description' => 'file description'])->validate();
+
+        return array_map(fn (array $label): array => [
+            'title' => trim((string) $label['title']),
+            'description' => trim((string) $label['description']),
+        ], $values['mediaLabels'] ?? []);
+    }
 
     /** @param Draft $draft */
     public function handle(Estimate $estimate, int $optionId, string $version, array $draft, User $actor): void
@@ -59,7 +80,9 @@ class SaveEstimateMedia
         }
 
         $files = EstimateMedia::editor($option, $part)->lockForUpdate()->get();
-        if (array_diff(array_keys($draft['removals']), $files->modelKeys())) {
+        $labels = self::labels($draft['labels'] ?? []);
+        $keys = [...$files->map(fn (Attachment $file): string => 'file-'.$file->id), ...array_map(EstimateMedia::uploadKey(...), $draft['uploads'])];
+        if (array_diff(array_keys($draft['removals']), $files->modelKeys()) || array_diff(array_keys($labels), $keys)) {
             throw new AuthorizationException;
         }
         foreach ($files as $file) {
@@ -68,25 +91,49 @@ class SaveEstimateMedia
 
                 continue;
             }
-            $from = EstimateMedia::audience($file);
-            $to = $draft['audiences']['file-'.$file->id] ?? $from;
-            if ($from !== $to) {
-                $file->forceFill(['kind' => EstimateMedia::kind($part ?? $option, $this->audience($to))])->save();
-                $this->audit->handle(AuditAction::LeadEstimateScopeChanged, $estimate->lead, actor: $actor,
-                    before: ['audience' => $from],
-                    after: ['estimate' => $estimate->id, 'option' => $option->id,
-                        ...($part instanceof EstimateLineItem ? ['line_item' => $part->id] : ['area' => $part?->id]),
-                        'attachment' => $file->id, 'audience' => $to], location: $estimate->location);
-            }
+            $key = 'file-'.$file->id;
+            $to = $draft['audiences'][$key] ?? EstimateMedia::audience($file);
+            $this->updateFile($option, $part, $file, $this->audience($to), $labels[$key] ?? null, $actor);
         }
 
         foreach ($draft['uploads'] as $upload) {
-            $to = $this->audience($draft['audiences'][EstimateMedia::uploadKey($upload)] ?? 'private');
+            $key = EstimateMedia::uploadKey($upload);
+            $to = $this->audience($draft['audiences'][$key] ?? 'private');
             $added = $this->attach->handle($estimate, EstimateMedia::kind($part ?? $option, $to), $upload, 'update', $actor);
             DB::afterRollBack(static function () use ($added): void {
                 Storage::disk($added->disk)->delete($added->path);
             });
+            $this->updateFile($option, $part, $added, $to, $labels[$key] ?? null, $actor);
         }
+    }
+
+    /** @param Label|null $label */
+    private function updateFile(EstimateOption $option, EstimateArea|EstimateLineItem|null $part, Attachment $file, string $to, ?array $label, User $actor): void
+    {
+        $from = EstimateMedia::audience($file);
+        $file->kind = EstimateMedia::kind($part ?? $option, $to);
+        if ($label !== null) {
+            foreach (['title', 'description'] as $field) {
+                $value = $label[$field] === '' ? null : $label[$field];
+                if ($file->{'estimate_'.$field} !== $value) {
+                    $file->{'estimate_'.$field} = $value;
+                }
+            }
+        }
+        if (! $file->isDirty()) {
+            return;
+        }
+
+        $file->save();
+        $estimate = $option->estimate;
+        $this->audit->handle(AuditAction::LeadEstimateScopeChanged, $estimate->lead, actor: $actor,
+            before: ['audience' => $from],
+            after: ['estimate' => $estimate->id, 'option' => $option->id,
+                ...($part instanceof EstimateLineItem ? ['line_item' => $part->id] : ['area' => $part?->id]),
+                'attachment' => $file->id, 'audience' => $to,
+                'title_changed' => $file->wasChanged('estimate_title'),
+                'description_changed' => $file->wasChanged('estimate_description'),
+            ], location: $estimate->location);
     }
 
     private function audience(string $audience): string

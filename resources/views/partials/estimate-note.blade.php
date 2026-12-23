@@ -3,6 +3,7 @@
 @php
     $label = __(SaveEstimateNote::FIELDS[$field]);
     $saved = $this->estimate->getAttribute($field);
+    $canEditNote = $this->editable || ($field === 'crew_note' && auth()->user()->can('updateSoldCrewNote', $this->estimate));
 @endphp
 
 <div wire:key="estimate-note-{{ $field }}" @class(['relative min-w-0', 'space-y-4 pb-4' => $noteField === $field, 'space-y-2' => $noteField !== $field])>
@@ -10,7 +11,7 @@
         <flux:icon :name="$icon" variant="micro" class="text-slate-700" />
         {{ $label }}
     </h3>
-    @if ($this->editable && $noteField === $field)
+    @if ($canEditNote && $noteField === $field)
         <div wire:key="work-note-editor-{{ $field }}" data-test="editing-{{ $field }}"
             x-data="{
                 saving: false,
@@ -33,8 +34,8 @@
                 <flux:button type="button" size="sm" variant="primary" x-on:click="save()" x-bind:disabled="saving">{{ __('Save') }}</flux:button>
             </div>
         </div>
-    @elseif ($this->editable)
-        <button type="button" data-test="edit-{{ $field }}" wire:click="editEstimateNote('{{ $field }}')" @class(['group flex items-start gap-1 rounded-md py-1 text-left text-slate-500 hover:bg-slate-50 hover:text-blue-700', 'absolute end-0 top-0' => ($hasProducts ?? false) && blank($saved), 'w-full' => ! ($hasProducts ?? false) || filled($saved)]) aria-label="{{ filled($saved) ? __('Edit :label', ['label' => $label]) : $placeholder }}">
+    @elseif ($canEditNote)
+        <button type="button" data-test="edit-{{ $field }}" wire:click="editEstimateNote('{{ $field }}')" @class(['group flex items-start gap-1 rounded-md py-1 text-left hover:bg-slate-50 hover:text-blue-700', 'font-medium text-blue-700 hover:underline' => blank($saved) && $field === 'crew_note', 'text-slate-500' => filled($saved) || $field !== 'crew_note', 'absolute end-0 top-0' => ($hasProducts ?? false) && blank($saved), 'w-full' => ! ($hasProducts ?? false) || filled($saved)]) aria-label="{{ filled($saved) ? __('Edit :label', ['label' => $label]) : $placeholder }}">
             @if (filled($saved))
                 <span class="estimate-prose min-w-0 flex-1">{{ \App\Support\Pricing\EstimateText::html($saved, links: false) }}</span>
                 <flux:icon.pencil-square variant="micro" class="text-slate-400 group-hover:text-blue-700" />
@@ -44,7 +45,9 @@
                 <flux:icon.plus variant="micro" />{{ $placeholder }}
             @endif
         </button>
-    @else
-        <div class="estimate-prose">{{ \App\Support\Pricing\EstimateText::html($saved ?? '—') }}</div>
+    @elseif (filled($saved))
+        <div class="estimate-prose">{{ \App\Support\Pricing\EstimateText::html($saved) }}</div>
+    @elseif (! ($hasProducts ?? false))
+        <p class="text-slate-500">{{ $field === 'crew_note' ? __('No crew note') : __('None') }}</p>
     @endif
 </div>

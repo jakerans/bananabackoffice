@@ -14,6 +14,7 @@ use App\Models\Location;
 use App\Models\User;
 use App\Support\Attachments\EstimateMedia;
 use App\Support\Pricing\EstimateText;
+use Dom\HTMLDocument;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
@@ -60,6 +61,32 @@ test('a different emailed total closes the link before any trial selection or si
     $delivery->forceFill(['message' => [...$delivery->message, 'total' => $delivery->message['total'] - 1]])->save();
     $this->get($delivery->customerUrl())->assertGone();
     expect($delivery->fresh()->opened_at)->toBeNull();
+});
+
+test('prepared by uses the saved name and shared file captions follow the customer audience', function () {
+    $estimate = $this->params['estimate'];
+    $estimate->forceFill(['created_by_name' => 'Saved Estimator'])->save();
+    $shared = ($this->attach)('customer');
+    $shared->forceFill(['estimate_title' => 'Color chart', 'estimate_description' => 'See <b>page 2</b>'])->save();
+    ($this->attach)('crew')->forceFill(['estimate_title' => 'Internal chart', 'estimate_description' => 'Team only'])->save();
+
+    $page = ($this->page)()->call('openEstimateEmail');
+    $composer = HTMLDocument::createFromString($page->html(), LIBXML_NOERROR)->querySelector('[data-test="estimate-composer"]');
+    expect($composer->textContent)->toContain('Color chart', 'customer.pdf', 'See <b>page 2</b>')->not->toContain('Team only');
+    $delivery = ($this->send)();
+    $message = Mail::mailer('customers')->getSymfonyTransport()->messages()->sole()->getOriginalMessage();
+    expect($message->getHtmlBody())->toContain('Saved Estimator', 'Color chart', 'See &lt;b&gt;page 2&lt;/b&gt;')
+        ->not->toContain('Internal chart', 'Team only', $this->rep->email)
+        ->and($message->getTextBody())->toContain('Saved Estimator', 'Color chart')->not->toContain('Internal chart')
+        ->and($message->getAttachments()[0]->getFilename())->toBe('customer.pdf')
+        ->and($delivery->getRawOriginal('message'))->not->toContain('Color chart');
+    auth()->logout();
+    $this->get($delivery->customerUrl())->assertOk()
+        ->assertSee('Prepared by')->assertSee('Saved Estimator')->assertDontSee($this->rep->email)
+        ->assertSee('Color chart')->assertSee('See <b>page 2</b>')->assertDontSee('Team only');
+    $shared->forceFill(['estimate_title' => 'Updated chart'])->save();
+    $this->get($delivery->customerUrl())->assertGone();
+    ($this->page)()->assertSee('Color chart')->assertSee('See <b>page 2</b>')->assertDontSeeHtml('See <b>page 2</b>');
 });
 
 test('a reviewed send uses the customer mailer and includes only the quoted work and explicitly shared files', function () {
@@ -212,7 +239,8 @@ test('an emailed link lets a guest try options and sign the reviewed amount once
     sendLivewireAction($signing, 'chooseReviewExtra', [$this->doors->scopeKey(), false])->assertForbidden();
     $signature = [array_map(fn (int $x) => [$x / 20, 0.4], range(1, 14))];
     $accepted = sendLivewireAction($signing, 'sign', [$signature], ['signerName' => 'Test Homeowner', 'agreed' => true])->assertOk();
-    expect($accepted->json('components.0.effects.html'))->toContain('Estimate accepted')
+    expect($accepted->json('components.0.effects.html'))->toContain('Estimate accepted', 'accepted-total', '$1,299.00')
+        ->not->toContain('Living room', 'signature-pad')
         ->and(Agreement::sole()->total_cents)->toBe(129900)
         ->and(Agreement::sole()->details['signature_method'])->toBe('drawn')
         ->and($this->doors->fresh()->scope_status)->toBe('added');
@@ -251,7 +279,7 @@ test('an emailed estimate records a typed signature only after review and explic
 
     $accepted = sendLivewireAction($signing, 'signTyped', [], $name + ['agreed' => true])->assertOk();
     $agreement = Agreement::sole();
-    expect($accepted->json('components.0.effects.html'))->toContain('Estimate accepted')
+    expect($accepted->json('components.0.effects.html'))->toContain('Estimate accepted', 'accepted-total', '$1,009.00')
         ->and($agreement->hasTypedSignature())->toBeTrue()
         ->and($agreement->details['customer'])->toBe('Taylor Recipient')
         ->and($agreement->latestEmail->to_address)->toBe('taylor@example.org')
