@@ -51,6 +51,22 @@ async function check(frame, scenario, fixtures) {
     if (['directory', 'crew', 'activity', 'media-empty', 'estimate', 'room', 'quantity', 'swap', 'customer', 'create', 'send', 'media', 'template', 'preview', 'staff', 'line', 'products', 'materials', 'saved-line'].includes(scenario)) {
         win.requestAnimationFrame = callback => win.setTimeout(() => callback(win.performance.now()), 16)
     }
+    if (['directory', 'estimate'].includes(scenario)) {
+        const mobile = Number(frame.width) < 1024
+        const menu = find('[aria-controls="mobile-navigation"]')
+        const navigation = find(mobile ? '#mobile-navigation nav' : '#desktop-navigation nav')
+        if (mobile) {
+            menu.click()
+            await until(() => visible(navigation), 'mobile menu did not open')
+        }
+        const current = navigation.querySelector('[data-estimates-link][aria-current="page"]')
+        assert(visible(current) && current.innerText.trim() === 'Estimates', 'missing active Estimates link')
+        assert(navigation.innerText.includes('Calendar') && navigation.innerText.includes('Sales visits'), 'Sales menu changed')
+        if (mobile) {
+            find('#mobile-navigation').close()
+            assert(!visible(navigation), 'mobile menu did not close')
+        }
+    }
     if (scenario === 'activity') {
         if (!visible(find('#estimate-details'))) {
             control('toggle-details').click()
@@ -667,13 +683,13 @@ async function check(frame, scenario, fixtures) {
             control('reset-description').click()
             assert(description().innerText === 'Paint walls' && visible(control('area-next')), 'area reset failed')
         } else if (scenario === 'estimate') {
-            if (Number(frame.width) >= 1024 && find('aside .estimate-nav')) {
+            if (Number(frame.width) >= 1024) {
                 const rail = control('toggle-navigation')
-                const links = find('aside .estimate-nav')
+                const links = find('#desktop-navigation nav')
                 const expanded = links.clientWidth
                 rail.click()
                 await until(() => links.clientWidth < expanded && rail.getAttribute('aria-expanded') === 'false', 'navigation did not collapse')
-                assert(visible(links.querySelector('[aria-current] svg')), 'compact rail lost Estimates')
+                assert(visible(links.querySelector('[data-estimates-link][aria-current] svg')), 'compact rail lost Estimates')
                 rail.click()
                 await until(() => links.clientWidth === expanded, 'navigation did not expand')
             }

@@ -18,8 +18,13 @@ wins and this document is corrected.
 Follow the [PaintScout v2 decision](decisions.md#paintscout-v2-estimating-direction-2026-12-19)
 for the estimate workspace, including the
 [room and template update](decisions.md#paintscout-v2-room-editing-and-quote-templates-2026-12-21).
-Scope Inter, the navy rail, bright blue header, white action bar and
-document colors to estimating. Use tabular amounts with cents, a right
+[Phase 1](decisions.md#banana-estimating-navigation-phase-1-2026-12-23)
+uses the shared Banana header, logo, sidebar and mobile menu for both
+the Estimates list and the editor. Keep the active section visible.
+The list uses the regular staff typography, Cream canvas, Card surfaces,
+teal links and yellow New Estimate button. Keep the compact sidebar
+option on both pages. Inter and the blue document controls remain inside
+the editor pending separate review. Use tabular amounts with cents, a right
 Details column and separate Estimate and Options tables inside each area.
 At tablet widths use the document menu, a Details shortcut and a full-width
 total. Keep the painting logo, sticky preview total and yellow Accept

@@ -2,6 +2,12 @@
 
 ## Where we are
 
+**Estimating navigation (2026-12-23).** Jacob approved
+[Phase 1](decisions.md#banana-estimating-navigation-phase-1-2026-12-23).
+The shared menu, Estimates list and staff return paths are built on the
+working branch for [visual review](review/current.md). Editor restyling
+and customer presentation changes remain proposed.
+
 **Estimating (2026-12-21).** The [PaintScout v2 decision](decisions.md#paintscout-v2-estimating-direction-2026-12-19)
 covers estimate creation, multi-room templates, selectable extras,
 homeowner preview, Work Order and [estimate delivery](decisions.md#paintscout-estimate-delivery-and-signing-2026-12-21)

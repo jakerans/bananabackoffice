@@ -152,9 +152,10 @@ final class LeadJourneyStep
 
     /**
      * @param  Collection<int, Estimate>  $visitEstimates  Estimates resolved for this appointment.
+     * @param  array{from?: string, who?: string}  $estimateOrigin
      * @return Step|null
      */
-    public static function presentation(Lead $lead, Appointment $visit, User $viewer, Collection $visitEstimates): ?array
+    public static function presentation(Lead $lead, Appointment $visit, User $viewer, Collection $visitEstimates, array $estimateOrigin = []): ?array
     {
         $priced = $visitEstimates->filter(fn (Estimate $estimate): bool => $estimate->options->max('total_cents') > 0);
         if ($priced->isEmpty()) {
@@ -164,7 +165,7 @@ final class LeadJourneyStep
         $owner = $visit->salesperson_name ?? $lead->assignee->name ?? __('Sales manager');
         $canManage = $viewer->can('manageProposals', $lead);
         if ($priced->count() === 1) {
-            $url = route('leads.estimate.present', [$lead, $priced->firstOrFail(), 'appointment' => $visit->id]);
+            $url = route('leads.estimate.present', [$lead, $priced->firstOrFail(), 'appointment' => $visit->id, ...$estimateOrigin]);
 
             return self::step('estimate', __('Present the estimate'), $owner, __('The priced options are ready to show the homeowner.'), $canManage ? $url : null);
         }

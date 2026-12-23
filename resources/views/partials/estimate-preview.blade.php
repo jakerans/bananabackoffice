@@ -74,7 +74,7 @@
             <div role="alert" class="border-t border-amber-200 bg-amber-50 px-4 py-3 text-center text-sm">
                 {{ $errors->first() ?: __('This estimate changed. Reopen the preview to review the current scope.') }}
                 @unless ($customerView)
-                <a class="ms-2 font-medium underline" href="{{ route('leads.estimate.present', [$leadId, $estimateId, 'appointment' => $visitId]) }}">{{ __('Reload') }}</a>
+                <a class="ms-2 font-medium underline" href="{{ route('leads.estimate.present', [$leadId, $estimateId, 'appointment' => $visitId, ...$returnContext]) }}">{{ __('Reload') }}</a>
                 @endunless
             </div>
         @endif
@@ -366,7 +366,7 @@
 
     @unless ($composerPreview)
         <footer class="pointer-events-none min-[1350px]:fixed max-[1350px]:border-t max-[1350px]:border-slate-200 inset-x-0 bottom-0 z-10 flex flex-wrap items-center justify-between gap-2 p-2 text-sm font-medium max-[370px]:text-xs sm:p-4 lg:text-base">
-            <a href="{{ route('leads.estimate', [$leadId, $estimateId, 'appointment' => $visitId, ...$directoryContext]) }}" wire:navigate class="pointer-events-auto inline-flex min-h-10 items-center gap-2 rounded bg-(--quote-ink) px-3 py-2 text-white shadow-sm hover:bg-slate-800" data-test="back-to-estimate">
+            <a href="{{ route('leads.estimate', [$leadId, $estimateId, 'appointment' => $visitId, ...$returnContext]) }}" wire:navigate class="pointer-events-auto inline-flex min-h-10 items-center gap-2 rounded bg-(--quote-ink) px-3 py-2 text-white shadow-sm hover:bg-slate-800" data-test="back-to-estimate">
                 <flux:icon.arrow-left variant="micro" /> {{ __('Exit Preview') }}
             </a>
             @if ($editable && $entry['changed'])

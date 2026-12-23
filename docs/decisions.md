@@ -5563,6 +5563,22 @@ once the audits and both database jobs pass. Keep production separate.
 Fortify requires the matching PHP Passkeys update. Keep the existing
 authentication features, dependency constraints and audit thresholds.
 
+## Banana estimating navigation, Phase 1 (2026-12-23)
+
+Jacob approved the first pass on navigation and the Estimates list.
+This supersedes the PaintScout header, menu and directory styling in
+the [earlier direction](#paintscout-v2-estimating-direction-2026-12-19).
+Keep a single permission-aware Banana menu for staff. Make the document
+workspace recognizable by the estimate number, recipient, status and
+document controls. Keep the current document workflow and customer
+presentation separate.
+
+Opening an estimate from Sales visits keeps the visit and salesperson
+selection through Preview. Returning to the list keeps the filters.
+The original inquiry stays linked even if the recipient changes.
+Review the before and after screens with Jacob before changing the
+editor's visual design or starting another phase.
+
 ## Future decisions already constrained by the brief
 
 - New estimates have one base scope and any number of selectable extras.

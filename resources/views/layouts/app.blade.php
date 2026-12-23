@@ -1,7 +1,8 @@
 @inject('shell', \App\Support\Navigation\Shell::class)
 
 @php
-    $estimating = request()->routeIs('leads.estimate', 'estimates.index');
+    $editor = request()->routeIs('leads.estimate');
+    $estimating = $editor || request()->routeIs('estimates.index');
     $directory = $estimating ? $shell->estimateDirectoryUrl() : null;
     $currentDestination = $shell->currentDestination();
     $centers = $shell->centers();
@@ -24,17 +25,11 @@
             <div class="flex h-14 items-stretch">
                 <x-app-logo :href="route('dashboard')" wire:navigate class="justify-center bg-cream px-2 sm:px-4 lg:w-60" height="h-6 sm:h-9" />
 
-                @if ($estimating)
-                    <a href="{{ route('dashboard') }}" wire:navigate class="estimate-home flex items-center gap-2"><flux:icon.arrow-left variant="micro" />{{ __('Back to Dashboard') }}</a>
-                @endif
                 <div class="flex min-w-0 flex-1 items-center gap-1 px-2 sm:gap-2 sm:px-3 lg:gap-4 lg:px-6">
                     <flux:button variant="ghost" icon="bars-3" class="shrink-0 max-[23rem]:size-10! max-[23rem]:gap-0! max-[23rem]:px-0! lg:hidden!" x-on:click="$refs.mobileNav.showModal()" aria-haspopup="dialog" aria-controls="mobile-navigation">
                         <span class="max-[23rem]:sr-only">{{ __('Menu') }}</span>
                     </flux:button>
                     <div class="flex-1" aria-hidden="true"></div>
-                    @if ($estimating)
-                        <span class="hidden xl:block">{{ __('Viewing') }}</span>
-                    @endif
                     <x-shell.location-switcher :shell="$shell" />
                     <x-shell.attention-link />
                     <livewire:pages::notifications.bell />
@@ -52,11 +47,7 @@
                     <span id="mobile-navigation-title" class="font-nav font-bold">{{ __('Menu') }}</span>
                     <flux:button variant="ghost" icon="x-mark" autofocus aria-label="{{ __('Close menu') }}" x-on:click="$refs.mobileNav.close()" />
                 </div>
-                @if ($directory)
-                    @include('partials.estimate-navigation')
-                @else
-                    <x-shell.navigation :$centers :$externalSurfaces :current="$currentDestination" :$shell />
-                @endif
+                <x-shell.navigation :$centers :$externalSurfaces :current="$currentDestination" :$shell />
             </div>
         </dialog>
 
@@ -67,46 +58,50 @@
 
         <div class="min-h-[calc(100dvh-3.5rem)] lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] print:block">
             <aside class="hidden border-e border-zinc-200 bg-card lg:block print:hidden!">
-                <div class="sticky top-0 max-h-dvh overflow-y-auto overscroll-contain px-3 py-5">
-                    @if ($directory)
-                        @include('partials.estimate-navigation')
-                    @else
-                        <x-shell.navigation :$centers :$externalSurfaces :current="$currentDestination" :$shell />
-                    @endif
+                <div class="sticky top-0 max-h-dvh overflow-y-auto overscroll-contain px-3 py-5" id="desktop-navigation">
+                    <x-shell.navigation :$centers :$externalSurfaces :current="$currentDestination" :$shell />
                     @if ($estimating)
-                        <button type="button" class="quote-collapse" data-test="toggle-navigation"
-                            x-on:click="(() => { compact = !compact; try { sessionStorage.setItem('estimate-compact', String(compact)) } catch {} })()" x-bind:aria-expanded="!compact" aria-label="{{ __('Toggle navigation') }}">
-                            <flux:icon.chevron-left x-bind:class="compact && 'rotate-180'" />
+                        <button type="button" class="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md border border-zinc-300 text-sm font-medium hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-wall-teal" data-test="toggle-navigation"
+                            x-on:click="(() => { compact = !compact; try { sessionStorage.setItem('estimate-compact', String(compact)) } catch {} })()"
+                            x-bind:aria-expanded="!compact" aria-label="{{ __('Toggle navigation') }}" title="{{ __('Toggle navigation') }}">
+                            <flux:icon.chevron-left variant="mini" x-bind:class="compact && 'rotate-180'" />
+                            <span x-show="!compact">{{ __('Collapse menu') }}</span>
                         </button>
                     @endif
                 </div>
             </aside>
-            <main id="main-content" tabindex="-1" data-table-scroll-label="{{ __('Scrollable table. Use the left and right arrow keys to see more columns.') }}" @class(['min-w-0 outline-none print:p-0', 'bg-slate-50' => $estimating, 'px-4 py-5 sm:px-6 lg:px-8 lg:py-6' => ! $estimating])>
-                @if (request()->routeIs('leads.estimate'))
+            <main id="main-content" tabindex="-1" data-table-scroll-label="{{ __('Scrollable table. Use the left and right arrow keys to see more columns.') }}" @class(['min-w-0 outline-none print:p-0', 'relative bg-slate-50' => $editor, 'px-4 py-5 sm:px-6 lg:px-8 lg:py-6' => ! $editor])>
+                @if ($editor)
                     <div class="quote-trail">
                         @if ($directory)
                             @php
                                 $parent = \Illuminate\Support\Arr::last($shell->pageParents($currentDestination));
                                 $inquiry = request()->route('lead')->displayName() ?? $parent['label'];
-                                $back = request('from') === 'estimates' ? $directory : $parent['url'];
+                                $back = $shell->estimateReturnLink($directory, $parent);
                             @endphp
-                            <nav aria-label="{{ __('Breadcrumb') }}" class="flex min-w-0 items-center gap-2 text-sm" data-test="page-orientation">
-                                <a href="{{ $back }}" data-test="estimate-return" wire:navigate aria-label="{{ __('Back') }}" class="border-e border-slate-200 px-2 py-1 hover:bg-slate-50">
-                                    <flux:icon.arrow-left variant="mini" />
+                            <nav aria-label="{{ __('Breadcrumb') }}" class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm text-wall-teal" data-test="page-orientation">
+                                <a href="{{ $back['url'] }}" data-test="estimate-return" @if (! str_contains($back['url'], '#')) wire:navigate @endif
+                                    class="inline-flex min-h-8 items-center gap-1 font-semibold underline-offset-4 hover:underline">
+                                    <flux:icon.arrow-left variant="mini" />{{ $back['label'] }}
                                 </a>
-                                <a href="{{ $directory }}" wire:navigate title="{{ __('Sales Center') }} · {{ __('Estimates') }}" class="font-medium hover:underline">{{ __('Estimates') }}</a>
-                                <flux:icon.chevron-right variant="micro" class="shrink-0 text-slate-400" />
-                                <a href="{{ $parent['url'] }}" wire:navigate class="truncate font-semibold hover:underline"
-                                    data-test="estimate-breadcrumb" data-inquiry="{{ $inquiry }}"
-                                    title="{{ __('Open original inquiry for :name', ['name' => $inquiry]) }}{{ $parent['label'] === $inquiry ? '' : ' · '.$parent['label'] }}"
-                                    x-on:estimate-recipient-changed.window="$el.textContent = $event.detail.name || $el.dataset.inquiry">{{ request()->route('estimate')->recipient_name ?? $inquiry }}</a>
+                                <div class="flex min-w-0 flex-1 items-center gap-2 max-sm:basis-full">
+                                    @if (request('from') !== 'estimates')
+                                        <a href="{{ $directory }}" wire:navigate title="{{ __('Sales Center') }} · {{ __('Estimates') }}" class="font-medium hover:underline">{{ __('Estimates') }}</a>
+                                    @endif
+                                    <span class="shrink-0 font-semibold tabular-nums text-ink">#{{ request()->route('estimate')->id }}</span>
+                                    <span aria-hidden="true" class="text-zinc-400">/</span>
+                                    <a href="{{ $parent['url'] }}" wire:navigate class="truncate font-semibold hover:underline"
+                                        data-test="estimate-breadcrumb" data-inquiry="{{ $inquiry }}"
+                                        title="{{ __('Open original inquiry for :name', ['name' => $inquiry]) }}{{ $parent['label'] === $inquiry ? '' : ' · '.$parent['label'] }}"
+                                        x-on:estimate-recipient-changed.window="$el.textContent = $event.detail.name || $el.dataset.inquiry">{{ request()->route('estimate')->recipient_name ?? $inquiry }}</a>
+                                </div>
                                 <span class="sr-only" aria-current="page">{{ $title ?? __('Estimate') }}</span>
                             </nav>
                         @else
                             <x-shell.orientation :shell="$shell" :destination="$currentDestination" :page-title="(string) ($title ?? '')" />
                         @endif
                     </div>
-                @elseif (! $estimating)
+                @else
                     <x-shell.orientation :shell="$shell" :destination="$currentDestination" :page-title="(string) ($title ?? '')" />
                 @endif
                 {{ $slot }}

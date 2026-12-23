@@ -281,6 +281,9 @@ return new #[Title('Sales visits')] class extends Component {
 }; ?>
 
 <section class="mx-auto flex w-full flex-col gap-6" data-test="sales-workspace">
+    @php
+        $estimateOrigin = array_filter(['from' => 'visits', 'who' => $who]);
+    @endphp
     <div class="flex flex-wrap items-end justify-between gap-4">
         <div>
             <flux:heading size="xl" level="1">{{ __('Sales visits') }}</flux:heading>
@@ -340,7 +343,7 @@ return new #[Title('Sales visits')] class extends Component {
                             ? VisitContext::estimatesForVisit($lead, $due)->filter(fn (Estimate $estimate): bool => $estimate->options->max('total_cents') > 0)
                             : collect();
                     @endphp
-                    <li wire:key="earlier-{{ $due->id }}" class="flex flex-wrap items-center justify-between gap-3 border-t border-amber-200 py-2 text-sm text-ink">
+                    <li id="visit-{{ $due->id }}" wire:key="earlier-{{ $due->id }}" class="flex flex-wrap items-center justify-between gap-3 border-t border-amber-200 py-2 text-sm text-ink">
                         <div>
                             @can('viewJourney', $due->account)
                                 <flux:link :href="route('customers.journey', ['account' => $due->account_id, 'lead' => $lead->id, 'stage' => 'appointment', 'appointment' => $due->id])" wire:navigate class="font-semibold">{{ $due->account->display_name }}</flux:link>
@@ -355,7 +358,7 @@ return new #[Title('Sales visits')] class extends Component {
                             @endif
                             <div class="flex flex-wrap gap-2">
                                 @foreach ($presentable as $estimate)
-                                    <flux:button size="sm" :href="route('leads.estimate.present', [$lead, $estimate, 'appointment' => $due->id])" wire:navigate>
+                                    <flux:button size="sm" :href="route('leads.estimate.present', [$lead, $estimate, 'appointment' => $due->id, ...$estimateOrigin])" wire:navigate>
                                         {{ $loop->count === 1 ? __('Present estimate') : __('Present #:id · :options', ['id' => $estimate->id, 'options' => $estimate->options->where('total_cents', '>', 0)->pluck('name')->implode(' / ')]) }}
                                     </flux:button>
                                 @endforeach
@@ -393,14 +396,14 @@ return new #[Title('Sales visits')] class extends Component {
                     $actionUrl = $visitUrl;
                     if ($canOpenCustomer && $canPresent && ! $finishReport && $appointment->stands() && $appointment->followsAnother()
                         && $appointment->salesperson_id !== null && $appointment->salesperson_id === $lead->assigned_user_id) {
-                        $presentation = LeadJourneyStep::presentation($lead, $appointment, $this->user, $shownEstimates);
+                        $presentation = LeadJourneyStep::presentation($lead, $appointment, $this->user, $shownEstimates, $estimateOrigin);
                         if ($presentation !== null) {
                             $visitAction = $presentation['action'];
                             $actionUrl = $presentation['url'];
                         }
                     }
                 @endphp
-                <article wire:key="appointment-{{ $appointment->id }}" class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-4 sm:p-5" data-test="workspace-appointment-{{ $appointment->id }}">
+                <article id="visit-{{ $appointment->id }}" wire:key="appointment-{{ $appointment->id }}" class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-4 sm:p-5" data-test="workspace-appointment-{{ $appointment->id }}">
                     <div class="flex flex-wrap items-start justify-between gap-3">
                         <div class="min-w-0">
                             <div class="flex flex-wrap items-center gap-2">
@@ -442,10 +445,10 @@ return new #[Title('Sales visits')] class extends Component {
                                     <flux:badge size="sm" :color="$stageColor" data-test="estimate-stage">{{ $stage }}</flux:badge>
                                 </div>
                                 <div class="flex flex-wrap gap-2">
-                                    <flux:button size="sm" :href="route('leads.estimate', [$appointment->lead_id, $estimate, 'appointment' => $appointment->id])" wire:navigate>{{ __('Open estimate') }}</flux:button>
+                                    <flux:button size="sm" :href="route('leads.estimate', [$appointment->lead_id, $estimate, 'appointment' => $appointment->id, ...$estimateOrigin])" wire:navigate>{{ __('Open estimate') }}</flux:button>
                                     @if ($canPresent && (int) $estimate->options->max('total_cents') > 0 && ! $estimate->isSettled()
-                                        && $actionUrl !== route('leads.estimate.present', [$lead, $estimate, 'appointment' => $appointment->id]))
-                                        <flux:button size="sm" :href="route('leads.estimate.present', [$appointment->lead_id, $estimate, 'appointment' => $appointment->id])" wire:navigate data-test="workspace-present-{{ $estimate->id }}">{{ __('Present to homeowner') }}</flux:button>
+                                        && $actionUrl !== route('leads.estimate.present', [$lead, $estimate, 'appointment' => $appointment->id, ...$estimateOrigin]))
+                                        <flux:button size="sm" :href="route('leads.estimate.present', [$appointment->lead_id, $estimate, 'appointment' => $appointment->id, ...$estimateOrigin])" wire:navigate data-test="workspace-present-{{ $estimate->id }}">{{ __('Present to homeowner') }}</flux:button>
                                     @endif
                                 </div>
                             </div>

@@ -3,7 +3,34 @@
 How this file is used: [../collaboration.md](../collaboration.md), "Review handoff".
 No secrets or customer information belong here.
 
-**Updated** 2026-12-22
+**Updated** 2026-12-23
+
+## Banana navigation through estimating
+
+**Phase 1 built for visual review.** The [decision](../decisions.md#banana-estimating-navigation-phase-1-2026-12-23)
+replaces the separate blue header and shortcuts with the same Banana
+menu, logo, location and alerts used by Sales visits and Calendar.
+Estimates uses Banana's list styling. Contact sits beside the estimate
+number so the name is visible on a phone. Wider columns scroll within the
+table. The editor keeps its existing document design, with the number,
+recipient, status and a named return link. No pricing or access changes.
+
+**For Jacob to review** with a synthetic booked visit and a draft on
+desktop, tablet and phone.
+
+1. Go to Sales Center → Calendar → Estimates. Compare the menu, location
+   and alerts. Choose Draft, sort by Value and open the customer's name.
+   Switch to Work Order, then Estimate. Use Back to Estimates and check
+   the same filters, page and order.
+2. In Sales visits choose Open estimate. From the arrow beside Send choose
+   Preview/Accept. Exit Preview and use Back to Sales visits. Check the
+   original appointment and, as a manager, the salesperson filter.
+3. Open the draft through its inquiry. Check Back to inquiry and the
+   recipient link. On desktop collapse and expand the menu. On a phone
+   open Menu and choose Calendar. Do not send or sign.
+
+Stop for review. The document's blue controls and the homeowner view
+remain separate work pending Jacob's approval.
 
 ## PaintScout v2 and Banana estimating
 

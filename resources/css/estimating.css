@@ -1,5 +1,5 @@
 /* Estimating shares Banana's navigation and uses the document workspace palette. */
-.estimate-shell, .quote-preview, .quote-customer, .quote-dialog {
+.quote-workspace, .quote-preview, .quote-customer, .quote-dialog {
     --quote-ink: #2e3b51;
     --quote-blue: #0969ed;
     --quote-border: #d5d9df;
@@ -12,54 +12,43 @@
     color: var(--quote-ink);
     line-height: 1.4;
 }
-.estimate-shell, .quote-customer, .quote-dialog {
+.quote-workspace, .quote-customer, .quote-dialog {
     --color-accent: var(--quote-blue);
     --color-accent-foreground: white;
     --color-accent-content: var(--quote-blue);
 }
-.estimate-shell { --quote-rail: 189px; background: var(--quote-backdrop); }
-.estimate-shell [data-app-header] { background: var(--quote-blue); }
-.estimate-shell [data-app-header] > div { height: 53px; }
-.estimate-shell [data-app-header] > div > a:first-child { background: var(--quote-ink); width: var(--quote-rail); }
-.estimate-shell [data-app-header] > div > a:first-child img { filter: brightness(0) invert(1); height: auto; width: 134px; }
-.estimate-home { margin-left: 32px; white-space: nowrap; }
-.estimate-shell [data-test="location-switcher"] { color: var(--quote-ink); background: white; min-width: min(22vw, 380px); justify-content: start; }
-.estimate-shell [data-test="location-switcher"] > svg:last-child { margin-left: auto; }
-.estimate-shell :has(> #main-content) { grid-template-columns: var(--quote-rail) minmax(0, 1fr); min-height: calc(100dvh - 53px); }
-.estimate-shell #main-content { background: var(--quote-backdrop); position: relative; }
-.estimate-shell aside:has([data-test="primary-navigation"]) { background: var(--quote-ink); color: white; border: none; }
-.estimate-shell aside:has([data-test="primary-navigation"]) > div { padding: 0 8px 56px; }
-.estimate-shell aside [data-test="primary-navigation"] { gap: 8px; }
-.estimate-shell aside [data-test="primary-navigation"] > div > p { display: none; }
-.estimate-shell aside [data-test="primary-navigation"] a { color: white; border-radius: 4px; font-weight: 500; font-size: 15px; }
-.estimate-shell aside [data-test="primary-navigation"] a:is(:hover,[aria-current]) { background: #54637b; }
-.estimate-shell aside .estimate-nav a[aria-current] { font-weight: 650; }
-.estimate-shell aside .estimate-nav a { padding-inline: 11px; }
-.estimate-shell aside .estimate-nav { padding-block: 1px; }
-.quote-collapse { position: fixed; bottom: 10px; left: 10px; background: var(--quote-ink); padding: 10px; border: 1px solid #72809a; border-radius: 5px; }
-@media (min-width: 64rem) {
-    .estimate-shell.nav-compact { --quote-rail: 62px; }
-    .nav-compact aside .estimate-nav a { justify-content: center; }
-    .nav-compact aside .estimate-nav span { display: none; }
-    .nav-compact aside [data-test="primary-navigation"] a { font-size: 0; gap: 0; }
-    .nav-compact aside [data-test="primary-navigation"] ul ul { display: none; }
-    .nav-compact [data-app-header] > div > a:first-child { padding-inline: 6px; }
-    .nav-compact [data-app-header] > div > a:first-child img { width: 30px; height: 32px; object-fit: cover; object-position: left; }
-    .estimate-shell [data-test="location-label"] { min-width: min(23vw, 380px); min-height: 36px; background: white; border-radius: 5px; color: var(--quote-ink); }
+.estimate-directory {
+    --quote-border: var(--color-zinc-200);
+    --quote-muted: var(--color-zinc-600);
+    --quote-ink: var(--color-ink);
+    --quote-pale: var(--color-zinc-100);
+    --quote-blue: var(--color-wall-teal);
+}
+.estimate-directory :is(button, a, input, select):focus-visible {
+    outline: 2px solid var(--color-wall-teal);
+    outline-offset: 2px;
+}
+
+@media screen and (min-width: 64rem) {
+    .estimate-shell.nav-compact :has(> #main-content) { grid-template-columns: 4.5rem minmax(0, 1fr); }
+    .nav-compact #desktop-navigation nav > div > p,
+    .nav-compact #desktop-navigation nav > div > ul > li > ul > li:not(:has([data-estimates-link])) { display: none; }
+    .nav-compact #desktop-navigation nav a { justify-content: center; padding-inline: 0; font-size: 0; gap: 0; }
+    .nav-compact #desktop-navigation nav ul ul { padding: 0; margin-inline: 0; border: none; }
+    .nav-compact #desktop-navigation [data-estimates-link] svg { display: block; }
     .quote-name { max-width: 1000px; margin-inline: auto; }
     .quote-workspace:has(.with-details) > .quote-name { max-width: 1396px; }
 }
-.quote-trail { display: flex; align-items: center; min-height: 49px; background: white; padding: 8px 310px 8px 28px; border-bottom: 1px solid #e6e9ed; }
+.quote-trail { display: flex; align-items: center; min-height: 49px; background: var(--color-card); padding: 8px 310px 8px 24px; border-bottom: 1px solid var(--color-zinc-200); }
 @media screen and (min-width: 64rem) {
     .estimate-shell [data-app-header] { position: sticky; top: 0; z-index: 32; }
-    .estimate-shell aside:has([data-test="primary-navigation"]) > .sticky { top: 53px; max-height: calc(100dvh - 53px); }
-    .estimate-shell .quote-trail { position: sticky; top: 53px; z-index: 30; }
-    .estimate-shell .quote-actions { position: fixed; top: 62px; z-index: 31; }
+    .estimate-shell #desktop-navigation { top: 3.5rem; max-height: calc(100dvh - 3.5rem); }
+    .estimate-shell .quote-trail { position: sticky; top: 3.5rem; z-index: 30; }
+    .estimate-shell .quote-actions { position: fixed; top: 65px; z-index: 31; }
     .estimate-shell #main-content { scroll-padding-top: 106px; }
     .estimate-shell :is(button, input, select, [contenteditable]) { scroll-margin-top: 108px; }
 }
-.quote-trail nav { margin: 0; }
-.quote-trail a, .quote-trail [aria-current] { color: var(--quote-ink); }
+.quote-trail nav { width: 100%; margin: 0; }
 .quote-workspace { padding: 16px 24px 36px; font: 14px/1.4 var(--quote-font); color: var(--quote-ink); }
 .quote-actions { position: absolute; right: 30px; top: 9px; display: flex; gap: 8px; align-items: center; }
 .quote-actions [data-flux-button] { font: 500 13px/1.4 var(--quote-font); min-height: 30px; height: 30px; border-radius: 5px; }
@@ -357,8 +346,6 @@ dialog.estimate-activity-panel {
     .quote-trail { padding-right: 250px; }
 }
 @media (max-width: 63.999rem) {
-    .estimate-shell [data-app-header] > div > a:first-child, .estimate-shell [data-app-header] .estimate-home { display: none; }
-    .estimate-shell [data-test="location-switcher"] { min-width: 0; }
     .quote-trail { padding: 8px 18px; }
     .quote-workspace { background: white; padding: 20px 12px; }
     .quote-name { padding-inline: 8px; font-size: 16px; font-weight: 500; margin-bottom: 26px; }

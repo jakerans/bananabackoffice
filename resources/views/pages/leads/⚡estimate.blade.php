@@ -217,12 +217,12 @@ return new #[Title('Estimate')] class extends Component {
 
     /** @var array<string, int|string> */
     #[Locked]
-    public array $directoryContext = [];
+    public array $returnContext = [];
 
     public function mount(Lead $lead, Estimate $estimate): void
     {
         $this->visitId = \App\Support\Sales\VisitContext::fromEstimateQuery($lead, $estimate);
-        $this->directoryContext = app(\App\Support\Navigation\Shell::class)->estimateDirectoryContext();
+        $this->returnContext = app(\App\Support\Navigation\Shell::class)->estimateReturnContext();
         $this->leadId = $lead->id;
         $this->estimateId = $estimate->id;
 
@@ -1129,7 +1129,7 @@ return new #[Title('Estimate')] class extends Component {
                 ? $estimate->lead->status !== LeadStatus::Lost
                 : $estimate->proposal->isOpen() && ($estimate->lead->isWithSales() || $estimate->lead->status === LeadStatus::Sold));
         $canPresent = $canReport && ! $estimate->proposal && $estimate->lead->appointments()->wereRun()->exists();
-        $preview = route('leads.estimate.present', [$leadId, $estimateId, 'appointment' => $visitId, ...$directoryContext]);
+        $preview = route('leads.estimate.present', [$leadId, $estimateId, 'appointment' => $visitId, ...$returnContext]);
         $shortType = $estimate->estimate_type === \App\Enums\EstimateType::ResidentialInterior ? __('Interior') : __('Exterior');
         $sections = \App\Support\Pricing\EstimateEditor::sections($this->option, $priced, $bySubstrate);
         $archivedCount = collect($sections['archived'])->collapse()->count();
@@ -1148,7 +1148,9 @@ return new #[Title('Estimate')] class extends Component {
                 @else
                     {{ $title }}
                 @endif
-                <span class="hidden size-2.5 rounded-full {{ $statusColor }} lg:block" title="{{ $status }}"></span>
+                <span class="hidden shrink-0 items-center gap-1.5 rounded-md bg-zinc-100 px-2 py-1 text-sm font-medium text-ink lg:inline-flex">
+                    <span class="size-2 rounded-full {{ $statusColor }}"></span>{{ $status }}
+                </span>
             </h1>
             <p class="mt-2 text-sm font-normal text-slate-500 lg:hidden">{{ $status }} · {{ $shortType }} {{ $tabs[$tab] ?? __('Estimate') }}</p>
         </div>
