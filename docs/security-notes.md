@@ -359,8 +359,9 @@ therefore protect a privileged account. The production check continues to
 flag that risk. Verify each environment separately against the
 [permission model](permission-model.md#two-factor-sign-in-step-30a-decision-193).
 
-**Database backups.** Decision 216 ended daily staging backups. Treat
-staging as unbacked and use fictitious records. Production's hourly backup
+**Database backups.** Staging requires hourly backups with seven copies
+and failure alerts. Limit Forge's storage key to the private staging
+bucket and use only fictitious records. Production's hourly backup
 schedule and 720-backup retention were observed on December 18. Decision
 217 deferred the restore drill. Successful backups alone leave recovery
 unproved. See the [recovery procedure](recovery-procedure.md) for monitoring,

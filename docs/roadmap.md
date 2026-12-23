@@ -767,7 +767,14 @@ empty, so no data was involved.
 
 ### Database backups
 
-**Current.** Staging backups were paused on 2026-11-01 (decision 216).
+**Current.** On 2026-12-23 Jacob approved resuming staging backups after
+the pause in decision 216. Back up only `banana_backoffice` hourly to
+`banana-backoffice-staging`, keep seven copies and retain failure alerts.
+Forge reported a successful manual backup at 13:32:29 UTC on 2026-12-23.
+DigitalOcean showed the matching 306.94 KiB archive in the staging bucket.
+The saved hourly schedule retained the original notification address.
+This verifies the upload. A restore remains untested.
+
 Production has hourly backups. First use went ahead with the restore drill
 deferred (decision 217). Follow the [recovery procedure](recovery-procedure.md)
 for current responsibilities and outstanding checks.

@@ -4,8 +4,9 @@
 [Decision 217](decisions.md) deferred the drill. No production restore was
 performed during the 2026-12-18 Phase 1 review. Treat these steps as untested.
 
-The incident instructions cover production only. Staging is not backed up
-(decision 216). For the [second-operator exercise](#second-operator-exercise)
+The incident instructions cover production only. Staging has a separate
+hourly backup policy with seven copies and failure alerts (2026-12-23).
+For the [second-operator exercise](#second-operator-exercise)
 use a disposable local checkout and simulated failures only.
 
 ## Who does what

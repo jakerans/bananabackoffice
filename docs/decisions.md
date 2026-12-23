@@ -5563,6 +5563,15 @@ once the audits and both database jobs pass. Keep production separate.
 Fortify requires the matching PHP Passkeys update. Keep the existing
 authentication features, dependency constraints and audit thresholds.
 
+### Staging database backups (2026-12-23)
+
+Jacob approved resuming hourly Forge backups of the staging database,
+superseding the pause in decision 216. Keep the seven most recent backups
+and the configured failure alerts. Restrict Forge's storage access to the
+existing private staging Space in NYC3. Read, write and delete access there
+allows Forge to upload and prune backups. Staging remains sample-only.
+Production policy and restore approvals are unchanged.
+
 ## Future decisions already constrained by the brief
 
 - New estimates have one base scope and any number of selectable extras.
