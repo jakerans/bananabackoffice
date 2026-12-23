@@ -34,11 +34,11 @@ final readonly class ProductionPath
         $reached = fn (ProjectProductionState $state): bool => self::order($project->production_state) >= self::order($state);
 
         return new self([
-            self::step('deposit', __('Deposit'), ! $project->awaiting_deposit && $payments->state() !== Payments::DEPOSIT_DUE, 'project-step-payments'),
+            self::step('deposit', __('Deposit clearance'), ! $project->awaiting_deposit, 'project-step-payments'),
             self::step('handoff', __('Handoff from Sales'), $project->handoff !== null, 'project-step-handoff'),
             self::step('production_manager', __('Production Manager'), $project->production_manager_id !== null, 'project-step-owner'),
-            self::step('welcome_call', __('Welcome call'), $project->welcome_call_on !== null, 'project-step-pre-production'),
-            self::step('timeframe', __('Rough timeframe'), RoughTimeframe::of($project) !== null, 'project-step-pre-production'),
+            self::step('welcome_call', __('Welcome call'), $project->welcome_call_on !== null, 'project-step-welcome'),
+            self::step('timeframe', __('Rough timeframe'), RoughTimeframe::of($project) !== null, 'project-step-timeframe'),
             // Colors are approved beside the rest and never hold the job up (slice 12).
             self::step('colors', __('Colors approved'), Readiness::for($project)->colorsApproved(), 'project-step-colors', needed: false),
             self::step('work_package', WorkFromEstimate::reviewLabel($project), $packages->isNotEmpty(), 'project-step-work'),

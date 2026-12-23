@@ -178,6 +178,12 @@
             <p role="alert" x-cloak x-show="!typed && (points > {{ SignAgreement::MOST_POINTS }} || lines.length > {{ SignAgreement::MOST_LINES }})" class="text-sm text-red-700">
                 {{ __('Clear the signature and draw a shorter one.') }}
             </p>
+            <p class="text-sm text-slate-600">
+                @if ($this->details['property'])
+                    <span class="block font-medium text-(--quote-ink)">{{ $this->details['property'] }}</span>
+                @endif
+                {{ __('Signing will not charge you.') }}
+            </p>
             <details class="group rounded-lg border border-slate-200 bg-(--quote-backdrop) px-4 py-3" data-test="accept-details" x-ref="agreementDetails"
                      x-on:toggle="if ($el.open) $refs.agreementToggle.scrollIntoView({ block: 'start' })">
                 <summary x-ref="agreementToggle" class="cursor-pointer list-none text-slate-600 [&::-webkit-details-marker]:hidden">{{ \App\Support\Agreements\AgreementDetails::depositLine($this->details) }}

@@ -2,6 +2,11 @@
 
 ## Where we are
 
+**Customer journey (2026-12-23).** The [staff workflow review](review/current.md#customer-journey)
+covers intake, estimating, acceptance, Finance and Production pickup under
+the [existing job and payment rules](decisions.md#customer-journey-across-staff-roles-2026-12-23).
+The first-time staff trial remains open.
+
 **Payment foundation (2026-12-23).** The [approved decision](decisions.md#payment-foundation-and-ach-returns-2026-12-23)
 extends slices 17 and 38. Built on the payment branch with ACH return
 follow-up, Square verification and Finance exceptions. See the

@@ -10,6 +10,7 @@ use App\Models\Project;
 use App\Models\ProjectHandoff;
 use App\Models\User;
 use App\Notifications\ProjectNotice;
+use App\Support\Projects\HandoffDraft;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -40,15 +41,16 @@ class CompleteProjectHandoff
      * @throws ValidationException
      * @throws AuthorizationException
      */
-    public function handle(Project $project, array $answers, User $actor): ProjectHandoff
+    public function handle(Project $project, array $answers, User $actor, ?string $expectedRevision = null): ProjectHandoff
     {
-        return DB::transaction(function () use ($project, $answers, $actor): ProjectHandoff {
+        return DB::transaction(function () use ($project, $answers, $actor, $expectedRevision): ProjectHandoff {
             // Read as it is now, and held so two saves cannot cross.
             $project = Project::query()->lockForUpdate()->findOrFail($project->id);
 
             Gate::forUser($actor)->authorize('completeHandoff', $project);
 
-            $handoff = $project->handoff()->first();
+            HandoffDraft::checkRevision($project, $expectedRevision);
+            $handoff = $project->handoff;
             $first = $handoff === null;
             $values = $this->checked($answers);
             $before = $first ? [] : $handoff->only(array_keys($values));

@@ -205,7 +205,10 @@ test('a note cannot be added once the person loses access to the lead', function
     $consultant->accessGrants()->delete();
     $consultant->refresh();
 
-    $page->set('noteBody', 'Trying anyway.')->call('addNote')->assertForbidden();
+    $page->update(
+        calls: [['method' => 'addNote', 'params' => [], 'path' => '']],
+        updates: ['noteBody' => 'Trying anyway.'],
+    )->assertForbidden();
 
     expect(Note::query()->count())->toBe(0);
 });

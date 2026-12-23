@@ -24,6 +24,7 @@ use App\Models\WorkPackage;
 use App\Models\WorkPackageDailyUpdate;
 use App\Support\Access\LocationContext;
 use App\Support\Customers\LeadJourneyStep;
+use App\Support\Money;
 use App\Support\Projects\JobCosting;
 use App\Support\Projects\JobJourneyStep;
 use App\Support\Projects\OutstandingBalances;
@@ -86,7 +87,7 @@ final readonly class MyWorkToday
         $visits = Appointment::query()->standing()->where('salesperson_id', $this->viewer->id)
             ->whereIn('location_id', $this->locations(Permission::SalesAccess))
             ->where('starts_at', '<', now()->addDay())
-            ->where(fn (Builder $visit) => $visit->where('ends_at', '>=', now())->orWhere(fn (Builder $unfinished) => $unfinished
+            ->where(fn (Builder $visit) => $visit->where('ends_at', '>', now())->orWhere(fn (Builder $unfinished) => $unfinished
                 ->whereNotNull('follows_appointment_id')->whereHas('lead', fn (Builder $lead) => $lead->where('status', LeadStatus::AppointmentBooked))))
             ->whereHas('lead', fn (Builder $lead) => $lead->visibleTo($this->viewer)
                 ->where('assigned_user_id', $this->viewer->id)
@@ -155,7 +156,7 @@ final readonly class MyWorkToday
             $tasks[] = $task;
         }
 
-        return [...$this->signedVisitReports(), ...$this->unfinishedSalesHandoffs(), ...$tasks];
+        return [...$this->visitReports(signed: true), ...$this->unfinishedSalesHandoffs(), ...$tasks, ...$this->visitReports(signed: false)];
     }
 
     /** @return array{action: string, detail: string, url: string} */
@@ -173,9 +174,11 @@ final readonly class MyWorkToday
     }
 
     /** @return list<Task> */
-    private function signedVisitReports(): array
+    private function visitReports(bool $signed): array
     {
-        $visits = Appointment::query()->personalReportsDueAt($this->viewer, now())->where('state', AppointmentState::Run)
+        $visits = Appointment::query()->personalReportsDueAt($this->viewer, now())
+            ->where('state', $signed ? AppointmentState::Run : AppointmentState::Booked)
+            ->unless($signed, fn (Builder $visits) => $visits->whereNull('follows_appointment_id'))
             ->whereIn('location_id', $this->locations(Permission::SalesAccess))->with(['lead', 'account', 'location'])
             ->orderBy('starts_at')->orderBy('id')->limit(self::PER_LIST)->get();
         $tasks = [];
@@ -183,7 +186,7 @@ final readonly class MyWorkToday
             $tasks[] = [
                 'customer' => $visit->account->display_name, 'action' => Lang::string('Finish visit report'),
                 'customerUrl' => $this->visitCustomerUrl($visit),
-                'detail' => Lang::string('Signed').' · '.$visit->starts_at->copy()->timezone($visit->timezone)->format('M j, g:i A T').' · '.$visit->location->name,
+                'detail' => ($signed ? Lang::string('Signed') : Lang::string('Report due')).' · '.$visit->starts_at->copy()->timezone($visit->timezone)->format('M j, g:i A T').' · '.$visit->location->name,
                 'url' => route('leads.report', [$visit->lead, $visit]),
             ];
         }
@@ -604,11 +607,51 @@ final readonly class MyWorkToday
         return array_values($tasks->all());
     }
 
+    /**
+     * Show Finance deposits still needing action. Pending receipts already have
+     * their own review or exception path and must not prompt a second collection.
+     *
+     * @param  list<int>  $locations
+     * @return list<Task>
+     */
+    private function heldDeposits(array $locations): array
+    {
+        $jobs = Project::query()->standing()->whereIn('location_id', $locations)
+            ->where('production_state', ProjectProductionState::NewFromSales)
+            ->where('awaiting_deposit', true)
+            ->whereDoesntHave('payments', fn (Builder $payments) => $payments->whereNull('reversed_at')
+                ->where(fn (Builder $open) => $open->whereNotNull('posting_missing_at')
+                    ->orWhere('outcome', ProjectPayment::CONFLICT)
+                    ->orWhere(fn (Builder $pending) => $pending->where('needs_approval', true)->whereNull('approved_at'))))
+            ->whereDoesntHave('invoices', fn (Builder $invoices) => $invoices->whereNull('voided_at')
+                ->whereNotNull('quickbooks_delivery_attempt_id')->whereNull('quickbooks_emailed_at'))
+            ->withExists(['invoices as has_deposit_invoice' => fn (Builder $invoices) => $invoices
+                ->whereNull('voided_at')->where('kind', ProjectInvoice::KIND_DEPOSIT)])
+            ->with(['account', 'location'])->orderBy('has_deposit_invoice')->orderBy('sold_at')->orderBy('id')->limit(self::PER_LIST)->get();
+
+        $tasks = [];
+        foreach (Payments::forJobs($jobs) as $standing) {
+            $job = $standing->project;
+            if ($this->viewer->cannot('recordPayments', $job)) {
+                continue;
+            }
+
+            $action = $standing->deposit() === null ? __('Prepare deposit invoice') : __('Check deposit balance');
+            $task = $this->jobTask($job, $action, route('projects.show', $job).'#project-step-payments');
+            $task['status'] = $standing->deposit() === null
+                ? __('Finance to prepare the :amount deposit invoice.', ['amount' => Money::format($standing->requiredDepositCents())])
+                : $standing->depositHoldLabel();
+            $tasks[] = $task;
+        }
+
+        return $tasks;
+    }
+
     /** @return list<Task> */
     private function billing(): array
     {
         $locations = $this->locations(Permission::FinanceAccess);
-        $payments = ProjectPayment::query()->where('needs_approval', true)->whereNull('approved_at')->whereNull('reversed_at')
+        $payments = ProjectPayment::query()->readyForApproval()
             ->unless($this->viewer->holdsRole(Role::Owner), fn (Builder $payments) => $payments->where(fn (Builder $query) => $query
                 ->whereNull('recorded_by')->orWhere('recorded_by', '!=', $this->viewer->id)))
             ->whereHas('project', fn (Builder $jobs) => $jobs->standing()->whereIn('location_id', $locations))
@@ -631,6 +674,7 @@ final readonly class MyWorkToday
                 $tasks[] = $task;
             }
         }
+        $tasks = [...$tasks, ...$this->heldDeposits($locations)];
         $jobs = Project::query()->standing()->whereIn('location_id', $locations)->where('production_state', ProjectProductionState::SignedOff)
             ->whereDoesntHave('invoices', fn (Builder $invoices) => $invoices->where('kind', ProjectInvoice::KIND_FINAL)->whereNull('voided_at'))
             ->with(['account', 'location', 'latestCostingStep'])->orderBy('sold_at')->orderBy('id')->lazy(50);

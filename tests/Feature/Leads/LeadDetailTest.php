@@ -106,6 +106,17 @@ test('a lead that does not exist is not found', function () {
     $this->actingAs($agent)->get('/leads/999999')->assertNotFound();
 });
 
+test('a field update cannot refresh the open lead after location access is removed', function () {
+    $location = Location::factory()->create();
+    $consultant = User::factory()->withRoleAt(Role::SalesConsultant, $location)->create();
+    $lead = Lead::factory()->at($location)->create();
+    $page = Livewire::actingAs($consultant)->test('pages::leads.show', ['lead' => $lead]);
+
+    $consultant->accessGrants()->delete();
+    $consultant->refresh();
+    $page->set('name', 'Changed')->assertForbidden();
+});
+
 test('access to an open lead is refused once the person loses the location', function (string $action) {
     $lakeview = Location::factory()->create();
     $consultant = User::factory()->withRoleAt(Role::SalesConsultant, $lakeview)->create();
@@ -116,7 +127,10 @@ test('access to an open lead is refused once the person loses the location', fun
     $consultant->accessGrants()->delete();
     $consultant->refresh();
 
-    $page->set('name', 'Changed')->call($action)->assertForbidden();
+    $page->update(
+        calls: [['method' => $action, 'params' => [], 'path' => '']],
+        updates: ['name' => 'Changed'],
+    )->assertForbidden();
 
     $unchanged = $lead->fresh();
 

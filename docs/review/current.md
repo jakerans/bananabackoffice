@@ -5,6 +5,32 @@ No secrets or customer information belong here.
 
 **Updated** 2026-12-23
 
+## Customer journey
+
+Use an isolated test location, synthetic contacts, a local mail sink and
+disconnected payment, accounting and messaging providers. Run on a phone
+and desktop. Give each role only its task and start at Home.
+
+1. As a setter, find a returning customer, create another inquiry, qualify
+   and book a visit. Check the assigned rep and leave the old inquiry alone.
+2. As that rep, open the visit, capture discovery and price $1,550 of work
+   plus optional doors at $290. Check the report guidance before sending.
+   Record the visit and send the estimate to the test mailbox.
+3. As the guest, select the doors, review the $1,840 total, consent and
+   sign. Check that the receipt explains the $920 deposit and no charge.
+4. Return as the rep. Save and resume the handoff, then submit it. Confirm
+   Production can read the selected work and cannot take a held job.
+5. As Finance, open the deposit task and record a $920 test invoice.
+   Check a pending check needs a different authorized approver and never
+   prompts duplicate collection. Approve it as that second reviewer.
+6. As Production, review the matching scope, take the job and find the
+   promises, timing and welcome call. Stop before contacting anyone.
+
+Record time, wrong turns and help needed for each role. The first-time
+staff target is 15 minutes unaided with no wrong job or unauthorized
+action. Automated scenarios and rendered comparisons leave the human
+trial open.
+
 ## Payment foundation
 
 Jacob approved [payment tracking and early ACH release](../decisions.md#payment-foundation-and-ach-returns-2026-12-23).

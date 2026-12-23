@@ -304,13 +304,15 @@ test('the job page shows the payment state, invoices and payments; only those al
 
 test('recording from the page: the invoice with a suggested amount, then a payment with its receipt', function () {
     $page = Livewire::actingAs($this->pat)->test('pages::projects.payments', ['project' => $this->project])
-        ->assertSee('No invoice recorded yet.')
+        ->assertSeeInOrder(['$4,225 deposit required', 'No invoice recorded yet.', 'Find or create the deposit invoice in QuickBooks.', 'Record the deposit invoice', 'Record the final invoice'])
+        ->assertDontSeeHtml('data-test="payment-balance"')
         ->call('openInvoice', 'deposit')
         ->assertSet('invoiceAmount', '4225.00')
         ->assertSet('invoiceSentOn', '2026-10-22')
         ->set('invoiceNumber', '1042')
         ->call('saveInvoice')
         ->assertHasNoErrors()
+        ->assertSee('Invoice balance')
         ->assertSee('Deposit invoice #1042');
 
     $deposit = ProjectInvoice::query()->sole();

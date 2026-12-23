@@ -133,7 +133,14 @@ return new #[Title('Signed agreement')] #[Layout('layouts::presentation')] class
             @endif
         </section>
 
-        <x-agreement.summary :details="$agreement->details" />
+        <div class="flex flex-col gap-3">
+            <x-agreement.summary :details="$agreement->details" />
+            @unless ($agreement->isVoid())
+                <flux:text class="print:hidden">{{ $agreement->deposit_cents > 0
+                    ? __('Signing did not charge you. If you still owe a deposit, ask your estimator for the invoice and payment instructions.')
+                    : __('Signing did not charge you. Contact your estimator with any scheduling questions.') }}</flux:text>
+            @endunless
+        </div>
 
         <x-agreement.wording :wording="$agreement->wording" :toc="false" class="rounded-2xl border border-zinc-200 bg-card p-6 sm:p-8" />
 

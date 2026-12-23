@@ -302,11 +302,14 @@ test('an open attempt form cannot be submitted after location access is removed'
     $consultant->accessGrants()->delete();
     $consultant->refresh();
 
-    $page->set('attemptOccurredAt', now()->subMinute()->setTimezone(config('app.display_timezone'))->format('Y-m-d\TH:i'))
-        ->set('attemptNumber', '555-201-3344')
-        ->set('attemptDurationSeconds', 30)
-        ->call('recordContactAttempt')
-        ->assertForbidden();
+    $page->update(
+        calls: [['method' => 'recordContactAttempt', 'params' => [], 'path' => '']],
+        updates: [
+            'attemptOccurredAt' => now()->subMinute()->setTimezone(config('app.display_timezone'))->format('Y-m-d\TH:i'),
+            'attemptNumber' => '555-201-3344',
+            'attemptDurationSeconds' => 30,
+        ],
+    )->assertForbidden();
 
     expect(ContactAttempt::query()->count())->toBe(0);
 });

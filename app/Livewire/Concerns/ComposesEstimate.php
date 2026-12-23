@@ -4,10 +4,12 @@ namespace App\Livewire\Concerns;
 
 use App\Actions\Estimates\EmailEstimate;
 use App\Enums\AgreementEmailOutcome;
+use App\Enums\AppointmentState;
 use App\Enums\ProposalResult;
 use App\Models\Estimate;
 use App\Models\EstimateEmail;
 use App\Models\EstimateOption;
+use App\Support\Sales\VisitContext;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Str;
@@ -51,16 +53,49 @@ trait ComposesEstimate
             };
         }
 
-        $sent = $this->emailHistory->first(fn (EstimateEmail $email): bool => $email->outcome === AgreementEmailOutcome::Sent);
-        if (! $sent && $this->emailHistory->count() === self::EMAIL_HISTORY_LIMIT) {
-            $sent = EstimateEmail::query()->where('estimate_id', $this->estimate->id)
-                ->where('outcome', AgreementEmailOutcome::Sent)->latest('id')->first();
-        }
+        $sent = $this->latestSentEstimate;
         if (! $sent || $sent->version !== EmailEstimate::version($this->estimate, $this->option)) {
             return __('Draft');
         }
 
         return $sent->opened_at ? __('Viewed') : __('Sent');
+    }
+
+    #[Computed]
+    public function latestSentEstimate(): ?EstimateEmail
+    {
+        $sent = $this->emailHistory->first(fn (EstimateEmail $email): bool => $email->outcome === AgreementEmailOutcome::Sent);
+        if (! $sent && $this->emailHistory->count() === self::EMAIL_HISTORY_LIMIT) {
+            return EstimateEmail::query()->where('estimate_id', $this->estimate->id)
+                ->where('outcome', AgreementEmailOutcome::Sent)->latest('id')->first();
+        }
+
+        return $sent;
+    }
+
+    /** @return array{detail: string, report: ?string}|null */
+    #[Computed]
+    public function emailVisitNotice(): ?array
+    {
+        $estimate = $this->estimate;
+        $lead = $estimate->lead;
+        $visitId = VisitContext::estimateVisit($lead, $estimate);
+        $visit = $visitId === null ? null : $lead->appointments()->find($visitId);
+
+        if ($visit?->state === AppointmentState::Run) {
+            return null;
+        }
+
+        if (! $visit?->stands()) {
+            return ['detail' => __('Review only. Online signing requires an estimate linked to a completed visit.'), 'report' => null];
+        }
+
+        $report = VisitContext::reportable($lead, $visitId, $this->user());
+
+        return [
+            'detail' => __('The customer can review this estimate now. Online signing requires a visit report confirming the appointment took place.'),
+            'report' => $report === null ? null : route('leads.report', [$lead, $report]),
+        ];
     }
 
     /** @return array<string, string> */
@@ -117,7 +152,7 @@ trait ComposesEstimate
         $result = $send->handle($this->estimate, $review['option'], $review['version'],
             $this->estimateSubject, $this->estimateMessage, $this->user());
 
-        unset($this->emailHistory, $this->documentStatus);
+        unset($this->emailHistory, $this->latestSentEstimate, $this->documentStatus);
         if ($result->outcome !== AgreementEmailOutcome::Sent) {
             $this->addError('delivery', $result->status());
 

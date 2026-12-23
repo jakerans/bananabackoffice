@@ -86,6 +86,9 @@
                 @elseif ($paused && $address !== '')
                     <p class="mt-3 px-3.5 text-sm text-amber-800">{{ ! config('mail.customers.enabled') ? __('Customer email is switched off.') : __('This server only emails approved test domains.') }}</p>
                 @endif
+                @if ($notice = $this->emailVisitNotice)
+                    <p class="mt-3 rounded-lg bg-amber-50 px-3.5 py-2 text-sm text-amber-900" data-test="send-visit-notice">{{ $notice['detail'] }}</p>
+                @endif
                 <flux:error name="delivery" />
             </div>
             <div class="quote-footer">

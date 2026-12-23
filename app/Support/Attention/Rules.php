@@ -55,7 +55,7 @@ final class Rules
         'warranty_unowned' => 'Warranty case with no owner',
         'compliance_expiring' => 'Compliance expiring',
         'adjustment_waiting' => 'Credit, refund or write-off waiting',
-        'payment_awaiting' => 'Cash or check waiting',
+        'payment_awaiting' => 'Payment waiting for approval',
         'pay_period_open' => 'Pay period not finalized',
         'scorecard_missing' => 'Scorecard not submitted',
         'quickbooks_reconnect' => 'QuickBooks needs connecting again',
@@ -389,7 +389,7 @@ final class Rules
     }
 
     /**
-     * Cash or check waiting for Finance's approval more than 2 days: Finance
+     * Payment waiting for Finance's approval more than 2 days: Finance
      * at the Location.
      *
      * @return list<Finding>
@@ -397,9 +397,7 @@ final class Rules
     private function paymentAwaiting(): array
     {
         return ProjectPayment::query()
-            ->where('needs_approval', true)
-            ->whereNull('approved_at')
-            ->whereNull('reversed_at')
+            ->readyForApproval()
             ->where('created_at', '<', now()->subDays(self::WAITING_DAYS))
             ->with('project.location')
             ->get()
@@ -409,7 +407,7 @@ final class Rules
                 $payment->project->location_id,
                 AttentionItem::ATTENTION,
                 $payment->project->title.': a '.mb_strtolower(ProjectPayment::METHODS[$payment->method] ?? $payment->method).' payment of '.Money::format($payment->amount_cents).' waits for approval.',
-                route('projects.show', $payment->project),
+                route('projects.show', $payment->project).'#payment-'.$payment->id,
                 $this->withRoleAt(Role::Finance, $payment->project->location),
             ))
             ->filter(fn (Finding $finding): bool => $finding->userIds !== [])

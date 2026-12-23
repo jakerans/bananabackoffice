@@ -8,6 +8,7 @@ use App\Models\EstimateOption;
 use App\Models\LeadDiscovery;
 use App\Models\Project;
 use App\Models\ProjectHandoff;
+use Illuminate\Validation\ValidationException;
 
 /**
  * The handoff, started for the salesperson (docs/slice-34-sales-workspace-plan.md,
@@ -18,6 +19,26 @@ use App\Models\ProjectHandoff;
  */
 class HandoffDraft
 {
+    /** A shared draft can change twice in the same second, including on another device. */
+    public static function revision(Project $project): string
+    {
+        $answers = $project->handoff?->getAttributes() ?? $project->handoff_draft ?? [];
+        ksort($answers);
+
+        // A corrected sale can reuse the job and its draft for a different signed scope.
+        return hash('sha256', json_encode([
+            $project->id, $project->sold_at, $project->sold_cents, $project->proposal->estimate_option_id,
+            $project->proposal->agreement?->id, $project->handoff?->id, $answers,
+        ], JSON_THROW_ON_ERROR));
+    }
+
+    public static function checkRevision(Project $project, ?string $expected): void
+    {
+        if ($expected !== null && $expected !== self::revision($project)) {
+            throw ValidationException::withMessages(['handoffChanged' => __('This handoff changed elsewhere. Your changes were not saved. Copy any notes you need, then reopen the handoff.')]);
+        }
+    }
+
     /**
      * The answers it can start, by question; empty where there is nothing to start from.
      *

@@ -12,6 +12,7 @@ use App\Models\Lead;
 use App\Models\Objection;
 use App\Models\Proposal;
 use App\Models\SalesLossReason;
+use App\Support\Agreements\AgreementDetails;
 use App\Support\Money;
 use App\Support\Sales\VisitContext;
 use App\Support\Sales\VisitReportDraft;
@@ -356,7 +357,9 @@ return new #[Title('After-action report')] class extends Component {
 
     <div>
         <flux:heading size="xl" level="1">{{ __('After-action report') }}</flux:heading>
-        <flux:subheading>{{ __('Your answers are saved as a private draft. Save the report to record the visit outcome.') }}</flux:subheading>
+        <flux:subheading>{{ $this->rest
+            ? __('The sale is recorded. Add any visit notes and save the report to continue to the sales handoff.')
+            : __('Your answers are saved as a private draft. Save the report to record the visit outcome.') }}</flux:subheading>
         @if ($hasReturnEstimate)
             <flux:text>{{ __('Confirm which estimate you showed and what the homeowner decided.') }}</flux:text>
         @endif
@@ -376,12 +379,15 @@ return new #[Title('After-action report')] class extends Component {
 
         @if ($this->rest)
             <flux:callout icon="check-circle" color="green" data-test="report-signed">
-                <flux:callout.heading>{{ __('Run, and signed at the appointment') }}</flux:callout.heading>
+                <flux:callout.heading>{{ __('Signed at this visit') }}</flux:callout.heading>
                 <flux:callout.text>
                     @foreach ($this->signedHere as $signed)
-                        <span class="block" wire:key="report-signed-{{ $signed->id }}">{{ __(':type estimate: sold for :option, :amount.', ['type' => $signed->details['estimate_type'], 'option' => $signed->details['option']['name'], 'amount' => Money::format($signed->total_cents)]) }}</span>
+                        <div wire:key="report-signed-{{ $signed->id }}">
+                            <p>{{ __(':type estimate: sold for :option, :amount.', ['type' => $signed->details['estimate_type'], 'option' => $signed->details['option']['name'], 'amount' => Money::format($signed->total_cents)]) }}</p>
+                            <p>{{ AgreementDetails::depositLine($signed->details) }}</p>
+                        </div>
                     @endforeach
-                    <span class="mt-1 block">{{ __('Only the rest is left: any other estimate presented, and your notes.') }}</span>
+                    <span class="mt-1 block">{{ __('Finance checks any required deposit. You can prepare the handoff while payment is pending.') }}</span>
                 </flux:callout.text>
             </flux:callout>
         @else
@@ -453,6 +459,7 @@ return new #[Title('After-action report')] class extends Component {
                 </div>
             @endif
 
+            @if (! $this->rest || $this->newEstimates->isNotEmpty())
             <div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="report-estimates">
                 <div>
                     <flux:heading size="lg" level="2">{{ match (true) { $this->rest => __('Anything else presented?'), $this->earlierProposals->isEmpty() => __('3. Which estimate was presented?'), default => __('New today') } }}</flux:heading>
@@ -492,15 +499,16 @@ return new #[Title('After-action report')] class extends Component {
                     </div>
                 @empty
                     <flux:text class="text-sm" data-test="report-no-estimates">
-                        {{ $this->rest ? __('No other estimate on this lead.') : ($this->earlierProposals->isEmpty()
+                        {{ $this->earlierProposals->isEmpty()
                             ? __('There is no estimate to record yet. Your draft will be here when you return.')
-                            : __('Nothing new: every estimate on this lead was presented before.')) }}
+                            : __('Nothing new: every estimate on this lead was presented before.') }}
                     </flux:text>
                     @if (! $this->rest && $this->earlierProposals->isEmpty() && $lead->account !== null && Auth::user()->can('viewJourney', $lead->account))
                         <flux:link :href="$this->exitUrl(true)" wire:click.prevent="leave(true)">{{ __('Create the estimate') }}</flux:link>
                     @endif
                 @endforelse
             </div>
+            @endif
         @endif
 
         @if ($outcome !== '')
@@ -516,7 +524,7 @@ return new #[Title('After-action report')] class extends Component {
 
             <div class="flex flex-wrap justify-end gap-2">
                 <flux:button type="button" wire:click="leave" variant="ghost">{{ __('Leave visit report') }}</flux:button>
-                <flux:button type="submit" variant="primary" data-test="report-submit">{{ __('Save report') }}</flux:button>
+                <flux:button type="submit" variant="primary" data-test="report-submit">{{ $this->rest ? __('Save report and continue') : __('Save report') }}</flux:button>
             </div>
         @endif
     </form>

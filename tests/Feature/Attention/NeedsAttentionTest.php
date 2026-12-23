@@ -48,7 +48,7 @@ test('Home shows the person their own open items, the most serious first, and th
 
     $this->actingAs($this->owner)->get(route('dashboard'))
         ->assertOk()
-        ->assertSee('Nothing needs attention.')
+        ->assertSee('No alerts from the last check.')
         ->assertDontSee('data-test="attention-count"', false)
         ->assertSee('data-test="attention-company-link"', false);
 });

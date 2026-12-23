@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Projects\EditProject;
+use App\Actions\Projects\SaveHandoffDraft;
 use App\Actions\Proposals\CorrectProposalResult;
 use App\Actions\Proposals\RecordProposalResult;
 use App\Actions\Proposals\SubmitAfterActionReport;
@@ -15,6 +16,7 @@ use App\Models\Project;
 use App\Models\SalesLossReason;
 use App\Models\User;
 use App\Support\Customers\CustomerActivity;
+use App\Support\Projects\HandoffDraft;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -187,6 +189,7 @@ test('a project keeps what the lead had at the sale when the lead is changed lat
 
 test('correcting the sale cancels its project and keeps it, and selling again brings the same one back', function () {
     $project = sell($this->proposal, $this->sam);
+    $revision = HandoffDraft::revision($project);
 
     $this->travelTo('2026-10-10 15:00:00');
     app(CorrectProposalResult::class)->handle($this->lead->fresh(), $this->proposal, 'Sam marked the wrong lead.', $this->manager);
@@ -216,6 +219,9 @@ test('correcting the sale cancels its project and keeps it, and selling again br
     expect($again->isCancelled())->toBeFalse();
     expect($again->only(['cancelled_at', 'cancelled_by', 'cancelled_by_name', 'cancellation_note']))->toBe(array_fill_keys(['cancelled_at', 'cancelled_by', 'cancelled_by_name', 'cancellation_note'], null));
     expect($again->sold_cents)->toBe(800000);
+    expect(fn () => app(SaveHandoffDraft::class)->handle($again, ['includedScope' => 'Original sale'], $this->sam, $revision))
+        ->toThrow(ValidationException::class, 'This handoff changed elsewhere.');
+    expect($again->fresh()->handoff_draft)->toBeNull();
     expect($again->sold_at->toDateTimeString())->toBe('2026-10-12 15:00:00');
     expect(Project::query()->count())->toBe(1);
     expect(AuditEvent::query()->where('action', AuditAction::ProjectBroughtBack)->sole()->values_after)->toMatchArray(['cancelled' => false, 'sold_for' => '$8,000']);

@@ -688,26 +688,31 @@ return new #[Title('Project')] class extends Component {
                     </div>
 
                     @can('managePreProduction', $project)
-                        <x-project.welcome-call-brief :project="$project" />
-                    @endcan
-
-                    @if ($project->welcome_call_on === null)
-                        <div class="flex flex-wrap items-center gap-3">
-                            @if ($phone !== null)
-                                <flux:button variant="primary" icon="phone" :href="'tel:'.$dialNumber">{{ __('Call :name', ['name' => $callName]) }} · {{ $phone }}</flux:button>
-                            @else
-                                <span class="text-sm text-zinc-600">{{ __('No phone number on file for :name.', ['name' => $callName]) }}</span>
+                        <x-project.welcome-call-brief :project="$project">
+                            @if ($project->welcome_call_on === null)
+                                <div class="flex flex-wrap items-center gap-3">
+                                    @if ($phone !== null)
+                                        <flux:button variant="primary" icon="phone" :href="'tel:'.$dialNumber" class="h-auto! min-h-10 max-w-full py-2">
+                                            <span class="min-w-0 whitespace-normal wrap-anywhere">{{ __('Call :name', ['name' => $callName]) }} · {{ $phone }}</span>
+                                        </flux:button>
+                                    @else
+                                        <span class="text-sm text-zinc-600">{{ __('No phone number on file for :name.', ['name' => $callName]) }}</span>
+                                    @endif
+                                    <flux:button wire:click="openWelcomeCall" data-test="tick-welcome-call">{{ __('Log welcome call') }}</flux:button>
+                                </div>
                             @endif
-                            @can('managePreProduction', $project)
-                                <flux:button wire:click="openWelcomeCall" data-test="tick-welcome-call">{{ __('Log welcome call') }}</flux:button>
-                            @endcan
-                        </div>
-                    @elsecan('managePreProduction', $project)
-                        <flux:button size="sm" variant="ghost" wire:click="openUndoWelcomeCall" data-test="untick-welcome-call">{{ __('Undo call log') }}</flux:button>
-                    @endif
+                        </x-project.welcome-call-brief>
+                        @if ($project->welcome_call_on !== null)
+                            <flux:button size="sm" variant="ghost" wire:click="openUndoWelcomeCall" data-test="untick-welcome-call">{{ __('Undo call log') }}</flux:button>
+                        @endif
+                    @else
+                        @if ($project->welcome_call_on === null)
+                            <flux:text>{{ __(':manager will call the customer and log the conversation.', ['manager' => $project->production_manager_name ?? __('The assigned Production Manager')]) }}</flux:text>
+                        @endif
+                    @endcan
                 </div>
 
-                <div id="project-step-timeframe" class="flex scroll-mt-20 items-start justify-between gap-3 border-t border-zinc-200 pt-5" data-test="project-timeframe">
+                <div id="project-step-timeframe" class="flex scroll-mt-20 flex-col items-start justify-between gap-3 border-t border-zinc-200 pt-5 sm:flex-row" data-test="project-timeframe">
                     <div class="flex min-w-0 flex-1 flex-col gap-1">
                         <div class="text-sm font-medium text-zinc-500">{{ __('Rough timeframe') }}</div>
 
@@ -737,7 +742,7 @@ return new #[Title('Project')] class extends Component {
                     </div>
 
                     @can('managePreProduction', $project)
-                        <flux:button :variant="$timeframe === null ? 'primary' : 'ghost'" :size="$timeframe === null ? 'base' : 'sm'" class="shrink-0" wire:click="openTimeframe" data-test="set-timeframe">
+                        <flux:button :variant="$timeframe === null && $project->welcome_call_on !== null ? 'primary' : 'ghost'" :size="$timeframe === null ? 'base' : 'sm'" class="shrink-0" wire:click="openTimeframe" data-test="set-timeframe">
                             {{ $timeframe === null ? __('Set rough timeframe') : __('Change') }}
                         </flux:button>
                     @endcan
@@ -769,7 +774,7 @@ return new #[Title('Project')] class extends Component {
     <livewire:pages::projects.change-orders :project="$project" :journey-account-id="$journeyAccountId" :key="'change-orders-'.$project->id" />
     @unless ($journeyMode)
     <div id="project-step-payments" class="scroll-mt-20">
-        <livewire:pages::projects.payments :project="$project" :key="'payments-'.$project->id" />
+        <livewire:pages::projects.payments :project="$project" :queue-context="$queueContext" :key="'payments-'.$project->id" />
     </div>
 
     {{-- Credits, refunds and write-offs (slice 24). --}}

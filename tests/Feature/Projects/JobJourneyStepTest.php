@@ -6,12 +6,16 @@ use App\Actions\Projects\ManageWarrantyCases;
 use App\Actions\Projects\ReconcileJobCosts;
 use App\Actions\Projects\RecordJobCosts;
 use App\Actions\Projects\RecordPayments;
+use App\Actions\Projects\TakeProject;
 use App\Enums\ProjectProductionState;
 use App\Enums\Role;
 use App\Models\Location;
+use App\Models\ProjectPayment;
 use App\Models\User;
 use App\Support\Access\CurrentLocation;
 use App\Support\Projects\JobJourneyStep;
+use App\Support\Projects\Payments;
+use App\Support\Projects\ProductionPath;
 use App\Support\Projects\ProjectQueueReturn;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
@@ -56,6 +60,92 @@ test('a deposit awaiting bank approval directs a different finance user to the s
 
     $later = $record->recordPayment($this->job, $invoice->id, '1,500', 'check', '2026-11-02', 'check101', UploadedFile::fake()->image('Receipt.jpg'), $reviewer);
     expect(JobJourneyStep::for($this->job->fresh(), $this->finance)['url'])->toEndWith('#payment-'.$later->id);
+});
+
+test('a receipt follows its eligible approver to the production handoff, with a waiting state for its recorder', function () {
+    $this->travelTo('2026-11-02 17:00:00');
+    $this->job->forceFill(['awaiting_deposit' => true])->save();
+    completeHandoff($this->job, $this->rep);
+    $record = app(RecordPayments::class);
+    $invoice = $record->recordInvoice($this->job, 'deposit', 'D201', '2,500', '2026-11-02', $this->finance);
+    $payment = $record->recordPayment($this->job, $invoice->id, '2,500', 'check', '2026-11-02', 'check201', UploadedFile::fake()->image('Receipt.jpg'), $this->finance);
+
+    Livewire::actingAs($this->finance)->test('pages::projects.payments', ['project' => $this->job])
+        ->assertSee('Another Finance approver or the Owner must verify it.')
+        ->assertDontSeeHtml('data-test="approve-payment"');
+    $this->get(route('finance.receivables'))->assertSee('Waiting for another approver')->assertDontSee('Review payment');
+
+    $reviewer = User::factory()->withRoleAt(Role::Finance, $this->branch)->create();
+    $this->actingAs($reviewer)->get(route('finance.receivables'))->assertSee('Review payment');
+    Livewire::test('pages::projects.payments', ['project' => $this->job])
+        ->assertSeeHtml('data-test="approve-payment"')
+        ->call('openApprove', $payment->id)->call('approvePayment')->assertHasNoErrors()
+        ->assertSeeInOrder(['$2,500 deposit verified', 'Next for Production at Northside', 'Waiting for Production to take the job', 'Invoice balance'])
+        ->assertDontSee('Assign a Production Manager');
+    expect($this->job->refresh()->awaiting_deposit)->toBeFalse();
+    $queue = ['queue' => 'home'];
+    Livewire::actingAs($this->pm)->test('pages::projects.payments', ['project' => $this->job, 'queueContext' => $queue])
+        ->assertSee('Review handoff')->assertSee(JobJourneyStep::reviewHandoffUrl($this->job, $queue));
+});
+
+test('deposit guidance distinguishes verification from unavailable approvals', function (string $outcome, string $action) {
+    $this->travelTo('2026-11-02 17:00:00');
+    $this->job->forceFill(['awaiting_deposit' => true])->save();
+    completeHandoff($this->job, $this->rep);
+    $manager = User::factory()->withRoleAt(Role::LocationManager, $this->branch)->create();
+    $record = app(RecordPayments::class);
+    $invoice = $record->recordInvoice($this->job, 'deposit', 'D202', '2,500', '2026-11-02', $this->finance);
+    $payment = $record->recordPayment($this->job, $invoice->id, '2,500', 'card', '2026-11-02', 'card202', null, $manager);
+    $payment->forceFill($outcome === 'missing' ? ['posting_missing_at' => now()] : ['outcome' => $outcome])->save();
+
+    $step = JobJourneyStep::for($this->job->fresh(), $this->finance);
+    expect($step['action'])->toBe($action);
+    expect($step['url'])->toBe($outcome === ProjectPayment::PENDING ? null : route('projects.show', $this->job).'#payment-'.$payment->id);
+    expect(ProjectPayment::query()->readyForApproval()->whereKey($payment)->exists())->toBeFalse();
+    expect(Payments::for($this->job)->depositHoldLabel())->toBe('Waiting for $2,500 deposit verification · Finance');
+    Livewire::actingAs($this->finance)->test('pages::projects.payments', ['project' => $this->job])
+        ->assertDontSeeHtml('data-test="approve-payment"')->assertDontSeeHtml('data-test="record-payment"');
+    $this->get(route('finance.receivables'))->assertOk()->assertSee($action)->assertDontSee('Review payment');
+})->with([
+    [ProjectPayment::PENDING, 'Waiting for Square'],
+    [ProjectPayment::CONFLICT, 'Resolve payment mismatch'],
+    ['missing', 'Verify missing QuickBooks payment'],
+]);
+
+test('Finance checks an oversized QuickBooks receipt against the balance without an impossible approval', function () {
+    $this->travelTo('2026-11-02 17:00:00');
+    $this->job->forceFill(['awaiting_deposit' => true])->save();
+    completeHandoff($this->job, $this->rep);
+    $record = app(RecordPayments::class);
+    $invoice = $record->recordInvoice($this->job, 'deposit', 'D204', '2,500', '2026-11-02', $this->finance);
+    $record->recordPayment($this->job, $invoice->id, '2,000', 'card', '2026-11-02', 'paid204', null, $this->finance);
+    $payment = ProjectPayment::forceCreate([
+        'project_id' => $this->job->id, 'project_invoice_id' => $invoice->id, 'amount_cents' => 60000,
+        'method' => 'card', 'received_on' => '2026-11-02', 'needs_approval' => true, 'outcome' => ProjectPayment::REVIEW,
+        'from_quickbooks' => true, 'provider' => 'quickbooks', 'quickbooks_payment_id' => '204', 'recorded_by_name' => 'QuickBooks',
+    ]);
+
+    expect(JobJourneyStep::for($this->job->fresh(), $this->finance)['action'])->toBe('Check the invoice balance');
+    Livewire::actingAs($this->finance)->test('pages::projects.payments', ['project' => $this->job])
+        ->assertSee('Check the allocation in QuickBooks')->assertDontSeeHtml('data-test="approve-payment"')
+        ->call('openApprove', $payment->id)->call('approvePayment')->assertHasErrors('payment');
+    expect($payment->fresh()->counts())->toBeFalse();
+});
+
+test('a returned deposit stays with Finance while the assigned manager continues the welcome call', function () {
+    $this->travelTo('2026-11-02 17:00:00');
+    $this->job->forceFill(['awaiting_deposit' => true])->save();
+    completeHandoff($this->job, $this->rep);
+    $record = app(RecordPayments::class);
+    $invoice = $record->recordInvoice($this->job, 'deposit', 'D203', '2,500', '2026-11-02', $this->finance);
+    $payment = $record->recordPayment($this->job, $invoice->id, '2,500', 'ach', '2026-11-02', 'ach203', null, $this->finance);
+    app(TakeProject::class)->handle($this->job->refresh(), $this->pm);
+
+    Livewire::actingAs($this->finance)->test('pages::projects.payments', ['project' => $this->job])
+        ->call('openTransfer', $payment->id, 'return')->call('confirmTransfer')->assertHasNoErrors()->assertSee('ACH returned');
+    expect(Payments::for($this->job->refresh())->balanceCents())->toBe(250000);
+    expect(ProductionPath::for($this->job)->next()['anchor'])->toBe('project-step-welcome');
+    expect(JobJourneyStep::for($this->job, $this->pm)['url'])->toEndWith('#project-step-welcome');
 });
 
 test('the Owner is offered the deposit payment they recorded for bank verification', function () {

@@ -399,7 +399,7 @@ test('who may open the handoff page', function (Closure $person, int $status) {
 test('the salesperson answers the questions on the page and is taken to the project', function () {
     handoffPage($this->sam, $this->project)
         ->assertSee('Handoff to Production')
-        ->assertSee('Production cannot take this project until these are answered.')
+        ->assertSee('Complete the handoff so Production can take the job and call the customer.')
         ->assertSeeInOrder(['1. What exactly is included?', '2. What is not included', '3. What did you promise', '4. When does the customer expect the work?', '5. Access', '6. Colors', '7. Condition and prep', '8. What matters most to this customer?', '9. Anything else Production should know?'])
         ->call('save')
         ->assertHasErrors(['handoff.includedScope', 'handoff.exclusions', 'handoff.colorsStatus', 'handoff.customerPriorities'])
@@ -493,6 +493,51 @@ test('the lead\'s proposals card says the handoff is needed, with a link for who
  * Slice 41 (docs/slice-41-handoff-plan.md; decision 239): the answers are
  * kept as they are typed, and the handoff carries the job's Company Cam link.
  */
+
+test('leaving with unsent answers saves the last edits without releasing the job', function () {
+    $this->project->forceFill(['awaiting_deposit' => true])->save();
+    $url = route('projects.handoff', ['project' => $this->project, 'queue' => 'home']);
+    $page = $this->actingAs($this->sam)->get($url)->assertOk()
+        ->assertSee('Finance can verify the deposit while you work.')
+        ->assertSee('Save draft and leave');
+
+    sendLivewireAction(livewireSnapshot($page), 'leave', [], [
+        'handoff.includedScope' => 'Front only.',
+        'handoff.timing' => 'Before the move.',
+    ])->assertOk()->assertJsonPath('components.0.effects.redirect', route('dashboard'));
+
+    $project = $this->project->fresh();
+    expect($project->handoff_draft)->toMatchArray(['includedScope' => 'Front only.', 'timing' => 'Before the move.'])
+        ->and($project->handoff)->toBeNull()
+        ->and($project->awaiting_deposit)->toBeTrue();
+});
+
+test('a second window cannot replace a newer draft or turn an old draft into a correction', function () {
+    $older = handoffPage($this->sam, $this->project);
+    handoffPage($this->sam, $this->project)->set('handoff.access', 'Use the side gate.');
+    $older->set('handoff.access', 'Front gate.')->assertHasErrors('handoffChanged')
+        ->assertSee('This handoff changed elsewhere.')->call('leave')->assertNoRedirect();
+
+    expect($this->project->fresh()->handoff_draft['access'])->toBe('Use the side gate.');
+
+    $form = handoffPage($this->sam, $this->project->fresh())->set('handoff', handoffAnswers());
+    completeHandoff($this->project, $this->manager, ['access' => 'Call before arrival.']);
+    $form->call('save')->assertHasErrors('handoffChanged')->assertNoRedirect();
+
+    $project = $this->project->fresh();
+    expect($project->handoff->access)->toBe('Call before arrival.')
+        ->and($project->handoff_draft)->toBeNull()
+        ->and($project->handoff->updated_by)->toBeNull();
+});
+
+test('a handoff correction cannot undo a newer correction in the same second', function () {
+    completeHandoff($this->project, $this->sam);
+    $form = handoffPage($this->sam, $this->project->fresh())->assertDontSee('Save draft and leave');
+    completeHandoff($this->project, $this->manager, ['access' => 'Call before arrival.']);
+
+    $form->set('handoff.otherNotes', 'Parking by the driveway.')->call('save')->assertHasErrors('handoffChanged');
+    expect($this->project->fresh()->handoff->access)->toBe('Call before arrival.');
+});
 
 test('the answers are kept as they are typed, and are there again when the salesperson comes back', function () {
     handoffPage($this->sam, $this->project)
