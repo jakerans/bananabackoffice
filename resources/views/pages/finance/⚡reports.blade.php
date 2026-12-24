@@ -146,6 +146,9 @@ return new #[Title('Finance reports')] class extends ProfitReportPage {
             <flux:text>{{ __('There are no reports for you to see.') }}</flux:text>
         </div>
     @else
+        @if ($this->user->hasPermissionAcrossAllLocations(Permission::FinanceAccess))
+            <div><flux:button icon="arrows-right-left" :href="route('finance.reconciliation')" wire:navigate>{{ __('Reconciliation') }}</flux:button></div>
+        @endif
         @include('partials.reports.filters')
         @include('partials.reports.profit')
 

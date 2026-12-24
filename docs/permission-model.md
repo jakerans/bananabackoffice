@@ -52,6 +52,15 @@ the requester and cost recorder. A GM cannot approve their own order or
 cost. An Owner with settings access maps shared books. Sharing a company
 grants no new access to another Location's projects or purchase approvals.
 
+### Reconciliation (2026-12-24)
+
+The shared account can contain entries for either Location and Corporate.
+Require an explicit company-wide Finance access grant (Owner or Finance)
+for every view, template, registration, import, review and assignment.
+Scope assignments to active, accepted company reviewers. GMs, local Finance
+and PMs keep their earlier access to their own work. The pilot grants no
+bank, payroll, payment or QuickBooks write permission.
+
 ### Management profitability (2026-12-23)
 
 Location Managers with reports access can open a management-only view

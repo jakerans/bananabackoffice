@@ -2,6 +2,13 @@
 
 ## Where we are
 
+**Reconciliation foundation (2026-12-24).** Built the [import pilot](review/current.md#reconciliation-pilot)
+with source inventory, statement controls, matching and review. The
+[approved rules](decisions.md#reconciliation-pilot-and-cost-attribution-2026-12-24)
+also cover future labor attribution and verified transit at close.
+Live provider connections, payroll imports by employee, accruals, grouped
+settlement matching and period locking remain later steps.
+
 **Financial reporting foundation (2026-12-23).** The [management P&L](decisions.md#financial-reporting-in-backoffice-2026-12-23)
 shows profit before and after revenue-based corporate overhead and compares
 it with the books. See the [walkthrough](review/current.md#financial-reporting-in-backoffice).
