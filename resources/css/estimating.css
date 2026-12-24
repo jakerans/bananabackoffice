@@ -7,6 +7,50 @@
     --quote-font: var(--font-sans);
     --quote-blue: var(--color-wall-teal);
 }
+/* Keep one set of links, checkboxes and menus as the available list width changes. */
+.estimate-directory { container: estimates / inline-size; }
+.estimate-card-sort, .estimate-card-label, .estimate-list .entry-label { display: none; }
+
+@container estimates (width < 58rem) {
+    .estimate-results { border: 0; background: transparent; }
+    .estimate-list, .estimate-list thead { display: block; }
+    .estimate-list thead { background: transparent; border: 0; }
+    .estimate-list thead tr { display: flex; align-items: center; justify-content: space-between; }
+    .estimate-list th[aria-sort] { display: none; }
+    .estimate-list th { width: auto; padding: 0; }
+    .estimate-card-sort { display: block; }
+    .estimate-card-label { display: inline; }
+    .estimate-list tbody { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.625rem; padding: 2px; }
+    .estimate-list tbody tr {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.25rem 0.75rem;
+        padding: 0.5rem 0.875rem 0.875rem;
+        border: 1px solid var(--color-zinc-200);
+        border-radius: 0.75rem;
+        background: var(--color-card);
+        overflow-wrap: anywhere;
+    }
+    .estimate-list tbody tr:has(input:checked) { border-color: var(--color-wall-teal); background: color-mix(in srgb, var(--color-wall-teal) 6%, var(--color-card)); }
+    .estimate-list tbody td { padding: 0; min-width: 0; font-size: 0.8125rem; color: var(--color-zinc-600); }
+    .estimate-list .entry-select { order: -4; margin-inline-start: -0.625rem; }
+    .estimate-list .entry-select label { width: 2.75rem; height: 2.75rem; }
+    .estimate-list .entry-contact { order: -3; flex: 1 0 calc(100% - 6rem); margin-inline-start: -0.625rem; font-size: 1rem; }
+    .estimate-list .entry-actions { order: -2; margin-inline: auto -0.625rem; }
+    .estimate-list .entry-actions > ui-dropdown > button { margin-block: 0; }
+    .estimate-list .entry-status, .estimate-list .entry-value { order: 1; flex: 1 0 calc(50% - 0.375rem); padding-top: 0.375rem; }
+    .estimate-list .entry-status { font-size: 0.875rem; }
+    .estimate-list .entry-value { font-size: 1.125rem; font-weight: 600; color: var(--color-ink); }
+    .estimate-list .entry-number { color: var(--color-ink); font-weight: 600; }
+    .estimate-list .entry-label { display: inline; margin-inline-end: 0.25rem; color: var(--color-zinc-600); font-weight: 500; }
+    .estimate-list td[colspan] { margin: auto; align-content: center; }
+}
+@container estimates (42rem <= width < 58rem) {
+    .estimate-list tbody { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .estimate-list tr:has(td[colspan]) { grid-column: 1 / -1; }
+}
+
 .quote-workspace, .quote-preview, .quote-customer, .quote-dialog {
     font-family: var(--quote-font);
     color: var(--quote-ink);

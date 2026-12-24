@@ -1,6 +1,9 @@
 @props(['center', 'shell'])
 
-<ul aria-label="{{ $center->label }}" class="ms-5 my-1 space-y-0.5 border-s border-zinc-300 ps-2">
+<ul aria-label="{{ $center->label }}" @class([
+    'ms-5 my-1 space-y-0.5 border-s border-zinc-300 ps-2',
+    '[&_a[aria-current=page]]:shadow-[inset_3px_0_var(--color-banana)]' => $center->id === 'sales',
+])>
     @foreach ($center->children as $section)
         @continue(! $shell->user()->canAny($section->permissions))
         @php

@@ -149,7 +149,8 @@ test('the estimate directory applies column choices and opens the booked lead pi
 
     $reviewDraft = renderedUpdate($this, $index, 'pages::leads.estimates', 'reviewDraft', [$estimate->id, 'delete']);
     $reviewBulk = renderedUpdate($this, $index, 'pages::leads.estimates', 'reviewBulk', [[$estimate->id], 'archive']);
-    checkRenderedPage($this->chrome, 'directory', $index, compact('openNewEstimate', 'interior', 'start', 'reviewDraft', 'reviewBulk'));
+    $orderBy = renderedUpdate($this, $index, 'pages::leads.estimates', 'orderBy', ['value']);
+    checkRenderedPage($this->chrome, 'directory', $index, compact('openNewEstimate', 'interior', 'start', 'reviewDraft', 'reviewBulk', 'orderBy'));
 
     $this->flushHeaders();
     $context = [$lead, $estimate, 'appointment' => $lead->appointments()->sole()->id, 'from' => 'estimates', 'status' => 'draft', 'page' => 2];

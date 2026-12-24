@@ -5,6 +5,8 @@
     $estimating = $editor || request()->routeIs('estimates.index');
     $directory = $estimating ? $shell->estimateDirectoryUrl() : null;
     $currentDestination = $shell->currentDestination();
+    $salesIndex = $currentDestination?->id === 'sales'
+        && request()->routeIs('sales.*', 'leads', 'estimates.index', 'pay', 'customers');
     $centers = $shell->centers();
     $externalSurfaces = $shell->externalSurfaces();
 @endphp
@@ -70,7 +72,13 @@
                     @endif
                 </div>
             </aside>
-            <main id="main-content" tabindex="-1" data-table-scroll-label="{{ __('Scrollable table. Use the left and right arrow keys to see more columns.') }}" @class(['min-w-0 outline-none print:p-0', 'relative' => $editor, 'px-4 py-5 sm:px-6 lg:px-8 lg:py-6' => ! $editor])>
+            <main id="main-content" tabindex="-1" data-table-scroll-label="{{ __('Scrollable table. Use the left and right arrow keys to see more columns.') }}"
+                @class([
+                    'min-w-0 outline-none print:p-0',
+                    'relative' => $editor,
+                    'px-4 py-5 sm:px-6 lg:px-8 lg:py-6' => ! $editor,
+                    '[&>section]:max-w-7xl' => $salesIndex,
+                ])>
                 @if ($editor)
                     <div class="quote-trail">
                         @if ($directory)

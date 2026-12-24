@@ -781,12 +781,12 @@ return new #[Title('Estimates')] class extends Component {
     @endif
 
     <div class="min-w-0 py-4 text-sm">
-        <nav aria-label="{{ __('Estimate views') }}" data-test="estimate-tabs" class="mb-4 flex flex-wrap gap-x-5 border-b border-zinc-200">
+        <nav aria-label="{{ __('Estimate views') }}" data-test="estimate-tabs" class="mb-4 grid grid-cols-4 gap-x-1 sm:flex sm:flex-wrap sm:gap-x-5 border-b border-zinc-200">
             @foreach ($this::TABS as $key => $label)
                 <button type="button" wire:click="changeView('{{ $key }}')" aria-pressed="{{ explode(',', $status)[0] === $key ? 'true' : 'false' }}"
-                    class="min-h-11 border-b-2 border-transparent font-medium text-zinc-600 hover:text-wall-teal aria-pressed:border-wall-teal aria-pressed:font-semibold aria-pressed:text-wall-teal">{{ __($label) }}</button>
+                    class="min-h-11 rounded-t-md max-sm:text-[13px] max-sm:aria-pressed:bg-wall-teal/5 border-b-2 border-transparent font-medium text-zinc-600 hover:text-wall-teal aria-pressed:border-wall-teal aria-pressed:font-semibold aria-pressed:text-wall-teal">{{ __($label) }}</button>
                 @if ($key === 'mine')
-                    <span class="my-3 border-e border-zinc-400" aria-hidden="true"></span>
+                    <span class="my-3 hidden sm:block border-e border-zinc-400" aria-hidden="true"></span>
                 @endif
             @endforeach
         </nav>
@@ -795,7 +795,7 @@ return new #[Title('Estimates')] class extends Component {
             <div class="flex items-center gap-3">
                 <flux:icon.magnifying-glass class="ms-1 size-5 shrink-0 text-zinc-600" />
                 <input type="search" wire:model.live.debounce.300ms="search" data-test="estimate-search" maxlength="160"
-                    aria-label="{{ __('Search estimates') }}" title="{{ __('Search by client, ID, job address, or value') }}" placeholder="{{ __('Search estimates') }}" class="min-h-9 min-w-0 flex-1 text-base placeholder:text-ellipsis">
+                    aria-label="{{ __('Search estimates') }}" title="{{ __('Search by client, ID, job address, or value') }}" placeholder="{{ __('Search estimates') }}" class="min-h-9 min-w-0 flex-1 text-base placeholder:text-ellipsis max-[23rem]:placeholder:text-sm">
                 <button type="button" class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-zinc-300 px-3 font-nav text-sm font-semibold hover:bg-zinc-100 aria-expanded:bg-wall-teal/10"
                         x-ref="filterButton" aria-controls="estimate-filters" x-on:click="showFilters = !showFilters" x-on:keydown.escape="showFilters = false"
                         x-bind:aria-expanded="showFilters" data-test="estimate-filter">
@@ -862,12 +862,33 @@ return new #[Title('Estimates')] class extends Component {
             </div>
         @endif
 
-        <div class="relative rounded-xl border border-zinc-200 bg-card">
+        <div class="estimate-results relative rounded-xl border border-zinc-200 bg-card">
             <div class="overflow-x-auto rounded-xl" tabindex="0" role="region" aria-label="{{ __('Estimates table') }}">
-                <table class="w-full text-start text-sm tabular-nums">
+                <table class="estimate-list w-full text-start text-sm tabular-nums">
                     <thead class="border-b border-zinc-200 bg-zinc-100 text-zinc-700">
                         <tr>
-                            <th scope="col" class="w-[52px]"><span class="sr-only">{{ __('Selection') }}</span></th>
+                            <th scope="col" class="w-[52px]">
+                                <span class="sr-only">{{ __('Selection') }}</span>
+                                <div class="estimate-card-sort">
+                                    <flux:dropdown position="bottom" align="start">
+                                        <button type="button" class="inline-flex min-h-11 items-center gap-1 rounded-md px-2 font-medium hover:bg-zinc-100" data-test="estimate-sort"
+                                                aria-label="{{ __('Sort by :field, :direction', ['field' => __($this::COLUMNS[$sort]), 'direction' => $direction === 'asc' ? __('ascending') : __('descending')]) }}">
+                                            {{ __('Sort') }} · {{ __($this::COLUMNS[$sort]) }}
+                                            <flux:icon.chevron-down variant="micro" :class="$direction === 'asc' ? 'rotate-180' : ''" />
+                                        </button>
+                                        <flux:menu>
+                                            @foreach ($this::SORTS as $key)
+                                                <flux:menu.item wire:key="sort-{{ $key }}" wire:click="orderBy('{{ $key }}')" class="min-h-11">
+                                                    {{ __($this::COLUMNS[$key]) }}
+                                                    @if ($sort === $key)
+                                                        <flux:icon.check variant="micro" class="ms-auto text-wall-teal" />
+                                                    @endif
+                                                </flux:menu.item>
+                                            @endforeach
+                                        </flux:menu>
+                                    </flux:dropdown>
+                                </div>
+                            </th>
                             @foreach ($this::COLUMNS as $column => $label)
                                 <th scope="col" x-show="!hidden.includes('{{ $column }}')"
                                     aria-sort="{{ $sort === $column ? ($direction === 'asc' ? 'ascending' : 'descending') : 'none' }}"
@@ -889,7 +910,7 @@ return new #[Title('Estimates')] class extends Component {
                             <th scope="col" class="w-12 px-3">
                                 <button type="button" data-test="estimate-columns" aria-label="{{ __('Columns') }}" class="flex min-h-10 items-center gap-1 px-3 aria-expanded:text-(--quote-blue)"
                                         x-ref="columnButton" x-on:click="toggleColumns()" x-bind:aria-expanded="columns">
-                                    <flux:icon.view-columns variant="mini" /><flux:icon.chevron-down variant="micro" />
+                                    <flux:icon.view-columns variant="mini" /><span class="estimate-card-label">{{ __('Columns') }}</span><flux:icon.chevron-down variant="micro" />
                                 </button>
                             </th>
                         </tr>
@@ -907,7 +928,7 @@ return new #[Title('Estimates')] class extends Component {
                             @endphp
                             <tr wire:key="estimate-{{ $estimate->id }}" data-test="estimate-{{ $estimate->id }}" class="cursor-pointer hover:bg-wall-teal/5 [&>td]:px-3 [&>td]:py-4 [&>td]:leading-[22px]"
                                 x-on:click="if (!$event.target.closest('a, button, input, label')) $refs.link{{ $estimate->id }}.click()">
-                                <td class="py-0! pe-0! ps-2! sm:ps-4!" x-on:click.stop>
+                                <td class="entry-select" x-on:click.stop>
                                     <label class="flex size-9 cursor-pointer items-center justify-center rounded-full hover:bg-zinc-100">
                                         <input type="checkbox" x-model="checked" value="{{ $estimate->id }}" data-test="select-estimate-{{ $estimate->id }}"
                                             data-archived="{{ (int) $archivedRow }}" data-mutable="{{ (int) $mutable }}"
@@ -915,8 +936,8 @@ return new #[Title('Estimates')] class extends Component {
                                             class="size-[18px] cursor-pointer appearance-none rounded-sm border border-zinc-400 bg-white checked:bg-(--quote-blue) checked:before:block checked:before:ms-1.5 checked:before:mt-0.5 checked:before:h-3 checked:before:w-1.5 checked:before:rotate-45 checked:before:border-e-2 checked:before:border-b-2 checked:before:border-white">
                                     </label>
                                 </td>
-                                <td x-show="!hidden.includes('id')">{{ $estimate->id }}</td>
-                                <td x-show="!hidden.includes('contact')" class="min-w-36 wrap-anywhere">
+                                <td class="entry-number" x-show="!hidden.includes('id')"><span class="estimate-card-label">#</span>{{ $estimate->id }}</td>
+                                <td x-show="!hidden.includes('contact')" class="entry-contact min-w-36 wrap-anywhere">
                                     @if ($archivedRow && $mutable)
                                         <button type="button" x-ref="link{{ $estimate->id }}" wire:click="reviewBulk([{{ $estimate->id }}], 'edit')" class="text-start hover:underline">
                                             {{ $estimate->recipientName() ?? __('Estimate #:id', ['id' => $estimate->id]) }}
@@ -927,7 +948,7 @@ return new #[Title('Estimates')] class extends Component {
                                         </a>
                                     @endif
                                 </td>
-                                <td x-show="!hidden.includes('status')">
+                                <td class="entry-status" x-show="!hidden.includes('status')">
                                     <span @class(['flex items-center gap-2 before:size-2 before:shrink-0 before:rounded-full before:bg-current',
                                         'text-zinc-600' => in_array($state, ['draft', 'pending'], true),
                                         'opacity-75 before:hidden' => $archivedRow,
@@ -942,23 +963,23 @@ return new #[Title('Estimates')] class extends Component {
                                         {{ __($this::TABS[$state]) }}
                                     </span>
                                 </td>
-                                <td x-cloak x-show="!hidden.includes('archived')">{{ $archivedRow ? __('Yes') : __('No') }}</td>
-                                <td x-show="!hidden.includes('created_at')" class="whitespace-nowrap">{{ $estimate->created_at?->timezone(config('app.display_timezone'))->format('m/d/Y') }}</td>
-                                <td x-cloak x-show="!hidden.includes('accepted_at')">{{ $state === 'accepted' ? $estimate->proposal?->result_at?->timezone(config('app.display_timezone'))->format('m/d/Y') : '' }}</td>
+                                <td x-cloak x-show="!hidden.includes('archived')"><span class="entry-label">{{ __($this::COLUMNS['archived']) }}</span>{{ $archivedRow ? __('Yes') : __('No') }}</td>
+                                <td x-show="!hidden.includes('created_at')" class="whitespace-nowrap"><span class="entry-label">{{ __('Created') }}</span>{{ $estimate->created_at?->timezone(config('app.display_timezone'))->format('m/d/Y') }}</td>
+                                <td x-cloak x-show="!hidden.includes('accepted_at')"><span class="entry-label">{{ __($this::COLUMNS['accepted_at']) }}</span>{{ $state === 'accepted' ? $estimate->proposal?->result_at?->timezone(config('app.display_timezone'))->format('m/d/Y') : '' }}</td>
                                 <td x-show="!hidden.includes('estimate_type')">{{ $estimate->estimate_type === EstimateType::ResidentialInterior ? __('Interior') : __('Exterior') }}</td>
-                                <td x-cloak x-show="!hidden.includes('phone')">{{ $estimate->lead->displayPhone() }}</td>
-                                <td x-show="!hidden.includes('location')">{{ $estimate->location->name }}</td>
-                                <td x-cloak x-show="!hidden.includes('job')">{{ $extra['job'] }}</td>
-                                <td x-show="!hidden.includes('created_by_name')">{{ $estimate->created_by_name }}</td>
+                                <td x-cloak x-show="!hidden.includes('phone')"><span class="entry-label">{{ __($this::COLUMNS['phone']) }}</span>{{ $estimate->lead->displayPhone() }}</td>
+                                <td x-show="!hidden.includes('location')"><span class="entry-label">{{ __($this::COLUMNS['location']) }}</span>{{ $estimate->location->name }}</td>
+                                <td x-cloak x-show="!hidden.includes('job')"><span class="entry-label">{{ __($this::COLUMNS['job']) }}</span>{{ $extra['job'] }}</td>
+                                <td x-show="!hidden.includes('created_by_name')"><span class="entry-label">{{ __($this::COLUMNS['created_by_name']) }}</span>{{ $estimate->created_by_name }}</td>
                                 @foreach (['hours', 'added', 'additional', 'balance', 'paid'] as $field)
-                                    <td x-cloak x-show="!hidden.includes('{{ $field }}')" class="text-end tabular-nums">{{ $extra[$field] }}</td>
+                                    <td x-cloak x-show="!hidden.includes('{{ $field }}')" class="text-end tabular-nums"><span class="entry-label">{{ __($this::COLUMNS[$field]) }}</span>{{ $extra[$field] }}</td>
                                 @endforeach
-                                <td x-show="!hidden.includes('value')" class="text-end tabular-nums">
+                                <td x-show="!hidden.includes('value')" class="entry-value text-end tabular-nums">
                                     {{ Money::format($row['value'], showCents: true) }}
                                 </td>
-                                <td class="text-end" x-on:click.stop>
+                                <td class="entry-actions text-end" x-on:click.stop>
                                     <flux:dropdown position="bottom" align="start" gap="-8">
-                                        <button type="button" data-test="row-actions-{{ $estimate->id }}" aria-label="{{ __('Estimate #:id actions', ['id' => $estimate->id]) }}" class="-my-2 inline-flex size-10 items-center justify-center align-middle"><flux:icon.ellipsis-horizontal /></button>
+                                        <button type="button" data-test="row-actions-{{ $estimate->id }}" aria-label="{{ __('Estimate #:id actions', ['id' => $estimate->id]) }}" class="-my-2 inline-flex size-11 rounded-md hover:bg-wall-teal/10 items-center justify-center align-middle"><flux:icon.ellipsis-horizontal /></button>
                                         <flux:menu class="estimate-row-menu min-w-[136px]! rounded! px-0! py-2!"
                                                    x-on:focus.self="$el.querySelector('[data-flux-menu-item]')?.focus({ preventScroll: true })">
                                             @if ($archivedRow)

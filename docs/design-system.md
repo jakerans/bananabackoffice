@@ -24,6 +24,16 @@ the Estimates list and the editor. Keep the active section visible.
 The list uses the regular staff typography, Cream canvas, Card surfaces,
 teal links and yellow New Estimate button. Keep the compact sidebar
 option on both pages.
+
+For Phase 4A, align the Sales Center list and board pages with the
+breadcrumb at a maximum width of 80rem. Mark the current Sales page
+with a yellow edge in both menus. Use the space available for Estimates
+to show one column of cards below 42rem, two columns from 42rem to
+under 58rem, and the table at 58rem and above. Keep the contact,
+number, status, value and actions visible by default on each card.
+Sorting, column choices, selection and the return to a filtered list
+work the same way across layouts.
+
 [Phase 2](decisions.md#banana-estimating-workspace-phase-2-2026-12-23)
 extends these styles into the staff workspace and dialogs. Use Outfit
 for body text and Poppins for headings and actions. Yellow marks primary

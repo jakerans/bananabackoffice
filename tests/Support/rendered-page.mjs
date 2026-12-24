@@ -295,6 +295,23 @@ async function check(frame, scenario, fixtures) {
                     toggle.click()
                     await until(() => !doc.body.classList.contains('nav-compact'), 'navigation did not expand')
                 }
+                const cards = Number(frame.width) < 1280
+                const sort = control('estimate-sort')
+                assert(Boolean(visible(sort)) === cards, 'wrong sort controls for the available width')
+                if (cards) {
+                    const list = find('.estimate-list').parentElement
+                    assert(list.scrollWidth <= list.clientWidth, 'estimate cards scroll sideways')
+                    for (const field of ['number', 'contact', 'status', 'value', 'actions']) {
+                        const cell = find('.entry-' + field)
+                        const bounds = cell.getBoundingClientRect()
+                        assert(visible(cell) && bounds.left >= 0 && bounds.right <= Number(frame.width), field + ' missing from card')
+                    }
+                    sort.click()
+                    const value = [...sort.closest('th').querySelectorAll('[data-flux-menu-item]')].find(item => item.textContent.trim() === 'Value')
+                    await until(() => visible(value), 'card sort menu did not open')
+                    value.click()
+                    await until(() => control('estimate-sort').innerText.includes('Value') && find('.entry-contact a').href.includes('sort=value'), 'card sort lost on editor link')
+                }
                 const trigger = find('[data-test^="row-actions-"]')
                 trigger.focus()
                 trigger.click()
@@ -358,7 +375,7 @@ async function check(frame, scenario, fixtures) {
                 control('estimate-date-to').dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
                 await until(() => !visible(find('#estimate-filter-type')) && doc.activeElement === filters, 'filter Escape lost focus')
                 const columns = control('estimate-columns')
-                const first = find('.estimate-directory th:nth-child(2)')
+                const first = find(cards ? '.entry-number' : '.estimate-directory th:nth-child(2)')
                 const chooser = find('.estimate-directory [x-trap="columns"]')
                 const actions = chooser.querySelectorAll('button')
                 for (const apply of [false, true]) {
@@ -954,6 +971,7 @@ const root = realpathSync(tmpdir())
 const folder = mkdtempSync(join(root, 'backoffice-page-'))
 try {
     const widths = scenario === 'customer' ? [320, 390, 768, 1280, 1440] : [320, 390, 768, 1280]
+    if (scenario === 'directory') widths.push(1024)
     const frames = widths.map(width =>
         '<iframe style="position:fixed;inset:0;border:none" width="' + width + '" height="844" srcdoc="' + page.replaceAll('&', '&amp;').replaceAll('"', '&quot;') + '"></iframe>')
     const data = JSON.stringify(fixtures).replaceAll('<', '\\u003c')

@@ -45,6 +45,21 @@ The next reporting work under architecture §§9.7–9.8 and 10.7 includes
 payables, payroll coverage, month-end review, balance sheet and cash flow.
 It needs separate approval.
 
+## Sales Center and Estimates, Phase 4A
+
+Jacob approved Sales Center alignment, navigation and the mobile
+Estimates list. Review these changes before starting 4B.
+
+1. At a wide desktop size, switch between Sales performance, Sales
+   visits, Calendar and Estimates. Check the active menu item and the
+   left edge of each heading against its breadcrumb.
+2. On a phone, open Menu → Sales Center → Estimates. Check a sample
+   card's contact, number, status, value and actions without scrolling
+   sideways. Sort by Value, change a column, then select and deselect
+   a card. Check the two-column layout on a tablet.
+3. Filter to Draft, open a sample, and use Back to Estimates. Check
+   the sort and filter. On desktop, also check the compact menu.
+
 ## Banana estimating on staging
 
 Jacob approved the three estimating phases for a staging walkthrough.
