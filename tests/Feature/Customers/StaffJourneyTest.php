@@ -90,9 +90,11 @@ test('a returning customer can choose extra work and each team can pick up the s
     completeHandoff($job, $rep);
     $this->actingAs($pm)->get(route('dashboard'))->assertOk()->assertSee('Review signed scope');
     $this->get(JobJourneyStep::reviewHandoffUrl($job->refresh()))->assertOk()->assertDontSee('Take this job');
-    $paymentUrl = route('projects.show', ['project' => $job, 'queue' => 'home']).'#project-step-payments';
+    $paymentUrl = route('customers.journey', ['account' => $job->account_id, 'project' => $job, 'panel' => 'payments', 'queue' => 'home']).'#project-step-payments';
     $this->actingAs($finance)->get(route('dashboard'))->assertOk()->assertSee($paymentUrl)->assertSee('Finance to prepare the $920 deposit invoice.');
-    $this->get($paymentUrl)->assertOk()->assertSeeHtml('id="project-step-payments"');
+    $this->get($paymentUrl)->assertOk()->assertSee('My work today')
+        ->assertSeeInOrder(['Handoff complete', 'Deposit pending', 'Job stages', 'id="project-step-payments"', 'Record the deposit invoice'], false)
+        ->assertDontSee('Where this job is')->assertDontSee('Ready to schedule?')->assertDontSee('Customer timeline');
     $billing = app(RecordPayments::class);
     $invoice = $billing->recordInvoice($job, 'deposit', 'D100', '920', '2026-10-08', $finance);
     $billing->recordPayment($job, $invoice->id, '920', 'card', '2026-10-08', 'test-receipt', null, $finance);

@@ -26,6 +26,7 @@ use App\Support\Compensation\PayPeriods;
 use App\Support\Money;
 use App\Support\Performance\ProductionBoard;
 use App\Support\Projects\JobCosting;
+use App\Support\Projects\JobJourneyStep;
 use App\Support\Projects\OutstandingBalances;
 use App\Support\Projects\Payments;
 use App\Support\Projects\RoughTimeframe;
@@ -224,7 +225,7 @@ final class Rules
                 $payments->project->location_id,
                 $payments->inCollections() ? AttentionItem::URGENT : AttentionItem::ATTENTION,
                 $payments->project->title.': '.$payments->balance().($payments->inCollections() ? ' is with Collections.' : ' is past due.'),
-                route('projects.show', $payments->project),
+                JobJourneyStep::paymentsUrl($payments->project, $payments->final()),
                 $payments->inCollections() ? $this->withRoleAt(Role::Finance, $payments->project->location) : $this->managerOf($payments->project),
             ))
             ->filter(fn (Finding $finding): bool => $finding->userIds !== [])
@@ -407,7 +408,7 @@ final class Rules
                 $payment->project->location_id,
                 AttentionItem::ATTENTION,
                 $payment->project->title.': a '.mb_strtolower(ProjectPayment::METHODS[$payment->method] ?? $payment->method).' payment of '.Money::format($payment->amount_cents).' waits for approval.',
-                route('projects.show', $payment->project).'#payment-'.$payment->id,
+                JobJourneyStep::paymentsUrl($payment->project, $payment),
                 $this->withRoleAt(Role::Finance, $payment->project->location),
             ))
             ->filter(fn (Finding $finding): bool => $finding->userIds !== [])

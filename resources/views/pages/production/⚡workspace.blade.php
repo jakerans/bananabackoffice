@@ -504,7 +504,7 @@ return new #[Title('Production jobs')] class extends Component {
                     @foreach ($this->awaitingDeposit as $held)
                         <li wire:key="workspace-awaiting-deposit-{{ $held->id }}" class="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0" data-test="workspace-awaiting-deposit-project">
                             <div class="flex min-w-0 flex-1 flex-col">
-                                <flux:link :href="route('projects.show', ['project' => $held, ...$queue]).'#project-step-payments'" wire:navigate class="font-semibold">{{ $held->title }} · {{ __('Review deposit') }}</flux:link>
+                                <flux:link :href="JobJourneyStep::paymentsUrl($held, context: $queue)" wire:navigate class="font-semibold">{{ $held->title }} · {{ __('Review deposit') }}</flux:link>
                                 <span class="text-sm text-zinc-700">{{ __(':amount deposit asked for; sold :ago ago.', ['amount' => \App\Support\Money::format(Payments::for($held)->requiredDepositCents()), 'ago' => $waited($held)]) }}</span>
                                 <span class="text-sm text-zinc-500">{{ $held->salesperson_name ?? __('No salesperson') }}</span>
                             </div>
@@ -526,7 +526,7 @@ return new #[Title('Production jobs')] class extends Component {
                     @foreach ($this->toChase as $owed)
                         <li wire:key="workspace-chase-{{ $owed->project->id }}" class="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0" data-test="workspace-chase-project">
                             <div class="flex min-w-0 flex-1 flex-col">
-                                <flux:link :href="route('projects.show', ['project' => $owed->project, ...$queue]).'#project-step-payments'" wire:navigate class="font-semibold">{{ $owed->project->title }} · {{ __('Review balance') }}</flux:link>
+                                <flux:link :href="JobJourneyStep::paymentsUrl($owed->project, $owed->final(), $queue)" wire:navigate class="font-semibold">{{ $owed->project->title }} · {{ __('Review balance') }}</flux:link>
                                 <span class="text-sm text-zinc-700">
                                     {{ trans_choice('{0} :amount owed; the final invoice went out today.|{1} :amount owed; the final invoice went out yesterday.|[2,*] :amount owed; the final invoice went out :count days ago.', (int) $owed->daysSinceFinal(), ['amount' => $owed->balance()]) }}
                                     @if ($owed->isLate())

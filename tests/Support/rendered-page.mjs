@@ -838,6 +838,20 @@ async function check(frame, scenario, fixtures) {
     const account = control('user-menu-button')
     assert(visible(account) && account.getBoundingClientRect().right <= Number(frame.width), 'account menu clipped')
 
+    if (scenario === 'deposit') {
+        const home = [...control('customer-journey').querySelectorAll('a')].find(a => a.href === fixtures.home)
+        const stages = find('nav[aria-label="Job stages"]')
+        const record = control('record-deposit-invoice')
+        assert(visible(home) && home.innerText.includes('My work today'), 'return to Home missing')
+        assert(control('selected-work-number').innerText.includes('Job #' + fixtures.job), 'wrong job')
+        assert(visible(stages) && !control('project-path'), 'expected one customer timeline')
+        assert(visible(record) && record.closest('#project-step-payments'), 'deposit form unavailable')
+        find('#project-step-payments').scrollIntoView({ behavior: 'instant' })
+        const box = record.getBoundingClientRect()
+        assert(box.left >= 0 && box.right <= Number(frame.width), 'deposit action clipped')
+        return
+    }
+
     if (scenario === 'handoff') {
         const job = control('handoff-project')
         const home = [...control('project-handoff-form').querySelectorAll('a')].find(a => a.href === fixtures.home)

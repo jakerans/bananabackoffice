@@ -396,7 +396,7 @@ return new class extends Component {
         @endphp
         @if ($handoff !== null)
             @if ($journeyAccountId !== null)
-                <x-project.finance-handoff :handoff="$handoff" :project="$project" :job-url="route('projects.show', ['project' => $project, ...$queueContext])" />
+                <x-project.finance-handoff :queue="$queueContext" :handoff="$handoff" :project="$project" :job-url="route('projects.show', ['project' => $project, ...$queueContext])" />
             @endif
         @else
             <div class="flex flex-col items-start gap-2 rounded-xl border border-zinc-200 p-4" data-test="project-closeout">
@@ -415,7 +415,7 @@ return new class extends Component {
                 @endif
                 <flux:text>{{ $billing->final() === null ? __('Finance at :location reviews the final invoice.', ['location' => $project->location->name]) : __('Final invoice: :state.', ['state' => __($billing->stateLabel())]) }}</flux:text>
                 @can('recordPayments', $project)
-                    <flux:link :href="route('projects.show', ['project' => $project, ...$queueContext]).'#project-step-payments'" wire:navigate>{{ __('Review billing for this job') }}</flux:link>
+                    <flux:link :href="\App\Support\Projects\JobJourneyStep::paymentsUrl($project, $billing->final(), $queueContext)" wire:navigate>{{ __('Review billing for this job') }}</flux:link>
                 @endcan
             </div>
         @endif

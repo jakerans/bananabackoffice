@@ -152,6 +152,17 @@ test('the full deposit counts only when the policy\'s whole deposit was collecte
 |--------------------------------------------------------------------------
 */
 
+test('the deposit paid notice opens the welcome call on the selected customer job', function () {
+    app(TakeProject::class)->handle($this->project, $this->pat);
+    $invoice = depositInvoiced($this);
+    app(RecordPayments::class)->recordPayment($this->project, $invoice, '4,225', 'card', '2026-10-23', 'ch_paid', null, $this->fran);
+
+    $url = route('customers.journey', ['account' => $this->project->account_id, 'project' => $this->project, 'stage' => 'production']).'#project-step-welcome';
+    Livewire::actingAs($this->pat)->test('pages::notifications.bell')->assertSee($url);
+    $this->get($url)->assertOk()->assertSeeHtml('id="project-step-welcome"')
+        ->assertSee('The deposit is paid: call within 24 hours, by')->assertDontSee('Where this job is');
+});
+
 test('when the deposit is paid in full, the Production Manager is told and has 24 hours to call', function () {
     Notification::fake();
     app(TakeProject::class)->handle($this->project, $this->pat);
@@ -210,9 +221,9 @@ test('someone other than who recorded a cash payment approves it; the Owner is t
     $invoice = depositInvoiced($this);
     $cash = app(RecordPayments::class)->recordPayment($this->project, $invoice, '2,000', 'cash', '2026-10-23', null, UploadedFile::fake()->image('Receipt.jpg'), $this->fran);
 
-    $approvalPage = route('projects.show', ['project' => $this->project, 'queue' => 'home']).'#payment-'.$cash->id;
-    $this->actingAs($this->flo)->get(route('dashboard'))->assertOk()->assertSeeHtml($approvalPage);
-    $this->actingAs($this->fran)->get(route('dashboard'))->assertOk()->assertDontSeeHtml($approvalPage);
+    $approvalPage = route('customers.journey', ['account' => $this->project->account_id, 'project' => $this->project, 'panel' => 'payments', 'queue' => 'home']).'#payment-'.$cash->id;
+    $this->actingAs($this->flo)->get(route('dashboard'))->assertOk()->assertSee($approvalPage);
+    $this->actingAs($this->fran)->get(route('dashboard'))->assertOk()->assertDontSee($approvalPage);
 
     expect(fn () => app(RecordPayments::class)->approvePayment($this->project, $cash->id, $this->fran))
         ->toThrow(ValidationException::class, 'You recorded this payment. Someone else in Finance approves it once they see it in the bank account.');
@@ -222,7 +233,7 @@ test('someone other than who recorded a cash payment approves it; the Owner is t
     expect($cash->fresh()->approved_by_name)->toBe('Flo Finance');
 
     $check = app(RecordPayments::class)->recordPayment($this->project, $invoice, '2,225', 'check', '2026-10-23', '2231', UploadedFile::fake()->image('Check.jpg'), $this->owner);
-    $this->actingAs($this->owner)->get(route('dashboard'))->assertOk()->assertSeeHtml(route('projects.show', ['project' => $this->project, 'queue' => 'home']).'#payment-'.$check->id);
+    $this->actingAs($this->owner)->get(route('dashboard'))->assertOk()->assertSee(route('customers.journey', ['account' => $this->project->account_id, 'project' => $this->project, 'panel' => 'payments', 'queue' => 'home']).'#payment-'.$check->id);
     app(RecordPayments::class)->approvePayment($this->project, $check->id, $this->owner);
 
     expect($check->fresh()->approved_by_name)->toBe('Olive Owner')

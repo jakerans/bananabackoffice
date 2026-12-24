@@ -163,7 +163,7 @@ test('the Workspace lists the balances to chase today, and none on other days', 
 
 test('Home opens the assigned manager’s next follow-up at the final invoice and advances after contact', function () {
     $this->project->lead->contact->forceFill(['first_name' => 'Morgan', 'phone' => '202-555-0148', 'phone_normalized' => '+12025550148'])->save();
-    $url = route('projects.show', ['project' => $this->project, 'queue' => 'home']).'#invoice-'.$this->final->id;
+    $url = route('customers.journey', ['account' => $this->project->account_id, 'project' => $this->project, 'panel' => 'payments', 'queue' => 'home']).'#invoice-'.$this->final->id;
     $home = fn (User $user) => $this->actingAs($user)->get(route('dashboard'))->assertOk();
 
     $home($this->pat)->assertSee('Follow up Nov 3')->assertSee($url)->assertSee('Follow up on invoice #1077');

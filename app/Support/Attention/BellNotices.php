@@ -51,6 +51,10 @@ final class BellNotices
                 $job = $projects->get($data['project_id'] ?? null);
                 if ($data['kind'] === ProjectNotice::READY_FOR_PRODUCTION) {
                     $row = self::handoff($user, $job);
+                } elseif ($data['kind'] === ProjectNotice::DEPOSIT_PAID && $job !== null) {
+                    $row = ['message' => $data['message'], 'url' => route('customers.journey', [
+                        'account' => $job->account_id, 'project' => $job, 'stage' => 'production',
+                    ]).'#project-step-welcome'];
                 } elseif ($job !== null && ($data['kind'] !== ProjectNotice::HANDOFF_REMINDER || $user->can('completeHandoff', $job))) {
                     $row = ['message' => $data['message'], 'url' => $data['url']];
                 }

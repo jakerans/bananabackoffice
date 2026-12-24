@@ -275,7 +275,7 @@ test('Finance sees deposits that need an invoice before older unpaid invoices fi
     $new = soldProject($location, $rep, ['awaiting_deposit' => true, 'sold_at' => now()]);
 
     $this->actingAs($finance)->get(route('dashboard'))->assertOk()
-        ->assertSee(route('projects.show', ['project' => $new, 'queue' => 'home']).'#project-step-payments')
+        ->assertSee(route('customers.journey', ['account' => $new->account_id, 'project' => $new, 'panel' => 'payments', 'queue' => 'home']).'#project-step-payments')
         ->assertSeeInOrder(['Prepare deposit invoice', 'Check deposit balance']);
 });
 
@@ -287,14 +287,14 @@ test('Finance sees outstanding deposits only in the active location and without 
     $manager = User::factory()->withRoleAt(Role::LocationManager, $north)->create();
     $job = soldProject($north, $rep, ['awaiting_deposit' => true]);
     $elsewhere = soldProject($south, User::factory()->withRoleAt(Role::SalesConsultant, $south)->create(), ['awaiting_deposit' => true]);
-    $target = fn (Project $project) => route('projects.show', ['project' => $project, 'queue' => 'home']);
+    $target = fn (Project $project) => route('customers.journey', ['account' => $project->account_id, 'project' => $project, 'panel' => 'payments', 'queue' => 'home']);
     $url = $target($job).'#project-step-payments';
     $this->actingAs($rep)->get(route('dashboard'))->assertOk()->assertDontSee($url);
     $this->actingAs($finance)->withSession([CurrentLocation::SESSION_KEY => $north->id])->get(route('dashboard'))
         ->assertOk()->assertSee($url)->assertSee('Prepare deposit invoice')->assertDontSee($target($elsewhere));
     $record = app(RecordPayments::class);
     $invoice = $record->recordInvoice($job, 'deposit', 'D100', '2,500', '2026-12-02', $finance);
-    $this->get(route('dashboard'))->assertSee('Check deposit balance');
+    $this->get(route('dashboard'))->assertSee('Check deposit balance')->assertSee($target($job).'#invoice-'.$invoice->id);
     $receipt = $record->recordPayment($job, $invoice->id, '2,500', 'card', '2026-12-02', 'test-card', null, $manager);
     $this->get(route('dashboard'))->assertOk()->assertSee($target($job).'#payment-'.$receipt->id)->assertDontSee($url);
 });
@@ -381,7 +381,7 @@ test('production sees its released assigned work and finance can open final bill
     $this->actingAs($pm)->get(route('dashboard'))->assertOk()->assertSeeInOrder([$customerJob($ready), $ready->account->display_name, 'Prepare welcome call'])
         ->assertSee('Ready exterior')->assertSee('#project-step-welcome')->assertDontSee('Held fence')->assertDontSee('Review final billing');
     $this->actingAs($finance)->get(route('dashboard'))->assertOk()->assertSeeInOrder([$customerJob($finished), $finished->account->display_name, 'Review final billing'])
-        ->assertSeeHtml(route('projects.show', ['project' => $finished, 'queue' => 'home']).'#project-step-payments')->assertDontSee('Prepare welcome call');
+        ->assertSee(route('customers.journey', ['account' => $finished->account_id, 'project' => $finished, 'panel' => 'payments', 'queue' => 'home']).'#project-step-payments')->assertDontSee('Prepare welcome call');
     $this->get($customerJob($finished))->assertOk()->assertSee($finished->title)->assertSee('My work today');
 });
 

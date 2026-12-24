@@ -1,4 +1,4 @@
-@props(['lead', 'job', 'visit', 'queue' => []])
+@props(['lead', 'job', 'visit', 'queue' => [], 'paymentContext' => []])
 
 @php
     $location = $job?->location ?? $lead?->location;
@@ -46,7 +46,7 @@
                         {{ __('Sales can complete the handoff in the meantime.') }}
                     @endif
                     @can('recordPayments', $job)
-                        <flux:link :href="route('projects.show', ['project' => $job, ...$queue]).'#project-step-payments'" wire:navigate>{{ __('View payments') }}</flux:link>
+                        <flux:link :href="\App\Support\Projects\JobJourneyStep::paymentsUrl($job, context: $paymentContext)" wire:navigate>{{ __('View payments') }}</flux:link>
                     @endcan
                 @elseif ($job->deposit_paid_at !== null)
                     {{ __('Deposit paid.') }}

@@ -6,6 +6,7 @@ use App\Enums\ProjectProductionState;
 use App\Models\Project;
 use App\Models\ProjectAmbassadorObligation;
 use App\Models\ProjectCompletionStep;
+use App\Models\ProjectInvoice;
 use App\Models\ProjectPayment;
 use App\Models\PunchItem;
 use App\Models\User;
@@ -35,6 +36,20 @@ final readonly class JobJourneyStep
         }
 
         return route('customers.journey', ['account' => $project->account_id, 'project' => $project->id, 'stage' => 'handoff', ...$context]).'#production-handoff-review';
+    }
+
+    /** @param array<string, string|int|null> $context */
+    public static function paymentsUrl(Project $project, ProjectInvoice|ProjectPayment|null $target = null, array $context = []): string
+    {
+        $anchor = match (true) {
+            $target instanceof ProjectPayment => 'payment-'.$target->id,
+            $target instanceof ProjectInvoice => 'invoice-'.$target->id,
+            default => 'project-step-payments',
+        };
+
+        return route('customers.journey', [
+            'account' => $project->account_id, 'project' => $project->id, 'panel' => 'payments', ...$context,
+        ]).'#'.$anchor;
     }
 
     /** @return Step */
@@ -183,7 +198,7 @@ final readonly class JobJourneyStep
         $pending = $payments->depositPaymentsAwaitingApproval();
         $canRecord = $this->viewer->can('recordPayments', $job);
         $canApprove = $this->viewer->can('approvePayments', $job);
-        $url = $canRecord ? route('projects.show', $job).'#project-step-payments' : null;
+        $url = $canRecord ? self::paymentsUrl($job, $payments->deposit()) : null;
         if ($pending->isEmpty()) {
             return $this->step('handoff', $canRecord ? __('Review the deposit') : __('Waiting for the deposit'), $owner,
                 $canRecord ? $payments->depositHoldLabel() : __('Production can take this job when its deposit is collected or waived.'), $url);
@@ -192,14 +207,14 @@ final readonly class JobJourneyStep
         $mismatch = $pending->first(fn (ProjectPayment $payment): bool => $payment->hasMismatch());
         if ($mismatch !== null) {
             return $this->step('handoff', $canApprove ? PaymentExceptions::action($mismatch) : __('Waiting for Finance'), $owner,
-                $payments->depositHoldDetail(), $canApprove ? route('projects.show', $job).'#payment-'.$mismatch->id : null);
+                $payments->depositHoldDetail(), $canApprove ? self::paymentsUrl($job, $mismatch) : null);
         }
 
         $ready = $pending->filter(fn (ProjectPayment $payment): bool => $payment->isReadyForApproval());
         $excess = $ready->first(fn (ProjectPayment $payment): bool => $payments->exceedsInvoiceBalance($payment));
         if ($excess !== null) {
             return $this->step('handoff', $canApprove ? __('Check the invoice balance') : __('Waiting for Finance'), $owner,
-                $payments->depositHoldDetail(), $canApprove ? route('projects.show', $job).'#payment-'.$excess->id : null);
+                $payments->depositHoldDetail(), $canApprove ? self::paymentsUrl($job, $excess) : null);
         }
 
         $approval = $canApprove ? $ready->first(fn (ProjectPayment $payment): bool => ! $payment->requiresOtherApprover($this->viewer)) : null;
@@ -212,7 +227,7 @@ final readonly class JobJourneyStep
                 default => __('Verify the payment evidence before approving it.'),
             };
 
-            return $this->step('handoff', __('Review the deposit payment'), $owner, $detail, route('projects.show', $job).'#payment-'.$approval->id);
+            return $this->step('handoff', __('Review the deposit payment'), $owner, $detail, self::paymentsUrl($job, $approval));
         }
 
         if ($ready->isNotEmpty()) {
@@ -254,7 +269,7 @@ final readonly class JobJourneyStep
         if ($handoff !== null) {
             return $handoff;
         }
-        $paymentUrl = $this->viewer->can('recordPayments', $job) ? route('projects.show', $job).'#project-step-payments' : null;
+        $paymentUrl = $this->viewer->can('recordPayments', $job) ? self::paymentsUrl($job, $payments->final()) : null;
         $costing = self::costingStep($job, $this->viewer, $payments);
 
         if ($costing !== null && $costing['url'] !== null && ($job->production_manager_id === $this->viewer->id || $payments->final() !== null)) {
@@ -293,8 +308,12 @@ final readonly class JobJourneyStep
             return null;
         }
 
+        $url = $job->production_manager_id === null
+            ? route('projects.show', $job)
+            : route('customers.journey', ['account' => $job->account_id, 'project' => $job, 'stage' => 'completion']);
+
         return self::step('completion', __('With Finance'), __('Finance at :location', ['location' => $job->location->name]),
-            __('Review the final invoice and approve the final gross margin. Either can be done first.'), route('projects.show', $job).'#project-step-finance');
+            __('Review the final invoice and approve the final gross margin. Either can be done first.'), $url.'#project-step-finance');
     }
 
     /**

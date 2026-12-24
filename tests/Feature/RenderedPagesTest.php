@@ -112,6 +112,18 @@ test('removing a customer link starts on Cancel and returns focus without making
     expect($lead->fresh()->account_id)->toBe($lead->account_id);
 });
 
+test('a deposit task opens beside the selected job with one timeline and a visible invoice action', function () {
+    $location = Location::factory()->create(['deposit_percent' => 50]);
+    $sales = User::factory()->withRoleAt(Role::SalesConsultant, $location)->create();
+    $finance = User::factory()->withRoleAt(Role::Finance, $location)->create();
+    $job = soldProject($location, $sales, ['awaiting_deposit' => true]);
+    $html = $this->actingAs($finance)->get(route('customers.journey', [
+        'account' => $job->account_id, 'project' => $job, 'panel' => 'payments', 'queue' => 'home',
+    ]))->assertOk()->getContent();
+
+    checkRenderedPage($this->chrome, 'deposit', $html, ['job' => $job->id, 'home' => route('dashboard')]);
+});
+
 test('a resumed handoff visibly identifies its job, restores the draft and offers the route back to Home', function () {
     $location = Location::factory()->create();
     $sales = User::factory()->withRoleAt(Role::SalesConsultant, $location)->create();

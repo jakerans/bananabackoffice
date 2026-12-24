@@ -65,6 +65,12 @@ offers **Mark resolved**. The original daily update keeps the outcome.
 The Production Manager can choose **Call {contact}** to dial, then
 **Log welcome call** and **Save call** after the conversation.
 
+**Customer payments, 2026-12-24.** Open Payments on the selected job from
+any stage. Home, Receivables, Production jobs and Customer payment actions
+open that same panel. A specific invoice or payment opens at its row.
+Switch stages to leave Payments. The return link keeps the authorized list
+and filters. The Project page remains available for other tasks.
+
 **Customer work page, 2026-12-07.** Open a customer from the directory to
 see their active inquiry or job. If there are several, select one by its
 work and service address. Use the work selector on the Customer page to

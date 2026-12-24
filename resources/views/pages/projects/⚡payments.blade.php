@@ -42,6 +42,9 @@ return new class extends Component {
     #[Locked]
     public int $projectId;
 
+    #[Locked]
+    public ?int $journeyAccountId = null;
+
     /** @var array<string, string> */
     #[Locked]
     public array $queueContext = [];
@@ -123,11 +126,12 @@ return new class extends Component {
     }
 
     /** @param  array<string, mixed>  $queueContext */
-    public function mount(Project $project, array $queueContext = []): void
+    public function mount(Project $project, array $queueContext = [], ?int $journeyAccountId = null): void
     {
         $this->authorize('view', $project);
 
         $this->projectId = $project->id;
+        $this->journeyAccountId = $journeyAccountId;
         $this->queueContext = ProjectQueueReturn::parameters($queueContext, Auth::user());
     }
 
@@ -148,6 +152,9 @@ return new class extends Component {
     {
         $project = Project::query()->with('location')->findOrFail($this->projectId);
         $this->authorize('view', $project);
+        if ($this->journeyAccountId !== null) {
+            $this->authorize('viewOnJourney', [$project, $this->journeyAccountId]);
+        }
 
         return $project;
     }
@@ -620,7 +627,7 @@ return new class extends Component {
     }
 }; ?>
 
-<div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="project-payments">
+<div class="flex min-w-0 flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-4 wrap-anywhere sm:p-5" data-test="project-payments">
     @php
         $standing = $this->standing;
         $state = $standing->state();
@@ -646,7 +653,7 @@ return new class extends Component {
 
     @php
         $change = $standing->depositChange;
-        $next = $this->nextOwner;
+        $next = $journeyAccountId === null ? $this->nextOwner : null;
     @endphp
     <div class="flex flex-wrap items-start justify-between gap-3 rounded-lg bg-zinc-50 p-3" data-test="deposit-asked">
         <div class="flex min-w-0 flex-1 basis-56 flex-col gap-1 text-sm wrap-anywhere">

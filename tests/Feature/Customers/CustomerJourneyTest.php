@@ -30,6 +30,43 @@ function journeyJob(Lead $lead, array $attributes = []): Project
     return Project::factory()->forProposal(Proposal::factory()->forLead($lead)->create())->create($attributes);
 }
 
+test('payments open under one stage bar for the exact job and keep the receivables filters', function () {
+    $this->travelTo('2026-12-02 14:00:00');
+    $location = Location::factory()->create();
+    $finance = User::factory()->withRoleAt(Role::Finance, $location)->create();
+    $rep = User::factory()->withRoleAt(Role::SalesConsultant, $location)->create();
+    $first = soldProject($location, $rep);
+    $second = soldProject($location, $rep, ['account_id' => $first->account_id, 'awaiting_deposit' => true]);
+    $record = app(RecordPayments::class);
+    $record->recordInvoice($first, 'deposit', 'D-OTHER', '2,500', '2026-12-02', $finance);
+    $invoice = $record->recordInvoice($second, 'deposit', 'D-SELECTED', '2,500', '2026-12-02', $finance);
+    $selection = ['account' => $second->account_id, 'project' => $second, 'panel' => 'payments'];
+    $queue = ['queue' => 'receivables', 'queue_location' => $location->id];
+    $url = route('customers.journey', [...$selection, ...$queue]).'#invoice-'.$invoice->id;
+    $this->actingAs($finance)->get(route('finance.receivables', ['location' => $location->id]))->assertOk()->assertSee($url);
+
+    $this->get(route('customers.journey', [...$selection, ...$queue, 'queue_not_duePage' => 2]))->assertOk()
+        ->assertSee(route('finance.receivables', ['location' => $location->id, 'not_duePage' => 2]))
+        ->assertSeeInOrder(['Job #'.$second->id, 'Job stages', 'id="invoice-'.$invoice->id.'"', 'D-SELECTED'], false)
+        ->assertDontSee('D-OTHER')->assertDontSee('Where this job is')->assertDontSee('Ready to schedule?');
+    $this->get(route('customers.journey', ['account' => $first->account_id, 'panel' => 'payments']))->assertNotFound();
+    $this->actingAs($rep)->get($url)->assertOk()->assertDontSeeHtml('data-test="record-payment"');
+    $pm = User::factory()->withRoleAt(Role::ProductionManager, $location)->create();
+    $this->actingAs($pm)->get($url)->assertNotFound();
+});
+
+test('an open payment form cannot save an invoice after the job moves to another account', function () {
+    $location = Location::factory()->create();
+    $finance = User::factory()->withRoleAt(Role::Finance, $location)->create();
+    $job = soldProject($location, User::factory()->withRoleAt(Role::SalesConsultant, $location)->create());
+    $card = Livewire::actingAs($finance)->test('pages::projects.payments', ['project' => $job, 'journeyAccountId' => $job->account_id])
+        ->call('openInvoice', 'deposit')->set('invoiceNumber', 'D-STALE')->set('invoiceAmount', '2500');
+
+    $job->forceFill(['account_id' => Account::factory()->create()->id])->save();
+    $card->call('saveInvoice')->assertForbidden();
+    expect($job->invoices()->exists())->toBeFalse();
+});
+
 test('the handoff preview names the booked salesperson and explains each role before a job exists', function () {
     $branch = Location::factory()->create(['name' => 'Northside']);
     $manager = User::factory()->withRoleAt(Role::LocationManager, $branch)->create();
@@ -51,7 +88,9 @@ test('handoff ownership distinguishes the deposit hold, an unclaimed released jo
     $url = route('customers.journey', ['account' => $job->account_id, 'project' => $job, 'stage' => 'handoff']);
     $this->actingAs($rep)->get($url)->assertOk()->assertSee('Waiting for the required deposit to be collected or waived.')->assertSee('Sales can complete the handoff in the meantime.')
         ->assertDontSee('View payments')->assertDontSee($pm->name)->assertDontSee($other->name);
-    $this->actingAs($finance)->get($url)->assertOk()->assertSee('View payments')->assertDontSee('Open visit report');
+    $this->actingAs($finance)->get($url)->assertOk()->assertSee('View payments')->assertDontSee('Open visit report')
+        ->assertSee(route('customers.journey', ['account' => $job->account_id, 'project' => $job, 'panel' => 'payments', 'stage' => 'handoff']).'#project-step-payments')
+        ->assertDontSee(route('projects.show', $job).'#project-step-payments');
     $record = app(RecordPayments::class);
     $invoice = $record->recordInvoice($job, 'deposit', 'D100', '2,500', '2026-11-02', $finance);
     $record->recordPayment($job, $invoice->id, '2,500', 'check', '2026-11-02', 'check100', UploadedFile::fake()->image('Receipt.jpg'), $finance);

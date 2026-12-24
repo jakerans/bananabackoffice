@@ -500,7 +500,7 @@ final readonly class MyWorkToday
                 continue;
             }
 
-            $task = $this->jobTask($job, __('Follow up on invoice #:number', ['number' => $invoice->number]), route('projects.show', $job).'#invoice-'.$invoice->id);
+            $task = $this->jobTask($job, __('Follow up on invoice #:number', ['number' => $invoice->number]), JobJourneyStep::paymentsUrl($job, $invoice));
             $task['status'] = implode(' · ', array_filter([__('Follow up :date', ['date' => $date->format('M j')]), $standing->balance(), $invoice->quickBooksDeliveryStatus()]));
             if ($invoice->awaitsEmail()) {
                 $task['action'] = __('View invoice #:number', ['number' => $invoice->number]);
@@ -530,11 +530,11 @@ final readonly class MyWorkToday
         foreach ($invoices as $invoice) {
             $job = $invoice->project;
             if ($invoice->canReviewDelivery($this->viewer, $job)) {
-                $task = $this->jobTask($job, __('Check invoice email'), route('projects.show', $job).'#invoice-'.$invoice->id);
+                $task = $this->jobTask($job, __('Check invoice email'), JobJourneyStep::paymentsUrl($job, $invoice));
                 $task['status'] = $invoice->quickBooksDeliverySummary();
                 $tasks[] = $task;
             } elseif ($invoice->awaitsEmail() && $invoice->isSender($this->viewer, $job)) {
-                $task = $this->jobTask($job, __('Send invoice'), route('projects.show', $job).'#invoice-'.$invoice->id);
+                $task = $this->jobTask($job, __('Send invoice'), JobJourneyStep::paymentsUrl($job, $invoice));
                 $task['status'] = __('Invoice #:number', ['number' => $invoice->number]).' · '.$invoice->quickBooksDeliveryStatus().' · '.__('Sender: :owner', ['owner' => $invoice->senderLabel($job)]);
                 $tasks[] = $task;
             }
@@ -577,7 +577,7 @@ final readonly class MyWorkToday
     {
         $step = JobJourneyStep::financeHandoff($job, false);
         if ($step === null || $step['url'] === null) {
-            return $this->jobTask($job, __('Review final billing'), route('projects.show', $job).'#project-step-payments');
+            return $this->jobTask($job, __('Review final billing'), JobJourneyStep::paymentsUrl($job));
         }
 
         return [...$this->jobTask($job, __('Review invoice and margin'), $step['url']), 'status' => $step['detail']];
@@ -637,7 +637,7 @@ final readonly class MyWorkToday
             }
 
             $action = $standing->deposit() === null ? __('Prepare deposit invoice') : __('Check deposit balance');
-            $task = $this->jobTask($job, $action, route('projects.show', $job).'#project-step-payments');
+            $task = $this->jobTask($job, $action, JobJourneyStep::paymentsUrl($job, $standing->deposit()));
             $task['status'] = $standing->deposit() === null
                 ? __('Finance to prepare the :amount deposit invoice.', ['amount' => Money::format($standing->requiredDepositCents())])
                 : $standing->depositHoldLabel();
@@ -661,7 +661,7 @@ final readonly class MyWorkToday
         foreach ($exceptions as $payment) {
             $job = $payment->project;
             if ($this->viewer->can('approvePayments', $job)) {
-                $task = $this->jobTask($job, PaymentExceptions::action($payment), route('projects.show', $job).'#payment-'.$payment->id);
+                $task = $this->jobTask($job, PaymentExceptions::action($payment), JobJourneyStep::paymentsUrl($job, $payment));
                 $task['status'] = $payment->amount().' · '.__($payment->methodLabel());
                 $tasks[] = $task;
             }
@@ -669,7 +669,7 @@ final readonly class MyWorkToday
         foreach ($payments as $payment) {
             $job = $payment->project;
             if ($this->viewer->can('approvePayments', $job)) {
-                $task = $this->jobTask($job, __('Review the payment'), route('projects.show', $job).'#payment-'.$payment->id);
+                $task = $this->jobTask($job, __('Review the payment'), JobJourneyStep::paymentsUrl($job, $payment));
                 $task['status'] = $payment->amount().' · '.__($payment->methodLabel()).' · '.__('Received :date', ['date' => $payment->received_on->format('M j, Y')]);
                 $tasks[] = $task;
             }

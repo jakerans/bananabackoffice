@@ -3,7 +3,7 @@
 How this file is used: [../collaboration.md](../collaboration.md), "Review handoff".
 No secrets or customer information belong here.
 
-**Updated** 2026-12-23
+**Updated** 2026-12-24
 
 ## Financial reporting in Backoffice
 
@@ -62,6 +62,28 @@ cancel before sending or signing unless testing with an approved mailbox.
    link to the same visit. Download the estimate PDF from the editor and
    compare the prices and terms. Use an authorized test link for online
    option review, Draw, Type and customer print. Stop before acceptance.
+
+## Payments on the Customer page
+
+[Approved consolidation](../decisions.md#one-customer-screen-for-job-tasks-2026-12-24),
+first step. Use fictitious records on desktop and phone. No need to send
+an invoice, collect money or change a payment.
+
+1. As Finance, find a customer with two jobs and an outstanding deposit
+   in My work today. Open the job by name. Check the job number and address,
+   then open **Payments**. Return to **My work today**.
+2. Choose **Prepare deposit invoice** or **Check deposit balance** for
+   that job. Verify the same Customer page opens with one stage bar,
+   separate handoff and deposit status, and the invoice controls in view.
+3. Choose **Sales handoff**, then **View payments** on a held job. Verify
+   the selected job remains the same. Switch jobs and check the first
+   job's invoice is absent.
+4. Filter **Finance → Receivables**, open an invoice or pending approval,
+   and check the exact row and the return to the same filters and page.
+5. As Production, review a submitted handoff under a deposit hold. Verify
+   the job cannot be taken and Finance approval controls are absent.
+
+Costing, adjustments and warranty still use the original job screens.
 
 ## Customer journey
 

@@ -1123,7 +1123,7 @@ return new #[Title('Estimate')] class extends Component {
         $statusColor = $statusColors[$status];
         $project = $estimate->proposal?->project;
         $payments = $project && auth()->user()->can('view', $project) && auth()->user()->can('recordPayments', $project)
-            ? route('projects.show', $project).'#project-step-payments' : null;
+            ? \App\Support\Projects\JobJourneyStep::paymentsUrl($project) : null;
         $canReport = $editable && auth()->user()->can('manageProposals', $estimate->lead)
             && ($estimate->proposal === null
                 ? $estimate->lead->status !== LeadStatus::Lost

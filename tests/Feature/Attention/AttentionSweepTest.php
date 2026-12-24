@@ -68,17 +68,22 @@ test('a location manager follows an overdue Home item only to the job in their o
     $otherJob = soldProject($harbor, User::factory()->withRoleAt(Role::SalesConsultant, $harbor)->create(), ['title' => 'North bay shop']);
 
     $record = app(RecordPayments::class);
-    $record->recordInvoice($this->project, 'final', '1077', '8,450', '2026-11-05', $this->fran);
-    $record->recordInvoice($otherJob, 'final', '1078', '975', '2026-11-05', $this->finley);
+    $invoice = $record->recordInvoice($this->project, 'final', '1077', '8,450', '2026-11-05', $this->fran);
+    $otherInvoice = $record->recordInvoice($otherJob, 'final', '1078', '975', '2026-11-05', $this->finley);
+    $url = route('customers.journey', ['account' => $this->project->account_id, 'project' => $this->project, 'panel' => 'payments']).'#invoice-'.$invoice->id;
+    $otherUrl = route('customers.journey', ['account' => $otherJob->account_id, 'project' => $otherJob, 'panel' => 'payments']).'#invoice-'.$otherInvoice->id;
     sweep();
 
     $this->actingAs($otherManager)->get(route('dashboard'))->assertOk()->assertSee('North bay shop: $975 is past due.');
     $this->actingAs($this->manager)->get(route('dashboard'))->assertOk()
         ->assertSee('Whole exterior — 1 Oak St: $8,450 is past due.')
         ->assertSee('For Pat Production')
-        ->assertSeeHtml('href="'.route('projects.show', $this->project).'"')
+        ->assertSeeHtml('href="'.e($url).'"')
         ->assertDontSee('North bay shop')
-        ->assertDontSeeHtml('href="'.route('projects.show', $otherJob).'"');
+        ->assertDontSee($otherUrl);
+
+    $this->get($url)->assertOk()->assertSee('Final invoice #1077')->assertDontSee('Where this job is');
+    $this->get($otherUrl)->assertForbidden();
 
     $this->get(route('projects.show', $this->project))->assertOk()->assertSee('Whole exterior — 1 Oak St');
     $this->get(route('projects.show', $otherJob))->assertForbidden();

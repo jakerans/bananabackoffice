@@ -5722,6 +5722,20 @@ pending posting and commitments identifiable. Payment, receipt and sync
 events cannot generate additional profit or expense. The formal ledger
 and the rest of the reporting roadmap remain separate.
 
+## One Customer screen for job tasks (2026-12-24)
+
+Jacob approved consolidating staff work around the Customer page, starting
+with deposits and payments. Keep one stage bar for the selected inquiry or
+job, one next action for the viewer and a return to the originating list.
+Show detailed steps within the relevant stages. Keep department lists for
+finding work and Activity & notes for history.
+
+Payments belongs to the selected job and can open from any stage. Sales
+can finish the handoff while Finance works on the deposit. Retain separate
+states, existing access checks, independent approvals, audit and release
+rules. Keep the original Project page available for tasks that still use it.
+Retire it only when those tasks and direct links are covered.
+
 ## Future decisions already constrained by the brief
 
 - New estimates have one base scope and any number of selectable extras.

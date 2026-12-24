@@ -6,6 +6,7 @@ use App\Models\ProjectBalanceAdjustment;
 use App\Models\ProjectPayment;
 use App\Support\Access\CurrentLocation;
 use App\Support\Money;
+use App\Support\Projects\JobJourneyStep;
 use App\Support\Projects\OutstandingBalances;
 use App\Support\Projects\PaymentExceptions;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -187,7 +188,7 @@ return new #[Title('Receivables')] class extends Component {
             <flux:subheading>{{ __('Check the job balance and the original transaction before requesting another payment.') }}</flux:subheading>
             @foreach ($this->exceptions as $payment)
                 <div class="flex flex-wrap items-center justify-between gap-2" wire:key="exception-{{ $payment->id }}">
-                    <flux:link :href="route('projects.show', ['project' => $payment->project, ...$queue]).'#payment-'.$payment->id" wire:navigate>
+                    <flux:link :href="JobJourneyStep::paymentsUrl($payment->project, $payment, $queue)" wire:navigate>
                         {{ __('Job #:number', ['number' => $payment->project_id]) }} · {{ $payment->project->title }} · {{ $payment->amount() }}
                     </flux:link>
                     <flux:text>{{ PaymentExceptions::action($payment) }}</flux:text>
@@ -208,7 +209,7 @@ return new #[Title('Receivables')] class extends Component {
                 @foreach ($this->awaitingApproval as $payment)
                     <li wire:key="awaiting-{{ $payment->id }}" class="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0" data-test="receivables-awaiting-payment">
                         <div class="flex min-w-0 flex-1 basis-64 flex-col wrap-anywhere">
-                            <flux:link :href="route('projects.show', ['project' => $payment->project, ...$queue]).'#payment-'.$payment->id" wire:navigate class="font-semibold">{{ __('Job #:number', ['number' => $payment->project->id]) }} · {{ $payment->project->title }} · {{ match (true) {
+                            <flux:link :href="JobJourneyStep::paymentsUrl($payment->project, $payment, $queue)" wire:navigate class="font-semibold">{{ __('Job #:number', ['number' => $payment->project->id]) }} · {{ $payment->project->title }} · {{ match (true) {
                                 $payment->outcome === ProjectPayment::PENDING => __('Waiting for Square'),
                                 $payment->requiresOtherApprover(Auth::user()) => __('Waiting for another approver'),
                                 default => __('Review payment'),
@@ -268,7 +269,7 @@ return new #[Title('Receivables')] class extends Component {
                         @endphp
                         <li wire:key="receivable-{{ $owed->project->id }}" class="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0" data-test="receivable">
                             <div class="flex min-w-0 flex-1 basis-64 flex-col wrap-anywhere">
-                                <flux:link :href="route('projects.show', ['project' => $owed->project, ...$queue]).'#invoice-'.$final->id" wire:navigate class="font-semibold">{{ __('Job #:number', ['number' => $owed->project->id]) }} · {{ $owed->project->title }} · {{ __('Review balance') }}</flux:link>
+                                <flux:link :href="JobJourneyStep::paymentsUrl($owed->project, $final, $queue)" wire:navigate class="font-semibold">{{ __('Job #:number', ['number' => $owed->project->id]) }} · {{ $owed->project->title }} · {{ __('Review balance') }}</flux:link>
                                 <span class="text-sm text-zinc-700">
                                     @if ($delivery !== null)
                                         {{ $delivery }} &middot; {{ __('Due :day', ['day' => $owed->balanceDueOn()->format('M j, Y')]) }}
@@ -310,7 +311,7 @@ return new #[Title('Receivables')] class extends Component {
                     @foreach ($deposits as $owed)
                         <li wire:key="deposit-owed-{{ $owed->project->id }}" class="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0" data-test="deposit-owed">
                             <div class="flex min-w-0 flex-1 basis-64 flex-col wrap-anywhere">
-                                <flux:link :href="route('projects.show', ['project' => $owed->project, ...$queue]).'#invoice-'.$owed->deposit()->id" wire:navigate class="font-semibold">{{ __('Job #:number', ['number' => $owed->project->id]) }} · {{ $owed->project->title }} · {{ __('Review deposit') }}</flux:link>
+                                <flux:link :href="JobJourneyStep::paymentsUrl($owed->project, $owed->deposit(), $queue)" wire:navigate class="font-semibold">{{ __('Job #:number', ['number' => $owed->project->id]) }} · {{ $owed->project->title }} · {{ __('Review deposit') }}</flux:link>
                                 <span class="text-sm text-zinc-700">{{ $owed->deposit()->quickBooksDeliverySummary() ?? __('Deposit invoice #:number · Issued :day', ['number' => $owed->deposit()->number, 'day' => $owed->deposit()->sent_on->format('M j, Y')]) }}</span>
                                 <span class="text-sm text-zinc-500">{{ $owed->project->location->name }}</span>
                             </div>

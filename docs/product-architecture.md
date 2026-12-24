@@ -1492,6 +1492,13 @@ Staff can switch to other visible work, including past work, on the same
 Customer page. Customer details and activity stay accessible. The centers
 continue to hold the company-wide and branch work lists.
 
+**One Customer screen (Jacob, 2026-12-24).** Consolidate staff job tasks
+under this stage bar. Start with Payments, available across stages for a
+selected job. An invoice or receipt link opens its row directly. Keep
+handoff progress and the deposit hold visible independently. Show detailed
+checks within their stage without adding a second timeline. See the
+[decision](decisions.md#one-customer-screen-for-job-tasks-2026-12-24).
+
 **Daily work, stage actions and ownership (Jacob, 2026-12-02).** Home offers
 the person's work for their role and location. A queue entry opens the
 customer, visit or job where the task can be done. The customer timeline

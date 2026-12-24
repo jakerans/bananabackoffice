@@ -33,7 +33,7 @@ beforeEach(function () {
 test('sales and finance can work in parallel while a deposit is outstanding', function () {
     $this->job->forceFill(['awaiting_deposit' => true])->save();
     expect(JobJourneyStep::for($this->job, $this->rep))->toMatchArray(['stage' => 'handoff', 'action' => 'Complete the sales handoff', 'owner' => $this->rep->name])
-        ->and(JobJourneyStep::for($this->job, $this->finance)['url'])->toBe(route('projects.show', $this->job).'#project-step-payments')
+        ->and(JobJourneyStep::for($this->job, $this->finance)['url'])->toBe(route('customers.journey', ['account' => $this->job->account_id, 'project' => $this->job, 'panel' => 'payments']).'#project-step-payments')
         ->and(fn () => JobJourneyStep::for($this->job, $this->pm))->toThrow(AuthorizationException::class);
 });
 
@@ -100,7 +100,7 @@ test('deposit guidance distinguishes verification from unavailable approvals', f
 
     $step = JobJourneyStep::for($this->job->fresh(), $this->finance);
     expect($step['action'])->toBe($action);
-    expect($step['url'])->toBe($outcome === ProjectPayment::PENDING ? null : route('projects.show', $this->job).'#payment-'.$payment->id);
+    expect($step['url'])->toBe($outcome === ProjectPayment::PENDING ? null : route('customers.journey', ['account' => $this->job->account_id, 'project' => $this->job, 'panel' => 'payments']).'#payment-'.$payment->id);
     expect(ProjectPayment::query()->readyForApproval()->whereKey($payment)->exists())->toBeFalse();
     expect(Payments::for($this->job)->depositHoldLabel())->toBe('Waiting for $2,500 deposit verification · Finance');
     Livewire::actingAs($this->finance)->test('pages::projects.payments', ['project' => $this->job])
@@ -160,7 +160,7 @@ test('the Owner is offered the deposit payment they recorded for bank verificati
     expect(JobJourneyStep::for($this->job->fresh(), $owner))->toMatchArray([
         'action' => 'Review the deposit payment',
         'detail' => 'Verify the payment against the bank before approving it.',
-        'url' => route('projects.show', $this->job).'#payment-'.$payment->id,
+        'url' => route('customers.journey', ['account' => $this->job->account_id, 'project' => $this->job, 'panel' => 'payments']).'#payment-'.$payment->id,
     ]);
 });
 
@@ -168,7 +168,7 @@ test('a historic finished job goes to inspection then final billing despite miss
     $this->job->forceFill(['production_manager_id' => $this->pm->id, 'production_manager_name' => $this->pm->name, 'production_state' => ProjectProductionState::WorkComplete])->save();
     expect(JobJourneyStep::for($this->job, $this->pm)['url'])->toEndWith('#completion-inspection');
     $this->job->forceFill(['production_state' => ProjectProductionState::SignedOff])->save();
-    expect(JobJourneyStep::for($this->job, $this->finance))->toMatchArray(['action' => 'Review final billing', 'url' => route('projects.show', $this->job).'#project-step-payments']);
+    expect(JobJourneyStep::for($this->job, $this->finance))->toMatchArray(['action' => 'Review final billing', 'url' => route('customers.journey', ['account' => $this->job->account_id, 'project' => $this->job, 'panel' => 'payments']).'#project-step-payments']);
     Livewire::actingAs($this->pm)->test('pages::projects.completion', ['project' => $this->job])->assertSee('View or report a warranty concern');
 });
 
@@ -217,10 +217,11 @@ test('a payment awaiting approval does not hide a separate pending margin review
     $reviewer = User::factory()->withRoleAt(Role::Finance, $this->branch)->create();
 
     $base = route('projects.show', ['project' => $this->job, 'queue' => 'home']);
+    $paymentUrl = route('customers.journey', ['account' => $this->job->account_id, 'project' => $this->job, 'panel' => 'payments', 'queue' => 'home']).'#payment-'.$payment->id;
     $this->actingAs($reviewer)->get(route('dashboard'))->assertOk()
-        ->assertSee($base.'#payment-'.$payment->id)->assertSee('Review the payment')
+        ->assertSee($paymentUrl)->assertSee('Review the payment')
         ->assertSee($base.'#project-step-costing')->assertSee('Approve final gross margin');
-    $this->actingAs($this->finance)->get(route('dashboard'))->assertDontSee($base.'#payment-'.$payment->id)->assertSee($base.'#project-step-costing');
+    $this->actingAs($this->finance)->get(route('dashboard'))->assertDontSee($paymentUrl)->assertSee($base.'#project-step-costing');
 });
 
 test('after signoff payment and an open warranty case keep their own owners', function () {
@@ -250,7 +251,7 @@ test('submitted costs and a missing final invoice share one Finance handoff for 
     $this->job->forceFill(['production_manager_id' => $this->pm->id, 'production_manager_name' => $this->pm->name, 'production_state' => ProjectProductionState::SignedOff])->save();
     app(RecordJobCosts::class)->submit($this->job, $this->pm);
     $job = $this->job->fresh();
-    $url = route('projects.show', $job).'#project-step-finance';
+    $url = route('customers.journey', ['account' => $job->account_id, 'project' => $job, 'stage' => 'completion']).'#project-step-finance';
 
     expect(JobJourneyStep::for($job, $this->pm))->toMatchArray(['action' => 'With Finance', 'owner' => 'Finance at Northside', 'url' => $url]);
     $this->actingAs($this->pm)->get(route('projects.show', $job))->assertOk()
@@ -259,7 +260,11 @@ test('submitted costs and a missing final invoice share one Finance handoff for 
         ->assertSee('With Finance')->assertSee('Either can be done first.');
     $home = $this->actingAs($this->finance)->withSession([CurrentLocation::SESSION_KEY => $this->branch->id])->get(route('dashboard'))->assertOk()
         ->assertSee($job->customerAndJobNumber())->assertSee('Review invoice and margin')->assertSee(ProjectQueueReturn::carry($url, ['queue' => 'home']))->assertDontSee('Review final billing');
-    expect(substr_count($home->getContent(), $job->customerAndJobNumber()))->toBe(1);
+    expect(substr_count($home->getContent(), e($job->customerAndJobNumber())))->toBe(1);
+    $this->get(ProjectQueueReturn::carry($url, ['queue' => 'home']))->assertOk()
+        ->assertSeeHtml('id="project-step-finance"')->assertSee('Review costs for margin approval')
+        ->assertSee(route('customers.journey', ['account' => $job->account_id, 'project' => $job, 'panel' => 'payments', 'queue' => 'home']).'#project-step-payments')
+        ->assertDontSee('Where this job is');
     $this->get(route('projects.show', $job))->assertOk()->assertSee('Review final invoice')->assertSee('Review costs for margin approval')
         ->assertDontSee('Next: Final invoice');
 
@@ -268,7 +273,7 @@ test('submitted costs and a missing final invoice share one Finance handoff for 
     foreach ([2, 1] as $daysAgo) {
         $older[] = soldProject($this->branch, $this->rep, ['account_id' => $job->account_id, 'production_state' => ProjectProductionState::SignedOff, 'sold_at' => now()->subDays($daysAgo)]);
     }
-    $paymentUrl = route('projects.show', ['project' => $job, 'queue' => 'home']).'#project-step-payments';
+    $paymentUrl = route('customers.journey', ['account' => $job->account_id, 'project' => $job, 'panel' => 'payments', 'queue' => 'home']).'#project-step-payments';
     $this->get(route('dashboard'))->assertSeeInOrder([$older[0]->customerAndJobNumber(), $older[1]->customerAndJobNumber(), $job->customerAndJobNumber(), $paymentUrl, 'Review final billing'])
         ->assertDontSee('Review invoice and margin');
     expect(JobJourneyStep::for($job->fresh(), $this->finance)['action'])->toBe('Review final billing');
