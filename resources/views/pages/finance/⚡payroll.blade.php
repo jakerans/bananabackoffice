@@ -234,7 +234,10 @@ return new #[Title('Payroll')] class extends Component {
     @endphp
 
     <div>
-        <flux:heading size="xl" level="1">{{ __('Payroll') }}</flux:heading>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <flux:heading size="xl" level="1">{{ __('Payroll') }}</flux:heading>
+            <flux:button variant="primary" icon="arrow-up-tray" :href="route('finance.payroll.imports')" wire:navigate>{{ __('Payroll imports') }}</flux:button>
+        </div>
         <flux:subheading>{{ __('Variable pay: sales commission and the Production Bonus. Backoffice works out the amounts; payroll pays them with the base salaries.') }}</flux:subheading>
     </div>
 

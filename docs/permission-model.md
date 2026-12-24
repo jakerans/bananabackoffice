@@ -52,6 +52,15 @@ the requester and cost recorder. A GM cannot approve their own order or
 cost. An Owner with settings access maps shared books. Sharing a company
 grants no new access to another Location's projects or purchase approvals.
 
+### Payroll imports (2026-12-24)
+
+Require company-wide compensation management (Owner or Finance) to see
+employee IDs, download templates, preview, approve, inspect or reverse
+completed payroll. Keep employee detail and reversal reasons encrypted.
+Retain the audit trail on reversal. Existing job and report access provides
+aggregate costs only. No new access to employee pay plans, self-adjustment,
+payroll execution or accounting writes follows from an allocation.
+
 ### Reconciliation (2026-12-24)
 
 The shared account can contain entries for either Location and Corporate.

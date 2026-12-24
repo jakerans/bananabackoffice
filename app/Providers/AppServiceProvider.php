@@ -22,6 +22,7 @@ use App\Models\MarketingSource;
 use App\Models\MarketingSpendEntry;
 use App\Models\Objection;
 use App\Models\PayPlan;
+use App\Models\PayrollImport;
 use App\Models\PayrollPeriod;
 use App\Models\PriceBook;
 use App\Models\Project;
@@ -152,6 +153,7 @@ class AppServiceProvider extends ServiceProvider
             'pay_plan' => PayPlan::class,
             'compensation_entry' => CompensationEntry::class,
             'payroll_period' => PayrollPeriod::class,
+            'payroll_import' => PayrollImport::class,
             'warranty_case' => WarrantyCase::class,
             'warranty_cost' => WarrantyCost::class,
             'marketing_spend_entry' => MarketingSpendEntry::class,

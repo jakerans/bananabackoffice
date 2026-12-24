@@ -3,6 +3,7 @@
 namespace App\Actions\QuickBooks;
 
 use App\Actions\Projects\ManagePurchases;
+use App\Models\PayrollImport;
 use App\Models\Purchase;
 use App\Models\QuickBooksConnection;
 use App\Models\User;
@@ -82,6 +83,9 @@ class SyncPurchase
                 DB::transaction(function () use ($p, $actor, $payload, $realm): void {
                     $p->refreshForUpdate();
                     Gate::forUser($actor)->authorize('review', $p);
+                    if ($p->kind === 'labour' && $p->project_id && $p->spent_on && PayrollImport::covers($p->project_id, $p->spent_on->toDateString())) {
+                        ManagePurchases::refuse('This labor is covered by payroll. Do not post it as a separate purchase.');
+                    }
                     if ($p->state !== 'ready' || $p->requested_by === $actor->id || $p->cost?->recorded_by === $actor->id) {
                         ManagePurchases::refuse('Check the expense and its approval.');
                     }

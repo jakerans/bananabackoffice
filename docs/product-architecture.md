@@ -1237,6 +1237,14 @@ Supports:
 - projected/finalized
 - payroll export/sync
 
+Built 2026-12-24: [completed payroll imports](decisions.md#payroll-imports-and-labor-allocation-2026-12-24)
+for Gusto or QuickBooks Payroll using shared earnings and allocation CSVs.
+Finance reviews the employer total, variable compensation and prior manual
+labor before approval. Job hours feed budgets and job costing, with profit
+recognized at financial close. Office payroll and corporate payroll enter
+the management P&L by earned month. Payroll execution, automatic provider
+connections, accruals and month locking stay separate.
+
 PM formula is confirmed in 6.1. W-2 painter P4P is intentionally DEFERRED until
 Banana supplies the real formula; its data model remains effective-dated.
 Warranty work uses a separately approved budget and the worker's normal

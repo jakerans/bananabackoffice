@@ -328,6 +328,7 @@ return new class extends Component {
     @if($mayRecord || $mayReconcile)
         <div class="flex flex-wrap items-center gap-3">
             <flux:button size="sm" :href="route('purchases', $costing->project)" wire:navigate>{{ __('Purchases and expenses') }}</flux:button>
+            @if($costing->payrollCents)<flux:text>{{ __('Additional labor from payroll') }} {{ Money::format($costing->payrollCents) }}</flux:text>@endif
             @if($costing->reservedCents)<flux:text>{{ __('Reserved for open orders') }} {{ Money::format($costing->reservedCents) }}</flux:text>@endif
         </div>
     @endif
