@@ -58,7 +58,7 @@
             </flux:table.rows>
         </flux:table>
     </div>
-    <flux:text>{{ __('Live Backoffice data. Revenue excludes tax and counts at financial close. Reclosing records only the change. Project pay uses the period due. Payroll outside projects and book-only entries are excluded. Current months are still in progress.') }}</flux:text>
+    <flux:text>{{ __('Live Backoffice data. Revenue excludes tax and counts at financial close. Reclosing records only the change. Project pay uses the period due. Approved payroll imports include employer costs. Direct labor counts at job close. Unimported wages and book-only entries may be missing. Current months are still in progress.') }}</flux:text>
     <div class="divide-y divide-zinc-200 rounded-xl border border-zinc-200 bg-card px-4 text-sm text-zinc-700">
         <details class="py-3">
             <summary class="cursor-pointer font-medium text-ink">{{ __('Monthly results') }}</summary>

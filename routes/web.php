@@ -101,6 +101,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     // Finance > Payroll: everyone's variable pay, for Finance and the Owner; and each person's own (slice 20, step 20a).
     Route::livewire('finance/payroll', 'pages::finance.payroll')->can(Permission::ManageCompensation)->name('finance.payroll');
+    Route::livewire('finance/payroll/imports', 'pages::finance.payroll-imports')->can(Permission::ManageCompensation)->name('finance.payroll.imports');
     Route::livewire('finance/payroll/people/{user}', 'pages::pay.ledger')->can('viewPay', 'user')->name('finance.payroll.person');
     Route::livewire('pay', 'pages::pay.ledger')->name('pay');
 

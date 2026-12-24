@@ -2,6 +2,7 @@
 
 namespace App\Support\Projects;
 
+use App\Models\PayrollImport;
 use App\Models\Project;
 use App\Models\ProjectAccuracyStrike;
 use App\Models\ProjectBalanceAdjustment;
@@ -55,6 +56,7 @@ final readonly class JobCosting
         public Collection $steps,
         public Collection $strikes,
         public int $reservedCents,
+        public int $payrollCents,
     ) {}
 
     public static function for(Project $project): self
@@ -68,6 +70,7 @@ final readonly class JobCosting
             ProjectJobCostingStep::query()->where('project_id', $project->id)->orderBy('id')->get(),
             ProjectAccuracyStrike::query()->where('project_id', $project->id)->orderBy('id')->get(),
             (int) Purchase::query()->where('project_id', $project->id)->where('state', 'reserved')->sum('cap_cents'),
+            (int) PayrollImport::allocations()->where('project_id', $project->id)->sum('amount_cents'),
         );
     }
 
@@ -196,7 +199,7 @@ final readonly class JobCosting
 
     public function costsCents(): int
     {
-        return (int) $this->costs->sum('amount_cents');
+        return (int) $this->costs->sum('amount_cents') + $this->payrollCents;
     }
 
     /**

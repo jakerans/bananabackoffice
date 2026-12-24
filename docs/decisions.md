@@ -5770,6 +5770,40 @@ production, work orders, completion and individual warranty cases in
 that customer context. Existing job links must still reach their work.
 The restricted handoff review remains limited to the authorized job.
 
+## Payroll imports and labor allocation (2026-12-24)
+
+Jacob approved building employee payroll imports and labor allocation now.
+Gusto is the possible current source and QuickBooks Payroll is the planned
+successor. Finance chooses the actual source per completed run. Live
+connections come later. Keep the single company payroll and the attribution
+rules in [the reconciliation decision](#reconciliation-pilot-and-cost-attribution-2026-12-24).
+
+Implementation for this step:
+
+- Use the same two CSV templates for either provider. Resolve payroll IDs
+  to people before approval. Keep the original mapping in the encrypted
+  review even when the provider or the person's ID changes. Each run has
+  work dates, a pay date, a provider reference and an independent control
+  total for gross, employer taxes and employer benefits together.
+- Assign each person's cost by earned month. Split wages and employer
+  costs independently to the cent. For jobs use actual hours, for offices
+  use approved percentages totaling 100, and for corporate use the existing
+  monthly revenue allocation. Finance supplies the month split and checks
+  the hours and percentages. Do not infer missing time or splits.
+- Match declared variable pay against the employee's finalized period.
+  Keep project-linked amounts on the compensation ledger in the period
+  due. Include the remainder of gross once in the import. Direct job hours
+  cannot include that variable pay. Keep existing job close timing. Offset
+  matching manual W-2 costs and stop on conflicts or prior posting.
+- Recheck the preview on approval. Reject duplicate active references for
+  a provider, overlapping employee or job coverage across providers and
+  repeated variable periods per employee. Correct by audited reversal and
+  replacement. Reopen locked job costing before changing its total.
+- Compare signed payroll and bookkeeping statement totals separately by
+  payment date and reference. Leave reconciliation decisions to Finance.
+  Importing costs never issues pay, marks a period paid, posts a journal
+  or certifies a month.
+
 ## Future decisions already constrained by the brief
 
 - New estimates have one base scope and any number of selectable extras.

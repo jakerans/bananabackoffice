@@ -2,11 +2,17 @@
 
 ## Where we are
 
+**Payroll imports and labor allocation (2026-12-24).** Finance can review
+employee costs from either payroll provider, allocate them and compare
+totals with imported statements. See the [review](review/current.md#payroll-imports-and-labor-allocation)
+and [decision](decisions.md#payroll-imports-and-labor-allocation-2026-12-24).
+Native provider connections and monthly accruals remain separate steps.
+
 **Reconciliation foundation (2026-12-24).** Built the [import pilot](review/current.md#reconciliation-pilot)
 with source inventory, statement controls, matching and review. The
 [approved rules](decisions.md#reconciliation-pilot-and-cost-attribution-2026-12-24)
-also cover future labor attribution and verified transit at close.
-Live provider connections, payroll imports by employee, accruals, grouped
+also cover labor attribution and verified transit at close.
+Live provider connections, accruals, grouped
 settlement matching and period locking remain later steps.
 
 **Financial reporting foundation (2026-12-23).** The [management P&L](decisions.md#financial-reporting-in-backoffice-2026-12-23)

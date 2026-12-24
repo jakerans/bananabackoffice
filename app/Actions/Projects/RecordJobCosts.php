@@ -7,6 +7,7 @@ use App\Actions\Audit\RecordAuditEvent;
 use App\Enums\AuditAction;
 use App\Enums\ProjectProductionState;
 use App\Enums\Role;
+use App\Models\PayrollImport;
 use App\Models\Project;
 use App\Models\ProjectAccuracyStrike;
 use App\Models\ProjectCost;
@@ -198,6 +199,10 @@ class RecordJobCosts
             throw ValidationException::withMessages(['costReason' => __('Keep this to :max characters or fewer.', ['max' => ProjectCost::REASON_LENGTH])]);
         }
 
+        if ($kind === 'labour' && PayrollImport::covers($project->id, $day->toDateString())) {
+            throw ValidationException::withMessages(['costKind' => __('An approved payroll import covers this job and date. Check it with Finance.')]);
+        }
+
         $cost = new ProjectCost;
         $cost->forceFill([
             'project_id' => $project->id,
@@ -239,6 +244,10 @@ class RecordJobCosts
 
         if ($reason === '' || mb_strlen($reason) > ProjectCost::REASON_LENGTH) {
             throw ValidationException::withMessages(['costVoidReason' => $reason === '' ? __('Say why it is voided.') : __('Keep this to :max characters or fewer.', ['max' => ProjectCost::REASON_LENGTH])]);
+        }
+
+        if ($cost->kind === 'labour' && PayrollImport::covers($project->id, $cost->spent_on->toDateString())) {
+            throw ValidationException::withMessages(['costVoidReason' => __('Finance must reverse the linked payroll import before changing this labor cost.')]);
         }
 
         app(ManagePurchases::class)->void($cost, $actor);

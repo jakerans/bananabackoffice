@@ -5,6 +5,70 @@ No secrets or customer information belong here.
 
 **Updated** 2026-12-24
 
+## Payroll imports and labor allocation
+
+[Decision](../decisions.md#payroll-imports-and-labor-allocation-2026-12-24)
+and [access](../permission-model.md#payroll-imports-2026-12-24).
+
+**Staging walkthrough with fictitious data**
+
+1. As Owner or company-wide Finance, open Finance → Payroll → Payroll
+   imports. Expand **Prepare the CSVs and check employee IDs**. Choose
+   a fictitious employee with a test payroll ID. Use their pay page to
+   set one if necessary. Use the two office IDs displayed on the page.
+   Never upload a real payroll file to staging.
+2. Download both CSV templates. Keep their headers. Replace DEMO with
+   the test payroll ID and 11 and 22 with the displayed office IDs.
+   Keep IDs as text so leading zeros survive. Add this earnings row.
+
+   ```csv
+   DEMO,2026-11,1000,90,10,0,
+   ```
+
+   Add these rows to the allocation file.
+
+   ```csv
+   DEMO,2026-11,office,11,60
+   DEMO,2026-11,office,22,40
+   ```
+
+3. Select Gusto, use a unique test run ID, work dates November 16–30,
+   2026 and payment date December 2, 2026. Upload both files. Preview
+   with $1,099 and check the rejection. Correct the control total to
+   $1,100. Preview should show $660 and $440 with no changes to reports.
+4. Choose **Approve allocation**. Check Cancel and Escape, then confirm.
+   Open Finance → Reports for November. Location payroll increases by
+   $660 and $440. Profit before corporate overhead falls by those amounts.
+   Check that repeating the run as QuickBooks Payroll is blocked.
+5. View the original allocation in history. Without matching statements
+   the comparison is empty. For a completed pay month, optionally compare
+   a Payroll totals source with a negative $1,100 entry on the pay date
+   and the same reference. The difference should be zero. A separate
+   QuickBooks source with a negative $1,095 should show a negative $5
+   difference. Neither changes the allocation or clears an exception.
+6. Reverse the import with a reason. Check the original run remains in
+   history and November results return to their starting values. Select
+   QuickBooks Payroll and preview a replacement. To check direct labor,
+   replace the office rows with job rows using two open project IDs and
+   actual test hours. The preview allocates by hours. Approved job costs
+   affect open budgets and forecasts, then profit at job close.
+7. Verify a GM, PM and local Finance cannot open the imports URL. The
+   management view contains totals and no employee breakdown.
+
+**Pilot limits.** Finance maps reports to UTF-8 CSVs, up to 5,000 rows
+and 2 MB per file. Use one allocation method per employee per earned
+month. Split cross-month earnings from actual records. Include any net
+Backoffice variable pay and its finalized period explicitly. An omitted
+commission inside gross cannot be detected from the total alone. Review
+the employee breakdown and manual labor offsets before approving. Correct
+conflicting or overlapping runs before retrying. No provider connection,
+payroll execution, journal posting or automatic statement clearance.
+
+Only synthetic data has been tested. Verify the current provider and
+compare a completed run with source records before relying on the figures.
+No further decision is needed for this import step. The next proposed
+step is accruals and reversals under §§9.8 and 10.7, subject to approval.
+
 ## Reconciliation pilot
 
 [Approved decisions](../decisions.md#reconciliation-pilot-and-cost-attribution-2026-12-24)
@@ -53,8 +117,8 @@ Only synthetic data has been tested. Real account coverage, a historical
 trial against a completed month, and the provider-specific formats remain
 unverified. Grouped deposits, fees, payroll totals and transfers need
 manual evidence. The workspace does not post to accounting or finalize
-the P&L. The next proposed step under §§9.4, 9.8 and 10.7 is payroll
-matching and labor allocation, subject to separate approval.
+the P&L. See [payroll imports](#payroll-imports-and-labor-allocation)
+for comparing payroll totals by reference.
 
 ## Financial reporting in Backoffice
 

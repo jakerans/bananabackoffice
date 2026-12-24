@@ -4,6 +4,7 @@ namespace App\Support\Reports;
 
 use App\Models\CompensationEntry;
 use App\Models\Location;
+use App\Models\PayrollImport;
 use App\Models\Project;
 use App\Models\ProjectBalanceAdjustment;
 use App\Models\ProjectChangeOrder;
@@ -12,8 +13,8 @@ use App\Models\Purchase;
 use App\Models\User;
 use App\Models\WarrantyCost;
 use App\Support\Compensation\PayPeriods;
+use App\Support\Money;
 use App\Support\Queue\CallingHours;
-use Brick\Math\BigInteger;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
@@ -28,6 +29,7 @@ final class ManagementProfit
         'gross' => 'Gross profit',
         'debt' => 'Bad debt',
         'pay' => 'Project variable compensation',
+        'payroll' => 'Location payroll and employer costs',
         'local' => 'Location overhead',
         'before' => 'Profit before corporate overhead',
         'allocated' => 'Corporate overhead allocated',
@@ -96,7 +98,7 @@ final class ManagementProfit
             foreach ($visible as $id => $office) {
                 $row = $rows[$id] ?? $empty;
                 $row['gross'] = $row['revenue'] - $row['payouts'] - $row['costs'] - $row['warranty'];
-                $row['before'] = $row['gross'] - $row['debt'] - $row['pay'] - $row['local'];
+                $row['before'] = $row['gross'] - $row['debt'] - $row['pay'] - $row['payroll'] - $row['local'];
                 $row['allocated'] = $shares[$id] ?? 0;
                 $row['after'] = $row['before'] - $row['allocated'];
                 if ($current) {
@@ -143,22 +145,8 @@ final class ManagementProfit
     private static function allocate(int $pool, array $rows): array
     {
         $weights = array_filter(array_map(fn (array $r): int => max(0, $r['revenue'] ?? 0), $rows));
-        $total = array_sum($weights);
-        if (! $pool || ! $total) {
-            return [];
-        }
-        $shares = $fractions = [];
-        foreach ($weights as $id => $weight) {
-            [$share, $remainder] = BigInteger::of($pool)->multipliedBy($weight)->quotientAndRemainder($total);
-            $shares[$id] = $share->toInt();
-            $fractions[$id] = $remainder->toInt();
-        }
-        arsort($fractions);
-        foreach (array_slice(array_keys($fractions), 0, $pool - array_sum($shares)) as $id) {
-            $shares[$id]++;
-        }
 
-        return $shares;
+        return Money::allocate($pool, $weights);
     }
 
     /** The last close before each close is its baseline, even outside the selected months.
@@ -201,6 +189,17 @@ final class ManagementProfit
      */
     private function otherCosts(Collection $visible, array $period): void
     {
+        $imports = PayrollImport::allocations()->whereNull('project_id')->whereIn('earned_month', $period)
+            ->where(fn ($q) => $q->whereNull('location_id')->orWhereIn('location_id', $visible->keys()))
+            ->groupBy('earned_month', 'location_id')->selectRaw('earned_month, location_id, SUM(amount_cents) AS cost')->get();
+        foreach ($imports as $line) {
+            if ($line->location_id === null) {
+                $this->corporate[$line->earned_month] = (int) $line->cost;
+            } else {
+                $this->entries[$line->earned_month][$line->location_id]['payroll'] += (int) $line->cost;
+            }
+        }
+
         $pay = CompensationEntry::query()->join('projects', 'projects.id', '=', 'compensation_entries.project_id')
             ->whereIn('location_id', $visible->keys())->whereIn('period', $period)
             ->where('kind', '!=', CompensationEntry::KIND_PROJECTED)
@@ -289,7 +288,8 @@ final class ManagementProfit
             ->withSum(['balanceAdjustments as credits' => fn ($q) => $q->where('status', ProjectBalanceAdjustment::STATUS_APPROVED)->where('kind', ProjectBalanceAdjustment::CREDIT)], 'amount_cents')
             ->toBase()->get();
         $contract = (int) $jobs->sum('sold_cents') + (int) $jobs->sum('changes') - (int) $jobs->sum('credits');
-        $costs = (int) $jobs->sum('payouts') + (int) $jobs->sum('actual');
+        $labor = (int) PayrollImport::allocations()->whereIn('project_id', $jobs->pluck('id'))->sum('amount_cents');
+        $costs = (int) $jobs->sum('payouts') + (int) $jobs->sum('actual') + $labor;
 
         return ['jobs' => $jobs->count(), 'contract' => $contract, 'costs' => $costs, 'reserved' => $reserved, 'margin' => $contract - $costs - $reserved];
     }

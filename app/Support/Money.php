@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use Brick\Math\BigInteger;
+
 class Money
 {
     /** The largest amount accepted, in cents: ten million dollars. Anything above it is a typing mistake. */
@@ -27,6 +29,33 @@ class Money
         $cents = $dollars * 100 + (int) str_pad($parts[2] ?? '', 2, '0');
 
         return ($allowZero || $cents > 0) && $cents <= self::MAX_CENTS ? $cents : null;
+    }
+
+    /**
+     * Distribute cents by positive weights. Largest remainders get spare cents in target ID order.
+     *
+     * @param  array<int,int>  $weights
+     * @return array<int,int>
+     */
+    public static function allocate(int $pool, array $weights): array
+    {
+        ksort($weights);
+        $total = array_sum($weights);
+        if (! $pool || ! $total) {
+            return [];
+        }
+        $shares = $fractions = [];
+        foreach ($weights as $id => $weight) {
+            [$share, $remainder] = BigInteger::of($pool)->multipliedBy($weight)->quotientAndRemainder($total);
+            $shares[$id] = $share->toInt();
+            $fractions[$id] = $remainder->toInt();
+        }
+        arsort($fractions);
+        foreach (array_slice(array_keys($fractions), 0, $pool - array_sum($shares)) as $id) {
+            $shares[$id]++;
+        }
+
+        return $shares;
     }
 
     /**
