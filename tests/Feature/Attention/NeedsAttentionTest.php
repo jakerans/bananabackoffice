@@ -4,6 +4,7 @@ use App\Actions\Staff\RevokeAccess;
 use App\Enums\Role;
 use App\Models\AttentionItem;
 use App\Models\Location;
+use App\Models\Project;
 use App\Models\Subcontractor;
 use App\Models\User;
 use App\Notifications\AppointmentChanged;
@@ -155,13 +156,18 @@ test('reschedule notices keep authorized sales details and drop the customer and
     $other = soldProject($this->northside, $seller);
     $seller->notify(new ProjectNotice($other->id, ProjectNotice::SCHEDULED, name: 'Monday'));
 
+    $schedule = fn (Project $job): string => route('customers.journey', [
+        'account' => $job->account_id, 'project' => $job, 'stage' => 'production',
+    ]).'#project-step-work';
     $bell = Livewire::actingAs($seller)->test('pages::notifications.bell')
+        ->assertSeeHtml('href="'.e($schedule($project)).'"')
         ->assertSee('82 Orchard Road')->assertSee('44 Willow Way')->assertSee('Monday');
     app(RevokeAccess::class)->handle($seller->accessGrants()->where('location_id', $this->lakeview->id)->sole());
     $this->actingAs($seller->fresh());
     $bell->call('open')->assertDontSee('82 Orchard Road')->assertDontSee('44 Willow Way')
         ->assertDontSeeHtml('href="'.route('leads.show', $lead).'"')->assertDontSeeHtml('href="'.route('projects.show', $project).'"')
-        ->assertSee('Monday')->assertSeeHtml('href="'.route('projects.show', $other).'"');
+        ->assertDontSeeHtml('href="'.e($schedule($project)).'"')
+        ->assertSee('Monday')->assertSeeHtml('href="'.e($schedule($other)).'"');
 })->with(['current appointment' => false, 'previous appointment' => true]);
 
 test('a pending lead and a shared subcontractor follow their current locations', function () {
