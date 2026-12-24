@@ -32,6 +32,12 @@
     @if ($all['unallocated'])
         <flux:callout color="amber" icon="exclamation-triangle">{{ __('No positive revenue in one or more months. The company absorbs :amount directly.', ['amount'=>Money::format($all['unallocated'])]) }}</flux:callout>
     @endif
+    @if ($profit->openAccruals)
+        <flux:callout color="amber" icon="exclamation-triangle">{{ __('Open accruals at period end: :count. Check for actual costs before relying on these results.', ['count' => $profit->openAccruals]) }}</flux:callout>
+    @endif
+    @if ($profit->corporateAccrualCents)
+        <flux:text>{{ __('Corporate overhead includes :amount in net accruals and reversals.', ['amount'=>Money::format($profit->corporateAccrualCents,true)]) }}</flux:text>
+    @endif
     <div class="overflow-x-auto rounded-xl border border-zinc-200 bg-card px-4">
         <flux:table>
             <flux:table.columns>

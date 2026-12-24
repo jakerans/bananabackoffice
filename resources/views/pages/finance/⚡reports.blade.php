@@ -147,7 +147,10 @@ return new #[Title('Finance reports')] class extends ProfitReportPage {
         </div>
     @else
         @if ($this->user->hasPermissionAcrossAllLocations(Permission::FinanceAccess))
-            <div><flux:button icon="arrows-right-left" :href="route('finance.reconciliation')" wire:navigate>{{ __('Reconciliation') }}</flux:button></div>
+            <div class="flex flex-wrap gap-2">
+                <flux:button icon="arrows-right-left" :href="route('finance.reconciliation')" wire:navigate>{{ __('Reconciliation') }}</flux:button>
+                <flux:button icon="calendar-days" :href="route('finance.accruals')" wire:navigate>{{ __('Accruals and reversals') }}</flux:button>
+            </div>
         @endif
         @include('partials.reports.filters')
         @include('partials.reports.profit')

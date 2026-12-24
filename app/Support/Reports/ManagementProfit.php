@@ -2,6 +2,7 @@
 
 namespace App\Support\Reports;
 
+use App\Models\Accrual;
 use App\Models\CompensationEntry;
 use App\Models\Location;
 use App\Models\PayrollImport;
@@ -26,11 +27,13 @@ final class ManagementProfit
         'payouts' => 'Subcontractor payouts',
         'costs' => 'Other direct job costs',
         'warranty' => 'Warranty costs',
+        'direct_accrual' => 'Direct accruals less reversals',
         'gross' => 'Gross profit',
         'debt' => 'Bad debt',
         'pay' => 'Project variable compensation',
         'payroll' => 'Location payroll and employer costs',
         'local' => 'Location overhead',
+        'office_accrual' => 'Location accruals less reversals',
         'before' => 'Profit before corporate overhead',
         'allocated' => 'Corporate overhead allocated',
         'unallocated' => 'Corporate overhead unallocated',
@@ -58,6 +61,10 @@ final class ManagementProfit
     public readonly array $forecast;
 
     public int $postedCorporate = 0;
+
+    public int $openAccruals = 0;
+
+    public int $corporateAccrualCents = 0;
 
     /** @var array<string,array<int,array<string,int>>> */
     private array $entries = [];
@@ -87,6 +94,7 @@ final class ManagementProfit
         }
         $this->closes($offices, $visible, $from, CarbonImmutable::parse(last($months).'-01')->addMonth());
         $this->otherCosts($visible, $period);
+        $this->accruals($visible, $period);
         $this->overhead($visible, $from->toDateString(), CarbonImmutable::parse(last($months).'-01')->endOfMonth()->toDateString(), $user);
         $this->forecast = $this->forecast($visible);
 
@@ -97,8 +105,8 @@ final class ManagementProfit
             $combined = $empty;
             foreach ($visible as $id => $office) {
                 $row = $rows[$id] ?? $empty;
-                $row['gross'] = $row['revenue'] - $row['payouts'] - $row['costs'] - $row['warranty'];
-                $row['before'] = $row['gross'] - $row['debt'] - $row['pay'] - $row['payroll'] - $row['local'];
+                $row['gross'] = $row['revenue'] - $row['payouts'] - $row['costs'] - $row['warranty'] - $row['direct_accrual'];
+                $row['before'] = $row['gross'] - $row['debt'] - $row['pay'] - $row['payroll'] - $row['local'] - $row['office_accrual'];
                 $row['allocated'] = $shares[$id] ?? 0;
                 $row['after'] = $row['before'] - $row['allocated'];
                 if ($current) {
@@ -146,7 +154,46 @@ final class ManagementProfit
     {
         $weights = array_filter(array_map(fn (array $r): int => max(0, $r['revenue'] ?? 0), $rows));
 
-        return Money::allocate($pool, $weights);
+        $shares = Money::allocate(abs($pool), $weights);
+
+        return $pool < 0 ? array_map(fn (int $share): int => -$share, $shares) : $shares;
+    }
+
+    /**
+     * The two legs can fall in different report windows. Keep the corporate
+     * adjustment in its month's pool, including a net credit in a later month.
+     *
+     * @param  Collection<int,Location>  $visible
+     * @param  list<string>  $period
+     */
+    private function accruals(Collection $visible, array $period): void
+    {
+        $end = last($period);
+        $entries = Accrual::query()->where('month', '<=', $end)
+            ->where(fn ($q) => $q->whereNull('reversal_month')->orWhere('reversal_month', '>=', $period[0]))
+            ->where(fn ($q) => $q->whereNull('location_id')->orWhereIn('location_id', $visible->keys()))
+            ->select(['month', 'reversal_month', 'amount_cents', 'location_id', 'project_id'])->toBase()->cursor();
+        foreach ($entries as $entry) {
+            if (($entry->location_id || $this->company) && (! $entry->reversal_month || $entry->reversal_month > $end)) {
+                $this->openAccruals++;
+            }
+            foreach (['month' => 1, 'reversal_month' => -1] as $leg => $sign) {
+                $month = $entry->$leg;
+                if (! isset($this->entries[$month])) {
+                    continue;
+                }
+                $amount = $sign * $entry->amount_cents;
+                if ($entry->location_id === null) {
+                    $this->corporate[$month] = ($this->corporate[$month] ?? 0) + $amount;
+                    if ($this->company && in_array($month, $this->months, true)) {
+                        $this->corporateAccrualCents += $amount;
+                    }
+                } else {
+                    $line = $entry->project_id ? 'direct_accrual' : 'office_accrual';
+                    $this->entries[$month][$entry->location_id][$line] += $amount;
+                }
+            }
+        }
     }
 
     /** The last close before each close is its baseline, even outside the selected months.

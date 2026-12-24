@@ -52,6 +52,14 @@ the requester and cost recorder. A GM cannot approve their own order or
 cost. An Owner with settings access maps shared books. Sharing a company
 grants no new access to another Location's projects or purchase approvals.
 
+### Accruals and reversals (2026-12-24)
+
+As for the shared statement workspace, require company-wide Finance access
+for the page, evidence, preview, approval and reversal. Recheck authorization
+and the target at confirmation. Keep audit events and encrypted evidence for
+both entries. Report viewers see only aggregates within their scope.
+An accrual grants no purchasing, payroll or QuickBooks authority.
+
 ### Payroll imports (2026-12-24)
 
 Require company-wide compensation management (Owner or Finance) to see

@@ -5804,6 +5804,37 @@ Implementation for this step:
   Importing costs never issues pay, marks a period paid, posts a journal
   or certifies a month.
 
+## Monthly accruals and reversals (2026-12-24)
+
+Jacob approved building accruals and reversals for the Backoffice P&L.
+Decision 133, especially discovery questions 20–22 and 27, sets the
+cost categories, timing of late costs and Finance responsibility.
+The management reporting, shared books and payroll decisions still apply.
+
+Implementation for this step:
+
+- Company-wide Finance or Owner identifies an incurred cost missing from
+  results. Require a month, positive dollar amount, unique reference per
+  destination, evidence and explicit approval. Keep the original and
+  one linked full reversal with its own month, actor and evidence. Flag
+  material late estimates at review. Costs discovered after a job closes
+  belong in the current month. Preserve the actual close and its margin.
+- Include direct estimates above gross profit for the job's Location.
+  Location payroll and overhead estimates enter below gross profit.
+  Corporate estimates enter the existing monthly pool. Apply each month's
+  revenue weights to the signed net pool, even for net reversals. Keep a
+  pool without positive revenue at company level.
+- Reverse when the actual first counts in management results. If a later
+  import updates the original earned month, reverse in that month. Finance
+  records the record reference or explains a correction. A single later
+  approved overhead purchase matching the reference and destination can
+  be reviewed and confirmed together with the estimate. Save both sides
+  atomically. Other open items need Finance review. Never treat a missing
+  payment or a pending bookkeeping sync alone as a missing cost.
+- This step classifies timing in preliminary results only. It does not
+  modify purchases, job budgets, approved margins, pay or the formal ledger.
+  Month locking and final certification remain separate work.
+
 ## Future decisions already constrained by the brief
 
 - New estimates have one base scope and any number of selectable extras.

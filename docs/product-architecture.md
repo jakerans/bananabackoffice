@@ -1243,7 +1243,7 @@ Finance reviews the employer total, variable compensation and prior manual
 labor before approval. Job hours feed budgets and job costing, with profit
 recognized at financial close. Office payroll and corporate payroll enter
 the management P&L by earned month. Payroll execution, automatic provider
-connections, accruals and month locking stay separate.
+connections and month locking stay separate. For accruals see §9.7.
 
 PM formula is confirmed in 6.1. W-2 painter P4P is intentionally DEFERRED until
 Banana supplies the real formula; its data model remains effective-dated.
@@ -1288,6 +1288,12 @@ and trace job closes, expense approvals and receipts. Compare management
 results with tagged accrual snapshots. The unfiltered shared company read
 includes amounts outside those tags. Company figures require company
 access. Home → Location profitability gives GMs their operating results.
+
+Built 2026-12-24. [Accruals and reversals](decisions.md#monthly-accruals-and-reversals-2026-12-24)
+allow Finance to include missing direct, Location and corporate costs in
+preliminary monthly profit. Linked reversals offset estimates when actuals
+enter results. The P&L and CSV share these adjustments. The report flags
+open estimates as of period end. Formal journals remain in QuickBooks.
 
 Additional:
 - AR Aging

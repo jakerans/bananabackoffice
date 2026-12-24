@@ -6,6 +6,7 @@ use App\Actions\Staff\StopImpersonation;
 use App\Enums\ImpersonationEndReason;
 use App\Enums\Permission;
 use App\Models\Account;
+use App\Models\Accrual;
 use App\Models\AgreementWording;
 use App\Models\AppointmentCancellationReason;
 use App\Models\CompensationEntry;
@@ -154,6 +155,7 @@ class AppServiceProvider extends ServiceProvider
             'compensation_entry' => CompensationEntry::class,
             'payroll_period' => PayrollPeriod::class,
             'payroll_import' => PayrollImport::class,
+            'accrual' => Accrual::class,
             'warranty_case' => WarrantyCase::class,
             'warranty_cost' => WarrantyCost::class,
             'marketing_spend_entry' => MarketingSpendEntry::class,

@@ -8,6 +8,10 @@ and MySQL 8.4 CI, and was merged into `main` on 2026-10-07.
 
 ## Canonical target and compatibility migration
 
+**Accruals (2026-12-24).** Finance → Reports → Accruals and reversals
+opens company-wide review. All open spans months. Month activity shows
+both estimates and reversals affecting the selected month.
+
 **Payroll imports (2026-12-24).** Finance → Payroll → Payroll imports
 opens templates, employee ID checks, run review and history. Approved runs
 show statement comparisons with a link to Reconciliation.

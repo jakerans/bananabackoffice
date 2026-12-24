@@ -5,6 +5,52 @@ No secrets or customer information belong here.
 
 **Updated** 2026-12-24
 
+## Accruals and reversals
+
+[Decision](../decisions.md#monthly-accruals-and-reversals-2026-12-24)
+and [access](../permission-model.md#accruals-and-reversals-2026-12-24).
+
+**Staging walkthrough with fictitious data**
+
+1. As Owner or company-wide Finance, note November 2026 management profit
+   for a test Location. Open Finance → Reports → Accruals and reversals.
+   Select November 2026, Location, Other incurred overhead, the test
+   office, $300 and a unique test reference. Enter “November service
+   received, invoice pending” as evidence.
+2. Choose **Review accrual**. Check the office, month and amount. Try
+   Escape and Cancel, then review again and approve. All open shows the
+   estimate. Check the evidence and retry the same reference. The duplicate
+   should fail. November location profit before corporate overhead should
+   fall $300 with no change to gross profit. Check the downloaded P&L.
+3. Use an approved test expense of $315 dated in December with the same
+   reference and office. On All open, check the match hint. Verify the
+   source, then choose **Reverse accrual**, select December 2026 and
+   enter the bill reference and explanation. In Month activity inspect
+   both dates, actors and evidence. November retains $300, December adds
+   $15 net and the combined period includes $315. No second reversal
+   is possible. If the bill was already approved before step 1, review
+   both entries together and confirm once instead.
+4. With a separate fictitious payroll estimate, check an import paid in
+   December that records November office pay. Reverse the estimate in
+   November. Only actual payroll should remain. Without an actual, use
+   the original month to withdraw a test estimate with an explanation.
+5. Preview a Project estimate with an open test job ID. Check the office.
+   A direct accrual affects gross profit until offset against actual job
+   costs. Corporate entries instead change the monthly revenue allocation.
+   A GM or local Finance role must be denied the shared page. Their reports
+   must exclude references, evidence and other offices' details.
+
+**Limits and next review.** Use a distinct reference for each cost at
+each destination, including a correction after reversal. Enter separate
+estimates for separate expected bills. Reversals are full, never partial.
+Finance must verify each reference and reverse open estimates when actuals
+arrive. Different references or an omitted reversal can double-count costs.
+Check for later changes to the underlying records. These adjustments
+never post journals, issue payments or change payroll and job approvals.
+Tests use synthetic data. No additional decision is needed for this step.
+The proposed next review is a completed month trial and close controls
+under §10.7, including unresolved items, approvals and period locking.
+
 ## Payroll imports and labor allocation
 
 [Decision](../decisions.md#payroll-imports-and-labor-allocation-2026-12-24)
@@ -66,8 +112,8 @@ payroll execution, journal posting or automatic statement clearance.
 
 Only synthetic data has been tested. Verify the current provider and
 compare a completed run with source records before relying on the figures.
-No further decision is needed for this import step. The next proposed
-step is accruals and reversals under §§9.8 and 10.7, subject to approval.
+See [accruals and reversals](#accruals-and-reversals) for handling a
+payroll estimate when the approved import arrives.
 
 ## Reconciliation pilot
 
@@ -151,7 +197,7 @@ and [access](../permission-model.md#management-profitability-2026-12-23).
 
 **Coverage.** Whole months include any month touched by the date filter.
 Management results remain preliminary. Unlinked payroll, book-only entries
-and formal accruals and reversals can cause differences. The forecast covers
+and missing or unreversed estimates can cause differences. The forecast covers
 known commitments before first close. The nightly read covers this month
 and last. Earlier shared months need snapshots. Posting stays sandbox-only.
 No live mappings, accounts or financial records were changed by this build.
