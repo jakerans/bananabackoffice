@@ -47,9 +47,15 @@ final readonly class JobJourneyStep
             default => 'project-step-payments',
         };
 
+        return self::panelUrl($project, 'payments', $context, $anchor);
+    }
+
+    /** @param array<string, string|int|null> $context */
+    public static function panelUrl(Project $project, string $panel, array $context = [], ?string $anchor = null): string
+    {
         return route('customers.journey', [
-            'account' => $project->account_id, 'project' => $project->id, 'panel' => 'payments', ...$context,
-        ]).'#'.$anchor;
+            'account' => $project->account_id, 'project' => $project->id, 'panel' => $panel, ...$context,
+        ]).'#'.($anchor ?? 'project-step-'.$panel);
     }
 
     /** @return Step */
@@ -308,9 +314,7 @@ final readonly class JobJourneyStep
             return null;
         }
 
-        $url = $job->production_manager_id === null
-            ? route('projects.show', $job)
-            : route('customers.journey', ['account' => $job->account_id, 'project' => $job, 'stage' => 'completion']);
+        $url = route('customers.journey', ['account' => $job->account_id, 'project' => $job, 'stage' => 'completion']);
 
         return self::step('completion', __('With Finance'), __('Finance at :location', ['location' => $job->location->name]),
             __('Review the final invoice and approve the final gross margin. Either can be done first.'), $url.'#project-step-finance');
@@ -331,7 +335,7 @@ final readonly class JobJourneyStep
 
         $pm = $job->production_manager_name ?? __('Production Manager');
         $finance = __('Finance at :location', ['location' => $job->location->name]);
-        $costsUrl = route('projects.show', $job).'#project-step-costing';
+        $costsUrl = self::panelUrl($job, 'costing');
 
         if ($state === JobCosting::OPEN) {
             $canManage = $viewer->can('manageCosts', $job);
@@ -339,7 +343,7 @@ final readonly class JobJourneyStep
                 ? $job->workPackages->first(fn (WorkPackage $package): bool => $package->payout_cents === null)
                 : $job->workPackages()->whereNull('payout_cents')->first();
             if ($missing !== null) {
-                return self::step('completion', __('Set crew payout'), $pm, __('Set the payout for :package before submitting job costs.', ['package' => $missing->name]), $canManage ? route('projects.show', $job).'#work-package-'.$missing->id : null);
+                return self::step('completion', __('Set crew payout'), $pm, __('Set the payout for :package before submitting job costs.', ['package' => $missing->name]), $canManage ? route('customers.journey', ['account' => $job->account_id, 'project' => $job, 'stage' => 'production']).'#work-package-'.$missing->id : null);
             }
 
             return self::step('completion', __('Enter job costs'), $pm, __('Check the crew payouts and direct costs, then submit them to Finance.'), $canManage ? $costsUrl : null);
@@ -351,7 +355,7 @@ final readonly class JobJourneyStep
         }
 
         if ($job->ambassadorObligations()->where('state', ProjectAmbassadorObligation::OPEN)->exists()) {
-            return self::step('completion', __('Review Brand Ambassador obligations'), $pm, __('Record the outcome of each remaining obligation or defer it to a date before Finance closes the job.'), $viewer->can('handleAmbassador', $job) ? route('projects.show', $job).'#project-step-ambassador' : null);
+            return self::step('completion', __('Review Brand Ambassador obligations'), $pm, __('Record the outcome of each remaining obligation or defer it to a date before Finance closes the job.'), $viewer->can('handleAmbassador', $job) ? self::panelUrl($job, 'ambassador') : null);
         }
 
         if (($payments ?? Payments::for($job))->state() !== Payments::PAID_IN_FULL) {

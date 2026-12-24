@@ -5760,6 +5760,16 @@ existing roles of Backoffice and QuickBooks under decision 133.
   Other matches need Finance review and evidence. A review cannot create
   a purchase, settle an ACH, alter payroll, change P&L or post to the books.
 
+## Remaining Project work on the Customer timeline (2026-12-24)
+
+Jacob approved moving the remaining Project screens into the same
+Customer timeline, including job costing, adjustments and warranty.
+Retire the standalone Project page. Keep job details, change orders and
+Brand Ambassador work available for the selected job. Keep handoff,
+production, work orders, completion and individual warranty cases in
+that customer context. Existing job links must still reach their work.
+The restricted handoff review remains limited to the authorized job.
+
 ## Future decisions already constrained by the brief
 
 - New estimates have one base scope and any number of selectable extras.

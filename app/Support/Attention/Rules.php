@@ -178,7 +178,7 @@ final class Rules
                 $package->project->location_id,
                 AttentionItem::URGENT,
                 $package->project->title.': the work is running past its last day.',
-                route('projects.show', $package->project),
+                route('customers.journey', ['account' => $package->project->account_id, 'project' => $package->project, 'stage' => 'production']).'#work-package-'.$package->id,
                 $this->managerOf($package->project),
             ))
             ->values()
@@ -202,7 +202,7 @@ final class Rules
                 $project->location_id,
                 AttentionItem::ATTENTION,
                 $project->title.': job costing is not submitted, '.ProductionBoard::SUBMIT_WITHIN_DAYS.' days after the signoff.',
-                route('projects.show', $project),
+                JobJourneyStep::panelUrl($project, 'costing'),
                 $this->managerOf($project),
             ))
             ->values()
@@ -257,7 +257,7 @@ final class Rules
                 $costing->project->location_id,
                 AttentionItem::FYI,
                 $costing->project->title.': projected at '.$costing->marginWords().', below the '.$costing->targetPercent().'% target.',
-                route('projects.show', $costing->project),
+                JobJourneyStep::panelUrl($costing->project, 'costing'),
                 [(int) $costing->project->production_manager_id],
             ))
             ->values()
@@ -284,7 +284,7 @@ final class Rules
                 $obligation->project->location_id,
                 AttentionItem::ATTENTION,
                 $obligation->project->title.': '.$obligation->label().' was due '.$obligation->deferred_until?->format('M j').'.',
-                route('projects.show', $obligation->project),
+                JobJourneyStep::panelUrl($obligation->project, 'ambassador'),
                 $this->managerOf($obligation->project),
             ))
             ->values()
@@ -380,7 +380,7 @@ final class Rules
                     $location->id,
                     AttentionItem::ATTENTION,
                     $adjustment->project->title.': a '.mb_strtolower($adjustment->kindLabel()).' of '.$adjustment->amount().' waits for a decision.',
-                    route('projects.show', $adjustment->project),
+                    JobJourneyStep::panelUrl($adjustment->project, 'adjustments'),
                     array_values(array_unique(array_filter($deciders, fn (int $id): bool => $id !== $adjustment->requested_by))),
                 );
             })

@@ -62,6 +62,25 @@ function preserveAddressFocus({ el }) {
     })
 }
 
+// Older job bookmarks used fragments, which never reach the server.
+document.addEventListener('livewire:navigated', () => {
+    const job = document.querySelector('[data-job-link]')
+    if (!job || !location.hash) return
+
+    const url = new URL(job.dataset.jobLink)
+    const target = location.hash.slice(1)
+    const panel = target.match(/^project-step-(payments|adjustments|ambassador|warranty|costing)$/)
+    if (panel) url.searchParams.set('panel', panel[1])
+    else if (/^(invoice|payment)-\d+$/.test(target)) url.searchParams.set('panel', 'payments')
+    else if (target === 'project-step-handoff') url.searchParams.set('stage', 'handoff')
+    else if (/^project-step-(completion|finance)$/.test(target)) url.searchParams.set('stage', 'completion')
+    else if (/^(work-package-\d+|project-step-(owner|readiness|pre-production|welcome|timeframe|colors|work))$/.test(target)) url.searchParams.set('stage', 'production')
+    else return
+
+    url.hash = target === 'project-step-handoff' ? 'journey-handoff' : target
+    location.replace(url)
+})
+
 document.addEventListener('livewire:navigated', observeTables)
 function watchLivewire() {
     observeTables()

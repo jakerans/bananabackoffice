@@ -74,13 +74,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Its owner, the Owner and Leadership may open it; the page checks.
     Route::livewire('scorecards/{location}', 'pages::scorecards.show')->name('scorecards.show');
 
-    // A Project is reached from its Lead, its customer and, later, Production's Workspace. It has no menu item
-    // of its own (product-architecture.md, 6.2) and is authorized by its own location.
-    Route::livewire('projects/{project}', 'pages::projects.show')->can('view', 'project')->name('projects.show');
-    Route::livewire('projects/{project}/handoff', 'pages::projects.handoff')->can('completeHandoff', 'project')->name('projects.handoff');
-    Route::livewire('projects/{project}/handoff-review', 'pages::projects.handoff-review')->can('reviewUnclaimedHandoff', 'project')->name('projects.handoff-review');
+    // Existing job links open the same Customer timeline, retaining their scoped bindings and gates.
+    Route::livewire('projects/{project}', 'pages::customers.journey')->can('view', 'project')->name('projects.show');
+    Route::livewire('projects/{project}/handoff', 'pages::customers.journey')->can('completeHandoff', 'project')->name('projects.handoff');
+    Route::livewire('projects/{project}/handoff-review', 'pages::customers.journey')->can('reviewUnclaimedHandoff', 'project')->name('projects.handoff-review');
     // A work order shows the payout, so it needs payouts.view (slice 13, step 13c).
-    Route::livewire('projects/{project}/work-orders/{workPackage}', 'pages::projects.work-order')->can('viewPayouts', 'project')->scopeBindings()->name('projects.work-order');
+    Route::livewire('projects/{project}/work-orders/{workPackage}', 'pages::customers.journey')->can('viewPayouts', 'project')->scopeBindings()->name('projects.work-order');
     Route::get('projects/{project}/work-orders/{workPackage}/pdf', DownloadWorkOrderController::class)->can('viewPayouts', 'project')->scopeBindings()->name('projects.work-order.pdf');
     Route::get('projects/{project}/work-orders/{workPackage}/photos/{photo}', WorkOrderPhotoController::class)->can('viewPayouts', 'project')->scopeBindings()->name('projects.work-order.photo');
     Route::livewire('production/workspace', 'pages::production.workspace')->can(Permission::ProductionAccess)->name('production.workspace');
@@ -88,7 +87,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('production/schedule', 'pages::production.schedule')->can(Permission::ProductionAccess)->name('production.schedule');
     // Warranty (slice 22): the cases at the Location, and each case on its job.
     Route::livewire('production/warranty', 'pages::production.warranty')->can(Permission::ProductionAccess)->name('production.warranty');
-    Route::livewire('projects/{project}/warranty/{warrantyCase}', 'pages::projects.warranty-case')->can('view', 'warrantyCase')->scopeBindings()->name('projects.warranty-case');
+    Route::livewire('projects/{project}/warranty/{warrantyCase}', 'pages::customers.journey')->can('view', 'warrantyCase')->scopeBindings()->name('projects.warranty-case');
 
     // Subcontractors are seen by Production and managers only (slice 12; decision 148, question 9).
     Route::livewire('production/subcontractors', 'pages::production.subcontractors')->can(Permission::ViewSubcontractors)->name('production.subcontractors');

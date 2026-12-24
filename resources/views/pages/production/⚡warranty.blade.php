@@ -127,7 +127,7 @@ return new #[Title('Warranty')] class extends Component {
                     @foreach ($list['cases'] as $case)
                         <li wire:key="warranty-{{ $list['key'] }}-{{ $case->id }}" class="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0" data-test="warranty-list-case">
                             <div class="flex min-w-0 flex-1 flex-col">
-                                <flux:link :href="route('projects.warranty-case', [$case->project, $case])" wire:navigate class="font-semibold">{{ $case->project->title }}</flux:link>
+                                <flux:link :href="route('projects.warranty-case', [$case->project, $case, 'queue' => 'warranty', 'queue_location' => $this->location->id])" wire:navigate class="font-semibold">{{ $case->project->title }}</flux:link>
                                 <span class="text-sm text-zinc-700">{{ $case->summary() }}</span>
                                 <span class="text-sm {{ $case->owner_id === null ? 'text-amber-700' : 'text-zinc-500' }}">{{ $case->owner_id === null ? __('Nobody owns it yet') : ($case->owner_id === Auth::id() ? __('Yours') : $case->owner_name) }}</span>
                             </div>

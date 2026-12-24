@@ -838,6 +838,17 @@ async function check(frame, scenario, fixtures) {
     const account = control('user-menu-button')
     assert(visible(account) && account.getBoundingClientRect().right <= Number(frame.width), 'account menu clipped')
 
+    if (scenario === 'job-tools') {
+        const tools = find('nav[aria-label="Job tools"]')
+        const current = tools.querySelector('[aria-current="page"]')
+        assert(visible(current) && current.innerText.toLowerCase().includes(fixtures.panel), 'wrong job tool')
+        assert(control('selected-work-number').innerText.includes('Job #' + fixtures.job), 'wrong job')
+        assert(visible(find('nav[aria-label="Job stages"]')) && !control('project-path'), 'expected one customer timeline')
+        assert(visible(find('#project-step-' + fixtures.panel)), 'requested panel missing')
+        assert([...tools.querySelectorAll('a')].every(a => visible(a) && a.getBoundingClientRect().right <= Number(frame.width)), 'job tools clipped')
+        return
+    }
+
     if (scenario === 'deposit') {
         const home = [...control('customer-journey').querySelectorAll('a')].find(a => a.href === fixtures.home)
         const stages = find('nav[aria-label="Job stages"]')

@@ -3,6 +3,7 @@
 use App\Actions\Projects\ReconcileJobCosts;
 use App\Actions\Projects\RecordJobCosts;
 use App\Enums\ProjectProductionState;
+use App\Livewire\Concerns\OpensCustomerJob;
 use App\Models\Project;
 use App\Models\ProjectAccuracyStrike;
 use App\Models\ProjectCost;
@@ -30,10 +31,10 @@ use Livewire\WithFileUploads;
  * or a manager there records costs.
  */
 return new class extends Component {
+    use OpensCustomerJob;
     use WithFileUploads;
 
-    #[Locked]
-    public int $projectId;
+    private const string JOB_ABILITY = 'viewPayouts';
 
     public string $costKind = '';
 
@@ -58,11 +59,9 @@ return new class extends Component {
     /** Why Finance reopens the job costing (step 19c). */
     public string $reopenReason = '';
 
-    public function mount(Project $project): void
+    public function mount(Project $project, ?int $journeyAccountId = null): void
     {
-        $this->authorize('viewPayouts', $project);
-
-        $this->projectId = $project->id;
+        $this->openCustomerJob($project, $journeyAccountId);
     }
 
     /**
@@ -81,12 +80,6 @@ return new class extends Component {
     public function refresh(): void
     {
         unset($this->project, $this->costing, $this->allCosts);
-    }
-
-    #[Computed]
-    public function project(): Project
-    {
-        return Project::query()->with('location')->findOrFail($this->projectId);
     }
 
     #[Computed]
@@ -297,7 +290,7 @@ return new class extends Component {
     }
 }; ?>
 
-<div id="project-step-costing" class="flex scroll-mt-20 flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="project-job-costing">
+<div class="flex scroll-mt-20 flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="project-job-costing">
     @php
         $costing = $this->costing;
         $mayRecord = $this->mayRecord;

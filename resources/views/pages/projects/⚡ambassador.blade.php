@@ -2,6 +2,7 @@
 
 use App\Actions\Projects\HandleAmbassadorObligation;
 use App\Actions\Projects\RecordAmbassadorPackage;
+use App\Livewire\Concerns\OpensCustomerJob;
 use App\Models\Project;
 use App\Models\ProjectAmbassadorObligation;
 use App\Support\Money;
@@ -25,8 +26,9 @@ use Livewire\Component;
  * Manager marks it completed, partial, deferred to a day or waived.
  */
 return new class extends Component {
-    #[Locked]
-    public int $projectId;
+    use OpensCustomerJob;
+
+    private const string JOB_ABILITY = 'view';
 
     /** @var array{ambassadorTier: string, ambassadorDiscount: string, ambassadorItems: list<string>, ambassadorReason: string} */
     public array $package = ['ambassadorTier' => 'none', 'ambassadorDiscount' => '', 'ambassadorItems' => [], 'ambassadorReason' => ''];
@@ -44,17 +46,9 @@ return new class extends Component {
 
     public string $obligationDay = '';
 
-    public function mount(Project $project): void
+    public function mount(Project $project, ?int $journeyAccountId = null): void
     {
-        $this->authorize('view', $project);
-
-        $this->projectId = $project->id;
-    }
-
-    #[Computed]
-    public function project(): Project
-    {
-        return Project::query()->with('location')->findOrFail($this->projectId);
+        $this->openCustomerJob($project, $journeyAccountId);
     }
 
     #[Computed]

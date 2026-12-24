@@ -24,8 +24,8 @@ final class ProjectQueueReturn
         }
         $location = $query['queue_location'] ?? null;
         $permission = match ($queue) {
-            'production', 'schedule' => Permission::ProductionAccess,
-            'receivables' => Permission::FinanceAccess,
+            'production', 'schedule', 'warranty' => Permission::ProductionAccess,
+            'receivables', 'job-costing' => Permission::FinanceAccess,
             default => null,
         };
 
@@ -34,7 +34,7 @@ final class ProjectQueueReturn
         }
 
         $locations = $viewer->locationsWhere($permission);
-        $allFinanceLocations = $queue === 'receivables' && $location === 'all';
+        $allFinanceLocations = in_array($queue, ['receivables', 'job-costing'], true) && $location === 'all';
         if ($locations->isEmpty() || (! $allFinanceLocations && ! $locations->contains(fn ($item): bool => (string) $item->id === (string) $location))) {
             return [];
         }
@@ -72,6 +72,8 @@ final class ProjectQueueReturn
 
         $target = match ($parameters['queue'] ?? null) {
             'production' => ['production.workspace', __('Production jobs')],
+            'job-costing' => ['finance.job-costing', __('Job costing')],
+            'warranty' => ['production.warranty', __('Warranty cases')],
             'schedule' => ['production.schedule', __('Production schedule')],
             'receivables' => ['finance.receivables', __('Receivables')],
             default => null,
@@ -81,6 +83,9 @@ final class ProjectQueueReturn
         }
 
         $filters = array_filter(['location' => $parameters['queue_location'], 'from' => $parameters['queue_week'] ?? null]);
+        if ($parameters['queue'] === 'job-costing' && $parameters['queue_location'] === 'all') {
+            unset($filters['location']);
+        }
         if ($parameters['queue'] === 'receivables') {
             foreach (OutstandingBalances::sections() as $section) {
                 $name = $section.'Page';

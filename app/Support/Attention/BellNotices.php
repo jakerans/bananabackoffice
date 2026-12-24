@@ -56,7 +56,22 @@ final class BellNotices
                         'account' => $job->account_id, 'project' => $job, 'stage' => 'production',
                     ]).'#project-step-welcome'];
                 } elseif ($job !== null && ($data['kind'] !== ProjectNotice::HANDOFF_REMINDER || $user->can('completeHandoff', $job))) {
-                    $row = ['message' => $data['message'], 'url' => $data['url']];
+                    $url = match ($data['kind']) {
+                        ProjectNotice::SCHEDULED, ProjectNotice::RESCHEDULED => route('customers.journey', [
+                            'account' => $job->account_id, 'project' => $job, 'stage' => 'production',
+                        ]).'#project-step-work',
+                        ProjectNotice::ASSIGNED_TO_YOU, ProjectNotice::HAS_PRODUCTION_MANAGER => route('customers.journey', [
+                            'account' => $job->account_id, 'project' => $job, 'stage' => 'production',
+                        ]),
+                        ProjectNotice::HANDOFF_CHANGED => route('customers.journey', [
+                            'account' => $job->account_id, 'project' => $job, 'stage' => 'handoff',
+                        ]),
+                        ProjectNotice::WARRANTY_ASSIGNED, ProjectNotice::WARRANTY_UNOWNED => JobJourneyStep::panelUrl($job, 'warranty'),
+                        ProjectNotice::AMBASSADOR_CUSTOM, ProjectNotice::AMBASSADOR_DUE => JobJourneyStep::panelUrl($job, 'ambassador'),
+                        ProjectNotice::ACCURACY_STRIKES => JobJourneyStep::panelUrl($job, 'costing'),
+                        default => $data['url'],
+                    };
+                    $row = ['message' => $data['message'], 'url' => $url];
                 }
             } elseif ($notice->type === EstimateShared::class) {
                 $estimate = $estimates->get($data['estimate_id']);

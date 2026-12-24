@@ -119,7 +119,7 @@ test('the finish link opens the selected running crew and leads directly to its 
     $this->get($finish)->assertOk()->assertDontSeeHtml($finishForm);
     $this->get($inspection)->assertOk()->assertSeeHtml($inspectionForm);
     $standalone = route('projects.show', ['project' => $project, 'start_inspection' => $project->id]).'#completion-inspection';
-    $this->get(route('projects.show', $project))->assertOk()->assertSee($standalone)->assertDontSeeHtml($inspectionForm);
+    $this->get($finish)->assertOk()->assertSee($inspection)->assertDontSeeHtml($inspectionForm);
     $this->get($standalone)->assertOk()->assertSeeHtml($inspectionForm);
 
     Livewire::actingAs($this->pat)->test('pages::projects.completion', ['project' => $project->fresh()])

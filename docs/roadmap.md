@@ -25,10 +25,9 @@ Use the [walkthrough](review/current.md#banana-estimating-on-staging)
 to check navigation, staff editing and the customer experience.
 
 **One Customer screen (2026-12-24).** [Direction approved](decisions.md#one-customer-screen-for-job-tasks-2026-12-24).
-The first step brings invoices and payments into the selected job on the
-[Customer page](review/current.md#payments-on-the-customer-page). Remaining
-Project tasks, including costing, adjustments and warranty, still use their
-existing screens. Consolidate those before retiring the Project page.
+Invoices and payments and the [remaining Project work](decisions.md#remaining-project-work-on-the-customer-timeline-2026-12-24)
+now share the [Customer page](review/current.md#payments-on-the-customer-page).
+The selected job has one stage bar and one set of job tools.
 
 **Customer journey (2026-12-23).** The [staff workflow review](review/current.md#customer-journey)
 covers intake, estimating, acceptance, Finance and Production pickup under

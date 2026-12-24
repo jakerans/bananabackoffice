@@ -3,6 +3,7 @@
 use App\Actions\Projects\ManageWarrantyCases;
 use App\Actions\Projects\RecordWarrantyCosts;
 use App\Enums\Role;
+use App\Livewire\Concerns\OpensCustomerJob;
 use App\Models\Project;
 use App\Models\Subcontractor;
 use App\Models\User;
@@ -29,7 +30,10 @@ use Livewire\WithFileUploads;
  * works it; a manager gives it to someone.
  */
 return new #[Title('Warranty case')] class extends Component {
+    use OpensCustomerJob;
     use WithFileUploads;
+
+    private const string JOB_ABILITY = 'view';
 
     #[Locked]
     public int $caseId;
@@ -74,8 +78,10 @@ return new #[Title('Warranty case')] class extends Component {
 
     public string $warrantyOutcome = '';
 
-    public function mount(Project $project, WarrantyCase $warrantyCase): void
+    public function mount(Project $project, WarrantyCase $warrantyCase, ?int $journeyAccountId = null): void
     {
+        $this->openCustomerJob($project, $journeyAccountId);
+        abort_unless($warrantyCase->project_id === $project->id, 404);
         $this->authorize('view', $warrantyCase);
 
         $this->caseId = $warrantyCase->id;
@@ -94,7 +100,11 @@ return new #[Title('Warranty case')] class extends Component {
     #[Computed]
     public function case(): WarrantyCase
     {
-        return WarrantyCase::query()->with('project.location')->findOrFail($this->caseId);
+        $case = $this->project->warrantyCases()->findOrFail($this->caseId);
+        $case->setRelation('project', $this->project);
+        $this->authorize('view', $case);
+
+        return $case;
     }
 
     #[Computed]
@@ -320,6 +330,7 @@ return new #[Title('Warranty case')] class extends Component {
         unset($this->case, $this->mayManage, $this->mayAssign, $this->mayApproveBudget, $this->mayRecordCosts, $this->costs);
 
         Flux::modal($modal)->close();
+        $this->dispatch('project-warranty-changed');
         Flux::toast(variant: 'success', text: $message);
     }
 }; ?>
@@ -331,15 +342,12 @@ return new #[Title('Warranty case')] class extends Component {
     @endphp
 
     <div>
-        @if ($back = ProjectQueueReturn::link($queueContext))
-            <flux:link :href="$back['url']" wire:navigate class="me-3 text-sm">&larr; {{ __('Back to :queue', ['queue' => $back['label']]) }}</flux:link>
-        @endif
-        <flux:link :href="route('projects.show', ['project' => $project, ...$queueContext]).'#project-step-warranty'" wire:navigate class="text-sm">{{ $project->title }}</flux:link>
+        <flux:link :href="\App\Support\Projects\JobJourneyStep::panelUrl($project, 'warranty', $queueContext)" wire:navigate class="text-sm">&larr; {{ __('All warranty cases') }}</flux:link>
     </div>
 
     <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
-            <flux:heading size="xl" level="1">{{ __('Warranty case') }}</flux:heading>
+            <flux:heading size="lg" level="2">{{ __('Warranty case') }}</flux:heading>
             <flux:subheading>{{ __('Opened :day by :name. Reported by :reporter.', ['day' => $case->created_at?->setTimezone(config('app.display_timezone'))->format('M j, Y'), 'name' => $case->opened_by_name ?? __('Unknown'), 'reporter' => $case->reported_by]) }}</flux:subheading>
         </div>
         <flux:badge :color="$case->isActive() ? 'amber' : 'zinc'" data-test="warranty-state">{{ __($case->stateLabel()) }}</flux:badge>
@@ -483,7 +491,7 @@ return new #[Title('Warranty case')] class extends Component {
         </div>
     @endif
 
-    <livewire:pages::projects.photos :attachable="$case" title="Photos" :key="'photos-warranty-'.$case->id" />
+    <livewire:pages::projects.photos :attachable="$case" :journey-account-id="$journeyAccountId" title="Photos" :key="'photos-warranty-'.$case->id" />
 
     @if ($this->mayAssign)
         <flux:modal name="warranty-assign" class="w-full max-w-md">

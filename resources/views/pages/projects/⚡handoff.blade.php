@@ -57,16 +57,20 @@ return new #[Title('Handoff to Production')] class extends Component {
     #[Locked]
     public ?int $journeyAccountId = null;
 
+    #[Locked]
+    public bool $showReturnLinks = false;
+
     /** @var array<string, string> */
     #[Locked]
     public array $queueContext = [];
 
     /** @param array<string, string> $queueContext */
-    public function mount(Project $project, ?int $journeyAccountId = null, array $queueContext = []): void
+    public function mount(Project $project, ?int $journeyAccountId = null, array $queueContext = [], bool $showReturnLinks = false): void
     {
         $this->authorize('completeHandoff', $project);
 
         $this->projectId = $project->id;
+        $this->showReturnLinks = $showReturnLinks;
         $this->journeyAccountId = $journeyAccountId;
         $this->queueContext = ProjectQueueReturn::parameters($journeyAccountId === null ? request()->query() : $queueContext, Auth::user());
 
@@ -145,7 +149,7 @@ return new #[Title('Handoff to Production')] class extends Component {
         if ($toCustomer) {
             $this->redirect($this->customerUrl(), navigate: true);
         } else {
-            $this->redirect($back['url'] ?? route('projects.show', $this->projectId), navigate: true);
+            $this->redirect($back['url'] ?? $this->customerUrl(), navigate: true);
         }
     }
 
@@ -205,12 +209,14 @@ return new #[Title('Handoff to Production')] class extends Component {
         ];
     @endphp
 
-    @if ($journeyAccountId === null)
+    @if ($journeyAccountId === null || $showReturnLinks)
     <div class="flex flex-wrap gap-3">
         @if (($back = ProjectQueueReturn::link($queueContext)) !== null)
             <flux:link :href="$back['url']" wire:click.prevent="leave" class="text-sm">{{ $back['label'] }}</flux:link>
         @endif
-        <flux:link :href="$this->customerUrl()" wire:click.prevent="leave(true)" class="text-sm">&larr; {{ __('Back to customer') }}</flux:link>
+        @if ($journeyAccountId === null)
+            <flux:link :href="$this->customerUrl()" wire:click.prevent="leave(true)" class="text-sm">&larr; {{ __('Back to customer') }}</flux:link>
+        @endif
     </div>
     @endif
 
@@ -306,7 +312,7 @@ return new #[Title('Handoff to Production')] class extends Component {
 
         <div class="flex flex-wrap justify-end gap-2">
             @if ($editing)
-                <flux:button :href="route('projects.show', ['project' => $project, ...$queueContext])" wire:navigate variant="ghost">{{ __('Cancel') }}</flux:button>
+                <flux:button :href="$this->customerUrl()" wire:navigate variant="ghost">{{ __('Cancel') }}</flux:button>
             @else
                 <flux:button type="button" wire:click="leave" data-test="handoff-leave">{{ __('Save draft and leave') }}</flux:button>
             @endif

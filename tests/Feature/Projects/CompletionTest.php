@@ -220,7 +220,8 @@ test('the page takes the job from inspection to signoff, and the project shows S
     // The clock is in November, so Livewire would clear today's uploads as more than a day old.
     config(['livewire.temporary_file_upload.cleanup' => false]);
 
-    Livewire::actingAs($this->pat)->test('pages::projects.show', ['project' => $this->project])->assertSeeHtml('data-test="project-completion"');
+    $this->actingAs($this->pat)->get(route('customers.journey', ['account' => $this->project->account_id, 'project' => $this->project, 'stage' => 'completion']))
+        ->assertOk()->assertSeeHtml('data-test="project-completion"');
 
     $part = Livewire::actingAs($this->pat)->test('pages::projects.completion', ['project' => $this->project])
         ->assertSee('Not done yet.')

@@ -124,6 +124,17 @@ test('a deposit task opens beside the selected job with one timeline and a visib
     checkRenderedPage($this->chrome, 'deposit', $html, ['job' => $job->id, 'home' => route('dashboard')]);
 });
 
+test('job costing, adjustments and warranty stay within one customer timeline', function (string $panel) {
+    $location = Location::factory()->create();
+    $finance = User::factory()->withRoleAt(Role::Finance, $location)->create();
+    $job = soldProject($location, User::factory()->withRoleAt(Role::SalesConsultant, $location)->create());
+    $html = $this->actingAs($finance)->get(route('customers.journey', [
+        'account' => $job->account_id, 'project' => $job, 'panel' => $panel, 'stage' => 'handoff',
+    ]))->assertOk()->getContent();
+
+    checkRenderedPage($this->chrome, 'job-tools', $html, ['job' => $job->id, 'panel' => $panel]);
+})->with(['costing', 'adjustments', 'warranty']);
+
 test('a resumed handoff visibly identifies its job, restores the draft and offers the route back to Home', function () {
     $location = Location::factory()->create();
     $sales = User::factory()->withRoleAt(Role::SalesConsultant, $location)->create();

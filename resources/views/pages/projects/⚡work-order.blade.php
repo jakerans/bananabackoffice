@@ -3,6 +3,7 @@
 use App\Actions\Projects\SendWorkOrder;
 use App\Actions\Projects\SetCrewArrival;
 use App\Enums\ColorApprovalMethod;
+use App\Livewire\Concerns\OpensCustomerJob;
 use App\Models\Project;
 use App\Models\WorkPackage;
 use App\Support\Projects\ProjectQueueReturn;
@@ -30,8 +31,9 @@ use Livewire\Component;
  * Manager or a manager records that it was sent; Backoffice sends nothing.
  */
 return new #[Title('Work order')] class extends Component {
-    #[Locked]
-    public int $projectId;
+    use OpensCustomerJob;
+
+    private const string JOB_ABILITY = 'viewPayouts';
 
     #[Locked]
     public int $packageId;
@@ -58,24 +60,15 @@ return new #[Title('Work order')] class extends Component {
 
     public string $arrivalPhone = '';
 
-    public function mount(Project $project, WorkPackage $workPackage): void
+    public function mount(Project $project, WorkPackage $workPackage, ?int $journeyAccountId = null): void
     {
-        $this->authorize('viewPayouts', $project);
-
-        $this->projectId = $project->id;
+        $this->openCustomerJob($project, $journeyAccountId);
+        abort_unless($workPackage->project_id === $project->id, 404);
         $this->packageId = $workPackage->id;
         $context = ProjectQueueReturn::parameters(request()->query(), Auth::user());
-        $source = request()->query('via') === 'journey' && Auth::user()->can('viewOnJourney', [$project, $project->account_id])
-            ? route('customers.journey', ['account' => $project->account_id, 'project' => $project->id, 'stage' => 'production', ...$context])
-            : route('projects.show', ['project' => $project, ...$context]);
+        $source = route('customers.journey', ['account' => $project->account_id, 'project' => $project->id, 'stage' => 'production', ...$context]);
         $this->returnUrl = $source.'#work-package-'.$workPackage->id;
         $this->colorsUrl = url()->query($source, ['work_order' => $workPackage->id]).'#project-step-colors';
-    }
-
-    #[Computed]
-    public function project(): Project
-    {
-        return Project::query()->with('location')->findOrFail($this->projectId);
     }
 
     #[Computed]
@@ -258,7 +251,7 @@ return new #[Title('Work order')] class extends Component {
                 <summary class="cursor-pointer text-sm font-medium">{{ __('Add or remove work order photos') }}</summary>
                 <div class="mt-3 flex flex-col gap-3">
                     <flux:text size="sm">{{ __('Photos on this package appear in the crew’s printed and downloaded work order.') }}</flux:text>
-                    <livewire:pages::projects.photos :attachable="$package" :key="'order-photos-'.$package->id" />
+                    <livewire:pages::projects.photos :attachable="$package" :journey-account-id="$journeyAccountId" :key="'order-photos-'.$package->id" />
                 </div>
             </details>
         @endcan

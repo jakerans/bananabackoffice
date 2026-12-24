@@ -12,6 +12,7 @@ use App\Models\Location;
 use App\Models\Project;
 use App\Models\User;
 use App\Support\Projects\Readiness;
+use Dom\HTMLDocument;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
@@ -265,7 +266,8 @@ test('the checklist says when the colors are approved, and a reader sees it and 
             ->html();
 
         // Nothing in the checklist is a button: it is read, never ticked.
-        expect((string) str($html)->after('data-test="project-readiness"')->before('data-test="project-handoff"'))->not->toContain('<button');
+        $checklist = HTMLDocument::createFromString($html, LIBXML_NOERROR)->querySelector('[data-test="project-readiness"]');
+        expect($checklist->querySelector('button'))->toBeNull();
     }
 });
 

@@ -55,6 +55,40 @@ test('payments open under one stage bar for the exact job and keep the receivabl
     $this->actingAs($pm)->get($url)->assertNotFound();
 });
 
+test('job tools keep the selected customer, stage and authorized list while mounting only the requested panel', function () {
+    $location = Location::factory()->create();
+    $finance = User::factory()->withRoleAt(Role::Finance, $location)->create();
+    $rep = User::factory()->withRoleAt(Role::SalesConsultant, $location)->create();
+    $job = soldProject($location, $rep);
+    $context = ['account' => $job->account_id, 'project' => $job];
+    $queue = ['queue' => 'job-costing', 'queue_location' => $location->id];
+    $this->actingAs($finance);
+    foreach (['costing' => 'job-costing', 'adjustments' => 'adjustments', 'changes' => 'change-orders', 'ambassador' => 'ambassador', 'warranty' => 'warranty'] as $panel => $component) {
+        $page = $this->get(route('customers.journey', [...$context, 'panel' => $panel, 'stage' => 'handoff', ...$queue]))
+            ->assertOk()->assertSeeLivewire('pages::projects.'.$component)->assertDontSeeLivewire('pages::projects.show')
+            ->assertSee(route('finance.job-costing', ['location' => $location->id]))
+            ->assertSee(route('customers.journey', [...$context, 'panel' => 'payments', 'stage' => 'handoff', ...$queue]).'#project-step-payments')
+            ->assertSee('Return to Sales handoff')->assertDontSee('Where this job is');
+        $document = HTMLDocument::createFromString($page->getContent(), LIBXML_NOERROR);
+        expect($document->querySelectorAll('nav[aria-label="Job stages"]'))->toHaveCount(1)
+            ->and($document->querySelector('[data-test="selected-work-number"]')->textContent)->toContain('Job #'.$job->id);
+    }
+
+    $this->get(route('customers.journey', [...$context, 'panel' => 'unknown']))->assertNotFound();
+    $this->actingAs($rep)->get(route('customers.journey', [...$context, 'panel' => 'costing']))->assertForbidden();
+    $this->get(route('customers.journey', [...$context, 'panel' => 'details', ...$queue]))
+        ->assertOk()->assertDontSee('panel=costing')->assertDontSee(route('finance.job-costing', ['location' => $location->id]));
+});
+
+test('a job tool rechecks its locked account on a later request', function () {
+    $location = Location::factory()->create();
+    $finance = User::factory()->withRoleAt(Role::Finance, $location)->create();
+    $job = soldProject($location, User::factory()->withRoleAt(Role::SalesConsultant, $location)->create());
+    $panel = Livewire::actingAs($finance)->test('pages::projects.job-costing', ['project' => $job, 'journeyAccountId' => $job->account_id]);
+    $job->forceFill(['account_id' => Account::factory()->create()->id])->save();
+    $panel->call('$refresh')->assertForbidden();
+});
+
 test('an open payment form cannot save an invoice after the job moves to another account', function () {
     $location = Location::factory()->create();
     $finance = User::factory()->withRoleAt(Role::Finance, $location)->create();

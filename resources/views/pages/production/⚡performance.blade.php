@@ -155,7 +155,7 @@ return new #[Title('Production performance')] class extends PerformanceBoard {
             <ul class="flex flex-col divide-y divide-zinc-200">
                 @foreach ($jobCosting['overdue'] as $project)
                     <li wire:key="board-overdue-{{ $project->id }}" class="flex flex-col py-2 first:pt-0 last:pb-0">
-                        <flux:link :href="route('projects.show', $project).'#project-step-costing'" wire:navigate class="font-semibold">{{ __('Job #:number', ['number' => $project->id]) }} · {{ $project->title }}</flux:link>
+                        <flux:link :href="\App\Support\Projects\JobJourneyStep::panelUrl($project, 'costing')" wire:navigate class="font-semibold">{{ __('Job #:number', ['number' => $project->id]) }} · {{ $project->title }}</flux:link>
                         <span class="text-sm text-zinc-500">{{ $project->location->name }} · {{ $project->production_manager_name ?? __('No Production Manager') }}</span>
                     </li>
                 @endforeach

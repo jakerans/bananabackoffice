@@ -241,6 +241,6 @@ test('the job page shows the whole way through Production, and what is next', fu
 
     Livewire::actingAs($this->manager)->test('pages::projects.show', ['project' => $project])
         ->assertSeeHtml('data-test="project-path"')
-        ->assertSee('Next: Production Manager')
+        ->assertSee('Production Manager')->assertDontSee('Where this job is')
         ->assertSee('2 of 16 steps done through financial close');
 });

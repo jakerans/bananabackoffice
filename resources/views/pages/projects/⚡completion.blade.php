@@ -260,7 +260,7 @@ return new class extends Component {
     }
 }; ?>
 
-<div class="flex flex-col gap-5 rounded-xl border border-zinc-200 bg-card p-5" data-test="project-completion">
+<div id="project-step-completion" class="flex scroll-mt-20 flex-col gap-5 rounded-xl border border-zinc-200 bg-card p-5" data-test="project-completion">
     @php
         $project = $this->project;
         $latest = fn (string $kind): ?ProjectCompletionStep => $this->steps->where('kind', $kind)->last();
@@ -396,7 +396,7 @@ return new class extends Component {
         @endphp
         @if ($handoff !== null)
             @if ($journeyAccountId !== null)
-                <x-project.finance-handoff :queue="$queueContext" :handoff="$handoff" :project="$project" :job-url="route('projects.show', ['project' => $project, ...$queueContext])" />
+                <x-project.finance-handoff :queue="$queueContext" :handoff="$handoff" :project="$project" />
             @endif
         @else
             <div class="flex flex-col items-start gap-2 rounded-xl border border-zinc-200 p-4" data-test="project-closeout">
@@ -420,7 +420,7 @@ return new class extends Component {
             </div>
         @endif
         @can('openWarranty', $project)
-            <flux:link :href="route('projects.show', ['project' => $project, ...$queueContext]).'#project-step-warranty'" wire:navigate>{{ __('View or report a warranty concern') }}</flux:link>
+            <flux:link :href="\App\Support\Projects\JobJourneyStep::panelUrl($project, 'warranty', $queueContext)" wire:navigate>{{ __('View or report a warranty concern') }}</flux:link>
         @endcan
     @endif
 

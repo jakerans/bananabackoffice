@@ -134,7 +134,26 @@ an invoice, collect money or change a payment.
 5. As Production, review a submitted handoff under a deposit hold. Verify
    the job cannot be taken and Finance approval controls are absent.
 
-Costing, adjustments and warranty still use the original job screens.
+## Remaining job tools on the Customer page
+
+Use sample jobs on desktop and phone. These checks require no approvals,
+charges, sends or edits to real records.
+
+1. Open **Finance → Job costing**, select a location and a job. Check
+   the job number, the highlighted Job costing tool and the return to
+   the filtered list. Switch to Payments, then back to Job costing.
+2. Open a pending adjustment from **Finance → Receivables**. Check
+   the amount, the selected customer and job, and the return to the
+   filtered page. As Sales, confirm Job costing is absent.
+3. Choose **Production → Warranty**, select a location, then open a case.
+   Choose **All warranty cases** and reopen it. Verify the job number and
+   return to the same location.
+4. Open a saved Project link. Check **Job details**, **Change orders**
+   and **Brand Ambassador**. Open **Sales handoff**, **Production** and
+   **Completion**. Check there is one stage bar and no second next step.
+5. In Production, open a crew work order. In print preview verify the
+   customer navigation and staff controls are absent. Cancel printing
+   and return to the crew. Switch jobs and check the first job is gone.
 
 ## Customer journey
 

@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Projects\ManageWarrantyCases;
+use App\Livewire\Concerns\OpensCustomerJob;
 use App\Models\Project;
 use App\Models\WarrantyCase;
 use Flux\Flux;
@@ -14,27 +15,26 @@ use Livewire\Component;
 /**
  * A job's warranty cases (docs/slice-22-warranty-plan.md, step 22a;
  * decision 177; product-architecture.md, 16): each with where it stands and
- * its owner, and opening a new one. Each case has its own page.
+ * its owner, and opening a new one. Cases open in the selected job.
  */
 return new class extends Component {
+    use OpensCustomerJob;
+
+    private const string JOB_ABILITY = 'view';
+
+    /** @var array<string, string> */
     #[Locked]
-    public int $projectId;
+    public array $queueContext = [];
 
     public string $warrantyDescription = '';
 
     public string $warrantyReportedBy = '';
 
-    public function mount(Project $project): void
+    /** @param array<string, string> $queueContext */
+    public function mount(Project $project, ?int $journeyAccountId = null, array $queueContext = []): void
     {
-        $this->authorize('view', $project);
-
-        $this->projectId = $project->id;
-    }
-
-    #[Computed]
-    public function project(): Project
-    {
-        return Project::query()->with('location')->findOrFail($this->projectId);
+        $this->openCustomerJob($project, $journeyAccountId);
+        $this->queueContext = $queueContext;
     }
 
     /**
@@ -69,7 +69,7 @@ return new class extends Component {
 
         Flux::toast(variant: 'success', text: __('Warranty case opened.'));
 
-        $this->redirectRoute('projects.warranty-case', ['project' => $this->projectId, 'warrantyCase' => $case->id], navigate: true);
+        $this->redirectRoute('projects.warranty-case', ['project' => $this->projectId, 'warrantyCase' => $case->id, ...$this->queueContext], navigate: true);
     }
 }; ?>
 
@@ -92,7 +92,7 @@ return new class extends Component {
             @foreach ($this->cases as $case)
                 <li wire:key="warranty-case-{{ $case->id }}" class="flex flex-wrap items-start justify-between gap-3 py-2 first:pt-0 last:pb-0" data-test="warranty-case">
                     <div class="flex min-w-0 flex-1 flex-col text-sm">
-                        <flux:link :href="route('projects.warranty-case', [$this->project, $case])" wire:navigate class="font-semibold">{{ $case->summary() }}</flux:link>
+                        <flux:link :href="route('projects.warranty-case', [$this->project, $case, ...$queueContext])" wire:navigate class="font-semibold">{{ $case->summary() }}</flux:link>
                         <span class="text-zinc-500">{{ __('Opened :day by :name', ['day' => $case->created_at?->setTimezone(config('app.display_timezone'))->format('M j, Y'), 'name' => $case->opened_by_name ?? __('Unknown')]) }} &middot; {{ $case->owner_name ?? __('Nobody owns it yet') }}</span>
                     </div>
                     <flux:badge size="sm" :color="$case->isActive() ? 'amber' : 'zinc'">{{ __($case->stateLabel()) }}</flux:badge>

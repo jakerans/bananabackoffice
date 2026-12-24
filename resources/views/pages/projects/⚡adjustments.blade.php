@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Projects\RecordBalanceAdjustments;
+use App\Livewire\Concerns\OpensCustomerJob;
 use App\Models\Project;
 use App\Models\ProjectBalanceAdjustment;
 use App\Models\ProjectPayment;
@@ -25,8 +26,9 @@ use Livewire\Component;
  * records a refund paid.
  */
 return new class extends Component {
-    #[Locked]
-    public int $projectId;
+    use OpensCustomerJob;
+
+    private const string JOB_ABILITY = 'view';
 
     #[Locked]
     public string $askingFor = '';
@@ -48,11 +50,9 @@ return new class extends Component {
 
     public string $refundReference = '';
 
-    public function mount(Project $project): void
+    public function mount(Project $project, ?int $journeyAccountId = null): void
     {
-        $this->authorize('view', $project);
-
-        $this->projectId = $project->id;
+        $this->openCustomerJob($project, $journeyAccountId);
     }
 
     /**
@@ -68,12 +68,6 @@ return new class extends Component {
     public function refresh(): void
     {
         unset($this->project, $this->payments, $this->adjustments);
-    }
-
-    #[Computed]
-    public function project(): Project
-    {
-        return Project::query()->with('location')->findOrFail($this->projectId);
     }
 
     #[Computed]

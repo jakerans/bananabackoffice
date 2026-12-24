@@ -553,7 +553,7 @@ return new #[Title('Production jobs')] class extends Component {
                     @foreach ($this->ambassadorDue as $obligation)
                         <li wire:key="workspace-ambassador-{{ $obligation->id }}" class="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0" data-test="workspace-ambassador-item">
                             <div class="flex min-w-0 flex-1 flex-col">
-                                <flux:link :href="route('projects.show', ['project' => $obligation->project, ...$queue]).'#project-step-ambassador'" wire:navigate class="font-semibold">{{ $obligation->project->title }} · {{ __('Review customer commitment') }}</flux:link>
+                                <flux:link :href="JobJourneyStep::panelUrl($obligation->project, 'ambassador', $queue)" wire:navigate class="font-semibold">{{ $obligation->project->title }} · {{ __('Review customer commitment') }}</flux:link>
                                 <span class="text-sm text-zinc-700">
                                     {{ __($obligation->label()) }}:
                                     {{ $obligation->state === ProjectAmbassadorObligation::OPEN ? __('not handled yet') : __('due :day', ['day' => $obligation->deferred_until?->format('M j')]) }}

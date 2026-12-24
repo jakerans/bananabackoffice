@@ -406,10 +406,10 @@ test('the complete costing list distinguishes jobs for one customer beyond the H
     $list = $this->get(route('production.awaiting-costs'))->assertOk()
         ->assertDontSee($outside->customerAndJobNumber())->assertDontSee($unassigned->customerAndJobNumber());
     foreach ([$first, $second, $third] as $job) {
-        $url = route('projects.show', ['project' => $job, 'queue' => 'awaiting-costs']).'#project-step-costing';
+        $url = route('customers.journey', ['account' => $job->account_id, 'project' => $job, 'panel' => 'costing', 'queue' => 'awaiting-costs']).'#project-step-costing';
         $list->assertSee($job->customerAndJobNumber())->assertSee($url);
     }
-    $this->get($url)->assertOk()->assertSee('Job costing · Job #'.$third->id)->assertSee('Back to Jobs awaiting costs');
+    $this->get($url)->assertOk()->assertSee('Job costing · Job #'.$third->id)->assertSee('Jobs awaiting costs')->assertSee(route('production.awaiting-costs'));
     app(RecordJobCosts::class)->submit($third, $pm);
     $this->get(route('production.awaiting-costs'))->assertOk()->assertDontSee($third->customerAndJobNumber());
 });

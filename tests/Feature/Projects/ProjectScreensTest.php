@@ -54,6 +54,8 @@ test('the project page shows the sale, who it is for and the work', function () 
     $this->actingAs($this->sam)->get(route('projects.show', $this->project))
         ->assertOk()
         ->assertSee($this->project->title)
+        ->assertSeeHtml('data-test="customer-journey"')
+        ->assertDontSee('Where this job is')
         ->assertSee('Sold')
         ->assertSee('Production: New from Sales')
         ->assertSee('Lakeview')
@@ -116,11 +118,12 @@ test('a manager edits the title from the page, and nobody else is offered it', f
         ->set('projectDescription', 'Gate code 4411.')
         ->call('saveEdit')
         ->assertHasNoErrors()
-        ->assertSee('Oak St exterior, two coats')
+        ->assertDispatched('project-details-changed')
         ->assertSee('Gate code 4411.')
         ->assertSee('Title or description changed');
 
     expect($this->project->fresh()->title)->toBe('Oak St exterior, two coats');
+    $this->get(route('projects.show', $this->project))->assertOk()->assertSee('Oak St exterior, two coats');
 });
 
 test('a cancelled project says so, with why, and is no longer edited', function () {

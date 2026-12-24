@@ -26,20 +26,10 @@ use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
-use Livewire\Attributes\Title;
 use Livewire\Component;
 
-/**
- * A Project's page (docs/slice-8-projects-plan.md, step 8a): the sold job,
- * what was sold and for how much, who it is for and where, and what has
- * happened to it.
- *
- * Anyone who may see Projects at its Location sees it. A Production Manager
- * cannot open Leads or the customer's page, so what Production needs from
- * them is shown here. A manager there can change the title and description;
- * nothing else about a Project is typed.
- */
-return new #[Title('Project')] class extends Component {
+/** Job details and the Production stage of the selected customer job. */
+return new class extends Component {
     /** The audit events shown as the Project's Activity. */
     private const array ACTIVITY = [
         AuditAction::ProjectCreated, AuditAction::ProjectBroughtBack, AuditAction::ProjectCancelled, AuditAction::ProjectEdited,
@@ -115,14 +105,14 @@ return new #[Title('Project')] class extends Component {
 
         $this->projectId = $project->id;
         $this->journeyMode = $journeyMode;
-        $this->journeyAccountId = $journeyMode ? ($journeyAccountId ?? $project->account_id) : null;
+        $this->journeyAccountId = $journeyAccountId ?? ($journeyMode ? $project->account_id : null);
     }
 
     #[Computed]
     public function project(): Project
     {
         $project = Project::query()
-            ->when($this->journeyMode, fn ($jobs) => $jobs->where('account_id', $this->journeyAccountId)->visibleOnJourneyTo(Auth::user()))
+            ->when($this->journeyAccountId !== null, fn ($jobs) => $jobs->where('account_id', $this->journeyAccountId)->visibleOnJourneyTo(Auth::user()))
             ->with(['location', 'account', 'contact', 'property', 'services', 'proposal.agreement', 'lead', 'handoff', 'timeframes'])
             ->findOrFail($this->projectId);
         $this->authorize('view', $project);
@@ -438,6 +428,7 @@ return new #[Title('Project')] class extends Component {
         unset($this->project, $this->activity);
 
         Flux::modal('edit-project')->close();
+        $this->dispatch('project-details-changed');
         Flux::toast(variant: 'success', text: __('Project saved.'));
     }
 }; ?>
@@ -446,27 +437,15 @@ return new #[Title('Project')] class extends Component {
     @php
         $project = $this->project;
         $proposal = $project->proposal;
+        $showProduction = $journeyMode || $journeyAccountId === null;
         $when = fn (Appointment $appointment): string => $appointment->starts_at->copy()->timezone($appointment->timezone)->format('D, M j, Y \a\t g:i A T');
     @endphp
-
-    @unless ($journeyMode)
-    <div class="flex flex-wrap items-center gap-4">
-        @if ($back = ProjectQueueReturn::link($queueContext))
-            <flux:link :href="$back['url']" wire:navigate class="text-sm">&larr; {{ __('Back to :queue', ['queue' => $back['label']]) }}</flux:link>
-        @endif
-        @can('viewOnJourney', [$project, $project->account_id])
-            <flux:link :href="route('customers.journey', ['account' => $project->account, 'project' => $project->id, ...$queueContext])" wire:navigate class="text-sm">{{ __('Customer timeline') }}</flux:link>
-        @endcan
-        @if (Auth::user()->hasPermissionAt(Permission::ProductionAccess, $project->location))
-            <flux:link :href="route('production.workspace', ['location' => $project->location_id])" wire:navigate class="text-sm" data-test="project-workspace-link">&larr; {{ __('Workspace') }}</flux:link>
-        @endif
-    </div>
-    @endunless
 
     <div class="flex flex-wrap items-start justify-between gap-4">
         @unless ($journeyMode)
         <div class="flex flex-col gap-2">
-            <flux:heading size="xl" level="1" data-test="project-title">{{ $project->title }}</flux:heading>
+            <flux:heading size="lg" level="2">{{ __('Job details') }}</flux:heading>
+            <flux:text>{{ $project->production_manager_name === null ? __('No Production Manager yet.') : __('Production Manager: :name', ['name' => $project->production_manager_name]) }}</flux:text>
 
             <div class="flex flex-wrap items-center gap-2">
                 {{-- Each state is its own, never one status for the whole Project. The word carries the meaning; the color only reinforces it. --}}
@@ -493,6 +472,7 @@ return new #[Title('Project')] class extends Component {
         @endunless
 
         <div id="project-step-owner" class="flex scroll-mt-20 flex-wrap gap-2">
+            @if ($showProduction)
             @can('take', $project)
                 <flux:button variant="primary" :href="JobJourneyStep::reviewHandoffUrl($project, $queueContext)" wire:navigate>{{ __('Review handoff') }}</flux:button>
             @endcan
@@ -510,6 +490,7 @@ return new #[Title('Project')] class extends Component {
                 @endif
             @endcan
 
+            @endif
             @can('update', $project)
                 @unless ($journeyMode)
                 <flux:button icon="pencil-square" wire:click="openEdit" data-test="edit-project">{{ __('Edit title') }}</flux:button>
@@ -541,11 +522,12 @@ return new #[Title('Project')] class extends Component {
             </flux:callout>
         @endif
 
-        {{-- The whole way through, in order, with what is next (slice 39). --}}
+        {{-- Detailed milestones are optional on the job record. The timeline owns the next action. --}}
         @unless ($journeyMode)
-            <x-project.path :project="$project" :path="\App\Support\Projects\ProductionPath::for($project, Auth::user()->can('viewPayouts', $project))" />
+            <x-project.path :path="\App\Support\Projects\ProductionPath::for($project, Auth::user()->can('viewPayouts', $project))" />
         @endunless
 
+        @if ($showProduction)
         {{-- Ready to schedule? Worked out from what is recorded; nobody ticks it (slice 10, step 10c). --}}
         @php
             $readiness = Readiness::for($project);
@@ -596,37 +578,6 @@ return new #[Title('Project')] class extends Component {
             </div>
         </div>
 
-        @unless ($journeyMode)
-        <div id="project-step-handoff" class="flex scroll-mt-20 flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="project-handoff">
-            <div class="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                    <flux:heading size="lg" level="2">{{ __('Handoff from Sales') }}</flux:heading>
-                    <flux:subheading data-test="project-production-manager">
-                        {{ $project->production_manager_name === null
-                            ? __('No Production Manager yet.')
-                            : __('Production Manager: :name', ['name' => $project->production_manager_name]) }}
-                    </flux:subheading>
-                </div>
-
-                @can('completeHandoff', $project)
-                    <flux:button :variant="$project->handoff === null ? 'primary' : 'ghost'" :href="route('projects.handoff', $project)" wire:navigate data-test="project-handoff-link">
-                        {{ $project->handoff === null ? __('Complete the handoff') : __('Change the answers') }}
-                    </flux:button>
-                @endcan
-            </div>
-
-            @if ($project->handoff === null)
-                <flux:callout icon="clock" data-test="project-handoff-waiting">
-                    <flux:callout.heading>{{ __('Waiting for the salesperson\'s handoff') }}</flux:callout.heading>
-                    <flux:callout.text>{{ __(':name has not answered the handoff questions yet. Production cannot take this project until they do.', ['name' => $project->salesperson_name ?? __('The salesperson')]) }}</flux:callout.text>
-                </flux:callout>
-            @else
-                <x-project.handoff-answers :handoff="$project->handoff" />
-            @endif
-        </div>
-
-        {{-- Pre-production: what the job still needs once a Production Manager has it (slice 10, step 10a). --}}
-        @endunless
         @if ($project->production_manager_id !== null)
             @php
                 $timeframe = RoughTimeframe::of($project);
@@ -687,7 +638,7 @@ return new #[Title('Project')] class extends Component {
                         @endif
                     </div>
 
-                    @can('managePreProduction', $project)
+                    @if ($showProduction && Auth::user()->can('managePreProduction', $project))
                         <x-project.welcome-call-brief :project="$project">
                             @if ($project->welcome_call_on === null)
                                 <div class="flex flex-wrap items-center gap-3">
@@ -709,7 +660,7 @@ return new #[Title('Project')] class extends Component {
                         @if ($project->welcome_call_on === null)
                             <flux:text>{{ __(':manager will call the customer and log the conversation.', ['manager' => $project->production_manager_name ?? __('The assigned Production Manager')]) }}</flux:text>
                         @endif
-                    @endcan
+                    @endif
                 </div>
 
                 <div id="project-step-timeframe" class="flex scroll-mt-20 flex-col items-start justify-between gap-3 border-t border-zinc-200 pt-5 sm:flex-row" data-test="project-timeframe">
@@ -741,24 +692,17 @@ return new #[Title('Project')] class extends Component {
                         @endif
                     </div>
 
-                    @can('managePreProduction', $project)
+                    @if ($showProduction && Auth::user()->can('managePreProduction', $project))
                         <flux:button :variant="$timeframe === null && $project->welcome_call_on !== null ? 'primary' : 'ghost'" :size="$timeframe === null ? 'base' : 'sm'" class="shrink-0" wire:click="openTimeframe" data-test="set-timeframe">
                             {{ $timeframe === null ? __('Set rough timeframe') : __('Change') }}
                         </flux:button>
-                    @endcan
+                    @endif
                 </div>
             </div>
 
             {{-- The Color Specification (slice 10, step 10b). --}}
             <div id="project-step-colors" class="scroll-mt-20">
                 <livewire:pages::projects.colors :project="$project" :journey-account-id="$journeyAccountId" :key="'colors-'.$project->id" />
-            </div>
-
-            {{-- The walkthrough, punch list and signoff (slice 14, step 14b): once all the work has finished. --}}
-            <div id="project-step-completion" class="scroll-mt-20">
-                @if (! $journeyMode && in_array($project->production_state, [\App\Enums\ProjectProductionState::WorkComplete, \App\Enums\ProjectProductionState::SignedOff], true))
-                    <livewire:pages::projects.completion :project="$project" :key="'completion-'.$project->id" />
-                @endif
             </div>
 
             {{-- Work Packages and the dates offered to the customer (slice 11, step 11a): once the job is ready to schedule, and kept in view after. --}}
@@ -768,35 +712,10 @@ return new #[Title('Project')] class extends Component {
                 @endif
             </div>
         @endif
+        @endif
     @endunless
 
-    {{-- The customer's change orders (slice 18, step 18a), and their invoices and payments (slice 17), kept in view on a cancelled job too. --}}
-    <livewire:pages::projects.change-orders :project="$project" :journey-account-id="$journeyAccountId" :key="'change-orders-'.$project->id" />
     @unless ($journeyMode)
-    <div id="project-step-payments" class="scroll-mt-20">
-        <livewire:pages::projects.payments :project="$project" :queue-context="$queueContext" :key="'payments-'.$project->id" />
-    </div>
-
-    {{-- Credits, refunds and write-offs (slice 24). --}}
-    <div id="project-step-adjustments" class="scroll-mt-20">
-        <livewire:pages::projects.adjustments :project="$project" :key="'adjustments-'.$project->id" />
-    </div>
-
-    {{-- The Brand Ambassador package (slice 21). --}}
-    <div id="project-step-ambassador" class="scroll-mt-20">
-        <livewire:pages::projects.ambassador :project="$project" :key="'ambassador-'.$project->id" />
-    </div>
-
-    {{-- Warranty cases (slice 22). --}}
-    <div id="project-step-warranty" class="scroll-mt-20">
-        <livewire:pages::projects.warranty :project="$project" :key="'warranty-'.$project->id" />
-    </div>
-
-    {{-- Job costing (slice 19): finance-sensitive, only for those who may see payouts. --}}
-    @can('viewPayouts', $project)
-        <livewire:pages::projects.job-costing :project="$project" :key="'job-costing-'.$project->id" />
-    @endcan
-
     <div class="grid gap-6 lg:grid-cols-2">
         <div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="project-sale">
             <flux:heading size="lg" level="2">{{ __('What was sold') }}</flux:heading>
@@ -945,7 +864,7 @@ return new #[Title('Project')] class extends Component {
     @endunless
 
     {{-- Pre-production dialogs. Kept on the page by what the person may do, so each can close properly. --}}
-    @can('managePreProduction', $project)
+    @if ($showProduction && Auth::user()->can('managePreProduction', $project))
         <flux:modal name="welcome-call" class="w-full max-w-lg">
             <form wire:submit="saveWelcomeCall" class="flex flex-col gap-5">
                 <div>
@@ -1005,9 +924,9 @@ return new #[Title('Project')] class extends Component {
                 </div>
             </form>
         </flux:modal>
-    @endcan
+    @endif
 
-    @can('update', $project)
+    @if (! $journeyMode && Auth::user()->can('update', $project))
         <flux:modal name="edit-project" class="w-full max-w-lg">
             <form wire:submit="saveEdit" class="flex flex-col gap-5">
                 <div>
@@ -1028,5 +947,5 @@ return new #[Title('Project')] class extends Component {
                 </div>
             </form>
         </flux:modal>
-    @endcan
+    @endif
 </section>

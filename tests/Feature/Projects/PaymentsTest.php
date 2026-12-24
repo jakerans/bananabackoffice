@@ -11,6 +11,7 @@ use App\Models\Location;
 use App\Models\ProjectInvoice;
 use App\Models\ProjectPayment;
 use App\Models\User;
+use App\Support\Projects\JobJourneyStep;
 use App\Support\Projects\Payments;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
@@ -337,9 +338,11 @@ test('the job page carries the payment state beside its others, and its activity
 
     Livewire::actingAs($this->pat)->test('pages::projects.show', ['project' => $this->project])
         ->assertSee('Payment: deposit paid')
-        ->assertSeeLivewire('pages::projects.payments')
         ->assertSee('Deposit invoice recorded: #1042, $4,225')
         ->assertSee('Payment recorded: $4,225 by card toward the deposit invoice');
+
+    $this->get(JobJourneyStep::paymentsUrl($this->project))
+        ->assertOk()->assertSeeLivewire('pages::projects.payments');
 });
 
 test('a returned ACH restores only the unpaid amount and Finance can reconcile and collect a replacement', function () {

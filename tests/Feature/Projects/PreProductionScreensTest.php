@@ -102,7 +102,7 @@ test('the assigned manager prepares a manually sold job before dialing and can r
         ->and($dial->textContent)->toContain('Call '.$contact->first_name, $contact->displayAlternatePhone())
         ->and($panel->textContent)->toContain('Log welcome call');
     $page->assertSeeInOrder(['Sales promises', 'Sales timing notes', 'Call '.$contact->first_name, 'Log welcome call', 'No signed scope recorded.']);
-    $other = $this->actingAs($this->pam)->get(route('projects.show', $project))->assertOk()->assertDontSeeHtml('data-test="welcome-call-brief"')
+    $other = $this->actingAs($this->pam)->get($journey)->assertOk()->assertDontSeeHtml('data-test="welcome-call-brief"')
         ->assertSee('Pat Production will call the customer and log the conversation.');
     $readOnly = HTMLDocument::createFromString($other->getContent(), LIBXML_NOERROR)->querySelector('#project-step-welcome');
     expect($readOnly->querySelector('a[href^="tel:"]'))->toBeNull();

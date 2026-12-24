@@ -186,7 +186,7 @@ return new class extends Component {
         if ($state === Payments::PAID_IN_FULL) {
             $cost = JobJourneyStep::costingStep($project, Auth::user(), $this->standing);
             if ($cost !== null && $cost['url'] !== null) {
-                $cost['url'] = '#'.\Illuminate\Support\Str::after($cost['url'], '#');
+                $cost['url'] = ProjectQueueReturn::carry($cost['url'], $this->queueContext);
             }
 
             return $cost;

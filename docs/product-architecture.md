@@ -1507,8 +1507,14 @@ continue to hold the company-wide and branch work lists.
 under this stage bar. Start with Payments, available across stages for a
 selected job. An invoice or receipt link opens its row directly. Keep
 handoff progress and the deposit hold visible independently. Show detailed
-checks within their stage without adding a second timeline. See the
-[decision](decisions.md#one-customer-screen-for-job-tasks-2026-12-24).
+checks within their stage without adding a second timeline. The
+[remaining Project work](decisions.md#remaining-project-work-on-the-customer-timeline-2026-12-24)
+uses the same Customer page. Keep job details and milestones available
+on demand, with the stage bar and next action owned by that page. Bind
+each tool to the selected job and recheck that it still belongs to this
+customer before acting. A scoped work order or warranty case stays bound
+to its parent job. Crew printouts exclude the staff navigation and customer
+header.
 
 **Daily work, stage actions and ownership (Jacob, 2026-12-02).** Home offers
 the person's work for their role and location. A queue entry opens the

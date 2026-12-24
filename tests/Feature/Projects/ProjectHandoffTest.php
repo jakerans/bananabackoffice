@@ -450,26 +450,25 @@ test('the page opens on the answers already given, to be changed', function () {
 });
 
 test('the project page says the handoff is waiting, then shows the answers', function () {
-    Livewire::actingAs($this->pat)->test('pages::projects.show', ['project' => $this->project])
-        ->assertSee('Waiting for the salesperson\'s handoff')
-        ->assertSee('Sam Sales has not answered the handoff questions yet. Production cannot take this project until they do.')
-        ->assertSee('No Production Manager yet.')
+    $this->actingAs($this->pat)->get(route('customers.journey', ['account' => $this->project->account_id, 'project' => $this->project, 'stage' => 'handoff']))
+        ->assertOk()->assertSee('Waiting for Sam Sales to complete the handoff.')
         // Production reads the handoff; it does not write it, and cannot take the job yet.
         ->assertDontSeeHtml('data-test="project-handoff-link"')
         ->assertDontSeeHtml('data-test="take-project"');
 
-    Livewire::actingAs($this->sam)->test('pages::projects.show', ['project' => $this->project])
+    $this->actingAs($this->sam)->get(route('customers.journey', ['account' => $this->project->account_id, 'project' => $this->project, 'stage' => 'handoff']))->assertOk()
         ->assertSeeHtml('href="'.route('projects.handoff', $this->project).'"')
         ->assertSee('Complete the handoff');
 
     completeHandoff($this->project, $this->sam, ['colorsStatus' => 'chosen', 'colorsDetails' => 'SW 7005']);
 
-    Livewire::actingAs($this->pat)->test('pages::projects.show', ['project' => $this->project->fresh()])
+    $this->actingAs($this->pat)->get(route('customers.journey', ['account' => $this->project->account_id, 'project' => $this->project, 'stage' => 'handoff']))->assertOk()
         ->assertDontSee('Waiting for the salesperson\'s handoff')
         ->assertSeeInOrder(['What is included', 'All four sides, trim and both doors. Two coats.', 'What is not included', 'None', 'Access', 'Gate code 4411. Dog in the yard.', 'Colors', 'Chosen: SW 7005', 'What matters most to the customer', 'A tidy site each evening matters most to them.'])
-        ->assertSee('Completed by Sam Sales')
-        ->assertSee('Sales handoff completed')
-        ->assertSee('Review handoff')->assertDontSeeHtml('data-test="take-project"');
+        ->assertSee('Handoff from Sam Sales')
+        ->assertSee('Review handoff')->assertSeeHtml('data-test="take-project"');
+
+    $this->get(route('projects.show', $this->project))->assertOk()->assertSee('Sales handoff completed');
 });
 
 test('the lead\'s proposals card says the handoff is needed, with a link for whoever may complete it', function () {
@@ -501,7 +500,9 @@ test('leaving with unsent answers saves the last edits without releasing the job
         ->assertSee('Finance can verify the deposit while you work.')
         ->assertSee('Save draft and leave');
 
-    sendLivewireAction(livewireSnapshot($page), 'leave', [], [
+    $form = HTMLDocument::createFromString($page->getContent(), LIBXML_NOERROR)->querySelector('[data-test="project-handoff-form"]');
+    $snapshot = json_decode($form->getAttribute('wire:snapshot'), true, flags: JSON_THROW_ON_ERROR);
+    sendLivewireAction($snapshot, 'leave', [], [
         'handoff.includedScope' => 'Front only.',
         'handoff.timing' => 'Before the move.',
     ])->assertOk()->assertJsonPath('components.0.effects.redirect', route('dashboard'));
@@ -577,7 +578,7 @@ test('completing the handoff keeps the Company Cam link, shows it on the job, an
     expect($handoff->company_cam_url)->toBe('https://app.companycam.com/projects/4411')
         ->and($this->project->fresh())->handoff_draft->toBeNull()->handoff_draft_saved_at->toBeNull();
 
-    Livewire::actingAs($this->pat)->test('pages::projects.show', ['project' => $this->project->fresh()])
+    $this->actingAs($this->pat)->get(route('customers.journey', ['account' => $this->project->account_id, 'project' => $this->project, 'stage' => 'handoff']))->assertOk()
         ->assertSeeHtml('data-test="project-handoff-company-cam"')
         ->assertSeeHtml('href="https://app.companycam.com/projects/4411"');
 

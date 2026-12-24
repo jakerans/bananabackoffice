@@ -73,7 +73,15 @@ The Production Manager can choose **Call {contact}** to dial, then
 any stage. Home, Receivables, Production jobs and Customer payment actions
 open that same panel. A specific invoice or payment opens at its row.
 Switch stages to leave Payments. The return link keeps the authorized list
-and filters. The Project page remains available for other tasks.
+and filters.
+
+**Job tools, 2026-12-24.** Job details, Change orders, Payments,
+Adjustments, Job costing, Brand Ambassador and Warranty open under the
+selected job. Job costing requires payout access. Finance → Job costing
+and Production → Warranty keep their location on return. Work orders and
+warranty cases open within the Customer page. Existing Project links open
+the corresponding job, stage or tool. A held handoff only gives Production
+the permitted scope review until release.
 
 **Customer work page, 2026-12-07.** Open a customer from the directory to
 see their active inquiry or job. If there are several, select one by its

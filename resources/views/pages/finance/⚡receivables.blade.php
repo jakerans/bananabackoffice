@@ -234,7 +234,7 @@ return new #[Title('Receivables')] class extends Component {
                 @foreach ($this->adjustmentsWaiting as $adjustment)
                     <li wire:key="adjustment-waiting-{{ $adjustment->id }}" class="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0" data-test="receivables-adjustment">
                         <div class="flex min-w-0 flex-1 basis-64 flex-col wrap-anywhere">
-                            <flux:link :href="route('projects.show', ['project' => $adjustment->project, ...$queue]).'#project-step-adjustments'" wire:navigate class="font-semibold">{{ __('Job #:number', ['number' => $adjustment->project->id]) }} · {{ $adjustment->project->title }} · {{ __('Review adjustment') }}</flux:link>
+                            <flux:link :href="JobJourneyStep::panelUrl($adjustment->project, 'adjustments', $queue)" wire:navigate class="font-semibold">{{ __('Job #:number', ['number' => $adjustment->project->id]) }} · {{ $adjustment->project->title }} · {{ __('Review adjustment') }}</flux:link>
                             <span class="text-sm text-zinc-700">{{ __($adjustment->kindLabel()) }}: {{ $adjustment->reason }}</span>
                             <span class="text-sm text-zinc-500">{{ __('Asked by :name', ['name' => $adjustment->requested_by_name ?? __('Unknown')]) }}</span>
                         </div>

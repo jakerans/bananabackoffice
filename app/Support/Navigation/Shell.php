@@ -6,7 +6,6 @@ use App\Models\Appointment;
 use App\Models\Estimate;
 use App\Models\Lead;
 use App\Models\Location;
-use App\Models\Project;
 use App\Models\User;
 use App\Support\Access\CurrentLocation;
 use App\Support\Access\LocationContext;
@@ -194,15 +193,14 @@ class Shell
             }
         }
 
-        $record = $this->request->route('project') ?? $this->request->route('lead');
-        if (($record instanceof Project || $record instanceof Lead) && $record->account !== null
-            && $this->user()->can('view', $record) && $this->user()->can('viewJourney', $record->account)
-            && (! $record instanceof Project || $this->user()->can('viewOnJourney', [$record, $record->account_id]))) {
-            $selection = $record instanceof Project ? ['project' => $record->id] : ['lead' => $record->id];
+        $record = $this->request->route('lead');
+        if ($record instanceof Lead && $record->account !== null
+            && $this->user()->can('view', $record) && $this->user()->can('viewJourney', $record->account)) {
+            $selection = ['lead' => $record->id];
             if ($this->request->routeIs('leads.estimate')) {
                 $selection['stage'] = 'estimate';
                 $estimate = $this->request->route('estimate');
-                $selection['appointment'] = $record instanceof Lead && $estimate instanceof Estimate
+                $selection['appointment'] = $estimate instanceof Estimate
                     ? VisitContext::fromEstimateQuery($record, $estimate)
                     : ($this->request->integer('appointment') ?: null);
             } elseif (($visit = $this->request->route('appointment')) instanceof Appointment) {

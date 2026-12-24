@@ -193,6 +193,7 @@ ui-table-scroll-area {
     }
     body:has(.crew-document) > :not(:has(.crew-document)),
     body:has(.crew-document) #main-content > :not(:has(.crew-document)),
+    [data-test="customer-journey"]:has(.crew-document) > :not(:has(.crew-document)),
     [data-test="work-order-page"] > :not(.crew-document) {
         display: none !important;
     }

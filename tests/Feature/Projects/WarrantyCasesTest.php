@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Models\WarrantyCase;
 use App\Models\WorkPackageAward;
 use App\Notifications\ProjectNotice;
+use App\Support\Projects\JobJourneyStep;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
@@ -105,7 +106,7 @@ test('its owner or a manager closes it without work, with why; nobody else does'
     expect(fn () => $case->fresh()->delete())->toThrow(LogicException::class);
 });
 
-test('the job opens a case and lists it; the case has its own page; Production > Warranty lists it', function () {
+test('the job opens a case and lists it; the case opens in the customer timeline; Production > Warranty lists it', function () {
     Livewire::actingAs($this->sam)->test('pages::projects.warranty', ['project' => $this->project])
         ->call('openCase')
         ->set('warrantyDescription', 'Peeling on the south fascia.')
@@ -122,8 +123,13 @@ test('the job opens a case and lists it; the case has its own page; Production >
         ->assertDontSeeHtml('data-test="close-warranty-case"');
     $this->actingAs($this->pat)->get(route('projects.warranty-case', [$this->project, $case]))->assertSeeHtml('data-test="close-warranty-case"');
 
-    $this->actingAs($this->pat)->get(route('production.warranty'))->assertOk()
+    $queue = ['queue' => 'warranty', 'queue_location' => $this->lakeview->id];
+    $caseLink = route('projects.warranty-case', [$this->project, $case, ...$queue]);
+    $this->actingAs($this->pat)->get(route('production.warranty'))->assertOk()->assertSee($caseLink)
         ->assertSeeInOrder(['Open and scheduled', 'Whole exterior — 1 Oak St', 'Peeling on the south fascia.', 'Yours']);
+    $this->get($caseLink)->assertOk()->assertSeeHtml('data-test="customer-journey"')
+        ->assertSee(route('production.warranty', ['location' => $this->lakeview->id]))
+        ->assertSee(JobJourneyStep::panelUrl($this->project, 'warranty', $queue));
 
     $elsewhere = soldProject(Location::factory()->create(), $this->sam);
     $this->actingAs($this->pat)->get(route('projects.warranty-case', [$elsewhere, $case]))->assertNotFound();

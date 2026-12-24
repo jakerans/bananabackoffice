@@ -286,10 +286,10 @@ test('a project waiting for its deposit cannot be assigned from the project page
     expect($this->elm->fresh()->production_manager_id)->toBeNull();
 });
 
-test('the standalone job opens the same read-only handoff and only a local PM can take it', function () {
+test('the job details panel opens the same read-only handoff and only a local PM can take it', function () {
     $url = JobJourneyStep::reviewHandoffUrl($this->elm);
     Livewire::actingAs($this->pam)->test('pages::projects.show', ['project' => $this->elm])
-        ->assertSee('Production: New from Sales')->assertSeeHtml(e($url))->assertSeeHtml('data-test="project-workspace-link"')
+        ->assertSee('Production: New from Sales')->assertSeeHtml(e($url))->assertDontSeeHtml('data-test="project-workspace-link"')
         ->assertDontSeeHtml('data-test="take-project"');
     reviewForProduction($this->sam, $this->elm)->assertDontSeeHtml('data-test="take-project"')->call('take')->assertForbidden();
     reviewForProduction($this->pam, $this->elm)->call('take')->assertHasNoErrors();
