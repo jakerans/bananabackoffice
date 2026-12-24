@@ -33,6 +33,7 @@ use App\Models\ProjectSize;
 use App\Models\Property;
 use App\Models\PunchItem;
 use App\Models\Purchase;
+use App\Models\ReconciliationSource;
 use App\Models\SalesLossReason;
 use App\Models\Scorecard;
 use App\Models\Service;
@@ -147,6 +148,7 @@ class AppServiceProvider extends ServiceProvider
             'project_completion_step' => ProjectCompletionStep::class,
             'project_cost' => ProjectCost::class,
             'purchase' => Purchase::class,
+            'reconciliation_source' => ReconciliationSource::class,
             'pay_plan' => PayPlan::class,
             'compensation_entry' => CompensationEntry::class,
             'payroll_period' => PayrollPeriod::class,

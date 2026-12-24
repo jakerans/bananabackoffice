@@ -1322,6 +1322,13 @@ estimates, invoices and purchases, and retain payment attribution through
 the invoice. Protect existing accounting IDs when changing company files.
 Keep one payroll, with Location permissions independent of banking access.
 
+The [reconciliation pilot](decisions.md#reconciliation-pilot-and-cost-attribution-2026-12-24)
+compares completed months inside Finance → Reports → Reconciliation.
+Register expected sources, preview normalized statement files, compare
+independent balances and review exceptions across Locations. Preserve
+prior versions and review evidence. The pilot writes only its own review
+records and audit history. Formal reconciliation stays in QuickBooks.
+
 10. PROJECT ECONOMICS / GP
 
 10.1 COGS
@@ -1463,6 +1470,10 @@ Decision 133 adds the Finance operating rules:
   an owner, due date and evidence. Preliminary becomes final after reconciliation,
   accruals, job costs and approvals; later discoveries are linked current-period
   adjustments.
+- Verified transit needs evidence, a clearing date and an owner. Unexplained
+  differences always block finalization. Direct employee labor follows actual
+  job hours. Shared staff follow approved office splits. Apply revenue weights
+  only to genuine corporate costs (2026-12-24).
 - Controls: immutable external IDs, idempotent sync, daily exceptions, control
   totals by transaction type/Location, monthly A/R/AP/cash/compensation
   reconciliation, and no silent overwrite of posted accounting records.

@@ -5,6 +5,57 @@ No secrets or customer information belong here.
 
 **Updated** 2026-12-24
 
+## Reconciliation pilot
+
+[Approved decisions](../decisions.md#reconciliation-pilot-and-cost-attribution-2026-12-24)
+and [access](../permission-model.md#reconciliation-2026-12-24).
+
+**Staging walkthrough with fictitious data**
+
+1. Sign in as Owner or company-wide Finance. Open Finance → Reports →
+   Reconciliation. Choose November 2026. Add a Bank account source with a
+   test nickname. Check that a missing statement is shown. The source is
+   expected each month from November onward.
+2. Choose CSV template. Use the following fictitious rows with those headers.
+   Use UTF-8, one line per transaction, signed dollars and unique stable IDs
+   from that source. Leave reference empty if the match reference is unknown.
+
+   ```csv
+   date,id,description,amount,reference
+   2026-11-08,demo1,Test deposit,300.00,
+   2026-11-09,demo2,Test supply purchase,-75.00,
+   ```
+
+3. Enter opening $100 and closing $324.99. Preview should reject the
+   difference. Correct closing to $325, preview and confirm. Both entries
+   need review. Repeating the same file must leave both unchanged.
+4. Review the charge, assign its office, Finance owner, due date and next
+   action. For a verified transfer in transit record the evidence and clearing
+   date. Check overdue follow-up by using a past date after the entry.
+   Review history should retain each decision. Return to All activity.
+5. In another test source of the appropriate type, use the exact date,
+   signed amount and reference of a known approved test expense or confirmed
+   payment. Check attribution. Equal amounts alone must stay open. An
+   unsettled ACH cannot be matched as cleared. A later reversal must
+   surface a changed match. Verify that a GM and local Finance cannot
+   open this shared workspace directly.
+
+**Boundaries.** Compare each account separately, including the opening and
+closing balance and totals by office. For an activity-only source use zero
+opening and the independently verified signed net activity for closing.
+The normalized format takes up to 5,000 rows and 2 MB per month per source.
+Replacing an import requires a reason and a fresh preview. The prior version
+is retained, and the new version needs fresh review. The pilot keeps
+transaction details and review notes encrypted. Never use real bank or
+personal payroll data in staging or commit statements to this repository.
+
+Only synthetic data has been tested. Real account coverage, a historical
+trial against a completed month, and the provider-specific formats remain
+unverified. Grouped deposits, fees, payroll totals and transfers need
+manual evidence. The workspace does not post to accounting or finalize
+the P&L. The next proposed step under §§9.4, 9.8 and 10.7 is payroll
+matching and labor allocation, subject to separate approval.
+
 ## Financial reporting in Backoffice
 
 [Approved rules](../decisions.md#financial-reporting-in-backoffice-2026-12-23)

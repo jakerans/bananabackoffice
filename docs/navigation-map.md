@@ -8,6 +8,10 @@ and MySQL 8.4 CI, and was merged into `main` on 2026-10-07.
 
 ## Canonical target and compatibility migration
 
+**Reconciliation (2026-12-24).** Finance → Reports → Reconciliation
+opens the shared statement workspace for company-wide Finance and Owner.
+Finance reports returns to the existing report page.
+
 **Financial reporting (2026-12-23).** Finance → Reports opens the management
 P&L and the QuickBooks comparison. Location Managers reach their operating
 view from Home → Location profitability. Home → Purchases and expenses

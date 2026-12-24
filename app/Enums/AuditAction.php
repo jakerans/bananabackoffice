@@ -159,6 +159,9 @@ enum AuditAction: string
     case ProjectChangeOrderSigned = 'project.change_order_signed';
     case ProjectChangeOrderWithdrawn = 'project.change_order_withdrawn';
     case ProjectWorkRevised = 'project.work_revised';
+    case SourceAdded = 'reconciliation.source_added';
+    case StatementImported = 'reconciliation.statement_imported';
+    case EntryReviewed = 'reconciliation.entry_reviewed';
     case BooksMapped = 'location.books_mapped';
     case PurchaseChanged = 'location.purchase_changed';
     case ProjectCostRecorded = 'project.cost_recorded';
@@ -271,6 +274,7 @@ enum AuditAction: string
         'scorecard' => 'Scorecard',
         'marketing' => 'Marketing spend',
         'warranty' => 'Warranty case',
+        'reconciliation' => 'Reconciliation',
         'compensation' => 'Pay',
         'attachment' => 'File',
         'account' => 'Customer',
@@ -299,6 +303,7 @@ enum AuditAction: string
         'insurance_deduction' => 'settings',
         'subcontractor' => 'subcontractors',
         'warranty' => 'warranty',
+        'reconciliation' => 'finance',
         'compensation' => 'pay',
         'scorecard' => 'scorecards',
         'marketing' => 'marketing',
@@ -318,6 +323,7 @@ enum AuditAction: string
         'settings' => 'Locations and settings',
         'subcontractors' => 'Subcontractors',
         'warranty' => 'Warranty',
+        'finance' => 'Finance',
         'pay' => 'Pay',
         'scorecards' => 'Scorecards',
         'marketing' => 'Marketing',

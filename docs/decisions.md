@@ -5736,6 +5736,30 @@ states, existing access checks, independent approvals, audit and release
 rules. Keep the original Project page available for tasks that still use it.
 Retire it only when those tasks and direct links are covered.
 
+## Reconciliation pilot and cost attribution (2026-12-24)
+
+Jacob approved all three recommendations from the financial close review.
+Start with one completed month, read-only comparisons, imports and an
+exception list. Automated provider connections come later. Keep the
+existing roles of Backoffice and QuickBooks under decision 133.
+
+- Direct employee labor follows actual job hours. Shared employees use
+  approved Location percentages. Only genuine corporate costs follow
+  the revenue allocation. Uncertain splits go to Finance. The payroll
+  implementation is a separate step.
+- Verified items in transit may remain at close with evidence, an expected
+  clearing date and a follow-up owner. Unexplained amounts of any size
+  block finalization. Accepted ACH can still release work immediately.
+  The pilot records the evidence and flags overdue items. Formal month
+  locking and payroll and accrual calculations remain separate work.
+- Company-wide Finance and the Owner compare individual statement sources
+  covering the shared company. Keep each source's totals separate. A
+  transaction can appear on a processor report and a bank statement.
+  Within a source type each internal receipt or expense can match once.
+  Require a unique signed amount, date and reference for automatic links.
+  Other matches need Finance review and evidence. A review cannot create
+  a purchase, settle an ACH, alter payroll, change P&L or post to the books.
+
 ## Future decisions already constrained by the brief
 
 - New estimates have one base scope and any number of selectable extras.
