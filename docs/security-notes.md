@@ -617,3 +617,22 @@ Under the [estimating release approval](decisions.md#estimating-dependency-fixes
 the lockfile moves only spomky-labs/pki-framework from 1.6.4 to 1.6.5.
 The WebAuthn constraints and audit policy stay in place. Both local
 Composer lockfile scans and the npm audit passed after the patch.
+
+## Monthly close dependency review (2026-12-28)
+
+The [branch audit](https://github.com/jakerans/bananabackoffice/actions/runs/52431299298)
+flagged ten advisories, including four high-severity findings. All five
+affected packages were already in the runtime lockfile. Laravel uses the
+email validator and Carbon, and work orders and estimates use Dompdf's
+HTML parser. The audit identifies affected versions. It does not prove
+production exposure to each advisory.
+
+Under the [monthly close approval](decisions.md#monthly-close-dependency-approval-2026-12-28)
+the lockfile updates only egulias/email-validator 4.0.4 → 4.0.7,
+league/commonmark 2.11.1 → 2.12.0, masterminds/html5 2.13.0 → 2.15.1,
+nesbot/carbon 3.16.0 → 3.17.0 and nette/utils 4.1.5 → 4.1.7.
+The existing dependency constraints and audit thresholds remain unchanged.
+Composer validation and platform checks passed. Local locked Composer
+audits with and without development packages and npm audit returned zero
+findings. If a regression is found, hold release and reproduce it with
+the prior lockfile at 0b70769 in isolation. Keep production separate.

@@ -5872,6 +5872,12 @@ verified-transit rule from the reconciliation decision.
   follow the existing close and reclose rules. QuickBooks remains the
   formal ledger. Closing Backoffice sends no accounting writes.
 
+### Monthly close dependency approval (2026-12-28)
+
+Jacob approved the five compatible PHP updates identified by the branch
+audit, a full retest and staging after the checks pass. Keep existing
+constraints and audit thresholds. Production remains separate.
+
 ## Future decisions already constrained by the brief
 
 - New estimates have one base scope and any number of selectable extras.

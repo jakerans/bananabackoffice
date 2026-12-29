@@ -7,6 +7,9 @@ No secrets or customer information belong here.
 
 ## Monthly close and period locking
 
+Jacob approved the [five compatible dependency fixes](../security-notes.md#monthly-close-dependency-review-2026-12-28)
+and retesting before staging.
+
 [Close rules](../decisions.md#monthly-close-and-period-locking-2026-12-28)
 and [permissions](../permission-model.md#monthly-close-2026-12-28).
 
