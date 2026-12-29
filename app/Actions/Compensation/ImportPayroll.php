@@ -7,6 +7,7 @@ use App\Enums\AuditAction;
 use App\Enums\Permission;
 use App\Models\CompensationEntry;
 use App\Models\Location;
+use App\Models\MonthlyClose;
 use App\Models\PayrollImport;
 use App\Models\PayrollPeriod;
 use App\Models\Project;
@@ -71,6 +72,7 @@ final class ImportPayroll
             foreach (array_chunk($rows, 150) as $batch) {
                 DB::table('payroll_allocations')->insert($batch);
             }
+            self::carry($import, 1);
             $this->audit->handle(AuditAction::PayrollImported, $import, $actor, after: [
                 'provider' => $import->provider, 'ends_on' => $import->ends_on, 'digest' => $digest, 'rows' => count($people),
             ]);
@@ -95,9 +97,18 @@ final class ImportPayroll
             foreach (Project::query()->whereKey($jobs->all())->orderBy('id')->lockForUpdate()->with('latestCostingStep')->get() as $project) {
                 self::checkUnlocked($project);
             }
+            self::carry($import, -1);
             $import->forceFill(['active' => null, 'voided_at' => now(), 'voided_by' => $actor->id, 'void_reason' => $reason])->save();
             $this->audit->handle(AuditAction::PayrollImportVoided, $import, $actor, before: ['active' => true], after: ['active' => false]);
         }, 3);
+    }
+
+    private static function carry(PayrollImport $import, int $sign): void
+    {
+        $rows = DB::table('payroll_allocations')->where('payroll_import_id', $import->id)->whereNull('project_id')->get();
+        foreach ($rows as $row) {
+            MonthlyClose::carry($row->earned_month, $row->location_id, $sign * $row->amount_cents, allocation: $row->id);
+        }
     }
 
     private static function checkUnlocked(Project $project): void

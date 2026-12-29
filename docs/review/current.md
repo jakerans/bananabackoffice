@@ -3,7 +3,61 @@
 How this file is used: [../collaboration.md](../collaboration.md), "Review handoff".
 No secrets or customer information belong here.
 
-**Updated** 2026-12-24
+**Updated** 2026-12-28
+
+## Monthly close and period locking
+
+Jacob approved the [five compatible dependency fixes](../security-notes.md#monthly-close-dependency-review-2026-12-28)
+and retesting before staging.
+
+[Close rules](../decisions.md#monthly-close-and-period-locking-2026-12-28)
+and [permissions](../permission-model.md#monthly-close-2026-12-28).
+
+**Trial result.** The automated November 2026 rehearsal used fictitious
+transactions, an independently entered test snapshot, two job closes,
+a matched $12 purchase, $780 of imported payroll and a $600 corporate
+accrual. Revenue of $4,000 and $2,000 split the accrual $400 and $200.
+After $2,000 total direct costs, Albuquerque finished at $2,288 and Four
+Corners at $320. The company result of $2,608 matched the synthetic
+QuickBooks figure. No real period was locked.
+
+**Staging walkthrough using test data only**
+
+1. Sign in as Owner or company-wide Finance. Open Finance → Reports →
+   Monthly close. Select a completed test month. Verify both offices and
+   the company total. Inspect any missing statements or payroll checks.
+   Opening a month or running checks saves nothing.
+2. Use the linked pages for bank and processor statements, signed job
+   costs, payables, payroll imports and estimates. Compare each source with
+   its independent ending balance. An unsettled ACH requires evidence,
+   an active reviewer, a clearing date and a matching transit reference,
+   amount and office. Verify a stale match or overdue item blocks closing.
+3. Record each checklist review with a due date and evidence. Document
+   any grouped transaction separately under cash. Request GM approval for
+   a fictitious timing exception. Only the chosen office's manager should
+   see the note in Home → Location profitability. Enter evidence and
+   confirm there. Return to Finance, refresh and record the GM review.
+4. Finalize variable compensation in Payroll for the test period. Recheck
+   Finance after any change. Compare profit after corporate overhead with
+   the shared accrual report's net income. When the snapshot is unavailable
+   enter a test company total and cite the source. Try a one-cent gap with
+   zero explained. It must fail. Investigate the gap before completing the
+   comparison. Confirm no payroll only for an actual zero-payroll month.
+5. Select Lock month and check Cancel and Escape. Only confirm in a
+   disposable test period. The lock is permanent. Check Final on the P&L
+   and CSV, including the GM view for one office. Check a range containing
+   an open month shows Partially final. Verify earlier figures stay fixed
+   when Finance approves a late bill and the current month includes it.
+
+**Remaining validation.** No paired real Backoffice month and accounting
+records were available in the local workspace or the company Monthly
+Close folder. Keep live records out of staging. Before relying on a real
+close, run the read-only review against one fully populated month in the
+authorized company environment. Check the inventory of accounts, job and
+payroll coverage, any manual evidence and the shared QuickBooks net income.
+The workflow can check supplied records and arithmetic. It cannot detect
+an omitted account or verify a reviewer's explanation independently.
+No further product decision is needed for this implementation.
 
 ## Accruals and reversals
 
@@ -48,8 +102,7 @@ arrive. Different references or an omitted reversal can double-count costs.
 Check for later changes to the underlying records. These adjustments
 never post journals, issue payments or change payroll and job approvals.
 Tests use synthetic data. No additional decision is needed for this step.
-The proposed next review is a completed month trial and close controls
-under §10.7, including unresolved items, approvals and period locking.
+See [monthly close](#monthly-close-and-period-locking) for finalization.
 
 ## Payroll imports and labor allocation
 

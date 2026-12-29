@@ -52,6 +52,16 @@ the requester and cost recorder. A GM cannot approve their own order or
 cost. An Owner with settings access maps shared books. Sharing a company
 grants no new access to another Location's projects or purchase approvals.
 
+### Monthly close (2026-12-28)
+
+Company-wide Finance or Owner runs a trial, records checklist evidence,
+requests a GM decision, compares the books and confirms the company lock.
+Location Managers see only their Location's pending exception requests
+on Location profitability. The requester cannot approve the same request.
+The exception decision never grants access to payroll, bank activity,
+the full checklist or the lock action. Existing P&L visibility applies to
+the final figures. Keep review history encrypted and audit every decision.
+
 ### Accruals and reversals (2026-12-24)
 
 As for the shared statement workspace, require company-wide Finance access

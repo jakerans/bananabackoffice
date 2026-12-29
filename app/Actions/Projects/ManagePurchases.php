@@ -6,6 +6,7 @@ use App\Actions\Attachments\AttachFile;
 use App\Actions\Audit\RecordAuditEvent;
 use App\Enums\AuditAction;
 use App\Models\Location;
+use App\Models\MonthlyClose;
 use App\Models\Project;
 use App\Models\ProjectCost;
 use App\Models\Purchase;
@@ -118,6 +119,9 @@ class ManagePurchases
                     self::refuse('Add a receipt and payment details first.');
                 }
                 $p->state = 'ready';
+                if (! $p->project_id && $p->spent_on) {
+                    MonthlyClose::carry($p->spent_on->format('Y-m'), $p->corporate ? null : $p->location_id, $p->amount_cents, purchase: $p->id);
+                }
                 $p->reviewed_by = $actor->id;
             } else {
                 self::refuse('Check the purchase status.');

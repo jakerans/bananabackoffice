@@ -5,6 +5,7 @@ namespace App\Support\Reports;
 use App\Models\Accrual;
 use App\Models\CompensationEntry;
 use App\Models\Location;
+use App\Models\MonthlyClose;
 use App\Models\PayrollImport;
 use App\Models\Project;
 use App\Models\ProjectBalanceAdjustment;
@@ -18,6 +19,7 @@ use App\Support\Money;
 use App\Support\Queue\CallingHours;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /** Monthly operating results. Compute shares across offices before projecting the authorized columns. */
 final class ManagementProfit
@@ -66,6 +68,14 @@ final class ManagementProfit
 
     public int $corporateAccrualCents = 0;
 
+    /** @var list<string> */
+    public array $finalMonths = [];
+
+    public function status(): string
+    {
+        return ! $this->finalMonths ? 'Preliminary' : (count($this->finalMonths) === count($this->months) ? 'Final' : 'Partially final');
+    }
+
     /** @var array<string,array<int,array<string,int>>> */
     private array $entries = [];
 
@@ -97,8 +107,11 @@ final class ManagementProfit
         $this->accruals($visible, $period);
         $this->overhead($visible, $from->toDateString(), CarbonImmutable::parse(last($months).'-01')->endOfMonth()->toDateString(), $user);
         $this->forecast = $this->forecast($visible);
+        $closed = MonthlyClose::query()->whereNotNull('locked_at')->whereIn('month', $period)->get()->keyBy('month');
+        $this->adjustments($visible, $period);
 
         foreach ($this->entries as $month => $rows) {
+            $sealed = $closed->get($month)?->snapshot;
             $pool = $this->corporate[$month] ?? 0;
             $shares = self::allocate($pool, $rows);
             $current = in_array($month, $months, true);
@@ -109,12 +122,20 @@ final class ManagementProfit
                 $row['before'] = $row['gross'] - $row['debt'] - $row['pay'] - $row['payroll'] - $row['local'] - $row['office_accrual'];
                 $row['allocated'] = $shares[$id] ?? 0;
                 $row['after'] = $row['before'] - $row['allocated'];
+                if ($sealed) {
+                    $row = $sealed['columns'][$id] ?? $empty;
+                }
                 if ($current) {
                     $this->columns[$id] = self::plus($this->columns[$id] ?? $empty, $row);
                 }
                 $combined = self::plus($combined, $row);
             }
-            if ($company) {
+            if ($sealed && $current) {
+                $this->finalMonths[] = $month;
+            }
+            if ($company && $sealed) {
+                $combined = $sealed['columns'][0];
+            } elseif ($company) {
                 $combined['unallocated'] = $pool - array_sum($shares);
                 $combined['after'] -= $combined['unallocated'];
                 foreach (['review', 'unposted'] as $field) {
@@ -131,6 +152,24 @@ final class ManagementProfit
             }
         }
         $this->entries = $this->corporate = [];
+    }
+
+    /**
+     * @param  Collection<int,Location>  $visible
+     * @param  list<string>  $period
+     */
+    private function adjustments(Collection $visible, array $period): void
+    {
+        $late = DB::table('monthly_close_adjustments')->whereIn('month', $period)
+            ->where(fn ($q) => $q->whereNull('location_id')->orWhereIn('location_id', $visible->keys()))->get();
+        foreach ($late as $row) {
+            if ($row->location_id === null) {
+                $this->corporate[$row->month] = ($this->corporate[$row->month] ?? 0) + $row->amount_cents;
+            } else {
+                $line = $row->purchase_id ? 'local' : 'payroll';
+                $this->entries[$row->month][$row->location_id][$line] += $row->amount_cents;
+            }
+        }
     }
 
     /** @param array<string,int> $a

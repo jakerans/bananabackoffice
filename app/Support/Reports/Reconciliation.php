@@ -6,6 +6,7 @@ use App\Actions\Audit\RecordAuditEvent;
 use App\Enums\AuditAction;
 use App\Enums\Permission;
 use App\Models\Location;
+use App\Models\MonthlyClose;
 use App\Models\ReconciliationSource;
 use App\Models\User;
 use App\Support\Compensation\PayPeriods;
@@ -47,6 +48,7 @@ final class Reconciliation
         ])->validate();
 
         return DB::transaction(function () use ($actor, $month, $kind, $name): ReconciliationSource {
+            MonthlyClose::ensureOpen($month, 'month');
             $source = ReconciliationSource::query()->forceCreate(['kind' => $kind, 'name' => $name, 'first_month' => $month]);
             $this->audit->handle(AuditAction::SourceAdded, $source, $actor, after: $source->only('name', 'kind', 'first_month'));
 
@@ -95,6 +97,7 @@ final class Reconciliation
         }
 
         DB::transaction(function () use ($actor, $preview, $month, $parsed, $reason): void {
+            MonthlyClose::ensureOpen($month, 'statement');
             $source = ReconciliationSource::query()->where('first_month', '<=', $month)->lockForUpdate()->findOrFail($preview['source']);
             $prior = self::current($source->id, $month);
             if (($prior->id ?? 0) !== $preview['prior']) {
@@ -149,6 +152,7 @@ final class Reconciliation
             'note' => ['required', 'string', 'min:5', 'max:500'],
         ])->validate();
         DB::transaction(function () use ($actor, $sourceId, $month, $entryId, $revision, $data): void {
+            $locked = MonthlyClose::locked($month);
             $source = ReconciliationSource::query()->lockForUpdate()->findOrFail($sourceId);
             $statement = self::current($sourceId, $month) ?? abort(404);
             $entry = DB::table('reconciliation_entries')->where('statement_id', $statement->id)->where('id', $entryId)->lockForUpdate()->first() ?? abort(404);
@@ -160,6 +164,9 @@ final class Reconciliation
                 StatementCsv::reject('Choose an active company Finance reviewer.');
             }
             $status = $data['status'];
+            if ($locked && ($entry->status !== 'transit' || ! in_array($status, ['matched', 'documented'], true))) {
+                StatementCsv::reject('This month is final. Only outstanding transit follow-up can be cleared.');
+            }
             $office = $data['office'];
             $key = null;
             if ($status === 'matched') {

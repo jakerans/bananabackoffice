@@ -13,12 +13,15 @@
         <div>
             <div class="flex items-center gap-3">
                 <flux:heading size="lg" level="2">{{ __('Management profit and loss') }}</flux:heading>
-                <flux:badge color="amber" size="sm">{{ __('Preliminary') }}</flux:badge>
+                <flux:badge :color="$profit->status()==='Final' ? 'green' : 'amber'" size="sm">{{ __($profit->status()) }}</flux:badge>
             </div>
             <flux:subheading>{{ $profit->company ? __('Company') : $names->join(', ') }} · {{ __('Whole months') }} · {{ implode(' – ',array_unique([$profit->months[0],last($profit->months)])) }}</flux:subheading>
         </div>
         <flux:button size="sm" icon="arrow-down-tray" wire:click="exportManagement">{{ __('Download P&L') }}</flux:button>
     </div>
+    @if ($profit->finalMonths)
+        <flux:text>{{ __('Final months') }} · {{ implode(', ', $profit->finalMonths) }}. {{ __('Reported totals are locked. Supporting activity and forecasts show current records.') }}</flux:text>
+    @endif
     <div class="grid gap-3 sm:grid-cols-3">
         @foreach (['before','allocated','after'] as $metric)
             <div wire:key="profit-{{ $metric }}" class="rounded-xl border border-zinc-200 bg-card p-4">
