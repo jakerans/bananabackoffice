@@ -34,7 +34,10 @@
             @endforeach
             @foreach ($visits as $task)
                 <li class="flex items-center gap-3 py-4">
-                    <span class="w-20 shrink-0 text-xs font-medium tabular-nums">{{ $task['visit']['time'] }}</span>
+                    <span class="w-20 shrink-0 text-xs font-medium tabular-nums" title="{{ $task['detail'] }}">
+                        <span class="sr-only">{{ $task['detail'] }}</span>
+                        <span aria-hidden="true">{{ $task['visit']['time'] }}</span>
+                    </span>
                     <div class="flex min-w-0 flex-1 flex-col gap-0.5 border-l-3 border-violet-400 pl-3 wrap-anywhere">
                         <p class="font-semibold">{{ $task['visit']['label'] }}</p>
                         <p class="text-xs text-zinc-600">
