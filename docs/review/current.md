@@ -368,8 +368,20 @@ are unchanged. No migration or new integration is required.
 
 The design uses the actual included scope and extras. A job can have
 multiple work packages, each with its own full work order. The printed
-crew document and PDF keep the approved content. No decisions pending
-for this rollout.
+crew document and PDF keep the approved content.
+
+**Release hold, December 28.** The [branch audit](https://github.com/jakerans/bananabackoffice/actions/runs/52443561690)
+flagged Livewire 4.4.13, also locked on main. The [maintainer advisory](https://github.com/livewire/livewire/security/advisories/GHSA-cj62-77f8-5j8p)
+rates this critical. The runtime audit without development packages
+confirms the same finding. The npm audit passed.
+
+**Decision needed for release.** Approve the single compatible Livewire
+patch from 4.4.13 to 4.4.14. Composer's dry run shows one update, no
+package additions or removals and no need to change version constraints.
+After approval, rerun the build, Livewire browser checks, full suite,
+both database jobs and dependency audits before staging. Hold release
+if a regression appears. Review deployed versions separately and keep
+production changes under separate approval.
 
 ## Customer journey
 
