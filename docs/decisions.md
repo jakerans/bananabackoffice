@@ -5835,6 +5835,43 @@ Implementation for this step:
   modify purchases, job budgets, approved margins, pay or the formal ledger.
   Month locking and final certification remain separate work.
 
+## Monthly close and period locking (2026-12-28)
+
+Jacob approved the close workflow, period lock and completed-month trial
+after the accruals step. Decision 133 and discovery answers 27–29 cover
+the workflow, ownership of final results and later corrections. Apply the
+verified-transit rule from the reconciliation decision.
+
+- Run the checks for a completed month without committing a close. Cover
+  the company and its active Locations together. Finance records the nine
+  steps under §10.7 with reviewer, due date, evidence and time. The target
+  for P&L review is the seventh of the next month. Retain earlier reviews.
+- Require bank coverage and all registered statements. Check balances,
+  changes to matches, unresolved payments, disputed expenses, signed work
+  awaiting job costing, payroll, compensation and accruals. An unsettled
+  ACH needs verified transit evidence with matching reference, amount and
+  Location. Keep an active owner and clearing date. Overdue transit blocks
+  close. Require separate explanations for unmatched internal bank items.
+- Finance requests any GM exception decisions by Location. Each request
+  needs an independent Location Manager's evidence. This cannot override a
+  blocking check. Finance records completion when there are no exceptions.
+- Compare profit after corporate overhead with the shared QuickBooks
+  accrual net income, using the same sign as Reports. If a current shared
+  snapshot is unavailable, Finance enters and cites the month’s company
+  report. Require an exact signed explanation for a nonzero difference.
+  When there is neither imported payroll nor a payroll estimate, require
+  explicit confirmation that no employee payroll was incurred.
+- Finance closes on the reviewed data only. Recheck the source figures
+  and checklist revision under lock. Preserve encrypted results for the
+  company and each Location. Use them in the P&L, prior comparisons and
+  downloads. Keep supporting records and forecasts live.
+- No reopening. Prevent backdated accruals, reversals and replacement
+  statements. Preserve follow-up for verified transit. Recognize newly
+  approved late overhead and non-project payroll changes once in the
+  current month, linked to the source and original period. Project costs
+  follow the existing close and reclose rules. QuickBooks remains the
+  formal ledger. Closing Backoffice sends no accounting writes.
+
 ## Future decisions already constrained by the brief
 
 - New estimates have one base scope and any number of selectable extras.

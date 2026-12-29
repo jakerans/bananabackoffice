@@ -1243,7 +1243,7 @@ Finance reviews the employer total, variable compensation and prior manual
 labor before approval. Job hours feed budgets and job costing, with profit
 recognized at financial close. Office payroll and corporate payroll enter
 the management P&L by earned month. Payroll execution, automatic provider
-connections and month locking stay separate. For accruals see §9.7.
+connections stay separate. For accruals and month locking see §9.7.
 
 PM formula is confirmed in 6.1. W-2 painter P4P is intentionally DEFERRED until
 Banana supplies the real formula; its data model remains effective-dated.
@@ -1306,7 +1306,12 @@ Additional:
 
 Added 2026-11-10 (slice 32, step 32d; decision 222; build plan: slice-32-reports-plan.md):
 - Built: Finance > Reports, for any range in the company's days: P&L from each Location's QuickBooks side by side (the Location comparison), AR Aging today, cash collected by month, gross profit and job-cost variance on jobs Finance approved in the range, and pay and commission owed now. Seen by the Owner and the Finance role; each Center's reports need that Center's access.
-- Not built: Payables, Monthly Close.
+- Payables remains separate.
+
+Built 2026-12-28. [Monthly close](decisions.md#monthly-close-and-period-locking-2026-12-28)
+implements the §10.7 checklist and company lock. The close preserves the
+Location split, management P&L, comparison and decision trail. Late costs
+retain source references. Finality applies to the Backoffice results.
 
 9.8 QuickBooks
 LOCKED V1 boundary (decision 133):

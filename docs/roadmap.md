@@ -2,9 +2,14 @@
 
 ## Where we are
 
+**Monthly close (2026-12-28).** Built the [company close and lock](decisions.md#monthly-close-and-period-locking-2026-12-28)
+with a read-only trial, evidence, GM requests, financial checks and
+frozen P&L results. [Rehearsal and review](review/current.md#monthly-close-and-period-locking)
+use synthetic records. The historical comparison using real records is
+still outstanding.
+
 **Accruals and reversals (2026-12-24).** Built the [monthly P&L adjustments](decisions.md#monthly-accruals-and-reversals-2026-12-24)
-and [Finance review](review/current.md#accruals-and-reversals). A completed
-month trial and formal month close with approvals and locking remain open.
+and [Finance review](review/current.md#accruals-and-reversals).
 
 **Payroll imports and labor allocation (2026-12-24).** Finance can review
 employee costs from either payroll provider, allocate them and compare
@@ -16,8 +21,7 @@ Native provider connections remain separate.
 with source inventory, statement controls, matching and review. The
 [approved rules](decisions.md#reconciliation-pilot-and-cost-attribution-2026-12-24)
 also cover labor attribution and verified transit at close.
-Live provider connections, grouped
-settlement matching and period locking remain later steps.
+Live provider connections and grouped settlement matching remain later steps.
 
 **Financial reporting foundation (2026-12-23).** The [management P&L](decisions.md#financial-reporting-in-backoffice-2026-12-23)
 shows profit before and after revenue-based corporate overhead and compares

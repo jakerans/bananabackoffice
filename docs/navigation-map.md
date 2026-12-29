@@ -8,6 +8,10 @@ and MySQL 8.4 CI, and was merged into `main` on 2026-10-07.
 
 ## Canonical target and compatibility migration
 
+**Monthly close (2026-12-28).** Finance → Reports → Monthly close
+opens the trial, checklist, comparison and final lock. Location Managers
+review requests under Home → Location profitability.
+
 **Accruals (2026-12-24).** Finance → Reports → Accruals and reversals
 opens company-wide review. All open spans months. Month activity shows
 both estimates and reversals affecting the selected month.

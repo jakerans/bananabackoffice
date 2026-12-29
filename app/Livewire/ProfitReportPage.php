@@ -33,7 +33,7 @@ abstract class ProfitReportPage extends ReportPage
     public function exportManagement(): StreamedResponse
     {
         $report = $this->management;
-        $rows = [['Preliminary management P&L', 'Location', ...array_values(ManagementProfit::LINES)]];
+        $rows = [[$report->status().' management P&L', 'Location', ...array_values(ManagementProfit::LINES)]];
         $period = implode(' to ', [$report->months[0], last($report->months)]);
         foreach ($report->columns as $id => $figures) {
             $name = $id ? $report->shown->firstOrFail('id', $id)->name : 'Company';
@@ -41,7 +41,7 @@ abstract class ProfitReportPage extends ReportPage
         }
         $label = $report->company ? 'Company' : 'Selected locations';
         foreach ($report->monthly as $month => $figures) {
-            $rows[] = [$month, $label, ...array_map(self::dollarsCell(...), array_values($figures))];
+            $rows[] = [$month, $label.(in_array($month, $report->finalMonths, true) ? ' · Final' : ''), ...array_map(self::dollarsCell(...), array_values($figures))];
         }
         $rows[] = [implode(' to ', [$report->priorMonths[0], last($report->priorMonths)]), 'Previous · '.$label, ...array_map(self::dollarsCell(...), array_values($report->previous))];
 

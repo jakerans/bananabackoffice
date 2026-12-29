@@ -6,6 +6,7 @@ use App\Actions\Audit\RecordAuditEvent;
 use App\Enums\AuditAction;
 use App\Models\Accrual;
 use App\Models\Location;
+use App\Models\MonthlyClose;
 use App\Models\PayrollImport;
 use App\Models\Project;
 use App\Models\ProjectAccuracyStrike;
@@ -80,6 +81,7 @@ final class ManageAccruals
         Reconciliation::authorize($actor);
         DB::transaction(function () use ($actor, $id, $month, $evidence): void {
             $entry = Accrual::query()->lockForUpdate()->findOrFail($id);
+            MonthlyClose::ensureOpen($month, 'accrual');
             if ($entry->reversal_month !== null) {
                 self::fail('This accrual has already been reversed.');
             }
@@ -119,6 +121,7 @@ final class ManageAccruals
             self::fail('Choose a valid month through the current month.');
         }
         $reference = $input['reference'];
+        MonthlyClose::ensureOpen($month, 'accrual');
         $key = hash('sha256', implode('|', [$input['scope'], $input['target'], mb_strtolower($reference)]));
         if (Accrual::query()->where('source_key', $key)->exists()) {
             self::duplicate();

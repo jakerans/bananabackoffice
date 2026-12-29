@@ -161,6 +161,8 @@ enum AuditAction: string
     case ProjectWorkRevised = 'project.work_revised';
     case SourceAdded = 'reconciliation.source_added';
     case AccrualApproved = 'reconciliation.accrual_approved';
+    case MonthReviewed = 'reconciliation.month_reviewed';
+    case MonthLocked = 'reconciliation.month_locked';
     case AccrualReversed = 'reconciliation.accrual_reversed';
     case StatementImported = 'reconciliation.statement_imported';
     case EntryReviewed = 'reconciliation.entry_reviewed';

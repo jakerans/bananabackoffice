@@ -21,6 +21,7 @@ use App\Models\LeadSource;
 use App\Models\Location;
 use App\Models\MarketingSource;
 use App\Models\MarketingSpendEntry;
+use App\Models\MonthlyClose;
 use App\Models\Objection;
 use App\Models\PayPlan;
 use App\Models\PayrollImport;
@@ -155,6 +156,7 @@ class AppServiceProvider extends ServiceProvider
             'compensation_entry' => CompensationEntry::class,
             'payroll_period' => PayrollPeriod::class,
             'payroll_import' => PayrollImport::class,
+            'monthly_close' => MonthlyClose::class,
             'accrual' => Accrual::class,
             'warranty_case' => WarrantyCase::class,
             'warranty_cost' => WarrantyCost::class,
