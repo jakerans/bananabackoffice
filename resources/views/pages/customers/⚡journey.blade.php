@@ -646,12 +646,51 @@ return new #[Title('Customer')] class extends Component {
                 @endswitch
             </div>
         @elseif ($viewing === 'lead' && $lead !== null)
-            <div class="flex flex-col items-start gap-3 rounded-xl border border-zinc-200 bg-card p-5">
-                <flux:heading level="2">{{ __('Lead details') }}</flux:heading>
-                <flux:text>{{ __('Received') }} <x-local-time :at="$lead->received_at" /> · {{ $lead->assignee?->name ?? __('Unassigned') }}</flux:text>
-                @if ($lead->inquiry_message)<flux:text class="whitespace-pre-line">{{ $lead->inquiry_message }}</flux:text>@endif
-                <flux:button :href="route('leads.show', $lead)" wire:navigate>{{ __('Open lead') }}</flux:button>
-            </div>
+            <section class="space-y-4 rounded-xl border border-zinc-200 bg-card p-5 text-sm wrap-anywhere text-ink shadow-sm" data-test="journey-lead-workspace">
+                <div class="flex flex-wrap items-center gap-3">
+                    <h2 class="font-nav text-base font-semibold tracking-tight">{{ __('Lead details') }}</h2>
+                    <x-lead-status pill :status="$lead->status" />
+                    <flux:button size="sm" class="sm:ms-auto" :href="route('leads.show', $lead)" icon:trailing="arrow-up-right" wire:navigate>{{ __('Open lead') }}</flux:button>
+                </div>
+                <div class="grid gap-4 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+                    <div class="space-y-1 rounded-lg bg-ink/4 p-3.5">
+                        <p class="text-xs text-zinc-600">{{ __('Original request') }}</p>
+                        <p class="whitespace-pre-line">{{ $lead->inquiry_message ?? __('No message provided.') }}</p>
+                    </div>
+                    <dl class="space-y-2">
+                        <div class="flex flex-wrap justify-between gap-x-2">
+                            <dt class="text-zinc-600">{{ __('Assigned to') }}</dt>
+                            <dd class="font-medium">{{ $lead->assignee?->name ?? __('Unassigned') }}</dd>
+                        </div>
+                        <div class="flex flex-wrap justify-between gap-x-2">
+                            <dt class="text-zinc-600">{{ __('Received') }}</dt>
+                            <dd><x-local-time :at="$lead->received_at" /></dd>
+                        </div>
+                        <div class="flex flex-wrap justify-between gap-x-2">
+                            <dt class="text-zinc-600">{{ __('Project size') }}</dt>
+                            <dd>{{ $lead->projectSize?->name ?? __('Not classified') }}</dd>
+                        </div>
+                        @if (in_array($lead->status, [LeadStatus::New, LeadStatus::Working], true))
+                            @php
+                                $totalFields = count(\App\Actions\Leads\QualifyLead::REQUIREMENTS);
+                            @endphp
+                            <div class="flex flex-wrap justify-between gap-x-2">
+                                <dt class="text-zinc-600">{{ __('Qualification') }}</dt>
+                                <dd>{{ __(':complete of :total fields', ['complete' => $totalFields - count($lead->qualificationGaps()), 'total' => $totalFields]) }}</dd>
+                            </div>
+                        @endif
+                    </dl>
+                </div>
+                <nav aria-label="{{ __('Lead workspace') }}" class="flex flex-wrap gap-x-5 gap-y-2 border-t border-zinc-200 pt-3 font-medium text-wall-teal">
+                    <a class="hover:underline" href="{{ route('leads.show', $lead) }}#contact-attempts">{{ __('Contact log') }}</a>
+                    <a class="hover:underline" href="{{ route('leads.show', $lead) }}#lead-notes">{{ __('Notes') }}</a>
+                    @if ($lead->isActive())
+                        <a class="hover:underline" href="{{ route('leads.show', $lead) }}#booking-qualification">{{ $lead->isWithSales() ? __('Next step') : __('Follow-up') }}</a>
+                    @endif
+                    <a class="hover:underline" href="{{ route('customers.journey', [...$context, 'stage' => 'appointment']) }}#lead-appointment">{{ __('Appointment') }}</a>
+                    <a class="hover:underline" href="{{ route('leads.show', $lead) }}#lead-activity">{{ __('Recent activity') }}</a>
+                </nav>
+            </section>
             <livewire:pages::leads.discovery :lead="$lead" :journey-account-id="$account->id" :key="'journey-discovery-'.$lead->id" />
         @elseif ($viewing === 'appointment' && $lead !== null)
             <livewire:pages::leads.appointment :lead="$lead" :journey-account-id="$account->id" :journey-appointment-id="$appointmentId" :key="'journey-appointment-'.$lead->id.'-'.$appointmentId" />

@@ -19,6 +19,7 @@
 
 @media screen and (min-width: 64rem) {
     .estimate-shell.nav-compact :has(> #main-content) { grid-template-columns: 4.5rem minmax(0, 1fr); }
+    .nav-compact #desktop-navigation nav a > svg:nth-of-type(2),
     .nav-compact #desktop-navigation nav > div > p,
     .nav-compact #desktop-navigation nav > div > ul > li > ul > li:not(:has([data-estimates-link])) { display: none; }
     .nav-compact #desktop-navigation nav a { justify-content: center; padding-inline: 0; font-size: 0; gap: 0; }

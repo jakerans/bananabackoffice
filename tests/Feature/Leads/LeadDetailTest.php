@@ -54,6 +54,20 @@ test('staff can open a lead at their own location', function () {
         ->assertSee('Correct details');
 });
 
+test('the lead workspace returns to the filtered list after working the inquiry', function () {
+    $location = Location::factory()->create();
+    $setter = User::factory()->withRoleAt(Role::CallCenterAgent, $location)->create();
+    $lead = Lead::factory()->at($location)->create();
+    $filters = ['view' => 'all', 'status' => 'new', 'search' => 'Oak & Main', 'source' => (string) $lead->lead_source_id, 'sort' => 'asc', 'page' => '2'];
+
+    Livewire::actingAs($setter)
+        ->withQueryParams(['from' => 'leads', ...$filters, 'unrelated' => 'ignore'])
+        ->test('pages::leads.show', ['lead' => $lead])
+        ->call('startWorking')
+        ->assertHasNoErrors()
+        ->assertSeeHtml('href="'.e(route('leads', $filters)).'"');
+});
+
 test('a lead at another location cannot be opened, whatever location is selected', function () {
     $lakeview = Location::factory()->create();
     $northside = Location::factory()->create();

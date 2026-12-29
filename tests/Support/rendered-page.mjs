@@ -838,6 +838,20 @@ async function check(frame, scenario, fixtures) {
     const account = control('user-menu-button')
     assert(visible(account) && account.getBoundingClientRect().right <= Number(frame.width), 'account menu clipped')
 
+    if (scenario === 'leads') {
+        const link = find('main a[href^="' + fixtures.inquiry + '?"]')
+        assert(visible(link) && link.innerText.includes('Maya Patel'), 'missing inquiry link')
+        const mobile = Number(frame.width) < 1024
+        if (mobile) {
+            find('[aria-controls="mobile-navigation"]').click()
+            await until(() => visible(find('#mobile-navigation nav')), 'mobile menu did not open')
+        }
+        const search = find((mobile ? '#mobile-navigation' : 'header') + ' form[role="search"]')
+        assert(visible(search) && search.action === fixtures.list, 'lead search unavailable')
+        assert(search.elements.view.value === 'all' && visible(search.elements.search), 'wrong search scope')
+        return
+    }
+
     if (scenario === 'job-tools') {
         const tools = find('nav[aria-label="Job tools"]')
         const current = tools.querySelector('[aria-current="page"]')

@@ -49,15 +49,25 @@ return new class extends Component
     $context = $shell->locationContext();
     $queueUrl = $shell->shortcutUrl('marketing.call_center.queue');
     $work = $context === null ? null : new MyWorkToday(auth()->user(), $context);
-    $tasks = $work?->tasks() ?? [];
-    $crewStarts = $work?->upcomingCrewStarts() ?? [];
+    [$visits, $tasks] = collect($work?->tasks())->partition(fn (array $task) => isset($task['visit']));
+    $hasStates = $tasks->contains(fn (array $task) => isset($task['state']));
+    $crewStarts = $work?->crewStarts(today: false) ?? [];
+    $crewsToday = $work?->crewStarts(today: true) ?? [];
     $crewUpdates = $work?->updatedCrewsToday() ?? [];
     $blockers = $work?->assignedCrewUpdates()->openBlockers()->with('workPackage.currentAward')->orderBy('work_day')->orderBy('id')->get() ?? collect();
     $blockerFinishLinks = $blockers->toBase()->unique('work_package_id')->mapWithKeys(fn ($entry) => [$entry->id => $work->crewFinishUrl($entry->workPackage)])
-        ->filter()->diff(array_column($tasks, 'finishUrl'));
+        ->filter()->diff($tasks->pluck('finishUrl'));
 @endphp
 
-<section aria-label="{{ __('Daily tasks and work lists') }}" class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5">
+<section aria-label="{{ __('Daily tasks and work lists') }}" class="flex flex-col gap-5">
+    @canany([\App\Enums\Permission::SalesAccess, \App\Enums\Permission::ProductionAccess])
+        <div class="grid gap-4 md:grid-cols-2">
+            <x-attention.briefing />
+            <x-attention.schedule :visits="$visits" :crews="$crewsToday" :location="$context?->location" />
+        </div>
+    @else
+        <x-attention.briefing />
+    @endcanany
     @if ($blockers->isNotEmpty())
         <section aria-labelledby="open-crew-blockers">
             <h2 id="open-crew-blockers" class="font-nav text-lg font-bold text-ink">{{ __('Open crew blockers') }}</h2>
@@ -86,54 +96,90 @@ return new class extends Component
             </ul>
         </section>
     @endif
-    @if ($tasks !== [])
-        <h2 class="font-nav text-lg font-bold text-ink">{{ __('Next customer tasks') }}</h2>
-        <ul class="divide-y divide-zinc-200">
-            @foreach ($tasks as $task)
-                <li class="flex flex-wrap items-center justify-between gap-3 py-3">
-                    <div class="min-w-0 flex-1 basis-64 wrap-anywhere">
-                        <div class="font-semibold">
-                            @if ($task['customerUrl'] !== null)
-                                <flux:link :href="$task['customerUrl']" wire:navigate>{{ $task['customer'] }}</flux:link>
-                            @else
-                                {{ $task['customer'] }}
+    <section aria-labelledby="work-heading" class="rounded-xl border border-zinc-200 bg-card shadow-sm">
+        <header class="flex min-h-14 items-center justify-between gap-3 px-4 sm:px-5">
+            <h2 id="work-heading" class="font-nav text-base font-semibold tracking-tight text-ink">{{ __('My work today') }}</h2>
+            @if ($tasks->isNotEmpty())
+                <span class="text-xs text-zinc-600">{{ trans_choice('{1} 1 task|[2,*] :count tasks', $tasks->count()) }}</span>
+            @endif
+        </header>
+        @if ($tasks->isNotEmpty())
+            <table class="block w-full text-left text-sm text-ink md:table md:table-fixed">
+                <caption class="sr-only">{{ __('Next customer tasks') }}</caption>
+                <thead class="hidden border-y border-zinc-200 bg-ink/[0.035] text-xs text-zinc-600 md:table-header-group">
+                    <tr>
+                        <th scope="col" class="px-5 py-2.5 font-medium">{{ __('Customer / Job') }}</th>
+                        <th scope="col" class="px-3 py-2.5 font-medium">{{ $hasStates ? __('Crew / Details') : __('Details') }}</th>
+                        @if ($hasStates)
+                            <th scope="col" class="w-1/5 px-3 py-2.5 font-medium">{{ __('Status') }}</th>
+                        @endif
+                        <th scope="col" class="px-5 py-2.5 text-right font-medium">{{ __('Next action') }}</th>
+                    </tr>
+                </thead>
+                <tbody class="block divide-y divide-zinc-200 md:table-row-group">
+                    @foreach ($tasks as $task)
+                        <tr class="flex flex-col items-start gap-1 px-4 py-3 wrap-anywhere first:max-md:border-t first:max-md:border-zinc-200 md:table-row">
+                            <th scope="row" class="text-left font-semibold md:px-5 md:py-3">
+                                @if ($task['customerUrl'] !== null)
+                                    <a href="{{ $task['customerUrl'] }}" wire:navigate class="hover:text-wall-teal hover:underline">{{ $task['customer'] }}</a>
+                                @else
+                                    {{ $task['customer'] }}
+                                @endif
+                                @isset($task['status'])
+                                    <span class="mt-0.5 block text-xs font-normal text-zinc-600">{{ $task['detail'] }}</span>
+                                @endisset
+                            </th>
+                            <td class="text-zinc-700 md:px-3 md:py-3">
+                                @foreach ($task['crews'] ?? [] as $crew)
+                                    <p class="font-medium text-ink">{{ $crew['name'] }}</p>
+                                    @if ($crew['dates'])
+                                        <p class="text-xs">{{ $crew['dates'] }}</p>
+                                    @endif
+                                @endforeach
+                                <p @class(['mt-1 text-xs' => isset($task['crews'])])>{{ $task['status'] ?? $task['detail'] }}</p>
+                            </td>
+                            @if ($hasStates)
+                                <td class="md:px-3 md:py-3">
+                                    @isset($task['state'])
+                                        <span @class([
+                                            'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium',
+                                            match ($task['state']) {
+                                                \App\Enums\ProjectProductionState::Scheduled => 'bg-blue-100 text-blue-800',
+                                                \App\Enums\ProjectProductionState::InProgress => 'bg-green-100 text-green-800',
+                                                \App\Enums\ProjectProductionState::PreProduction => 'bg-amber-100 text-amber-900',
+                                                default => 'bg-zinc-100 text-zinc-700',
+                                            },
+                                        ])>
+                                            <span class="size-1.5 shrink-0 rounded-full bg-current"></span>{{ __($task['state']->label()) }}
+                                        </span>
+                                    @endisset
+                                </td>
                             @endif
-                        </div>
-                        <flux:text size="sm">{{ $task['detail'] }}</flux:text>
-                        @isset($task['status'])
-                            <p class="mt-1 text-sm font-medium text-ink">{{ $task['status'] }}</p>
-                        @endisset
-                    </div>
-                    <div class="flex max-w-full min-w-0 flex-col items-start gap-2 sm:items-end">
-                        <flux:button size="sm" class="max-w-full h-auto! min-h-9 whitespace-normal! py-2 text-start wrap-anywhere" :variant="$loop->first ? 'primary' : 'outline'" :href="$task['url']" wire:navigate>{{ $task['action'] }}</flux:button>
-                        @isset($task['finishUrl'])
-                            <flux:link class="text-sm" :href="$task['finishUrl']" wire:navigate>{{ __('Mark crew work finished') }}</flux:link>
-                        @endisset
-                        @foreach ($task['otherVisits'] ?? [] as $visit)
-                            <flux:button size="sm" class="max-w-full h-auto! min-h-9 whitespace-normal! py-2 text-start wrap-anywhere" :href="$visit['url']" wire:navigate>{{ $visit['action'] }} · {{ $visit['detail'] }}</flux:button>
-                        @endforeach
-                        @foreach ($task['callbacks'] ?? [] as $callback)
-                            <flux:link class="text-sm" :href="$callback['url']" wire:navigate>{{ $callback['label'] }}</flux:link>
-                        @endforeach
-                    </div>
-                </li>
-            @endforeach
-        </ul>
-    @endif
+                            <td class="pt-1 md:px-5 md:py-3 md:text-right">
+                                <x-attention.task-actions :task="$task" class="md:items-end" />
+                            </td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        @else
+            <p class="border-t border-zinc-200 px-4 py-4 text-sm text-zinc-600 sm:px-5">{{ __('Open a work list below to see what’s next.') }}</p>
+        @endif
+    </section>
     @can(\App\Enums\Permission::ProductionAccess)
         @if ($work?->awaitingCosts()->exists())
             <flux:link :href="route('production.awaiting-costs')" wire:navigate>{{ __('View all jobs awaiting costs') }}</flux:link>
         @endif
     @endcan
     @if ($crewStarts !== [])
-        <section aria-label="{{ __('Upcoming crew starts') }}">
+        <section aria-label="{{ __('Upcoming crew starts') }}" class="rounded-xl border border-zinc-200 bg-card p-5 shadow-sm">
             <h2 class="font-nav text-lg font-bold text-ink">{{ __('Upcoming crew starts') }}</h2>
             <ul class="divide-y divide-zinc-200">
                 @foreach ($crewStarts as $start)
                     <li class="flex flex-wrap items-center justify-between gap-2 py-2">
                         <div>
                             <span class="font-semibold text-ink">{{ $start['customer'] }}</span>
-                            <flux:text size="sm">{{ $start['package'] }} · {{ $start['location'] }}</flux:text>
+                            <flux:text size="sm">{{ $start['package'] }} · {{ $start['location'] }} @if ($start['crew']) · {{ $start['crew'] }} @endif</flux:text>
                         </div>
                         <div class="flex flex-col items-start gap-1 sm:items-end">
                             <span class="text-sm font-medium text-ink">{{ $start['date'] }}</span>
@@ -145,7 +191,7 @@ return new class extends Component
         </section>
     @endif
     @if ($crewUpdates !== [])
-        <section aria-label="{{ __('Crew updates logged today') }}">
+        <section aria-label="{{ __('Crew updates logged today') }}" class="rounded-xl border border-zinc-200 bg-card p-5 shadow-sm">
             <h2 class="font-nav text-lg font-bold text-ink">{{ __('Crew updates logged today') }}</h2>
             <ul class="divide-y divide-zinc-200">
                 @foreach ($crewUpdates as $update)
@@ -165,7 +211,7 @@ return new class extends Component
             </ul>
         </section>
     @endif
-    <h2 class="font-nav text-lg font-bold text-ink">{{ $tasks === [] && $blockers->isEmpty() ? __('Where to start') : __('Open a work list') }}</h2>
+    <h2 class="font-nav text-lg font-bold text-ink">{{ $tasks->isEmpty() && $visits->isEmpty() && $blockers->isEmpty() ? __('Where to start') : __('Open a work list') }}</h2>
     <div class="grid gap-3 sm:grid-cols-2">
         @can(\App\Enums\Permission::ManageLeads)
             @can(\App\Enums\Permission::ViewAccounts)

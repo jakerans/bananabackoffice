@@ -2,6 +2,7 @@
 
 use App\Enums\Role;
 use App\Models\AttentionItem;
+use App\Models\Lead;
 use App\Models\Location;
 use App\Models\User;
 use App\Support\Attention\MorningBriefing;
@@ -34,6 +35,24 @@ function briefingLines(User $user, string $title): array
 
     return collect($section['lines'] ?? [])->mapWithKeys(fn (array $line): array => [$line['label'] => $line['count']])->all();
 }
+
+test('Home links to the visible leads assigned to the agent and includes callbacks only once due', function () {
+    $agent = User::factory()->withRoleAt(Role::CallCenterAgent, $this->lakeview)->create();
+    Lead::factory()->at($this->lakeview)->assignedTo($agent)->create();
+    Lead::factory()->at($this->lakeview)->assignedTo($agent)->nurture('2026-11-02')->create();
+    Lead::factory()->at($this->lakeview)->assignedTo($agent)->nurture('2026-11-03')->create();
+    Lead::factory()->at($this->northside)->assignedTo($agent)->create();
+    Lead::factory()->at($this->lakeview)->assignedTo($this->sam)->create();
+
+    $this->actingAs($agent)->get(route('dashboard'))->assertOk()->assertSeeInOrder([
+        route('leads', ['view' => 'mine']), 'My leads (2)',
+        route('leads', ['view' => 'mine', 'status' => 'new']), 'New leads to contact',
+        route('leads', ['view' => 'mine', 'status' => 'nurture']), 'Follow-ups due',
+    ]);
+    expect(briefingLines($agent, 'Assigned to me'))->toBe([
+        'New leads to contact' => 1, 'Leads in progress' => 0, 'Qualified leads to book' => 0, 'Follow-ups due' => 1,
+    ]);
+});
 
 test('a salesperson sees their pending proposals, the appointments to confirm and the visits to close out', function () {
     $proposed = bookableLead($this->lakeview);

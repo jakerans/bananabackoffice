@@ -2,6 +2,7 @@
 
 use App\Enums\Role;
 use App\Models\Lead;
+use App\Models\LeadSource;
 use App\Models\Location;
 use App\Models\User;
 use App\Support\Access\CurrentLocation;
@@ -348,6 +349,68 @@ test('the list can be narrowed to one status', function () {
         ->set('status', 'not-a-status')
         ->assertSee('Working Wanda')
         ->assertSee('New Nell');
+});
+
+test('the source filter scopes results and counts to visible leads and preserves the filtered list when opening a lead', function () {
+    $location = Location::factory()->create();
+    $consultant = User::factory()->withRoleAt(Role::SalesConsultant, $location)->create();
+    $source = LeadSource::factory()->inactive()->create();
+    $hiddenSource = LeadSource::factory()->inactive()->create();
+    $lead = Lead::factory()->at($location)->working()->for($source)->create(['inquiry_name' => 'Robin Test']);
+    Lead::factory()->at($location)->working()->create(['inquiry_name' => 'Robin Other']);
+    Lead::factory()->at(Location::factory()->create())->working()->for($source)->create(['inquiry_name' => 'Robin Hidden']);
+    Lead::factory()->at(Location::factory()->create())->working()->for($hiddenSource)->create();
+
+    Livewire::actingAs($consultant)
+        ->withQueryParams(['view' => 'all', 'status' => 'working', 'search' => 'Robin'])
+        ->test('pages::leads.index')
+        ->assertSet('counts.all', 2)
+        ->assertDontSee($hiddenSource->name)
+        ->set('source', (string) $source->id)
+        ->assertSet('counts.all', 1)
+        ->assertSee('Robin Test')
+        ->assertDontSee('Robin Other')
+        ->assertDontSee('Robin Hidden')
+        ->assertSee(route('leads.show', [
+            'lead' => $lead, 'from' => 'leads', 'view' => 'all',
+            'status' => 'working', 'search' => 'Robin', 'source' => $source->id,
+        ]));
+});
+
+test('a later page opens the matching lead with its queue position and can return to the first page if empty', function () {
+    $location = Location::factory()->create();
+    $consultant = User::factory()->withRoleAt(Role::SalesConsultant, $location)->create();
+    Lead::factory()->at($location)->count(25)->create(['inquiry_name' => 'Alpha']);
+    $last = Lead::factory()->at($location)->create(['inquiry_name' => 'Zed']);
+
+    Livewire::actingAs($consultant)
+        ->withQueryParams(['view' => 'all', 'sort' => 'asc', 'page' => 2])
+        ->test('pages::leads.index')
+        ->assertSee(route('leads.show', ['lead' => $last, 'from' => 'leads', 'view' => 'all', 'sort' => 'asc', 'page' => 2]))
+        ->call('setPage', 3)
+        ->assertSee('Back to first page')
+        ->call('resetPage')
+        ->assertSee('Alpha')
+        ->assertDontSee('Zed');
+});
+
+test('lead name sorting includes businesses and cycles back to the queue order', function () {
+    $location = Location::factory()->create();
+    $consultant = User::factory()->withRoleAt(Role::SalesConsultant, $location)->create();
+    Lead::factory()->at($location)->create(['inquiry_name' => 'Ada Test', 'received_at' => now()->subDays(2)]);
+    Lead::factory()->at($location)->create(['inquiry_name' => 'Zoe Test', 'received_at' => now()->subDay()]);
+    Lead::factory()->at($location)->create(['inquiry_name' => null, 'inquiry_business_name' => 'Middle Store', 'received_at' => now()]);
+
+    Livewire::actingAs($consultant)
+        ->withQueryParams(['view' => 'all', 'sort' => 'invalid'])
+        ->test('pages::leads.index')
+        ->assertSeeInOrder(['Middle Store', 'Zoe Test', 'Ada Test'])
+        ->call('sortByName')
+        ->assertSeeInOrder(['Ada Test', 'Middle Store', 'Zoe Test'])
+        ->call('sortByName')
+        ->assertSeeInOrder(['Zoe Test', 'Middle Store', 'Ada Test'])
+        ->call('sortByName')
+        ->assertSeeInOrder(['Middle Store', 'Zoe Test', 'Ada Test']);
 });
 
 test('an empty list says so plainly', function () {

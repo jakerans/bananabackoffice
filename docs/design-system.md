@@ -13,6 +13,14 @@ wins and this document is corrected.
 - The test: without the logo the interface should still feel intentional, and no
   employee should have to fight the brand to do their job.
 
+## Staff and homeowner references
+
+Follow the [approved design direction](decisions.md#staff-and-homeowner-design-direction-2026-12-28).
+Use Jobber as the layout reference for staff work, including the estimator's
+workspace. Use PaintScout as the presentation reference when the estimator
+turns the tablet toward the homeowner or the homeowner opens the estimate
+link. Keep Banana branding on both sides.
+
 ## Estimating
 
 Follow the [PaintScout v2 decision](decisions.md#paintscout-v2-estimating-direction-2026-12-19)

@@ -5722,6 +5722,30 @@ pending posting and commitments identifiable. Payment, receipt and sync
 events cannot generate additional profit or expense. The formal ledger
 and the rest of the reporting roadmap remain separate.
 
+## Staff and homeowner design direction (2026-12-28)
+
+Jacob chose the Jobber-inspired Banana design for staff Backoffice and
+the PaintScout-inspired Banana Painting presentation for homeowners.
+
+- Staff use the shared navigation and a full workspace for the selected
+  inquiry or job. Keep the owner, current stage and next action visible.
+  Use the [Customer timeline](#one-customer-screen-for-job-tasks-2026-12-24)
+  for work across roles. Reserve small dialogs for focused actions.
+- Homeowners see the work, room prices, optional items, total and deposit
+  without staff controls. Keep [Banana's customer presentation rules](#banana-customer-estimates-phase-3-2026-12-23)
+  and the existing base scope with selectable extras. The three example
+  packages in the comparison illustrate presentation only.
+
+The design choice preserves staff estimating behavior, pricing, agreement
+terms, payment and handoff rules, permissions and audit history.
+
+Jacob approved Phase 1 for the staff navigation, Home, Leads and the
+individual inquiry, including its Lead stage on the Customer timeline.
+Keep the current location, role-specific lists and calling rules. Preserve
+the selected inquiry and list filters when returning from its workspace.
+The shared search uses the existing Leads and Customers lists. Estimating,
+homeowner presentation and production redesigns wait for later approval.
+
 ## One Customer screen for job tasks (2026-12-24)
 
 Jacob approved consolidating staff work around the Customer page, starting

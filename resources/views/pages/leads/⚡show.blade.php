@@ -57,6 +57,7 @@ use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -72,6 +73,9 @@ return new #[Title('Lead')] class extends AddressCapturePage {
 
     #[Locked]
     public bool $fromAppointment = false;
+
+    #[Locked]
+    public string $leadsUrl;
 
     public string $name = '';
 
@@ -183,7 +187,66 @@ return new #[Title('Lead')] class extends AddressCapturePage {
         $this->fromAppointment = request()->query('from') === 'appointment';
         $this->pageLifecycleVersion = (int) $lead->lifecycle_version;
 
+        $filters = request()->query('from') === 'leads'
+            ? array_filter(request()->only(['view', 'status', 'search', 'source', 'sort', 'page']), static fn (mixed $value): bool => is_string($value) && $value !== '')
+            : [];
+        $this->leadsUrl = route('leads', $filters);
+
         $this->startAddressCapture();
+    }
+
+    /**
+     * Only summarize the same visible notes and contact attempts available in this workspace.
+     *
+     * @return list<array{at: \DateTimeInterface, title: string, detail: string, icon: string, target: string}>
+     */
+    #[Computed]
+    public function recentActivity(): array
+    {
+        $lead = $this->lead;
+        $events = [[
+            'at' => $lead->received_at,
+            'title' => Lang::string('Inquiry received'),
+            'detail' => $lead->leadSource->name.' · '.($lead->primaryService()->name ?? $lead->channel->name),
+            'icon' => 'inbox',
+            'target' => 'project-inquiry',
+        ]];
+
+        if ($lead->assignee && $lead->assigned_at) {
+            $events[] = [
+                'at' => $lead->assigned_at,
+                'title' => Lang::string('Assigned to :name', ['name' => $lead->assignee->name]),
+                'detail' => $lead->location->name ?? Lang::string('Central (not yet routed)'),
+                'icon' => 'user',
+                'target' => 'booking-location',
+            ];
+        }
+
+        foreach ($this->notes->take(5) as $note) {
+            if ($note->created_at === null) {
+                continue;
+            }
+
+            $events[] = [
+                'at' => $note->created_at,
+                'title' => Lang::string('Staff note added'),
+                'detail' => $note->author->name ?? Lang::string('Unknown'),
+                'icon' => 'pencil-square',
+                'target' => 'lead-notes',
+            ];
+        }
+
+        foreach ($this->contactAttempts->take(5) as $attempt) {
+            $events[] = [
+                'at' => $attempt->occurred_at,
+                'title' => $attempt->channel->label().' · '.$attempt->disposition->label(),
+                'detail' => $attempt->responsible_user_name,
+                'icon' => 'chat-bubble-left-right',
+                'target' => 'contact-attempts',
+            ];
+        }
+
+        return array_values(collect($events)->sortByDesc('at')->take(5)->all());
     }
 
     /**
@@ -1348,133 +1411,150 @@ return new #[Title('Lead')] class extends AddressCapturePage {
     }
 }; ?>
 
-<section class="mx-auto flex w-full max-w-4xl flex-col gap-6">
-    <div class="flex flex-wrap items-center gap-4">
-        <flux:link :href="route('leads')" wire:navigate class="text-sm">&larr; {{ __('Leads') }}</flux:link>
-        @if ($fromAppointment)
-            <flux:link :href="\App\Support\Appointments\BookingDestination::for($lead, Auth::user())" wire:navigate>{{ __('Back to booking') }}</flux:link>
-        @endif
-        @if ($lead->account !== null && auth()->user()->can('view', $lead->account))
-            <flux:link :href="route('customers.journey', ['account' => $lead->account, 'lead' => $lead->id, 'stage' => 'lead'])" wire:navigate class="text-sm">{{ __('Customer timeline') }}</flux:link>
-        @endif
-    </div>
+<section id="lead-overview" class="flex w-full scroll-mt-24 flex-col gap-5 text-sm text-ink">
+    @php
+        $leadName = $lead->displayName() ?? __('No name given');
+        $gaps = $lead->qualificationGaps();
+        $canChangeStatus = Auth::user()->can('changeStatus', $lead);
+        $canUpdate = Auth::user()->can('update', $lead);
+        $canSeeCustomer = $lead->account !== null && Auth::user()->can('view', $lead->account);
+    @endphp
 
-    <div class="flex flex-wrap items-start justify-between gap-4">
-        <div class="flex flex-col gap-1">
-            <div class="flex flex-wrap items-center gap-3">
-                <flux:heading size="xl" level="1">{{ $lead->displayName() ?? __('No name given') }}</flux:heading>
-                <x-lead-status :status="$lead->status" data-test="lead-status" />
-                @if ($lead->isUnrouted())
-                    <flux:badge size="sm" color="amber">{{ __('Unrouted') }}</flux:badge>
-                @endif
+    @if ($fromAppointment)
+        <flux:link :href="\App\Support\Appointments\BookingDestination::for($lead, Auth::user())" wire:navigate>{{ __('Back to booking') }}</flux:link>
+    @endif
+
+    <header class="flex flex-wrap items-center justify-between gap-4">
+        <div class="flex min-w-0 items-center gap-3">
+            <span aria-hidden="true" class="grid size-12 shrink-0 place-content-center rounded-full bg-teal-100 font-nav text-lg font-semibold text-wall-teal">
+                {{ Str::limit(Str::initials($leadName, true), 2, '') }}
+            </span>
+            <div class="min-w-0 space-y-1">
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <h1 class="font-nav text-2xl font-bold tracking-tight wrap-anywhere sm:text-3xl">{{ $leadName }}</h1>
+                    <x-lead-status pill :status="$lead->status" data-test="lead-status" />
+                    @if ($lead->isUnrouted())
+                        <flux:badge size="sm" color="amber">{{ __('Unrouted') }}</flux:badge>
+                    @endif
+                </div>
+                <p class="text-zinc-600">
+                    {{ __('Lead #:number', ['number' => $lead->id]) }}
+                    @if ($lead->primaryService()) · {{ $lead->primaryService()->name }} @endif
+                    · {{ $lead->location?->name ?? __('Not yet routed to a location') }}
+                </p>
             </div>
-
-            <flux:subheading>
-                {{ __('Received') }} <x-local-time :at="$lead->received_at" />
-                &middot;
-                {{ $lead->location?->name ?? __('Not yet routed to a location') }}
-                @if ($lead->status === LeadStatus::Qualified && $lead->first_qualified_at)
-                    <span data-test="lead-qualified">&middot; {{ __('First qualified') }} <x-local-time :at="$lead->first_qualified_at" /></span>
-                @endif
-            </flux:subheading>
-            @if ($lead->inquiry_phone_normalized)
-                <a href="tel:{{ $lead->inquiry_phone_normalized }}" class="mt-1 inline-flex min-h-9 items-center gap-1.5 text-sm font-semibold text-wall-teal underline underline-offset-2">
-                    <flux:icon.phone variant="micro" /> {{ $lead->displayPhone() }}
-                </a>
-            @endif
         </div>
 
-        @if ($next = $this->nextStep)
-            <section id="booking-qualification" aria-label="{{ __('Next step') }}" data-test="lead-next-step" class="flex w-full scroll-mt-24 flex-col items-start gap-3 rounded-lg border-s-4 border-wall-teal bg-zinc-50 p-4 sm:flex-row sm:items-center sm:justify-between">
-                <div class="min-w-0 space-y-1 wrap-anywhere">
-                    <p class="text-sm font-semibold text-wall-teal">{{ __('Next step') }}</p>
-                    <p class="text-sm font-semibold text-ink">{{ __('Owner') }} · {{ $next['owner'] }}</p>
-                    @if (! $next['url'] && $lead->status !== LeadStatus::New)
-                        <flux:heading level="2">{{ $next['action'] }}</flux:heading>
-                    @endif
-                    <flux:text size="sm">{{ $next['detail'] }}</flux:text>
-                </div>
-                @if ($next['url'])
-                    @if ($lead->isUnrouted())
-                        <flux:button variant="primary" wire:click="openRouting">{{ __('Choose location') }}</flux:button>
-                    @elseif ($lead->status === LeadStatus::New)
-                        <flux:button variant="primary" wire:click="startWorking" data-test="start-working">{{ $lead->isAssigned() ? __('Start working') : __('Start working (assigns it to you)') }}</flux:button>
-                    @elseif ($lead->status === LeadStatus::Working)
-                        @php($gaps = $lead->qualificationGaps())
-                        @if (in_array('assignee', $gaps, true) && Auth::user()->can('assign', $lead))
-                            <flux:button variant="primary" wire:click="openAssign">{{ __('Assign the inquiry') }}</flux:button>
-                        @elseif (array_intersect(['customer', 'contact', 'property'], $gaps) && Auth::user()->can('resolveCustomer', $lead))
-                            <flux:button variant="primary" :href="route('leads.customer', ['lead' => $lead, 'from' => $fromAppointment ? 'appointment' : null])" wire:navigate>{{ __('Link customer and property') }}</flux:button>
-                        @elseif (array_intersect(['service', 'project_size'], $gaps) && Auth::user()->can('update', $lead))
-                            <flux:button variant="primary" wire:click="edit">{{ __('Add work details') }}</flux:button>
-                        @else
-                            <flux:button variant="primary" wire:click="openQualify" data-test="qualify-lead">{{ $gaps === [] ? __('Qualify') : __('Review requirements') }}</flux:button>
+        <div class="flex flex-wrap items-center gap-2">
+            <a href="{{ $leadsUrl }}" wire:navigate class="me-1 inline-flex items-center gap-1 font-medium text-wall-teal hover:underline sm:me-3" data-test="back-to-leads">
+                <flux:icon.arrow-left variant="micro" /> {{ __('Back to leads') }}
+            </a>
+            @if ($canUpdate || $canChangeStatus || $canSeeCustomer)
+                <flux:dropdown position="bottom" align="end">
+                    <flux:button icon="ellipsis-horizontal">{{ __('More') }}</flux:button>
+                    <flux:menu>
+                        @if ($canSeeCustomer)
+                            <flux:menu.item icon="user" :href="route('customers.journey', ['account' => $lead->account, 'lead' => $lead->id, 'stage' => 'lead'])" wire:navigate>{{ __('Customer timeline') }}</flux:menu.item>
                         @endif
-                    @elseif ($lead->status === LeadStatus::Nurture)
-                        <flux:button variant="primary" wire:click="openReturnToWorking" data-test="resume-working">{{ __('Resume working') }}</flux:button>
-                    @elseif ($lead->status === LeadStatus::Qualified && ! $lead->wasReleasedFromSales() && ! $lead->isInRehash())
-                        <flux:button href="#lead-appointment" variant="primary">{{ $lead->bookingGaps() === [] ? __('Book appointment') : __('Review booking details') }}</flux:button>
-                    @else
-                        <flux:button variant="primary" :href="$next['url']" wire:navigate>{{ $next['action'] }}</flux:button>
-                    @endif
-                @endif
-            </section>
-        @endif
-
-        <div class="flex flex-wrap gap-2">
-            @can('update', $lead)
-                <flux:button wire:click="openContactAttempt" data-test="lead-record-attempt">{{ __('Record attempt') }}</flux:button>
-                <flux:button wire:click="edit" icon="pencil-square" data-test="edit-lead">{{ __('Correct details') }}</flux:button>
-            @endcan
-
-            @if ($lead->isUnrouted() && $lead->status === LeadStatus::New)
-                @can('startWorking', $lead)
-                    <flux:button wire:click="startWorking" data-test="start-working">{{ $lead->isAssigned() ? __('Start working') : __('Start working (assigns it to you)') }}</flux:button>
-                @endcan
+                        @if ($canUpdate)
+                            <flux:menu.item icon="pencil-square" wire:click="edit" data-test="edit-lead">{{ __('Correct details') }}</flux:menu.item>
+                            <flux:menu.item icon="clock" wire:click="openReceivedTime" data-test="correct-received-time">{{ __('Correct the time') }}</flux:menu.item>
+                        @endif
+                        @if ($canChangeStatus)
+                            @if ($lead->status === LeadStatus::Qualified)
+                                <flux:menu.item wire:click="openReturnToWorking" data-test="return-to-working">{{ __('Return to working') }}</flux:menu.item>
+                            @endif
+                            <flux:menu.item variant="danger" wire:click="openDisqualify" data-test="disqualify-lead">{{ __('Disqualify') }}</flux:menu.item>
+                        @endif
+                    </flux:menu>
+                </flux:dropdown>
             @endif
-
-            @can('changeStatus', $lead)
-                @if ($lead->status === LeadStatus::Working && $this->qualificationGaps !== [])
-                    <flux:button wire:click="openQualify">{{ __('Qualification checklist') }}</flux:button>
-                @endif
-
-                @if ($lead->status === LeadStatus::Nurture)
-                    @if ($lead->isUnrouted())
-                        <flux:button wire:click="openReturnToWorking" data-test="resume-working">{{ __('Resume working') }}</flux:button>
-                    @endif
-                    <flux:button wire:click="openNurture" data-test="reschedule-follow-up">{{ __('Reschedule follow-up') }}</flux:button>
-                @endif
-
-                @if ($lead->status === LeadStatus::Qualified)
-                    <flux:button
-                        wire:click="openReturnToWorking"
-                        data-test="return-to-working"
-                    >
-                        {{ __('Return to working') }}
-                    </flux:button>
-                @endif
-
-                @if ($lead->status === LeadStatus::Working || $lead->status === LeadStatus::Qualified)
-                    <flux:button wire:click="openNurture" data-test="nurture-lead">{{ __('Schedule follow-up') }}</flux:button>
-                @endif
-
-                <flux:button variant="ghost" wire:click="openDisqualify" data-test="disqualify-lead">{{ __('Disqualify') }}</flux:button>
-            @endcan
-
+            @if ($canUpdate)
+                <flux:button variant="primary" icon="phone" wire:click="openContactAttempt" data-test="lead-record-attempt">{{ __('Log contact') }}</flux:button>
+            @endif
             @can('reopen', $lead)
                 <flux:button variant="primary" wire:click="openReopen" data-test="reopen-lead">{{ __('Reopen') }}</flux:button>
                 <flux:button wire:click="openCorrectDisqualification" data-test="correct-disqualification">{{ __('Correct reason') }}</flux:button>
             @endcan
         </div>
-    </div>
+    </header>
 
-    <nav aria-label="{{ __('On this lead') }}" class="flex flex-wrap items-center gap-x-5 gap-y-1 border-y border-zinc-300 py-1 text-sm font-semibold text-wall-teal" data-test="lead-shortcuts">
-        <a class="py-2 underline underline-offset-2" href="#lead-appointment">{{ __('Appointment') }}</a>
-        <a class="py-2 underline underline-offset-2" href="#discovery">{{ __('Discovery') }}</a>
-        <a class="py-2 underline underline-offset-2" href="#estimates">{{ __('Estimates') }}</a>
-        <a class="py-2 underline underline-offset-2" href="#contact-attempts">{{ __('Contact history') }}</a>
-        <a class="py-2 underline underline-offset-2" href="#lead-notes">{{ __('Notes') }}</a>
+    <nav aria-label="{{ __('On this lead') }}" class="flex flex-wrap gap-x-5 border-b border-zinc-300 font-medium text-zinc-600" data-test="lead-shortcuts"
+        x-data="{ section: window.location.hash || '#lead-overview' }" x-on:hashchange.window="section = window.location.hash || '#lead-overview'">
+        @foreach ([
+            'lead-overview' => __('Overview'),
+            'contact-attempts' => __('Contact log'),
+            'lead-notes' => __('Notes'),
+            ...($lead->isActive() ? ['booking-qualification' => $lead->isWithSales() ? __('Next step') : __('Follow-up')] : []),
+            'lead-appointment' => __('Appointment'),
+            'lead-activity' => __('Activity'),
+            'discovery' => __('Discovery'),
+            'estimates' => __('Estimates'),
+        ] as $target => $label)
+            <a href="#{{ $target }}" @if ($loop->first) aria-current="location" @endif x-bind:aria-current="section === $el.hash ? 'location' : null"
+                class="border-b-3 border-transparent pt-1 pb-3 hover:text-wall-teal aria-[current=location]:border-banana aria-[current=location]:font-semibold aria-[current=location]:text-ink">
+                {{ $label }}
+            </a>
+        @endforeach
     </nav>
+
+    @if ($next = $this->nextStep)
+        <section id="booking-qualification" aria-label="{{ __('Next step') }}" data-test="lead-next-step" class="flex scroll-mt-24 flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-card p-4 shadow-sm">
+            <div class="flex min-w-0 flex-1 basis-72 items-center gap-3 wrap-anywhere">
+                <span aria-hidden="true" class="grid size-10 shrink-0 place-items-center rounded-lg bg-amber-100 text-amber-800"><flux:icon.phone-arrow-up-right class="size-5" /></span>
+                <div class="space-y-1">
+                    <p class="font-nav font-semibold">{{ __('Next step') }} · {{ __('Owner') }} · {{ $next['owner'] }}</p>
+                    @if (! $next['url'] && $lead->status !== LeadStatus::New)
+                        <flux:heading level="2">{{ $next['action'] }}</flux:heading>
+                    @endif
+                    <p class="text-zinc-600">
+                        {{ $next['detail'] }}
+                        @if ($lead->inquiry_phone_normalized && $next['stage'] === 'lead')
+                            <a href="tel:{{ $lead->inquiry_phone_normalized }}" class="inline-block font-medium text-wall-teal hover:underline">{{ $lead->displayPhone() }}</a>
+                        @endif
+                    </p>
+                </div>
+            </div>
+            <div class="flex max-w-full flex-wrap items-center gap-2 [&>[data-flux-button]]:h-auto [&>[data-flux-button]]:min-h-10 [&>[data-flux-button]]:max-w-full [&>[data-flux-button]]:whitespace-normal">
+                @if ($canChangeStatus && in_array($lead->status, [LeadStatus::Working, LeadStatus::Qualified], true))
+                    <flux:button variant="ghost" icon="calendar-days" wire:click="openNurture" data-test="nurture-lead">{{ __('Schedule follow-up') }}</flux:button>
+                @elseif ($canChangeStatus && $lead->status === LeadStatus::Nurture)
+                    <flux:button variant="ghost" wire:click="openNurture" data-test="reschedule-follow-up">{{ __('Reschedule follow-up') }}</flux:button>
+                    @if ($lead->isUnrouted())
+                        <flux:button wire:click="openReturnToWorking" data-test="resume-working">{{ __('Resume working') }}</flux:button>
+                    @endif
+                @endif
+                @if ($lead->isUnrouted() && $lead->status === LeadStatus::New)
+                    @can('startWorking', $lead)
+                        <flux:button wire:click="startWorking" data-test="start-working">{{ $lead->isAssigned() ? __('Start working') : __('Start working (assigns it to you)') }}</flux:button>
+                    @endcan
+                @endif
+                @if ($next['url'])
+                    @if ($lead->isUnrouted())
+                        <flux:button variant="outline" wire:click="openRouting">{{ __('Choose location') }}</flux:button>
+                    @elseif ($lead->status === LeadStatus::New)
+                        <flux:button variant="outline" wire:click="startWorking" data-test="start-working">{{ $lead->isAssigned() ? __('Start working') : __('Start working (assigns it to you)') }}</flux:button>
+                    @elseif ($lead->status === LeadStatus::Working)
+                        @if (in_array('assignee', $gaps, true) && Auth::user()->can('assign', $lead))
+                            <flux:button variant="outline" wire:click="openAssign">{{ __('Assign the inquiry') }}</flux:button>
+                        @elseif (array_intersect(['customer', 'contact', 'property'], $gaps) && Auth::user()->can('resolveCustomer', $lead))
+                            <flux:button variant="outline" :href="route('leads.customer', ['lead' => $lead, 'from' => $fromAppointment ? 'appointment' : null])" wire:navigate>{{ __('Link customer and property') }}</flux:button>
+                        @elseif (array_intersect(['service', 'project_size'], $gaps) && Auth::user()->can('update', $lead))
+                            <flux:button variant="outline" wire:click="edit">{{ __('Add work details') }}</flux:button>
+                        @else
+                            <flux:button variant="outline" wire:click="openQualify" data-test="qualify-lead">{{ $gaps === [] ? __('Qualify') : __('Review requirements') }}</flux:button>
+                        @endif
+                    @elseif ($lead->status === LeadStatus::Nurture)
+                        <flux:button variant="outline" wire:click="openReturnToWorking" data-test="resume-working">{{ __('Resume working') }}</flux:button>
+                    @elseif ($lead->status === LeadStatus::Qualified && ! $lead->wasReleasedFromSales() && ! $lead->isInRehash())
+                        <flux:button href="#lead-appointment" variant="outline">{{ $lead->bookingGaps() === [] ? __('Book appointment') : __('Review booking details') }}</flux:button>
+                    @else
+                        <flux:button variant="outline" :href="$next['url']" wire:navigate>{{ $next['action'] }}</flux:button>
+                    @endif
+                @endif
+            </div>
+        </section>
+    @endif
 
     @if ($lead->status === LeadStatus::Sold && $lead->account !== null && Auth::user()->can('viewJourney', $lead->account))
         @foreach ($this->soldJobs as $job)
@@ -1543,52 +1623,24 @@ return new #[Title('Lead')] class extends AddressCapturePage {
         <div role="alert" class="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-ink">{{ $message }}</div>
     @enderror
 
-    <div class="grid gap-6 md:grid-cols-3">
-        <div class="flex flex-col gap-6 md:col-span-2">
-        <div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5">
-            <div>
-                <flux:heading size="lg" level="2">{{ __('The inquiry') }}</flux:heading>
-                <flux:subheading>{{ __('As it was received. Linking this lead to a customer later will not change it.') }}</flux:subheading>
+    <div class="grid items-start gap-5 wrap-anywhere md:grid-cols-[minmax(0,1.65fr)_minmax(17.5rem,1fr)]">
+        <div class="min-w-0 space-y-5">
+        <section id="project-inquiry" class="scroll-mt-24 space-y-4 rounded-xl border border-zinc-200 bg-card p-5 shadow-sm">
+            <div class="flex items-center justify-between gap-2">
+                <h2 class="font-nav text-base font-semibold tracking-tight">{{ __('Project inquiry') }}</h2>
+                @if ($canUpdate)
+                    <button type="button" wire:click="edit" class="inline-flex cursor-pointer items-center gap-1.5 font-medium text-wall-teal hover:underline">
+                        <flux:icon.pencil variant="micro" /> {{ __('Edit') }}
+                    </button>
+                @endif
             </div>
-
-            <dl class="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+            <div class="space-y-1 rounded-lg bg-ink/4 p-3.5">
+                <p class="text-xs text-zinc-600">{{ __('Original request') }}</p>
+                <p class="whitespace-pre-line">{{ $lead->inquiry_message ?? __('No message provided.') }}</p>
+            </div>
+            <dl class="grid grid-cols-2 gap-x-5 gap-y-3 font-medium">
                 <div>
-                    <dt class="text-sm text-zinc-500">{{ __('Name') }}</dt>
-                    <dd class="text-ink">{{ $lead->inquiry_name ?? '—' }}</dd>
-                </div>
-
-                <div>
-                    <dt class="text-sm text-zinc-500">{{ __('Business name') }}</dt>
-                    <dd class="text-ink">{{ $lead->inquiry_business_name ?? '—' }}</dd>
-                </div>
-
-                <div>
-                    <dt class="text-sm text-zinc-500">{{ __('Phone') }}</dt>
-                    <dd class="tabular-nums text-ink">
-                        @if ($lead->inquiry_phone !== null)
-                            <a href="tel:{{ $lead->inquiry_phone_normalized ?? $lead->inquiry_phone }}" class="text-wall-teal underline">{{ $lead->displayPhone() }}</a>
-                            @if ($lead->displayPhone() !== $lead->inquiry_phone)
-                                <div class="text-sm text-zinc-500">{{ __('Typed as :typed', ['typed' => $lead->inquiry_phone]) }}</div>
-                            @endif
-                        @else
-                            —
-                        @endif
-                    </dd>
-                </div>
-
-                <div>
-                    <dt class="text-sm text-zinc-500">{{ __('Email') }}</dt>
-                    <dd class="break-all text-ink">
-                        @if ($lead->inquiry_email !== null)
-                            <a href="mailto:{{ $lead->inquiry_email }}" class="text-wall-teal underline">{{ $lead->inquiry_email }}</a>
-                        @else
-                            —
-                        @endif
-                    </dd>
-                </div>
-
-                <div>
-                    <dt class="text-sm text-zinc-500">{{ __('Service(s)') }}</dt>
+                    <dt class="text-xs font-normal text-zinc-600">{{ $lead->services->count() > 1 ? __('Services') : __('Primary service') }}</dt>
                     <dd class="text-ink" data-test="lead-services">
                         @forelse ($lead->services as $service)
                             <div>
@@ -1604,44 +1656,106 @@ return new #[Title('Lead')] class extends AddressCapturePage {
                 </div>
 
                 <div>
-                    <dt class="text-sm text-zinc-500">{{ __('Project size') }}</dt>
+                    <dt class="text-xs font-normal text-zinc-600">{{ __('Project size') }}</dt>
                     <dd class="text-ink" data-test="lead-size">
                         @if ($lead->projectSize)
                             {{ $lead->projectSize->name }}
-                            <div class="text-sm tabular-nums text-zinc-500">{{ __(':range when classified', ['range' => $lead->projectSizeRangeLabel()]) }}</div>
+                            <div class="text-xs font-normal tabular-nums text-zinc-600">{{ __(':range when classified', ['range' => $lead->projectSizeRangeLabel()]) }}</div>
                         @else
                             {{ __('Not classified') }}
                         @endif
                     </dd>
                 </div>
-
-                <div class="sm:col-span-2">
-                    <dt class="text-sm text-zinc-500">{{ __('About what we\'re painting') }}</dt>
-                    <dd class="whitespace-pre-line text-ink">{{ $lead->inquiry_message ?? '—' }}</dd>
+                <div>
+                    <dt class="text-xs font-normal text-zinc-600">{{ __('Marketing source') }}</dt>
+                    <dd>{{ $lead->marketingSource->name }}</dd>
                 </div>
-
-                <div class="sm:col-span-2">
-                    <dt class="text-sm text-zinc-500">{{ __('Property address') }}</dt>
-                    <dd class="text-ink" data-test="lead-address">
-                        @if ($lead->inquiry_address !== null)
-                            {{ $lead->inquiry_address }}
-                            <div class="text-sm text-zinc-500">
-                                @if ($lead->address_entry === 'lookup')
-                                    {{ __('Found by address lookup') }}
-                                @else
-                                    {{ __('Typed by hand, so it has no map position') }}
-                                @endif
-                            </div>
-                        @else
-                            —
-                        @endif
-                    </dd>
+                <div>
+                    <dt class="text-xs font-normal text-zinc-600">{{ __('Lead source') }}</dt>
+                    <dd>{{ $lead->leadSource->name }}</dd>
                 </div>
             </dl>
-        </div>
+        </section>
 
-        @if ($this->cadence !== null)
-            @php($cadence = $this->cadence)
+        <section id="lead-notes" class="scroll-mt-24 space-y-3 rounded-xl border border-zinc-200 bg-card p-5 shadow-sm" data-test="lead-notes">
+            @can('create', [Note::class, $lead])
+                <h2 class="font-nav text-base font-semibold tracking-tight">{{ __('Add a note') }}</h2>
+                <form wire:submit="addNote" class="space-y-2 rounded-lg border border-zinc-300 bg-white/60 p-2.5">
+                    <textarea wire:model="noteBody" rows="2" aria-label="{{ __('New note') }}" placeholder="{{ __('Add a detail for the next person…') }}"
+                        class="block w-full rounded-sm bg-transparent px-1 py-0.5 placeholder:text-zinc-500 focus-visible:outline-2 focus-visible:outline-wall-teal"></textarea>
+                    <flux:error name="noteBody" />
+                    <div class="flex items-center justify-between gap-3">
+                        <span class="inline-flex items-center gap-1.5 text-xs text-zinc-600">
+                            <flux:icon.lock-closed variant="micro" /> {{ __('Staff only · Cannot be edited after saving') }}
+                        </span>
+                        <flux:button type="submit" size="sm" data-test="add-note">{{ __('Save note') }}</flux:button>
+                    </div>
+                </form>
+            @else
+                <h2 class="font-nav text-base font-semibold tracking-tight">{{ __('Notes') }}</h2>
+            @endcan
+
+            @if ($this->notes->isEmpty())
+                <flux:text data-test="no-notes">{{ __('No notes yet.') }}</flux:text>
+            @else
+                <ul class="flex flex-col divide-y divide-zinc-200">
+                    @foreach ($this->notes as $note)
+                        <li wire:key="note-{{ $note->id }}" class="flex flex-col gap-1 py-4 first:pt-0 last:pb-0" data-test="lead-note">
+                            <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                                <div class="text-sm">
+                                    <span class="font-semibold text-ink">{{ $note->author?->name ?? __('Unknown') }}</span>
+                                    <span class="text-zinc-500">&middot; <x-local-time :at="$note->created_at" /></span>
+                                </div>
+
+                                @can('remove', $note)
+                                    <flux:button
+                                        size="xs"
+                                        variant="ghost"
+                                        wire:click="openRemoveNote({{ $note->id }})"
+                                        data-test="remove-note"
+                                    >
+                                        {{ __('Remove') }}
+                                    </flux:button>
+                                @endcan
+                            </div>
+
+                            <div class="whitespace-pre-line break-words text-ink">{{ $note->body }}</div>
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
+        </section>
+
+        <section id="lead-activity" class="scroll-mt-24 space-y-4 rounded-xl border border-zinc-200 bg-card p-5 shadow-sm" data-test="lead-recent-activity">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="font-nav text-base font-semibold tracking-tight">{{ __('Recent activity') }}</h2>
+                @if ($canSeeCustomer)
+                    <a href="{{ route('customers.workspace', ['account' => $lead->account, 'from' => 'lead', 'lead' => $lead->id]) }}" wire:navigate
+                        class="inline-flex items-center gap-1.5 font-medium text-wall-teal hover:underline" data-test="customer-workspace">
+                        <flux:icon.clock variant="micro" /> {{ __('Activity & notes') }}
+                    </a>
+                @endif
+            </div>
+            <ol>
+                @foreach ($this->recentActivity as $event)
+                    <li class="group relative flex gap-2.5 pb-4 last:pb-0">
+                        <span class="absolute start-4 top-6 bottom-0 border-s border-zinc-200 group-last:hidden" aria-hidden="true"></span>
+                        <span class="relative grid size-8 shrink-0 place-items-center rounded-full bg-teal-50 text-wall-teal" aria-hidden="true">
+                            <flux:icon :name="$event['icon']" variant="micro" />
+                        </span>
+                        <div class="min-w-0 flex-1">
+                            <div class="flex flex-wrap items-baseline justify-between gap-x-2">
+                                <a href="#{{ $event['target'] }}" class="font-semibold hover:text-wall-teal hover:underline">{{ $event['title'] }}</a>
+                                <x-local-time :at="$event['at']" relative class="text-xs text-zinc-600" />
+                            </div>
+                            <p class="text-zinc-600">{{ $event['detail'] }}</p>
+                        </div>
+                    </li>
+                @endforeach
+            </ol>
+        </section>
+
+        @if ($cadence = $this->cadence)
             <div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="cadence-panel">
                 <div class="flex flex-wrap items-start justify-between gap-3">
                     <div>
@@ -1790,102 +1904,100 @@ return new #[Title('Lead')] class extends AddressCapturePage {
             @endif
         </div>
 
-        <div id="lead-notes" class="flex scroll-mt-24 flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="lead-notes">
-            <div>
-                <flux:heading size="lg" level="2">{{ __('Notes') }}</flux:heading>
-                <flux:subheading>{{ __('What the team should know, in your own words. A note cannot be edited once it is added.') }}</flux:subheading>
+        </div>
+
+        <div class="min-w-0 space-y-5">
+        <div class="space-y-4 rounded-xl border border-zinc-200 bg-card p-5 shadow-sm" data-test="lead-customer">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="font-nav text-base font-semibold tracking-tight">{{ __('Contact & property') }}</h2>
+                @if ($canUpdate)
+                    <button type="button" wire:click="edit" class="inline-flex cursor-pointer items-center gap-1.5 font-medium text-wall-teal hover:underline">
+                        <flux:icon.pencil variant="micro" /> {{ __('Edit') }}
+                    </button>
+                @endif
             </div>
-
-            @can('create', [Note::class, $lead])
-                <form wire:submit="addNote" class="flex flex-col gap-3">
-                    <flux:textarea
-                        wire:model="noteBody"
-                        rows="3"
-                        :label="__('New note')"
-                        :placeholder="__('For example: prefers a call after 5 PM')"
-                    />
-
-                    <div>
-                        <flux:button type="submit" variant="primary" data-test="add-note">{{ __('Add note') }}</flux:button>
+            <dl class="space-y-3">
+                @if ($lead->inquiry_name && $lead->inquiry_business_name)
+                    <div class="flex items-start gap-3">
+                        <flux:icon.building-office class="mt-0.5 size-4 shrink-0 text-wall-teal" />
+                        <div>
+                            <dt class="text-xs text-zinc-600">{{ __('Business name') }}</dt>
+                            <dd>{{ $lead->inquiry_business_name }}</dd>
+                        </div>
                     </div>
-                </form>
-            @endcan
-
-            @if ($this->notes->isEmpty())
-                <flux:text data-test="no-notes">{{ __('No notes yet.') }}</flux:text>
-            @else
-                <ul class="flex flex-col divide-y divide-zinc-200">
-                    @foreach ($this->notes as $note)
-                        <li wire:key="note-{{ $note->id }}" class="flex flex-col gap-1 py-4 first:pt-0 last:pb-0" data-test="lead-note">
-                            <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                                <div class="text-sm">
-                                    <span class="font-semibold text-ink">{{ $note->author?->name ?? __('Unknown') }}</span>
-                                    <span class="text-zinc-500">&middot; <x-local-time :at="$note->created_at" /></span>
+                @endif
+                <div class="flex items-start gap-3">
+                    <flux:icon.phone class="mt-0.5 size-4 shrink-0 text-wall-teal" />
+                    <div>
+                        <dt class="text-xs text-zinc-600">{{ __('Phone') }}</dt>
+                        <dd>
+                            @if ($lead->inquiry_phone !== null)
+                                <a href="tel:{{ $lead->inquiry_phone_normalized ?? $lead->inquiry_phone }}" class="font-medium text-wall-teal hover:underline">{{ $lead->displayPhone() }}</a>
+                                @if ($lead->displayPhone() !== $lead->inquiry_phone)
+                                    <div class="text-xs text-zinc-600">{{ __('Typed as :typed', ['typed' => $lead->inquiry_phone]) }}</div>
+                                @endif
+                            @else
+                                —
+                            @endif
+                        </dd>
+                    </div>
+                </div>
+                <div class="flex items-start gap-3">
+                    <flux:icon.envelope class="mt-0.5 size-4 shrink-0 text-wall-teal" />
+                    <div>
+                        <dt class="text-xs text-zinc-600">{{ __('Email') }}</dt>
+                        <dd>
+                            @if ($lead->inquiry_email !== null)
+                                <a href="mailto:{{ $lead->inquiry_email }}" class="font-medium text-wall-teal hover:underline">{{ $lead->inquiry_email }}</a>
+                            @else
+                                —
+                            @endif
+                        </dd>
+                    </div>
+                </div>
+                <div class="flex items-start gap-3">
+                    <flux:icon.map-pin class="mt-0.5 size-4 shrink-0 text-wall-teal" />
+                    <div>
+                        <dt class="text-xs text-zinc-600">{{ __('Inquiry address') }}</dt>
+                        <dd data-test="lead-address">
+                            @if ($lead->inquiry_address !== null)
+                                {{ $lead->inquiry_address }}
+                                <div class="text-xs text-zinc-600">
+                                    {{ $lead->address_entry === 'lookup' ? __('Found by address lookup') : __('Typed by hand, so it has no map position') }}
                                 </div>
-
-                                @can('remove', $note)
-                                    <flux:button
-                                        size="xs"
-                                        variant="ghost"
-                                        wire:click="openRemoveNote({{ $note->id }})"
-                                        data-test="remove-note"
-                                    >
-                                        {{ __('Remove') }}
-                                    </flux:button>
-                                @endcan
-                            </div>
-
-                            <div class="whitespace-pre-line break-words text-ink">{{ $note->body }}</div>
-                        </li>
-                    @endforeach
-                </ul>
-            @endif
-        </div>
-        </div>
-
-        <div class="flex flex-col gap-6">
-        <div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="lead-customer">
-            <flux:heading size="lg" level="2">{{ __('Customer') }}</flux:heading>
+                            @else
+                                —
+                            @endif
+                        </dd>
+                    </div>
+                </div>
+            </dl>
 
             @error('customerChoice')
                 <div role="alert" class="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-ink">{{ $message }}</div>
             @enderror
 
             @if ($lead->account)
-                <dl class="flex flex-col gap-3">
-                    <div>
-                        <dt class="text-sm text-zinc-500">{{ __('Customer') }}</dt>
-                        <dd class="flex flex-wrap items-center gap-2 text-ink" data-test="lead-customer-name">
-                            @can('view', $lead->account)
-                                <a href="{{ route('customers.journey', ['account' => $lead->account, 'lead' => $lead]) }}" wire:navigate class="font-semibold underline decoration-zinc-300 underline-offset-2 hover:decoration-ink">{{ $lead->account->display_name }}</a>
+                <div class="flex items-start gap-3 border-t border-zinc-200 pt-4">
+                    <flux:icon.home class="mt-0.5 size-4 shrink-0 text-wall-teal" />
+                    <div class="min-w-0 space-y-1">
+                        <p class="text-xs text-zinc-600">{{ __('Customer account') }}</p>
+                        <div class="flex flex-wrap items-center gap-2" data-test="lead-customer-name">
+                            @if ($canSeeCustomer)
+                                <a href="{{ route('customers.journey', ['account' => $lead->account, 'lead' => $lead]) }}" wire:navigate class="font-medium text-wall-teal hover:underline">{{ $lead->account->display_name }}</a>
                                 <x-account-type :type="$lead->account->type" />
-                                <a
-                                    href="{{ route('customers.workspace', ['account' => $lead->account, 'from' => 'lead', 'lead' => $lead->id]) }}"
-                                    wire:navigate
-                                    class="text-sm font-medium text-wall-teal underline decoration-zinc-300 underline-offset-2 hover:decoration-wall-teal"
-                                    data-test="customer-workspace"
-                                >
-                                    {{ __('Activity & notes') }}
-                                </a>
                             @else
                                 {{ __('Linked to a customer') }}
-                            @endcan
-                        </dd>
+                            @endif
+                        </div>
+                        @if ($canSeeCustomer)
+                            @if ($lead->contact?->fullName() !== $lead->account->display_name)
+                                <p>{{ $lead->contact?->fullName() ?? __('No contact yet') }}</p>
+                            @endif
+                            <p>{{ $lead->property?->summary() ?? __('No property yet') }}</p>
+                        @endif
                     </div>
-
-                    @can('view', $lead->account)
-                        <div>
-                            <dt class="text-sm text-zinc-500">{{ __('Contact') }}</dt>
-                            <dd class="text-ink">{{ $lead->contact?->fullName() ?? __('No contact yet') }}</dd>
-                        </div>
-
-                        <div>
-                            <dt class="text-sm text-zinc-500">{{ __('Property') }}</dt>
-                            <dd class="text-ink">{{ $lead->property?->summary() ?? __('No property yet') }}</dd>
-                        </div>
-                    @endcan
-                </dl>
-
+                </div>
                 @if ($lead->isActive())
                     @can('resolveCustomer', $lead)
                         <div class="flex flex-wrap gap-2">
@@ -1914,63 +2026,90 @@ return new #[Title('Lead')] class extends AddressCapturePage {
             @endif
         </div>
 
-        <div id="booking-location" class="flex scroll-mt-24 flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="lead-ownership">
-            <flux:heading size="lg" level="2">{{ __('Who has it') }}</flux:heading>
-
-            <dl class="flex flex-col gap-4">
-                <div>
-                    <dt class="text-sm text-zinc-500">{{ __('Location') }}</dt>
-                    <dd class="text-ink" data-test="lead-location">{{ $lead->location?->name ?? __('Central (not yet routed)') }}</dd>
-
-                    <div class="mt-2 flex flex-wrap gap-2">
-                        @if ($this->mayRoute)
-                            <flux:button size="sm" wire:click="openRouting" data-test="route-lead">
-                                {{ $lead->isUnrouted() ? __('Route to a location') : __('Change location') }}
-                            </flux:button>
+        <section id="booking-location" class="scroll-mt-24 space-y-4 rounded-xl border border-zinc-200 bg-card p-5 shadow-sm" data-test="lead-ownership">
+            <h2 class="font-nav text-base font-semibold tracking-tight">{{ __('Lead details') }}</h2>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                    <span aria-hidden="true" class="grid size-8 shrink-0 place-items-center rounded-full bg-violet-100 text-xs font-semibold text-violet-800">
+                        @if ($lead->assignee)
+                            {{ $lead->assignee->initials() }}
+                        @else
+                            <flux:icon.user variant="micro" />
                         @endif
-
-                        @can('returnToCentral', $lead)
-                            <flux:button size="sm" variant="ghost" wire:click="openReturn" data-test="return-lead">{{ __('Return to central') }}</flux:button>
-                        @endcan
+                    </span>
+                    <div>
+                        <h3 class="text-xs text-zinc-600">{{ __('Who has it') }}</h3>
+                        <p class="font-semibold" data-test="lead-assignee">{{ $lead->assignee?->name ?? __('Nobody yet') }}</p>
                     </div>
                 </div>
-
-                <div>
-                    <dt class="text-sm text-zinc-500">{{ __('Assigned to') }}</dt>
-                    <dd class="text-ink" data-test="lead-assignee">
-                        @if ($lead->assignee)
-                            {{ $lead->assignee->name }}
-                            @if ($lead->assigned_at !== null)
-                                <div class="text-sm text-zinc-500">{{ __('since') }} <x-local-time :at="$lead->assigned_at" /></div>
-                            @endif
-                        @else
-                            {{ __('Nobody yet') }}
-                        @endif
-                    </dd>
-
-                    @can('assign', $lead)
-                        <div class="mt-2">
-                            <flux:button size="sm" wire:click="openAssign" data-test="assign-lead">
-                                {{ $lead->isAssigned() ? __('Reassign') : __('Assign') }}
-                            </flux:button>
-                        </div>
-                    @elseif (! $lead->isAssigned())
-                        <div class="text-sm text-zinc-500" data-test="awaiting-assignment">{{ __('A manager or the call center decides who works it.') }}</div>
-                    @endcan
+                @can('assign', $lead)
+                    <button type="button" wire:click="openAssign" data-test="assign-lead" class="cursor-pointer font-medium text-wall-teal hover:underline">
+                        {{ $lead->isAssigned() ? __('Reassign') : __('Assign') }}
+                    </button>
+                @elseif (! $lead->isAssigned())
+                    <div class="text-xs text-zinc-600" data-test="awaiting-assignment">{{ __('A manager or the call center decides who works it.') }}</div>
+                @endcan
+            </div>
+            <dl class="space-y-3">
+                <div class="flex flex-wrap justify-between gap-x-2">
+                    <dt class="text-zinc-600">{{ __('Location') }}</dt>
+                    <dd class="font-medium" data-test="lead-location">{{ $lead->location?->name ?? __('Central (not yet routed)') }}</dd>
                 </div>
-
-                <div>
-                    <dt class="text-sm text-zinc-500">{{ __('Received') }}</dt>
-                    <dd class="text-ink"><x-local-time :at="$lead->received_at" /></dd>
-
-                    @can('update', $lead)
-                        <div class="mt-2">
-                            <flux:button size="sm" variant="ghost" wire:click="openReceivedTime" data-test="correct-received-time">{{ __('Correct the time') }}</flux:button>
-                        </div>
-                    @endcan
+                <div class="flex flex-wrap justify-between gap-x-2">
+                    <dt class="text-zinc-600">{{ __('Received') }}</dt>
+                    <dd class="font-medium"><x-local-time :at="$lead->received_at" /></dd>
                 </div>
+                <div class="flex flex-wrap justify-between gap-x-2">
+                    <dt class="text-zinc-600">{{ __('Lead channel') }}</dt>
+                    <dd class="font-medium">{{ $lead->channel->name }}</dd>
+                </div>
+                @if ($lead->capturedBy)
+                    <div class="flex flex-wrap justify-between gap-x-2">
+                        <dt class="text-zinc-600">{{ __('Recorded by') }}</dt>
+                        <dd class="font-medium">{{ $lead->capturedBy->name }}</dd>
+                    </div>
+                @endif
+                @if ($lead->status === LeadStatus::Qualified && $lead->first_qualified_at)
+                    <div class="flex flex-wrap justify-between gap-x-2" data-test="lead-qualified">
+                        <dt class="text-zinc-600">{{ __('First qualified') }}</dt>
+                        <dd class="font-medium"><x-local-time :at="$lead->first_qualified_at" /></dd>
+                    </div>
+                @endif
             </dl>
-        </div>
+            <div class="flex flex-wrap gap-2 empty:hidden">
+                @if ($this->mayRoute)
+                    <flux:button size="sm" wire:click="openRouting" data-test="route-lead">
+                        {{ $lead->isUnrouted() ? __('Route to a location') : __('Change location') }}
+                    </flux:button>
+                @endif
+
+                @can('returnToCentral', $lead)
+                    <flux:button size="sm" variant="ghost" wire:click="openReturn" data-test="return-lead">{{ __('Return to central') }}</flux:button>
+                @endcan
+            </div>
+            @if (in_array($lead->status, [LeadStatus::New, LeadStatus::Working], true))
+                @php
+                    $totalFields = count(QualifyLead::REQUIREMENTS);
+                    $completeFields = $totalFields - count($gaps);
+                @endphp
+                <div class="space-y-3 border-t border-zinc-200 pt-3">
+                    <div class="flex flex-wrap items-baseline justify-between gap-1">
+                        <h3 class="font-semibold">{{ __('Qualification') }}</h3>
+                        <span class="text-xs text-zinc-600">{{ __(':complete of :total fields', ['complete' => $completeFields, 'total' => $totalFields]) }}</span>
+                    </div>
+                    <div class="flex gap-1" aria-hidden="true">
+                        @for ($i = 0; $i < $totalFields; $i++)
+                            <span @class(['h-1.5 flex-1 rounded-full', 'bg-wall-teal' => $i < $completeFields, 'bg-zinc-200' => $i >= $completeFields])></span>
+                        @endfor
+                    </div>
+                    @if ($lead->status === LeadStatus::Working && $canChangeStatus)
+                        <button type="button" class="inline-flex cursor-pointer items-center gap-1.5 font-medium text-wall-teal hover:underline" wire:click="openQualify">
+                            <flux:icon.clipboard-document-check variant="micro" /> {{ __('Qualification checklist') }}
+                        </button>
+                    @endif
+                </div>
+            @endif
+        </section>
 
         <livewire:pages::leads.appointment :lead="$lead" :key="'appointment-'.$lead->id" />
 
@@ -1979,34 +2118,12 @@ return new #[Title('Lead')] class extends AddressCapturePage {
 
         {{-- The Estimates card, which took over the Proposals card (step 31e; decision 207). --}}
         <livewire:pages::leads.proposals :lead="$lead" :key="'proposals-'.$lead->id" />
-
-        <div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5">
-            <flux:heading size="lg" level="2">{{ __('Where it came from') }}</flux:heading>
-
-            <dl class="flex flex-col gap-4">
-                <div>
-                    <dt class="text-sm text-zinc-500">{{ __('Lead channel') }}</dt>
-                    <dd class="text-ink">{{ $lead->channel->name }}</dd>
-                </div>
-
-                <div>
-                    <dt class="text-sm text-zinc-500">{{ __('Lead source') }}</dt>
-                    <dd class="text-ink">{{ $lead->leadSource->name }}</dd>
-                </div>
-
-                <div>
-                    <dt class="text-sm text-zinc-500">{{ __('Marketing source') }}</dt>
-                    <dd class="text-ink">{{ $lead->marketingSource->name }}</dd>
-                </div>
-
-                <div>
-                    <dt class="text-sm text-zinc-500">{{ __('Recorded by') }}</dt>
-                    <dd class="text-ink">{{ $lead->capturedBy?->name ?? '—' }}</dd>
-                </div>
-            </dl>
-        </div>
         </div>
     </div>
+
+    <a href="{{ $leadsUrl }}" wire:navigate class="inline-flex w-fit items-center gap-1.5 font-medium text-wall-teal hover:underline">
+        <flux:icon.arrow-left variant="micro" /> {{ __('Back to leads') }}
+    </a>
 
     @include('partials.contact-attempt-form', ['phoneCallOnly' => false])
 

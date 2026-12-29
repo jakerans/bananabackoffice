@@ -261,10 +261,12 @@ test('the person a note is from can remove it; it is hidden but kept', function 
     Livewire::actingAs($consultant)
         ->test('pages::leads.show', ['lead' => $lead])
         ->assertSee('Wrong customer, sorry.')
+        ->assertSeeInOrder(['Recent activity', 'Staff note added'])
         ->assertSeeHtml('data-test="remove-note"')
         ->call('removeNote', $note->id)
         ->assertHasNoErrors()
         ->assertDontSee('Wrong customer, sorry.')
+        ->assertDontSee('Staff note added')
         ->assertSee('No notes yet.');
 
     $removed = Note::query()->sole();

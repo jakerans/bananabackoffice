@@ -13,6 +13,7 @@ use App\Models\EstimateArea;
 use App\Models\EstimateEmail;
 use App\Models\EstimateSurface;
 use App\Models\EstimateTemplate;
+use App\Models\Lead;
 use App\Models\Location;
 use App\Models\PaintProduct;
 use App\Models\PriceBook;
@@ -85,6 +86,16 @@ function checkRenderedPage(string $chrome, string $scenario, string $html, array
 
     expect(trim($process->getOutput()))->toBe('passed');
 }
+
+test('staff can reach lead search and open the selected inquiry from the list at every screen size', function () {
+    $location = Location::factory()->create();
+    $agent = User::factory()->withRoleAt(Role::CallCenterAgent, $location)->create();
+    $lead = Lead::factory()->at($location)->assignedTo($agent)->create(['inquiry_name' => 'Maya Patel']);
+
+    $html = $this->actingAs($agent)->get(route('leads', ['view' => 'all']))->assertOk()->getContent();
+
+    checkRenderedPage($this->chrome, 'leads', $html, ['list' => route('leads'), 'inquiry' => route('leads.show', $lead)]);
+});
 
 test('the compact menu and keyboard links reach every missing lead field above the footer', function () {
     config(['services.mapbox.token' => 'offline']);

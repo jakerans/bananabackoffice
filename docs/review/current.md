@@ -265,6 +265,26 @@ charges, sends or edits to real records.
    customer navigation and staff controls are absent. Cancel printing
    and return to the crew. Switch jobs and check the first job is gone.
 
+## Staff design, Phase 1 (2026-12-28)
+
+[Approved direction](../decisions.md#staff-and-homeowner-design-direction-2026-12-28).
+The staff menu and Home use the signed-in person's permissions. The
+schedule covers assigned visits and crew starts. The Leads summaries
+use the existing work lists. The individual inquiry opens as a page.
+
+**Desktop and phone review with fictional data**
+
+1. As a setter, select a location. Open Home and follow an assigned
+   priority. On a phone, open Menu to reach search and shortcuts.
+2. Open Leads, choose All leads, search and select a source. Sort by
+   name. Open one of two inquiries for the same customer.
+3. Check the lead number, owner, original request, contact and property.
+   Save a staff note, log contact, review qualification and book a visit.
+   Check recent activity and use Back to leads to verify list context.
+4. Open the customer's Lead stage. Switch inquiries and verify the other
+   inquiry remains unchanged. As the assigned estimator, check the visit
+   in Sales visits and on Home for the booked day.
+
 ## Customer journey
 
 Use an isolated test location, synthetic contacts, a local mail sink and

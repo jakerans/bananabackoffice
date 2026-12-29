@@ -8,6 +8,7 @@ use App\Enums\ProposalResult;
 use App\Enums\Role;
 use App\Models\Appointment;
 use App\Models\AttentionItem;
+use App\Models\Lead;
 use App\Models\Proposal;
 use App\Models\User;
 use App\Support\Queue\CallingHours;
@@ -45,6 +46,10 @@ final class MorningBriefing
             ->get());
         $sections = [];
 
+        if ($user->can(Permission::ViewLeads) && ($user->holdsRole(Role::CallCenterAgent) || $user->holdsRole(Role::SalesConsultant))) {
+            $sections[] = self::assignedLeads($user);
+        }
+
         if ($user->holdsRole(Role::SalesConsultant)) {
             $sections[] = self::sales($user, $morning);
         }
@@ -65,6 +70,29 @@ final class MorningBriefing
             ],
             'sections' => $sections,
         ];
+    }
+
+    /**
+     * Match the Assigned to me list across visible locations. Future callbacks
+     * stay out of the list until their follow-up date.
+     *
+     * @return array{title: string, lines: list<array{label: string, count: int, url: string}>}
+     */
+    private static function assignedLeads(User $user): array
+    {
+        $counts = Lead::query()->visibleTo($user)->where('assigned_user_id', $user->id)->actionable()
+            ->selectRaw('status, count(*) as total')->groupBy('status')->toBase()->pluck('total', 'status');
+        $lines = [];
+        foreach ([
+            LeadStatus::New->value => 'New leads to contact',
+            LeadStatus::Working->value => 'Leads in progress',
+            LeadStatus::Qualified->value => 'Qualified leads to book',
+            LeadStatus::Nurture->value => 'Follow-ups due',
+        ] as $status => $label) {
+            $lines[] = ['label' => $label, 'count' => (int) $counts->get($status, 0), 'url' => route('leads', ['view' => 'mine', 'status' => $status])];
+        }
+
+        return ['title' => 'Assigned to me', 'lines' => $lines];
     }
 
     /**

@@ -5,6 +5,9 @@
     $estimating = $editor || request()->routeIs('estimates.index');
     $directory = $estimating ? $shell->estimateDirectoryUrl() : null;
     $currentDestination = $shell->currentDestination();
+    $leadsUrl = $shell->shortcutUrl('shared.leads');
+    $customersUrl = $shell->shortcutUrl('shared.customers');
+    $jobsUrl = $shell->shortcutUrl('production.workspace');
     $centers = $shell->centers();
     $externalSurfaces = $shell->externalSurfaces();
 @endphp
@@ -22,14 +25,16 @@
         @include('partials.impersonation-banner')
 
         <header class="dark bg-ink text-white print:hidden" data-app-header>
-            <div class="flex h-14 items-stretch">
-                <x-app-logo :href="route('dashboard')" wire:navigate class="justify-center bg-cream px-2 sm:px-4 lg:w-60" height="h-6 sm:h-9" />
+            <div @class(['flex items-stretch', 'h-14' => $estimating, 'h-16' => ! $estimating])>
+                <x-app-logo :href="route('dashboard')" wire:navigate class="justify-center border-e border-b border-zinc-200 bg-card px-2 sm:px-4 lg:w-44" height="h-6 sm:h-9 lg:h-11" />
 
-                <div class="flex min-w-0 flex-1 items-center gap-1 px-2 sm:gap-2 sm:px-3 lg:gap-4 lg:px-6">
+                <div class="flex min-w-0 flex-1 items-center gap-1 px-2 sm:gap-2 sm:px-3 lg:gap-3 lg:px-5">
                     <flux:button variant="ghost" icon="bars-3" class="shrink-0 max-[23rem]:size-10! max-[23rem]:gap-0! max-[23rem]:px-0! lg:hidden!" x-on:click="$refs.mobileNav.showModal()" aria-haspopup="dialog" aria-controls="mobile-navigation">
                         <span class="max-[23rem]:sr-only">{{ __('Menu') }}</span>
                     </flux:button>
-                    <div class="flex-1" aria-hidden="true"></div>
+                    <div class="min-w-0 flex-1">
+                        <x-shell.search :$leadsUrl :$customersUrl class="hidden max-w-96 lg:flex" />
+                    </div>
                     <x-shell.location-switcher :shell="$shell" />
                     <x-shell.attention-link />
                     <livewire:pages::notifications.bell />
@@ -47,7 +52,8 @@
                     <span id="mobile-navigation-title" class="font-nav font-bold">{{ __('Menu') }}</span>
                     <flux:button variant="ghost" icon="x-mark" autofocus aria-label="{{ __('Close menu') }}" x-on:click="$refs.mobileNav.close()" />
                 </div>
-                <x-shell.navigation :$centers :$externalSurfaces :current="$currentDestination" :$shell />
+                <x-shell.search :$leadsUrl :$customersUrl class="mb-4 flex" />
+                <x-shell.navigation :$jobsUrl :$leadsUrl :$customersUrl :$centers :$externalSurfaces :current="$currentDestination" :$shell />
             </div>
         </dialog>
 
@@ -56,10 +62,10 @@
             <livewire:pages::sales.handoff-prompt />
         @endif
 
-        <div class="min-h-[calc(100dvh-3.5rem)] lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] print:block">
+        <div class="min-h-[calc(100dvh-4rem)] lg:grid lg:grid-cols-[11rem_minmax(0,1fr)] print:block">
             <aside class="hidden border-e border-zinc-200 bg-card lg:block print:hidden!">
-                <div class="sticky top-0 max-h-dvh overflow-y-auto overscroll-contain px-3 py-5" id="desktop-navigation">
-                    <x-shell.navigation :$centers :$externalSurfaces :current="$currentDestination" :$shell />
+                <div class="sticky top-0 max-h-dvh overflow-y-auto overscroll-contain px-2.5 py-5" id="desktop-navigation">
+                    <x-shell.navigation :$jobsUrl :$leadsUrl :$customersUrl :$centers :$externalSurfaces :current="$currentDestination" :$shell />
                     @if ($estimating)
                         <button type="button" class="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md border border-zinc-300 text-sm font-medium hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-wall-teal" data-test="toggle-navigation"
                             x-on:click="(() => { compact = !compact; try { sessionStorage.setItem('estimate-compact', String(compact)) } catch {} })()"

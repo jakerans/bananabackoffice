@@ -51,12 +51,16 @@ test('upcoming crews are a dated schedule preview and leave both Home task slots
     $this->actingAs($pm)->get(route('dashboard'))->assertOk()->assertSeeTextInOrder([
         'Next customer tasks', 'Due first', 'Prepare welcome call', 'Due second', 'Prepare welcome call',
         'Upcoming crew starts', 'Earliest upcoming package', 'Crew starts Mon, Dec 14', 'Second upcoming package', 'Crew starts Tue, Dec 15',
-    ])->assertDontSee('Later package beyond preview')->assertDontSee('Other manager package')->assertDontSee('Confirm crew started');
+    ])->assertDontSee('Later package beyond preview')->assertDontSee('Other manager package')->assertDontSee('Confirm crew started')
+        ->assertDontSee($crew->business_name);
+    $crew->locations()->attach($location);
     $schedule('Newer job starting now', '2026-12-11', $pm);
+    $schedule('Another manager starting now', '2026-12-11', $otherPm);
     $this->get(route('dashboard'))->assertOk()->assertSeeTextInOrder([
+        'Today’s schedule', $crew->business_name, 'Newer job starting now', 'My work today', $crew->business_name, 'Scheduled',
         'Confirm crew started', 'Due first', 'Prepare welcome call', 'Upcoming crew starts', 'Earliest upcoming package',
-    ])->assertDontSee('Due second');
-    $this->actingAs($rep)->get(route('dashboard'))->assertOk()->assertDontSee('Upcoming crew starts');
+    ])->assertDontSee('Due second')->assertDontSee('Another manager starting now');
+    $this->actingAs($rep)->get(route('dashboard'))->assertOk()->assertDontSee('Upcoming crew starts')->assertDontSee($crew->business_name);
 });
 
 test('Home separates logged updates from crews still due and resets on the location’s next day', function () {
@@ -315,7 +319,7 @@ test('today opens the salesperson’s exact visit and due callback at the select
     $customerCallback = route('customers.journey', ['account' => $pending->account_id, 'lead' => $pending->id, 'stage' => 'estimate', 'queue' => 'home']);
 
     $this->actingAs($rep)->withSession([CurrentLocation::SESSION_KEY => $north->id])->get(route('dashboard'))->assertOk()
-        ->assertSeeInOrder([$customerVisit, $lead->account->display_name, 'Review the visit and discovery',
+        ->assertSeeInOrder(['Today’s schedule', '10:00 AM EST', 'Estimate visit', $customerVisit, $lead->account->display_name, 'Review the visit and discovery', 'My work today',
             $customerCallback, $pending->account->display_name, 'Call about the estimate'])
         ->assertSee('Review the visit and discovery')->assertSee('appointment='.$visit->id.'#discovery')
         ->assertSee('Call about the estimate')->assertSee('#estimate-follow-up-'.$callback->id)
@@ -342,7 +346,8 @@ test('Home groups local-day estimate callbacks beneath the customer’s return v
     $another = Proposal::factory()->forLead($unrelated)->create(['follow_up_on' => '2026-12-02']);
 
     $page = $this->actingAs($rep)->get(route('dashboard'))->assertOk()
-        ->assertSeeInOrder(['Taylor Testhouse', 'appointment='.$return->id.'#discovery', 'Call about Interior repaint', 'Call about Porch rails'])
+        ->assertSeeInOrder(['Good evening', 'Wednesday, December 2, 2026', 'Today’s schedule', '9:00 PM EST', 'Return visit',
+            'Taylor Testhouse', 'appointment='.$return->id.'#discovery', 'Call about Interior repaint', 'Call about Porch rails'])
         ->assertSee(route('customers.journey', ['account' => $lead->account_id, 'lead' => $lead, 'stage' => 'estimate']).'#estimate-follow-up-'.$sameInquiryCallback->id)
         ->assertSee(route('customers.journey', ['account' => $lead->account_id, 'lead' => $otherInquiry, 'stage' => 'estimate']).'#estimate-follow-up-'.$otherInquiryCallback->id)
         ->assertSee('#estimate-follow-up-'.$next->id)->assertSee('#estimate-follow-up-'.$another->id);

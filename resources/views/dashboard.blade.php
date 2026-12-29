@@ -4,25 +4,32 @@
     $hasAccess = $shell->centers() !== [] || $shell->externalSurfaces() !== [];
     $context = $shell->locationContext();
     $queueUrl = $shell->shortcutUrl('marketing.call_center.queue');
+    $user = auth()->user();
+    $local = now(\App\Support\Queue\CallingHours::timezoneFor($context?->location));
+    $greeting = match (true) {
+        $local->hour < 12 => __('Good morning, :name', ['name' => Str::before($user->name, ' ')]),
+        $local->hour < 18 => __('Good afternoon, :name', ['name' => Str::before($user->name, ' ')]),
+        default => __('Good evening, :name', ['name' => Str::before($user->name, ' ')]),
+    };
+    $dailyWork = $queueUrl !== null || $user->canAny([\App\Enums\Permission::SalesAccess, \App\Enums\Permission::ProductionAccess, \App\Enums\Permission::FinanceAccess]);
 @endphp
 
 <x-layouts::app :title="__('Home')">
-    <div class="mx-auto flex max-w-5xl flex-col gap-8">
-        <header class="flex flex-col gap-2">
-            <h1 class="font-nav text-3xl font-bold leading-tight text-ink">{{ __('My work today') }}</h1>
-
-            <p class="text-base text-zinc-600">
-                {{ auth()->user()->name }}
-                @if ($context !== null)
-                    <span class="text-zinc-400">&middot;</span>
-                    {{ __('Working in :location', ['location' => $context->label()]) }}
-                @endif
-            </p>
-            @if(auth()->user()->authorizedLocations()->contains(fn($location)=> auth()->user()->can('manageLocation',[\App\Models\Purchase::class,$location]) || auth()->user()->hasPermissionAt(\App\Enums\Permission::FinanceAccess,$location) || auth()->user()->holdsRoleAt(\App\Enums\Role::ProductionManager,$location)))
-                <div><flux:button size="sm" icon="shopping-cart" :href="route('purchases')" wire:navigate>{{ __('Purchases and expenses') }}</flux:button></div>
-            @endif
-            @if(auth()->user()->locationsWhere(\App\Enums\Permission::ViewReports)->contains(fn($location) => auth()->user()->holdsRoleAt(\App\Enums\Role::LocationManager, $location)))
-                <div><flux:button size="sm" icon="chart-bar" :href="route('profitability')" wire:navigate>{{ __('Location profitability') }}</flux:button></div>
+    <div class="mx-auto flex max-w-7xl flex-col gap-5">
+        <header class="flex flex-wrap items-center justify-between gap-3">
+            <div class="min-w-0 wrap-anywhere">
+                <h1 class="font-nav text-2xl font-bold tracking-tight text-ink sm:text-3xl">{{ $greeting }}</h1>
+                <p class="mt-1 text-sm text-zinc-600">
+                    <time datetime="{{ $local->toDateString() }}">{{ $local->translatedFormat('l, F j, Y') }}</time>
+                    @if ($context !== null)
+                        <span class="sr-only">{{ __('Working in :location', ['location' => $context->label()]) }}</span>
+                    @endif
+                </p>
+            </div>
+            @if ($context !== null)
+                @can('create', \App\Models\Lead::class)
+                    <flux:button variant="primary" icon="plus" :href="route('leads.create')" wire:navigate>{{ __('New lead') }}</flux:button>
+                @endcan
             @endif
         </header>
 
@@ -43,12 +50,21 @@
         @endif
 
         @if ($hasAccess)
-            @if ($queueUrl !== null || auth()->user()->canAny([\App\Enums\Permission::SalesAccess, \App\Enums\Permission::ProductionAccess, \App\Enums\Permission::FinanceAccess]))
+            @if ($dailyWork)
                 <livewire:pages::attention.daily-work />
+            @else
+                <h2 class="font-nav text-lg font-semibold text-ink">{{ __('My work today') }}</h2>
+                <x-attention.briefing />
             @endif
 
-            {{-- The morning briefing (slice 26, step 26c), then Needs Attention (step 26b): the person's own items, then a manager's Locations. --}}
-            <x-attention.briefing />
+            <div class="flex flex-wrap gap-2 empty:hidden">
+                @if ($user->authorizedLocations()->contains(fn ($location) => $user->can('manageLocation', [\App\Models\Purchase::class, $location]) || $user->hasPermissionAt(\App\Enums\Permission::FinanceAccess, $location) || $user->holdsRoleAt(\App\Enums\Role::ProductionManager, $location)))
+                    <flux:button size="sm" icon="shopping-cart" :href="route('purchases')" wire:navigate>{{ __('Purchases and expenses') }}</flux:button>
+                @endif
+                @if ($user->locationsWhere(\App\Enums\Permission::ViewReports)->contains(fn ($location) => $user->holdsRoleAt(\App\Enums\Role::LocationManager, $location)))
+                    <flux:button size="sm" icon="chart-bar" :href="route('profitability')" wire:navigate>{{ __('Location profitability') }}</flux:button>
+                @endif
+            </div>
 
             {{-- The weekly scorecards the person owns (slice 27, step 27a). --}}
             <x-scorecards.due />

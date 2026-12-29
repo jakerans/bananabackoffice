@@ -4,11 +4,14 @@ use App\Enums\LeadStatus;
 use App\Enums\Permission;
 use App\Enums\Role;
 use App\Models\Lead;
+use App\Models\LeadSource;
 use App\Support\Access\CurrentLocation;
 use App\Support\Access\LocationContext;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
@@ -42,6 +45,12 @@ return new #[Title('Leads')] class extends Component {
 
     #[Url]
     public string $status = '';
+
+    #[Url]
+    public string $source = '';
+
+    #[Url]
+    public string $sort = '';
 
     /**
      * Mount the component.
@@ -86,10 +95,10 @@ return new #[Title('Leads')] class extends Component {
     public function views(): array
     {
         return array_values(array_filter([
+            self::ALL,
             self::MINE,
             self::FOLLOW_UPS,
             $this->canDistribute ? self::UNASSIGNED : null,
-            self::ALL,
             $this->canSeeUnrouted ? self::UNROUTED : null,
         ]));
     }
@@ -116,22 +125,46 @@ return new #[Title('Leads')] class extends Component {
     }
 
     /**
-     * How many Leads wait in each queue. "All leads" is not a queue and has no count.
+     * Open leads in each view matching the current search and source.
      *
      * @return array<string, int>
      */
     #[Computed]
     public function counts(): array
     {
-        $user = Auth::user();
+        $visible = $this->filteredLeads();
 
         return [
-            self::MINE => Lead::query()->visibleTo($user)->where('assigned_user_id', $user->id)->actionable()->count(),
-            // Match every eligible Follow-ups row, including future dates and search.
-            self::FOLLOW_UPS => $this->followUps(Lead::query()->visibleTo($user))->count(),
-            self::UNASSIGNED => $this->canDistribute ? $this->atCurrentLocation(Lead::query()->visibleTo($user))->unassigned()->active()->count() : 0,
-            self::UNROUTED => $this->canSeeUnrouted ? Lead::query()->visibleTo($user)->unrouted()->active()->count() : 0,
+            self::ALL => $this->atCurrentLocation(clone $visible)->active()->count(),
+            self::MINE => (clone $visible)->where('assigned_user_id', Auth::id())->actionable()->count(),
+            self::FOLLOW_UPS => $this->followUps(clone $visible)->count(),
+            self::UNASSIGNED => $this->canDistribute ? $this->atCurrentLocation(clone $visible)->unassigned()->active()->count() : 0,
+            self::UNROUTED => $this->canSeeUnrouted ? (clone $visible)->unrouted()->active()->count() : 0,
         ];
+    }
+
+    /** @return Collection<int, LeadSource> */
+    #[Computed]
+    public function sources(): Collection
+    {
+        return LeadSource::query()
+            ->active()
+            ->orWhereIn('id', Lead::query()->visibleTo(Auth::user())->select('lead_source_id'))
+            ->ordered()
+            ->get(['id', 'name']);
+    }
+
+    /** @return Builder<Lead> */
+    private function filteredLeads(): Builder
+    {
+        $query = Lead::query()->visibleTo(Auth::user());
+        $this->applySearch($query);
+
+        if (ctype_digit($this->source) && $this->sources->contains((int) $this->source)) {
+            $query->where('lead_source_id', (int) $this->source);
+        }
+
+        return $query;
     }
 
     /**
@@ -143,7 +176,7 @@ return new #[Title('Leads')] class extends Component {
         $user = Auth::user();
 
         // Always start from what the person is allowed to see, whatever is selected.
-        $query = Lead::query()->visibleTo($user)->with(['channel', 'leadSource', 'location', 'services', 'projectSize', 'assignee', 'disqualificationReason']);
+        $query = $this->filteredLeads()->with(['channel', 'leadSource', 'location', 'services', 'projectSize', 'assignee', 'disqualificationReason']);
 
         match ($this->currentView) {
             // Their own work wherever it is, whatever location is selected: oldest first.
@@ -162,11 +195,28 @@ return new #[Title('Leads')] class extends Component {
             LeadStatus::tryFrom($this->status) !== null
                 ? $query->where('status', $this->status)
                 : $query->active();
+        }
 
-            $this->applySearch($query);
+        if (in_array($this->sort, ['asc', 'desc'], true)) {
+            $query->reorder()->orderBy(DB::raw('lower(coalesce(inquiry_name, inquiry_business_name))'), $this->sort)->orderBy('id');
         }
 
         return $query->paginate(25);
+    }
+
+    /** @return array<string, string|int> */
+    #[Computed]
+    public function listContext(): array
+    {
+        return array_filter([
+            'from' => 'leads',
+            'view' => $this->currentView,
+            'status' => $this->status,
+            'search' => $this->search,
+            'source' => $this->source,
+            'sort' => $this->sort,
+            'page' => $this->leads->currentPage() > 1 ? $this->leads->currentPage() : '',
+        ], fn (string|int $value): bool => $value !== '');
     }
 
     /**
@@ -200,6 +250,22 @@ return new #[Title('Leads')] class extends Component {
         $this->resetPage();
     }
 
+    public function updatedSource(): void
+    {
+        $this->resetPage();
+    }
+
+    public function sortByName(): void
+    {
+        $this->sort = match ($this->sort) {
+            'asc' => 'desc',
+            'desc' => '',
+            default => 'asc',
+        };
+
+        $this->resetPage();
+    }
+
     public function viewLabel(string $view): string
     {
         return match ($view) {
@@ -208,6 +274,26 @@ return new #[Title('Leads')] class extends Component {
             self::UNASSIGNED => __('Unassigned'),
             self::UNROUTED => __('Unrouted'),
             default => __('All leads'),
+        };
+    }
+
+    /** A stage-level cue. The full workspace checks the individual visit, estimate and permissions. */
+    protected function nextAction(Lead $lead): string
+    {
+        if ($lead->isActive() && $lead->isUnrouted()) {
+            return __('Choose location');
+        }
+
+        return match ($lead->status) {
+            LeadStatus::New => __('Start working'),
+            LeadStatus::Working => __('Finish qualification'),
+            LeadStatus::Qualified => __('Review booking'),
+            LeadStatus::AppointmentBooked => __('Review visit'),
+            LeadStatus::AppointmentCancelled => __('Rebook visit'),
+            LeadStatus::AppointmentRun => __('Review estimates'),
+            LeadStatus::Nurture => __('Follow up'),
+            LeadStatus::Sold => __('Review sale'),
+            LeadStatus::Lost, LeadStatus::Disqualified => __('View outcome'),
         };
     }
 
@@ -225,8 +311,6 @@ return new #[Title('Leads')] class extends Component {
      */
     private function followUps(Builder $query): Builder
     {
-        $this->applySearch($query);
-
         return $query
             ->where('status', LeadStatus::Nurture)
             ->where(function (Builder $query): void {
@@ -289,26 +373,26 @@ return new #[Title('Leads')] class extends Component {
     }
 }; ?>
 
-<section class="mx-auto flex w-full flex-col gap-6">
-    <div class="flex flex-wrap items-end justify-between gap-4">
-        <div>
-            <flux:heading size="xl" level="1">{{ __('Leads') }}</flux:heading>
-            <flux:subheading data-test="leads-scope">
+<section class="mx-auto flex w-full max-w-7xl flex-col gap-5">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="min-w-0 flex-1 basis-60">
+            <h1 class="text-2xl font-bold tracking-tight text-ink sm:text-3xl">{{ __('Leads') }}</h1>
+            <p class="mt-1 text-sm text-zinc-600" data-test="leads-scope">
                 @switch($this->currentView)
                     @case($this::MINE)
-                        {{ __('Leads waiting on you, at every location you work in. Oldest first. A follow-up appears here once its date arrives.') }}
+                        {{ __('Leads waiting on you, at every location you work in. Follow-ups appear when due.') }}
                         @break
                     @case($this::FOLLOW_UPS)
                         @if ($this->canDistribute && $this->canSeeUnrouted)
-                            {{ __('Every lead with a deferred follow-up for :location, assigned or not, those not yet sent to a location, and your own anywhere. Soonest follow-up first.', ['location' => $this->context?->label()]) }}
+                            {{ __('Deferred follow-ups for :location, unrouted leads and your own leads anywhere.', ['location' => $this->context?->label()]) }}
                         @elseif ($this->canDistribute)
-                            {{ __('Every lead with a deferred follow-up for :location, assigned or not, and your own anywhere. Soonest follow-up first.', ['location' => $this->context?->label()]) }}
+                            {{ __('Deferred follow-ups for :location and your own leads anywhere.', ['location' => $this->context?->label()]) }}
                         @else
-                            {{ __('Your leads with a deferred follow-up. Soonest follow-up first.') }}
+                            {{ __('Your leads with a deferred follow-up.') }}
                         @endif
                         @break
                     @case($this::UNASSIGNED)
-                        {{ __('Leads for :location that nobody is responsible for yet. Longest waiting first.', ['location' => $this->context?->label()]) }}
+                        {{ __('Leads for :location that nobody is responsible for yet.', ['location' => $this->context?->label()]) }}
                         @break
                     @case($this::UNROUTED)
                         {{ __('Received centrally and not yet sent to a location.') }}
@@ -318,13 +402,13 @@ return new #[Title('Leads')] class extends Component {
                             {{ __('Inquiries for :location.', ['location' => $this->context->label()]) }}
                         @endif
                 @endswitch
-            </flux:subheading>
+            </p>
         </div>
 
         @can('create', Lead::class)
-            <div class="flex flex-wrap gap-2">
+            <div class="flex flex-wrap items-center gap-3">
                 @can(Permission::ViewAccounts)
-                    <flux:button :href="route('customers', ['intake' => 1])" wire:navigate>{{ __('Find a returning customer') }}</flux:button>
+                    <flux:link :href="route('customers', ['intake' => 1])" wire:navigate class="text-sm">{{ __('Find a returning customer') }}</flux:link>
                 @endcan
                 <flux:button variant="primary" icon="plus" :href="route('leads.create')" wire:navigate data-test="new-lead-button">
                     {{ __('New lead') }}
@@ -333,187 +417,180 @@ return new #[Title('Leads')] class extends Component {
         @endcan
     </div>
 
-    <nav aria-label="{{ __('Lead views') }}" class="flex flex-wrap gap-2">
+    <nav aria-label="{{ __('Lead views') }}" class="grid grid-cols-2 gap-y-3 overflow-hidden rounded-xl border border-zinc-200 bg-card py-4 shadow-sm sm:flex sm:divide-x sm:divide-zinc-200">
         @foreach ($this->views as $option)
-            <flux:button
-                size="sm"
-                :variant="$this->currentView === $option ? 'primary' : 'ghost'"
+            <button
+                type="button"
                 wire:click="show('{{ $option }}')"
                 wire:key="view-{{ $option }}"
-                :aria-current="$this->currentView === $option ? 'page' : null"
+                aria-label="{{ $this->viewLabel($option) }} ({{ $this->counts[$option] }})"
+                @if ($this->currentView === $option) aria-current="page" @endif
                 data-test="{{ $option }}-tab"
+                class="relative min-w-0 flex-1 px-4 text-start text-sm text-zinc-600 hover:bg-cream focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-wall-teal aria-[current=page]:font-semibold aria-[current=page]:text-ink aria-[current=page]:before:absolute aria-[current=page]:before:inset-y-0 aria-[current=page]:before:start-0 aria-[current=page]:before:w-1 aria-[current=page]:before:bg-banana"
             >
                 {{ $this->viewLabel($option) }}
-                @if (array_key_exists($option, $this->counts))
-                    <span class="ms-1 tabular-nums">({{ $this->counts[$option] }})</span>
-                @endif
-            </flux:button>
+                <span class="block text-2xl font-semibold tabular-nums text-ink">{{ $this->counts[$option] }}</span>
+            </button>
         @endforeach
     </nav>
 
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-end">
-        <div class="flex-1">
-            <flux:input
-                wire:model.live.debounce.300ms="search"
-                type="search"
-                icon="magnifying-glass"
-                :label="__('Search')"
-                :placeholder="__('Name, business, phone or email')"
-                autocomplete="off"
-            />
-        </div>
-
-        @if ($this->currentView !== $this::FOLLOW_UPS)
-            <div class="sm:w-48">
-                <flux:select wire:model.live="status" :label="__('Status')" data-test="status-filter">
-                    <flux:select.option value="">{{ __('Open leads') }}</flux:select.option>
-                    @foreach (LeadStatus::cases() as $option)
-                        <flux:select.option :value="$option->value">{{ $option->label() }}</flux:select.option>
+    <div class="overflow-hidden rounded-xl border border-zinc-200 bg-card shadow-sm">
+        <div class="flex flex-wrap items-center gap-2 border-b border-zinc-200 p-4">
+            <div class="w-full sm:min-w-48 sm:flex-1">
+                <flux:input
+                    wire:model.live.debounce.300ms="search"
+                    type="search"
+                    icon="magnifying-glass"
+                    :aria-label="__('Search leads by name, business, phone or email')"
+                    :placeholder="__('Search leads')"
+                    autocomplete="off"
+                    clearable
+                />
+            </div>
+            @if ($this->currentView !== $this::FOLLOW_UPS)
+                <div class="min-w-0 flex-1 sm:max-w-44">
+                    <flux:select wire:model.live="status" :aria-label="__('Status')" data-test="status-filter">
+                        <flux:select.option value="">{{ __('Open leads') }}</flux:select.option>
+                        @foreach (LeadStatus::cases() as $option)
+                            <flux:select.option :value="$option->value">{{ $option->label() }}</flux:select.option>
+                        @endforeach
+                    </flux:select>
+                </div>
+            @endif
+            <div class="min-w-0 flex-1 sm:max-w-40">
+                <flux:select wire:model.live="source" :aria-label="__('Source')" data-test="source-filter">
+                    <flux:select.option value="">{{ __('All sources') }}</flux:select.option>
+                    @foreach ($this->sources as $option)
+                        <flux:select.option :value="$option->id">{{ $option->name }}</flux:select.option>
                     @endforeach
                 </flux:select>
             </div>
-        @endif
-    </div>
-
-    @if ($this->leads->isEmpty())
-        <div class="flex flex-col items-center gap-3 rounded-xl border border-dashed border-zinc-300 bg-card px-6 py-12 text-center" data-test="no-leads">
-            <x-app-logo-icon class="h-12 w-auto" />
-            <flux:heading size="lg">{{ __('No leads here') }}</flux:heading>
-            <flux:text class="max-w-md">
-                @if (trim($search) !== '' || $status !== '')
-                    {{ __('Nothing matches that search. Try fewer words, or clear the status. Disqualified leads are listed only when that status is chosen.') }}
-                @elseif ($this->currentView === $this::FOLLOW_UPS)
-                    {{ __('No deferred follow-ups here.') }}
-                @elseif ($this->currentView === $this::UNROUTED)
-                    {{ __('Every lead received centrally has been sent to a location.') }}
-                @elseif ($this->currentView === $this::MINE)
-                    {{ __('Nothing is waiting on you right now.') }}
-                @elseif ($this->currentView === $this::UNASSIGNED)
-                    {{ __('Every lead here has someone responsible for it.') }}
-                @else
-                    {{ __('Inquiries appear here as soon as they are recorded.') }}
-                @endif
-            </flux:text>
+            <flux:button
+                wire:click="sortByName"
+                :icon="match ($sort) { 'asc' => 'arrow-up', 'desc' => 'arrow-down', default => 'arrows-up-down' }"
+                class="lg:hidden!"
+                :aria-label="match ($sort) { 'asc' => __('Sort leads Z to A'), 'desc' => __('Restore queue order'), default => __('Sort leads A to Z') }"
+            />
         </div>
-    @else
-        {{-- Wide screens: a table. --}}
-        <div class="hidden overflow-hidden rounded-xl border border-zinc-200 bg-card px-4 lg:block">
-            <flux:table>
-                <flux:table.columns>
-                    <flux:table.column>{{ __('Received') }}</flux:table.column>
-                    <flux:table.column>{{ __('Name') }}</flux:table.column>
-                    <flux:table.column>{{ __('Contact') }}</flux:table.column>
-                    <flux:table.column>{{ __('Service and size') }}</flux:table.column>
-                    <flux:table.column>{{ __('Channel and source') }}</flux:table.column>
+
+        @if ($this->leads->isEmpty())
+            <div class="flex flex-col items-center gap-3 px-6 py-12 text-center" data-test="no-leads">
+                <x-app-logo-icon class="h-12 w-auto" />
+                <flux:heading size="lg">{{ __('No leads here') }}</flux:heading>
+                <flux:text class="max-w-md">
+                    @if ($this->leads->currentPage() > 1)
+                        <flux:button wire:click="resetPage">{{ __('Back to first page') }}</flux:button>
+                    @elseif (trim($search) !== '' || ($status !== '' && $this->currentView !== $this::FOLLOW_UPS) || $source !== '')
+                        {{ __('Nothing matches that search. Try fewer words or clear the filters. Disqualified leads are listed only when that status is chosen.') }}
+                    @elseif ($this->currentView === $this::FOLLOW_UPS)
+                        {{ __('No deferred follow-ups here.') }}
+                    @elseif ($this->currentView === $this::UNROUTED)
+                        {{ __('Every lead received centrally has been sent to a location.') }}
+                    @elseif ($this->currentView === $this::MINE)
+                        {{ __('Nothing is waiting on you right now.') }}
+                    @elseif ($this->currentView === $this::UNASSIGNED)
+                        {{ __('Every lead here has someone responsible for it.') }}
+                    @else
+                        {{ __('Inquiries appear here as soon as they are recorded.') }}
+                    @endif
+                </flux:text>
+            </div>
+        @else
+            <flux:table class="w-full whitespace-normal! wrap-anywhere max-lg:block">
+                <flux:table.columns class="bg-ink/[0.035] max-lg:sr-only [&_th]:py-2! [&_th]:text-xs! [&_th]:text-zinc-600!">
+                    <flux:table.column class="w-1/4 ps-4!" :aria-sort="match ($sort) { 'asc' => 'ascending', 'desc' => 'descending', default => 'none' }">
+                        <button type="button" wire:click="sortByName" class="flex items-center gap-1 hover:text-ink focus-visible:outline-wall-teal max-lg:hidden">
+                            {{ __('Lead') }}
+                            <flux:icon :name="match ($sort) { 'asc' => 'arrow-up', 'desc' => 'arrow-down', default => 'arrows-up-down' }" variant="micro" />
+                        </button>
+                    </flux:table.column>
+                    <flux:table.column>{{ __('Project') }}</flux:table.column>
+                    <flux:table.column>{{ __('Source') }}</flux:table.column>
                     @if ($this->showsLocation)
                         <flux:table.column data-test="location-column">{{ __('Location') }}</flux:table.column>
                     @endif
-                    <flux:table.column>{{ __('Assigned to') }}</flux:table.column>
+                    <flux:table.column>{{ __('Status') }}</flux:table.column>
+                    <flux:table.column>{{ __('Next action') }}</flux:table.column>
+                    <flux:table.column class="w-9"><span class="sr-only">{{ __('Open lead') }}</span></flux:table.column>
                 </flux:table.columns>
 
-                <flux:table.rows>
+                <flux:table.rows class="max-lg:block max-lg:divide-y max-lg:divide-zinc-200">
                     @foreach ($this->leads as $lead)
-                        <flux:table.row :key="'row-'.$lead->id">
-                            <flux:table.cell class="whitespace-nowrap tabular-nums">
-                                <x-local-time :at="$lead->received_at" relative />
-                            </flux:table.cell>
-
-                            <flux:table.cell variant="strong">
-                                <a href="{{ route('leads.show', $lead) }}" wire:navigate class="underline decoration-zinc-300 underline-offset-2 hover:decoration-ink">
-                                    {{ $lead->displayName() ?? __('No name given') }}
-                                </a>
-                                @if ($lead->inquiry_name !== null && $lead->inquiry_business_name !== null)
-                                    <div class="text-sm font-normal text-zinc-500">{{ $lead->inquiry_business_name }}</div>
-                                @endif
-                                <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 font-normal">
-                                    <x-lead-status :status="$lead->status" />
-                                    <x-lead-follow-up :lead="$lead" />
+                        <flux:table.row
+                            :key="'row-'.$lead->id"
+                            class="group relative hover:bg-cream focus-within:bg-cream max-lg:grid max-lg:grid-cols-2 max-lg:gap-3 max-lg:p-4 max-lg:[&_td]:border-0! max-lg:[&_td]:p-0! [&_td]:text-ink!"
+                        >
+                            <flux:table.cell class="ps-4! max-lg:col-span-2 max-lg:pe-8!">
+                                <div class="flex items-center gap-2.5">
+                                    <flux:avatar size="sm" circle :name="$lead->displayName()" color="auto" class="text-xs" aria-hidden="true" />
+                                    <div class="min-w-0">
+                                        <a
+                                            href="{{ route('leads.show', ['lead' => $lead, ...$this->listContext]) }}"
+                                            wire:navigate
+                                            class="font-semibold after:absolute after:inset-0 group-hover:text-wall-teal focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-wall-teal"
+                                        >
+                                            {{ $lead->displayName() ?? __('No name given') }}
+                                        </a>
+                                        @if ($lead->inquiry_name !== null && $lead->inquiry_business_name !== null)
+                                            <div class="text-xs text-zinc-600">{{ $lead->inquiry_business_name }}</div>
+                                        @endif
+                                        @if ($lead->inquiry_phone !== null)
+                                            <div><a href="tel:{{ $lead->inquiry_phone_normalized ?? $lead->inquiry_phone }}" class="relative text-xs tabular-nums text-zinc-600 hover:text-wall-teal hover:underline max-lg:inline-block max-lg:py-1 max-lg:text-sm max-lg:text-wall-teal">{{ $lead->displayPhone() }}</a></div>
+                                        @endif
+                                        @if ($lead->inquiry_email)
+                                            <div class="text-xs text-zinc-600">{{ $lead->inquiry_email }}</div>
+                                        @endif
+                                    </div>
                                 </div>
-                            </flux:table.cell>
-
-                            <flux:table.cell class="tabular-nums">
-                                <div>{{ $lead->displayPhone() }}</div>
-                                <div class="text-sm text-zinc-500">{{ $lead->inquiry_email }}</div>
                             </flux:table.cell>
 
                             <flux:table.cell>
                                 <div>
-                                    {{ $lead->primaryService()?->name ?? '—' }}
+                                    {{ $lead->primaryService()?->name ?? __('No service') }}
                                     @if ($lead->services->count() > 1)
-                                        <span class="text-sm text-zinc-500">+{{ $lead->services->count() - 1 }}</span>
+                                        <span class="text-xs text-zinc-600">+{{ $lead->services->count() - 1 }}</span>
                                     @endif
                                 </div>
-                                <div class="text-sm text-zinc-500">{{ $lead->projectSize?->name ?? __('Not classified') }}</div>
+                                <div class="text-xs text-zinc-600">{{ $lead->projectSize?->name ?? __('Not classified') }}</div>
                             </flux:table.cell>
 
                             <flux:table.cell>
-                                <div>{{ $lead->channel->name }}</div>
-                                <div class="text-sm text-zinc-500">{{ $lead->leadSource->name }}</div>
+                                <div>{{ $lead->leadSource->name }}</div>
+                                <div class="text-xs text-zinc-600">{{ $lead->channel->name }}</div>
                             </flux:table.cell>
 
                             @if ($this->showsLocation)
-                                <flux:table.cell>
-                                    @if ($lead->location)
-                                        {{ $lead->location->name }}
-                                    @else
-                                        <flux:badge size="sm" color="amber">{{ __('Unrouted') }}</flux:badge>
-                                    @endif
+                                <flux:table.cell class="max-lg:col-span-2">
+                                    <span class="lg:hidden">{{ __('Location') }} · </span>{{ $lead->location?->name ?? __('Unrouted') }}
                                 </flux:table.cell>
                             @endif
 
                             <flux:table.cell>
-                                @if ($lead->assignee)
-                                    {{ $lead->assignee->name }}
-                                @else
-                                    <flux:badge size="sm" color="zinc">{{ __('Unassigned') }}</flux:badge>
-                                    @if ($lead->routed_at !== null)
-                                        <div class="text-sm text-zinc-500">{{ __('here') }} <x-local-time :at="$lead->routed_at" relative /></div>
+                                <x-lead-status :status="$lead->status" pill />
+                                <div class="mt-1 text-xs text-zinc-600">
+                                    {{ $lead->assignee?->name ?? __('Unassigned') }}
+                                    @if (! $lead->assignee && $lead->routed_at !== null)
+                                        <div>{{ __('Routed') }} <x-local-time :at="$lead->routed_at" relative /></div>
                                     @endif
+                                </div>
+                            </flux:table.cell>
+
+                            <flux:table.cell>
+                                @if ($lead->isUnrouted() || $lead->status !== LeadStatus::Nurture || ! $lead->follow_up_on)
+                                    <div>{{ $this->nextAction($lead) }}</div>
                                 @endif
+                                <x-lead-follow-up :lead="$lead" />
+                                <div class="text-xs tabular-nums text-zinc-600">{{ __('Received') }} <x-local-time :at="$lead->received_at" relative /></div>
+                            </flux:table.cell>
+
+                            <flux:table.cell class="pointer-events-none pe-4! max-lg:absolute max-lg:end-4 max-lg:top-5">
+                                <flux:icon.chevron-right variant="micro" class="text-zinc-500 group-hover:text-ink" />
                             </flux:table.cell>
                         </flux:table.row>
                     @endforeach
                 </flux:table.rows>
             </flux:table>
-        </div>
-
-        {{-- Narrow screens: one card per lead, no sideways scrolling. --}}
-        <ul class="flex flex-col gap-3 lg:hidden">
-            @foreach ($this->leads as $lead)
-                <li wire:key="card-{{ $lead->id }}" class="rounded-xl border border-zinc-200 bg-card p-4">
-                    <div class="flex items-start justify-between gap-3">
-                        <a href="{{ route('leads.show', $lead) }}" wire:navigate class="font-semibold text-ink underline decoration-zinc-300 underline-offset-2">
-                            {{ $lead->displayName() ?? __('No name given') }}
-                        </a>
-                        <x-lead-status :status="$lead->status" />
-                    </div>
-
-                    <dl class="mt-2 flex flex-col gap-1 text-sm text-zinc-600">
-                        @if ($lead->inquiry_phone !== null)
-                            <div><a href="tel:{{ $lead->inquiry_phone_normalized ?? $lead->inquiry_phone }}" class="tabular-nums text-wall-teal underline">{{ $lead->displayPhone() }}</a></div>
-                        @endif
-                        @if ($lead->inquiry_email !== null)
-                            <div class="break-all">{{ $lead->inquiry_email }}</div>
-                        @endif
-                        <div>
-                            {{ $lead->primaryService()?->name ?? __('No service') }}
-                            &middot;
-                            {{ $lead->projectSize?->name ?? __('Not classified') }}
-                        </div>
-                        <div>
-                            {{ $lead->channel->name }}
-                            &middot;
-                            {{ $lead->location?->name ?? __('Unrouted') }}
-                            &middot;
-                            <x-local-time :at="$lead->received_at" relative />
-                        </div>
-                        <div>{{ $lead->assignee?->name ?? __('Unassigned') }}</div>
-                        <x-lead-follow-up :lead="$lead" />
-                    </dl>
-                </li>
-            @endforeach
-        </ul>
-
-        <flux:pagination :paginator="$this->leads" />
-    @endif
+            <flux:pagination :paginator="$this->leads" class="border-zinc-200! p-4" />
+        @endif
+    </div>
 </section>

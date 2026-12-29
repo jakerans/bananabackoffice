@@ -101,7 +101,8 @@ test('leads is not offered to roles that do not work leads', function (Role $rol
     $this->actingAs($user)
         ->get(route($center))
         ->assertOk()
-        ->assertDontSee('href="'.route('leads').'"', escape: false);
+        ->assertDontSee('href="'.route('leads').'"', escape: false)
+        ->assertDontSee('action="'.route('leads').'"', escape: false);
 })->with([
     'production manager' => [Role::ProductionManager, 'production.performance'],
     'finance' => [Role::Finance, 'finance.performance'],
