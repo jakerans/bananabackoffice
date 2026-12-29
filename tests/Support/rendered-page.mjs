@@ -84,6 +84,70 @@ async function check(frame, scenario, fixtures) {
         assert(visible(review) && review.href === card.dataset.move, 'keyboard and drag destinations differ')
         return
     }
+    if (scenario === 'receivables') {
+        const responses = []
+        win.fetch = () => new Promise(resolve => responses.push(data => resolve(win.Response.json(data))))
+        const input = find('main input[type="search"]')
+        const link = () => control('deposit-owed').querySelector('a')
+        const lookup = () => new URL(link().href).searchParams.get('queue_find')
+        const type = value => {
+            input.focus()
+            input.value = value
+            input.dispatchEvent(new win.Event('input', { bubbles: true }))
+        }
+        const checkBlocked = () => {
+            link().focus()
+            assert(doc.activeElement === input && link().closest('[inert]'), 'stale receivable is still interactive')
+        }
+        type(fixtures.lookup)
+        await Promise.resolve()
+        checkBlocked()
+        await until(() => responses.length === 1, 'first search missing')
+        checkBlocked()
+        type('DEP-44')
+        responses.shift()(fixtures.first)
+        await until(() => lookup() === fixtures.lookup, 'first search did not render')
+        checkBlocked()
+        await until(() => responses.length === 1, 'second search missing')
+        responses.shift()(fixtures.second)
+        await until(() => lookup() === 'DEP-44', 'second search did not replace the return link')
+        link().focus()
+        assert(doc.activeElement === link(), 'current receivable is still blocked')
+        type('')
+        await Promise.resolve()
+        checkBlocked()
+        return
+    }
+    if (scenario === 'assignment') {
+        let release
+        win.fetch = async () => win.Response.json(fixtures.open)
+        control('give-work').click()
+        const dialog = find('dialog[data-modal="work-award"]')
+        await until(() => dialog.open, 'assignment did not open')
+        finishDialogTransitions(dialog)
+        const cancel = [...dialog.querySelectorAll('button')].find(button => button.innerText === 'Cancel')
+        const choose = index => {
+            const select = control('award-subcontractor')
+            select.selectedIndex = index
+            select.dispatchEvent(new win.Event('change', { bubbles: true }))
+        }
+        const before = cancel.getBoundingClientRect()
+        win.fetch = async () => win.Response.json(fixtures.select)
+        choose(1)
+        await until(() => visible(control('award-crew-warning')), 'missing crew warning')
+        const after = cancel.getBoundingClientRect()
+        assert(cancel.isConnected && Math.abs(before.top - after.top) < 1 && after.bottom <= win.innerHeight, 'crew warning moved Cancel')
+        win.fetch = () => new Promise(resolve => { release = () => resolve(win.Response.json(fixtures.clear)) })
+        choose(0)
+        await until(() => release, 'crew change missing')
+        cancel.click()
+        finishDialogTransitions(dialog)
+        await until(() => !dialog.open, 'Cancel blocked during crew change')
+        release()
+        await until(() => !control('award-crew-warning'), 'late crew change did not arrive')
+        assert(!dialog.open, 'late crew change reopened the form')
+        return
+    }
     if (scenario === 'reschedule') {
         win.fetch = async () => win.Response.json(fixtures.open)
         const trigger = control('reschedule-work')
@@ -1066,18 +1130,19 @@ try {
     const widths = scenario === 'customer' ? [320, 390, 768, 1280, 1440] : [320, 390, 768, 1280]
     const frames = widths.map(width =>
         '<iframe style="position:fixed;inset:0;border:none" width="' + width + '" height="844" srcdoc="' + page.replaceAll('&', '&amp;').replaceAll('"', '&quot;') + '"></iframe>')
+    const realTime = ['send', 'reschedule', 'assignment', 'receivables'].includes(scenario)
     const data = JSON.stringify(fixtures).replaceAll('<', '\\u003c')
     const script = 'window.onload = async () => { try { for (const frame of document.querySelectorAll("iframe")) ' +
         'await (' + check + ')(frame, "' + scenario + '", ' + data + '); document.body.innerText = "passed" ' +
         '} catch(error) { document.body.innerText = error.message } ' +
-        (['send', 'reschedule'].includes(scenario) ? 'console.info("BACKOFFICE_RESULT:" + document.body.innerText)' : '') + ' }'
+        (realTime ? 'console.info("BACKOFFICE_RESULT:" + document.body.innerText)' : '') + ' }'
     const file = join(folder, 'test.html')
     writeFileSync(file, '<!doctype html><body>' + frames.join('') + '<script>' + script + '</script></body>')
     writeFileSync(join(folder, 'app.css'), css)
     const args = ['--headless', '--disable-background-networking', '--no-first-run',
         '--disable-sync', '--hide-scrollbars', '--user-data-dir=' + join(folder, 'profile'),
         '--window-size=1400,900']
-    if (['send', 'reschedule'].includes(scenario)) {
+    if (realTime) {
         console.log(await checkWithRealTime(args, file))
     } else {
         const budget = ['customer', 'directory', 'estimate'].includes(scenario) ? 9500 : 4500

@@ -29,7 +29,12 @@ posting and payment submission.
    an unstarted booking by its name, crew or grip. Check the proposed
    dates and cancel. Repeat with Reschedule and Escape. Check focus,
    refresh without reopening, then return to the same filtered schedule.
-4. **8 · Money.** Search Receivables by job or invoice number. Open a
+   On a job needing a crew, choose a subcontractor with unknown crew
+   size and immediately cancel. Check the dialog stays closed. Repeat,
+   waiting for the warning, and check Cancel stays in place.
+4. **8 · Money.** Search Receivables by job or invoice number. Try
+   opening a previous row immediately, then replace the search. Check
+   rows stay unavailable until they match the latest filters. Open a
    partially paid job and compare confirmed, pending and remaining
    amounts. Return to the filtered queue. Review the signed deposit
    guidance and the separate handoff and deposit requirements.

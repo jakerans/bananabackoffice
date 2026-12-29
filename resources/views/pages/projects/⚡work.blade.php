@@ -1419,71 +1419,73 @@ return new class extends Component {
         @if ($this->mayPay)
             {{-- Giving the work to a subcontractor (slice 13, step 13b). --}}
             <flux:modal name="work-award" class="w-full max-w-lg">
-                <form wire:submit="saveAward" class="flex flex-col gap-5">
-                    <flux:error name="work" />
+                <form wire:submit="saveAward" @class(['flex flex-col gap-5', 'h-[min(39rem,calc(100dvh-6rem))]' => $this->candidates->isNotEmpty()])>
+                    <div @class(['flex flex-col gap-5', 'min-h-0 flex-1 overflow-y-auto p-1' => $this->candidates->isNotEmpty()])>
+                        <flux:error name="work" />
 
-                    <div>
-                        <flux:heading size="lg">{{ __('Give this work to a subcontractor') }}</flux:heading>
-                        <flux:subheading>{{ $chosen === null ? '' : __(':name, at :amount. Record that they accepted. Backoffice sends them nothing.', ['name' => $chosen->name, 'amount' => \App\Support\Money::format((int) $chosen->payout_cents)]) }}</flux:subheading>
-                    </div>
-
-                    @php
-                        $candidate = $this->candidates->firstWhere('id', (int) $awardSubcontractorId);
-                    @endphp
-
-                    @if ($this->candidates->isEmpty())
-                        <div class="flex flex-col items-start gap-2">
-                            <flux:text data-test="award-no-candidates">{{ __('No Active, compliant subcontractor works at :location yet.', ['location' => $project->location->name]) }}</flux:text>
-                            @if ($chosen && Auth::user()->hasPermissionAt(Permission::ManageSubcontractors, $project->location) && Auth::user()->hasPermissionAt(Permission::ViewSubcontractors, $project->location))
-                                <flux:text>{{ __('Add a crew or complete its standing and compliance, then return here to assign the work.') }}</flux:text>
-                                <flux:button variant="primary" :href="route('production.subcontractors', ['location' => $project->location_id, 'crew_package' => $chosen->id, 'via' => $journeyAccountId === null ? null : 'journey', ...$queueContext])" wire:navigate>{{ __('Manage crews for :location', ['location' => $project->location->name]) }}</flux:button>
-                            @else
-                                <flux:text>{{ __('Ask the location manager at :location to make a crew eligible.', ['location' => $project->location->name]) }}</flux:text>
-                            @endif
+                        <div>
+                            <flux:heading size="lg">{{ __('Give this work to a subcontractor') }}</flux:heading>
+                            <flux:subheading>{{ $chosen === null ? '' : __(':name, at :amount. Record that they accepted. Backoffice sends them nothing.', ['name' => $chosen->name, 'amount' => \App\Support\Money::format((int) $chosen->payout_cents)]) }}</flux:subheading>
                         </div>
-                    @else
-                        <flux:select wire:model.live="awardSubcontractorId" :label="__('Subcontractor')" data-test="award-subcontractor">
-                            <flux:select.option value="">{{ __('Choose an Active, compliant subcontractor') }}</flux:select.option>
-                            @foreach ($this->candidates as $option)
-                                <flux:select.option :value="$option->id" wire:key="award-candidate-{{ $option->id }}">{{ $option->business_name }}{{ $option->crew_size === null ? '' : ' · '.trans_choice('crew of :count|crew of :count', $option->crew_size) }}{{ $option->is_vip ? ' · VIP' : '' }}</flux:select.option>
-                            @endforeach
-                        </flux:select>
 
-                        @if ($candidate !== null && $chosen !== null && ($candidate->crew_size === null || $candidate->crew_size < $chosen->minimum_crew))
-                            <flux:text class="text-sm text-amber-700" data-test="award-crew-warning">
-                                {{ $candidate->crew_size === null
-                                    ? __('Their crew size is not known. This work needs at least :count.', ['count' => $chosen->minimum_crew])
-                                    : __('Their crew of :crew is smaller than the :count this work needs.', ['crew' => $candidate->crew_size, 'count' => $chosen->minimum_crew]) }}
-                            </flux:text>
-                        @endif
+                        @php
+                            $candidate = $this->candidates->firstWhere('id', (int) $awardSubcontractorId);
+                        @endphp
 
-                        @if ($chosen?->isScheduled())
-                            <flux:text class="text-sm" data-test="award-confirmed-dates">{{ __('They take the dates the customer confirmed: :days.', ['days' => WorkPackageWindow::describe($chosen->scheduled_first_day, $chosen->scheduled_last_day)]) }}</flux:text>
+                        @if ($this->candidates->isEmpty())
+                            <div class="flex flex-col items-start gap-2">
+                                <flux:text data-test="award-no-candidates">{{ __('No Active, compliant subcontractor works at :location yet.', ['location' => $project->location->name]) }}</flux:text>
+                                @if ($chosen && Auth::user()->hasPermissionAt(Permission::ManageSubcontractors, $project->location) && Auth::user()->hasPermissionAt(Permission::ViewSubcontractors, $project->location))
+                                    <flux:text>{{ __('Add a crew or complete its standing and compliance, then return here to assign the work.') }}</flux:text>
+                                    <flux:button variant="primary" :href="route('production.subcontractors', ['location' => $project->location_id, 'crew_package' => $chosen->id, 'via' => $journeyAccountId === null ? null : 'journey', ...$queueContext])" wire:navigate>{{ __('Manage crews for :location', ['location' => $project->location->name]) }}</flux:button>
+                                @else
+                                    <flux:text>{{ __('Ask the location manager at :location to make a crew eligible.', ['location' => $project->location->name]) }}</flux:text>
+                                @endif
+                            </div>
                         @else
-                            <flux:select wire:model.live="awardWindowId" :label="__('The dates they take')" data-test="award-window">
-                                <flux:select.option value="">{{ __('Choose one of the dates offered to the customer') }}</flux:select.option>
-                                @foreach ($chosen?->windows ?? [] as $window)
-                                    <flux:select.option :value="$window->id" wire:key="award-window-{{ $window->id }}">{{ $window->words() }}</flux:select.option>
-                                @endforeach
-                            </flux:select>
-                        @endif
-
-                        @if ($candidate && $chosen && $this->awardOverlap)
-                            <p class="rounded-lg bg-amber-100 p-3 text-sm text-amber-900" role="status" data-test="award-overlap">{{ __('Crew overlap. Another accepted window, job or warranty visit at this location uses these dates. Check capacity with the crew before assigning.') }}</p>
-                        @endif
-                        <flux:input wire:model="acceptedBy" maxlength="{{ Subcontractor::NAME_LENGTH }}" :label="__('Who accepted for them')" data-test="award-accepted-by" />
-
-                        <div class="grid gap-4 sm:grid-cols-2">
-                            <flux:select wire:model="acceptanceMethod" :label="__('How')" data-test="award-method">
-                                <flux:select.option value="">{{ __('Choose how they accepted') }}</flux:select.option>
-                                @foreach (ColorApprovalMethod::cases() as $method)
-                                    <flux:select.option :value="$method->value" wire:key="award-method-{{ $method->value }}">{{ __($method->label()) }}</flux:select.option>
+                            <flux:select wire:model.live="awardSubcontractorId" :label="__('Subcontractor')" data-test="award-subcontractor">
+                                <flux:select.option value="">{{ __('Choose an Active, compliant subcontractor') }}</flux:select.option>
+                                @foreach ($this->candidates as $option)
+                                    <flux:select.option :value="$option->id" wire:key="award-candidate-{{ $option->id }}">{{ $option->business_name }}{{ $option->crew_size === null ? '' : ' · '.trans_choice('crew of :count|crew of :count', $option->crew_size) }}{{ $option->is_vip ? ' · VIP' : '' }}</flux:select.option>
                                 @endforeach
                             </flux:select>
 
-                            <flux:input wire:model="acceptedOn" type="date" :label="__('Day they accepted')" data-test="award-accepted-on" />
-                        </div>
-                    @endif
+                            @if ($candidate !== null && $chosen !== null && ($candidate->crew_size === null || $candidate->crew_size < $chosen->minimum_crew))
+                                <flux:text class="text-sm text-amber-700" data-test="award-crew-warning">
+                                    {{ $candidate->crew_size === null
+                                        ? __('Their crew size is not known. This work needs at least :count.', ['count' => $chosen->minimum_crew])
+                                        : __('Their crew of :crew is smaller than the :count this work needs.', ['crew' => $candidate->crew_size, 'count' => $chosen->minimum_crew]) }}
+                                </flux:text>
+                            @endif
+
+                            @if ($chosen?->isScheduled())
+                                <flux:text class="text-sm" data-test="award-confirmed-dates">{{ __('They take the dates the customer confirmed: :days.', ['days' => WorkPackageWindow::describe($chosen->scheduled_first_day, $chosen->scheduled_last_day)]) }}</flux:text>
+                            @else
+                                <flux:select wire:model.live="awardWindowId" :label="__('The dates they take')" data-test="award-window">
+                                    <flux:select.option value="">{{ __('Choose one of the dates offered to the customer') }}</flux:select.option>
+                                    @foreach ($chosen?->windows ?? [] as $window)
+                                        <flux:select.option :value="$window->id" wire:key="award-window-{{ $window->id }}">{{ $window->words() }}</flux:select.option>
+                                    @endforeach
+                                </flux:select>
+                            @endif
+
+                            @if ($candidate && $chosen && $this->awardOverlap)
+                                <p class="rounded-lg bg-amber-100 p-3 text-sm text-amber-900" role="status" data-test="award-overlap">{{ __('Crew overlap. Another accepted window, job or warranty visit at this location uses these dates. Check capacity with the crew before assigning.') }}</p>
+                            @endif
+                            <flux:input wire:model="acceptedBy" maxlength="{{ Subcontractor::NAME_LENGTH }}" :label="__('Who accepted for them')" data-test="award-accepted-by" />
+
+                            <div class="grid gap-4 sm:grid-cols-2">
+                                <flux:select wire:model="acceptanceMethod" :label="__('How')" data-test="award-method">
+                                    <flux:select.option value="">{{ __('Choose how they accepted') }}</flux:select.option>
+                                    @foreach (ColorApprovalMethod::cases() as $method)
+                                        <flux:select.option :value="$method->value" wire:key="award-method-{{ $method->value }}">{{ __($method->label()) }}</flux:select.option>
+                                    @endforeach
+                                </flux:select>
+
+                                <flux:input wire:model="acceptedOn" type="date" :label="__('Day they accepted')" data-test="award-accepted-on" />
+                            </div>
+                        @endif
+                    </div>
 
                     <div class="flex justify-end gap-2">
                         <flux:modal.close>

@@ -5,15 +5,19 @@ use App\Actions\Estimates\EmailEstimate;
 use App\Actions\Estimates\SaveEstimateLineItem;
 use App\Actions\Estimates\StartEstimate;
 use App\Actions\Projects\ChangeWorkPackages;
+use App\Actions\Projects\RecordPayments;
 use App\Actions\Projects\RecordWelcomeCall;
 use App\Actions\Projects\SetProjectTimeframe;
 use App\Actions\Projects\TakeProject;
 use App\Actions\Proposals\RecordProposalResult;
+use App\Actions\Subcontractors\RecordCompliance;
 use App\Enums\EstimateType;
 use App\Enums\RateCalculation;
 use App\Enums\RateMeasure;
 use App\Enums\Role;
+use App\Enums\SubcontractorStanding;
 use App\Models\AgreementWording;
+use App\Models\ComplianceRequirement;
 use App\Models\EstimateArea;
 use App\Models\EstimateEmail;
 use App\Models\EstimateSurface;
@@ -23,8 +27,11 @@ use App\Models\Location;
 use App\Models\PaintProduct;
 use App\Models\PriceBook;
 use App\Models\ProductionRate;
+use App\Models\Project;
 use App\Models\RateCategory;
+use App\Models\Subcontractor;
 use App\Models\User;
+use App\Models\WorkPackage;
 use App\Support\Access\CurrentLocation;
 use App\Support\Attachments\EstimateMedia;
 use App\Support\Pricing\PaintSnapshot;
@@ -82,6 +89,17 @@ function renderedUpdate(TestCase $test, string $html, string $component, string 
     throw new RuntimeException("Missing component {$component}");
 }
 
+/**
+ * @param  array<string, string>  $updates
+ * @return array<string, mixed>
+ */
+function renderedFields(TestCase $test, string $snapshot, array $updates): array
+{
+    return $test->postJson(route('default-livewire.update'), [
+        'components' => [['snapshot' => $snapshot, 'updates' => $updates, 'calls' => []]],
+    ], ['X-Livewire' => 'true'])->assertOk()->json();
+}
+
 /** @param array<string, mixed> $fixtures */
 function checkRenderedPage(string $chrome, string $scenario, string $html, array $fixtures = []): void
 {
@@ -136,8 +154,23 @@ test('removing a customer link starts on Cancel and returns focus without making
     expect($lead->fresh()->account_id)->toBe($lead->account_id);
 });
 
-test('a booking supports dragging from the job text and returns focus after cancelling a move', function () {
+test('receivables cannot open stale job links during overlapping filter updates', function () {
     $this->travelTo('2026-12-14 15:00:00');
+    $location = Location::factory()->create();
+    $finance = User::factory()->withRoleAt(Role::Finance, $location)->create();
+    $job = soldProject($location, User::factory()->withRoleAt(Role::SalesConsultant, $location)->create());
+    app(RecordPayments::class)->recordInvoice($job, 'deposit', 'DEP-44', '3000', '2026-12-14', $finance);
+    $page = $this->actingAs($finance)->get(route('finance.receivables', ['location' => $location->id]))->assertOk();
+    $lookup = '#'.$job->id;
+    $first = renderedFields($this, json_encode(livewireSnapshot($page), JSON_THROW_ON_ERROR), ['lookup' => $lookup]);
+    $second = renderedFields($this, $first['components'][0]['snapshot'], ['lookup' => 'DEP-44']);
+
+    checkRenderedPage($this->chrome, 'receivables', $page->getContent(), compact('lookup', 'first', 'second'));
+});
+
+/** @return array{User, Project, WorkPackage} */
+function renderedBooking(): array
+{
     $location = Location::factory()->create();
     $sales = User::factory()->withRoleAt(Role::SalesConsultant, $location)->create();
     $manager = User::factory()->withRoleAt(Role::ProductionManager, $location)->create();
@@ -153,8 +186,32 @@ test('a booking supports dragging from the job text and returns focus after canc
     $window = $packages->proposeWindow($job, $package->id, '2026-12-30', '2026-12-31', $manager);
     $packages->confirmWindow($job, $window->id, 'Pat Customer', 'phone', '2026-12-14', $manager);
 
+    return [$manager, $job, $package];
+}
+
+test('crew warnings keep Cancel in place and a late response cannot reopen the assignment', function () {
+    $this->travelTo('2026-12-14 15:00:00');
+    [$manager, $job, $package] = renderedBooking();
+    app(ChangeWorkPackages::class)->setPayout($job, $package->id, '1200', null, $manager);
+    $crew = Subcontractor::factory()->standing(SubcontractorStanding::Active)->at($job->location)->create(['crew_size' => null]);
+    foreach (ComplianceRequirement::query()->whereNotNull('base_key')->get() as $requirement) {
+        app(RecordCompliance::class)->handle($crew, $requirement->id, '2026-10-01', $requirement->expires ? '2027-09-30' : null, false, null, $manager);
+    }
+    $html = $this->actingAs($manager)->get(route('customers.journey', [
+        'account' => $job->account_id, 'project' => $job, 'stage' => 'production',
+    ]))->assertOk()->getContent();
+    $open = renderedUpdate($this, $html, 'pages::projects.work', 'openAward', [$package->id]);
+    $select = renderedFields($this, $open['components'][0]['snapshot'], ['awardSubcontractorId' => (string) $crew->id]);
+    $clear = renderedFields($this, $select['components'][0]['snapshot'], ['awardSubcontractorId' => '']);
+
+    checkRenderedPage($this->chrome, 'assignment', $html, compact('open', 'select', 'clear'));
+});
+
+test('a booking supports dragging from the job text and returns focus after cancelling a move', function () {
+    $this->travelTo('2026-12-14 15:00:00');
+    [$manager, $job, $package] = renderedBooking();
     $schedule = $this->actingAs($manager)->get(route('production.schedule', [
-        'location' => $location->id, 'view' => 'week', 'from' => '2026-12-28',
+        'location' => $job->location_id, 'view' => 'week', 'from' => '2026-12-28',
     ]))->assertOk()->getContent();
     checkRenderedPage($this->chrome, 'dispatch', $schedule, ['package' => $package->id]);
 
