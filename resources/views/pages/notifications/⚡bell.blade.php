@@ -80,8 +80,9 @@ return new class extends Component {
         </flux:button>
 
         <flux:menu class="max-h-[70dvh] w-80 max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain">
-            <div class="px-2 py-1.5">
+            <div class="flex items-center justify-between gap-2 px-2 py-1.5">
                 <flux:heading>{{ __('Notices') }}</flux:heading>
+                <flux:menu.item :href="route('notices')" wire:navigate class="w-auto! text-wall-teal!">{{ __('View history') }}</flux:menu.item>
             </div>
 
             <flux:menu.separator />

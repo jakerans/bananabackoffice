@@ -108,4 +108,7 @@ test('a returning customer can choose extra work and each team can pick up the s
     $this->get($welcome)->assertOk()->assertSee('Prepare welcome call')->assertSee($pm->name);
     expect($job->refresh()->production_manager_id)->toBe($pm->id)
         ->and($original->fresh()->status)->toBe($original->status);
+    $this->actingAs($rep)->get(route('customers.show', $account))->assertSee(route('leads.agreement', [$lead, Agreement::sole()]));
+    $this->get(route('customers.workspace', ['account' => $account, 'section' => 'communications']))
+        ->assertSee('Estimate sent')->assertSee('Opened')->assertSee('Copy sent');
 });

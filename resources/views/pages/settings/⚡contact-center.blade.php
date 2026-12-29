@@ -6,7 +6,11 @@ use App\Enums\Permission;
 use App\Enums\Role;
 use App\Models\AccessGrant;
 use App\Models\ContactCenterSettings;
+use App\Models\SchedulerHeartbeat;
 use App\Models\User;
+use App\Support\Queue\CadenceSchedule;
+use App\Support\Queue\CallingHours;
+use App\Support\Queue\ReminderDrafts;
 use Carbon\CarbonImmutable;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
@@ -20,6 +24,17 @@ return new #[Title('Contact Center settings')] class extends Component {
     /** The saved version this page was loaded from. A save writes the one after it. */
     #[Locked]
     public int $loadedVersion = 0;
+
+    #[Locked]
+    public bool $automations = false;
+
+    public string $reminderEvent = 'lead';
+
+    /** @var array<string, string> */
+    public array $hours = [];
+
+    /** @var array<string, string> */
+    public array $messages = [];
 
     /**
      * Waits in minutes for attempts 2 onwards on day 1. Attempt 1 is always right away.
@@ -67,8 +82,16 @@ return new #[Title('Contact Center settings')] class extends Component {
     {
         $this->authorize(Permission::ManageContactCenterSettings);
 
+        $this->automations = request()->query('view') === 'automations';
         $this->loadSettings();
-        $this->loadManagerView();
+        if (! $this->automations) {
+            $this->loadManagerView();
+        }
+    }
+
+    public function hydrate(): void
+    {
+        $this->authorize(Permission::ManageContactCenterSettings);
     }
 
     /**
@@ -159,7 +182,61 @@ return new #[Title('Contact Center settings')] class extends Component {
         $this->loadReleaseDays($settings);
         $this->loadProposalValidDays($settings);
 
+        if ($this->automations) {
+            $drafts = $settings->reminder_drafts;
+            foreach (ReminderDrafts::EVENTS as $key => $example) {
+                $draft = $drafts[$key] ?? $example;
+                $this->hours[$key] = (string) $draft['hours'];
+                $this->messages[$key] = $draft['message'];
+            }
+        }
+
         $this->resetValidation();
+    }
+
+    public function updatedReminderEvent(): void
+    {
+        abort_unless(isset(ReminderDrafts::EVENTS[$this->reminderEvent]), 422);
+        $this->resetValidation(['reminderEvent', 'reminderHours', 'reminderMessage']);
+    }
+
+    public function saveDraft(ChangeContactCenterSettings $change): void
+    {
+        $this->authorize(Permission::ManageContactCenterSettings);
+        $key = $this->reminderEvent;
+        abort_unless($this->automations && isset(ReminderDrafts::EVENTS[$key]), 422);
+        $this->resetValidation();
+        $hours = $this->hours[$key] ?? null;
+        $message = $this->messages[$key] ?? null;
+        $this->saved(
+            fn () => $change->reminderDraft(auth()->user(), $this->loadedVersion, $key, is_string($hours) ? $hours : '', is_string($message) ? $message : ''),
+            __('Draft saved. No delivery scheduled.'),
+            function () use ($key): void {
+                $this->messages[$key] = trim($this->messages[$key]);
+            },
+        );
+    }
+
+    /** @return list<string> */
+    #[Computed]
+    public function nextCalls(): array
+    {
+        $schedule = CadenceSchedule::fromSettings($this->current);
+        $timezone = CallingHours::UNROUTED_TIMEZONE;
+        $due = $schedule->firstDueAt(now(), $timezone);
+        $calls = [];
+        for ($step = 1; $due !== null && $step <= 4; $step++) {
+            $calls[] = $due->setTimezone($timezone)->format('D, M j · g:i a T');
+            $due = $schedule->dueAtAfter($step + 1, $due, $timezone);
+        }
+
+        return $calls;
+    }
+
+    #[Computed]
+    public function lastTick(): ?string
+    {
+        return SchedulerHeartbeat::lastRanAt(SchedulerHeartbeat::QUEUE_TICK)?->diffForHumans();
     }
 
     private function loadCadence(ContactCenterSettings $settings): void
@@ -393,14 +470,26 @@ return new #[Title('Contact Center settings')] class extends Component {
     }
 }; ?>
 
-<section class="mx-auto flex w-full max-w-4xl flex-col gap-6">
+<section class="mx-auto flex w-full max-w-6xl flex-col gap-5">
     <div>
         <flux:heading size="xl" level="1">{{ __('Contact Center') }}</flux:heading>
         <flux:subheading>
-            {{ __('How often a new Lead is called, when calling is allowed, and how long a Lead is held for one person.') }}
+            {{ $automations ? __('Review the call schedule and prepare customer reminders.') : __('Set the calling schedule, hold times and follow-up rules for all locations.') }}
         </flux:subheading>
     </div>
 
+    <nav class="flex flex-wrap gap-x-6 border-b border-zinc-300 text-sm font-semibold" aria-label="{{ __('Contact Center settings') }}">
+        @foreach (['calls' => __('Calling rules'), 'automations' => __('Automations')] as $view => $label)
+            <a href="{{ route('settings.contact_center', ['view' => $view]) }}" wire:navigate
+                @if ($automations === ($view === 'automations')) aria-current="page" @endif
+                class="flex min-h-11 items-center border-b-3 border-transparent text-zinc-600 hover:text-wall-teal aria-[current=page]:border-banana aria-[current=page]:text-ink">{{ $label }}</a>
+        @endforeach
+    </nav>
+    <flux:error name="version" />
+
+    @if ($automations)
+        @include('partials.reminder-drafts')
+    @else
     <div class="rounded-lg border border-zinc-200 bg-card p-4 text-sm text-ink" data-test="settings-scope-note">
         <p>{{ __('Changes apply to attempts scheduled from now on. Attempts already scheduled keep their time.') }}</p>
         <p>{{ __('Calling hours and days are applied in each Location\'s local time.') }}</p>
@@ -408,8 +497,6 @@ return new #[Title('Contact Center settings')] class extends Component {
             {{ __('Settings version :version', ['version' => $this->current->version]) }}@if ($this->current->changed_by_name), {{ __('last saved by :name', ['name' => $this->current->changed_by_name]) }}@endif
         </p>
     </div>
-
-    <flux:error name="version" />
 
     {{-- Call cadence --}}
     <form wire:submit="saveCadence" class="flex flex-col gap-5 rounded-xl border border-zinc-200 bg-card p-6" data-test="cadence-section">
@@ -648,4 +735,5 @@ return new #[Title('Contact Center settings')] class extends Component {
         :confirm-label="__('Reset to default')"
         confirm-variant="primary"
     />
+    @endif
 </section>

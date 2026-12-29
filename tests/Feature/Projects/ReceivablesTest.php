@@ -10,6 +10,7 @@ use App\Models\Location;
 use App\Models\Project;
 use App\Models\User;
 use App\Support\Projects\Payments;
+use App\Support\Projects\ProjectQueueReturn;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -237,4 +238,29 @@ test('Receivables shows only the Locations the person has Finance for, and only 
 
     $this->actingAs($this->fran)->get(route('finance.receivables'))->assertOk();
     $this->actingAs($this->pat)->get(route('finance.receivables'))->assertForbidden();
+});
+
+test('looking up a job or invoice keeps all its open items together within finance access', function () {
+    $other = soldProject($this->lakeview, $this->sam, ['title' => 'Kitchen refresh']);
+    $record = app(RecordPayments::class);
+    $invoice = $record->recordInvoice($other, 'deposit', 'DEP-44', '3000', '2026-10-30', $this->fran);
+    $record->recordPayment($other, $invoice->id, '500', 'check', '2026-11-01', '2231', UploadedFile::fake()->image('Check.jpg'), $this->fran);
+    app(RecordBalanceAdjustments::class)->requestCredit($this->project, '200', 'Repair allowance.', $this->manager);
+
+    $url = route('finance.receivables', ['location' => 'all', 'find' => 'DEP-44']);
+    $this->actingAs($this->flo)->get($url)->assertOk()
+        ->assertSee('queue_find=DEP-44')->assertSee('Kitchen refresh')->assertSee('recorded by Fran Finance')
+        ->assertSee('$3,000')->assertDontSee('Repair allowance.')->assertDontSee('Whole exterior')
+        ->assertDontSee('Final invoice aging')->assertDontSee('Not yet due');
+    $queue = ProjectQueueReturn::parameters(['queue' => 'receivables', 'queue_location' => 'all', 'queue_find' => 'DEP-44'], $this->flo);
+    expect(ProjectQueueReturn::link($queue)['url'])->toBe($url);
+
+    Livewire::actingAs($this->flo)->test('pages::finance.receivables')
+        ->set('lookup', '#'.$this->project->id)
+        ->assertSee('Repair allowance.')->assertSee('Whole exterior')->assertDontSee('Kitchen refresh')->assertDontSee('recorded by Fran Finance')
+        ->set('lookup', '%')->assertSee('No open items match this number')->assertDontSee('Whole exterior')
+        ->set('lookup', '')->assertSee('$7,562.75');
+    Livewire::actingAs($this->hana)->test('pages::finance.receivables')
+        ->set('lookup', (string) $other->id)->assertDontSee('Kitchen refresh')->assertDontSee('recorded by Fran Finance')
+        ->set('lookup', '1077')->assertDontSee('Whole exterior')->assertDontSee('Repair allowance.');
 });

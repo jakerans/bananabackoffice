@@ -20,6 +20,26 @@ Every access decision asks two separate questions:
 
 Both must be yes. Neither answers the other.
 
+### Staff workspaces (2026-12-29)
+
+- Customer details and activity recheck access on refresh. Contact attempts,
+  estimate and agreement deliveries and project files follow the visible
+  record and location. Receipts and private costing files stay in their
+  original workflows. The new history labels expose no audit payloads.
+- Dispatch requires Production access at the scheduled location. A second
+  grant to see Projects for Finance or Sales does not confer dispatch
+  access there. Existing job policies govern updates. My jobs today is for
+  authorized staff. The approved crew copy remains the external document.
+- Personal notice history checks the recipient and current record access
+  using the bell's resolver. The history page does not mark anything read.
+  Draft reminders require company Contact Center settings access. The
+  encrypted draft text stays in versioned settings. The audit entry records
+  the event, timing and version. No recipient or send job is created.
+- Executive reports require Company Overview and Reports with Sales,
+  Marketing and Production access at the reported locations. Crew detail
+  checks subcontractor visibility. Detailed job costs and balances require
+  Finance access in scope, including company Finance for the combined view.
+
 ### Checking an uncertain invoice email (2026-12-18)
 
 Jacob authorized location Finance with payment access to verify and resolve

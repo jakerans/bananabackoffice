@@ -121,6 +121,20 @@ test('work not finished is not scored, a score must be 1 to 5, and the salespers
     expect(SubcontractorScorecard::query()->count())->toBe(0);
 });
 
+test('executive reports show only submitted ratings for the selected location and period', function () {
+    [$project, $package] = scoredJob($this, 'Whole exterior');
+    app(ScoreSubcontractor::class)->score($project, $package->id, scores(4), $this->pat);
+    $other = Location::factory()->create();
+    $leader = User::factory()->withRoleEverywhere(Role::Leadership)->create();
+
+    Livewire::actingAs($leader)->test('pages::company.executive-reports')
+        ->set('breakdown', 'crews')->assertSee('Sandia Brush Co.')->assertSee('4.0 / 5')->assertDontSee('Late twice on day one.')
+        ->assertSee(route('production.subcontractors.show', $this->sandia))
+        ->set('locationId', (string) $other->id)->assertDontSee('Sandia Brush Co.')
+        ->set('locationId', (string) $this->lakeview->id)->set('range', 'last_month')
+        ->assertDontSee('Sandia Brush Co.')->assertSee('No crew scorecards in this period.');
+});
+
 test('the track record counts finished jobs and averages the overall rating, and five jobs at 4.5 meet the bar', function () {
     expect(TrackRecord::for($this->sandia)->words())->toBe('0 jobs completed · not scored yet');
 

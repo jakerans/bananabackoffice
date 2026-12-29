@@ -348,7 +348,7 @@ return new #[Title('Lead & Sales Lists')] class extends Component {
     <flux:error name="option" />
 
     <div class="overflow-hidden rounded-xl border border-zinc-200 bg-card px-4">
-        <flux:table>
+        <flux:table class="staff-records">
             <flux:table.columns>
                 <flux:table.column><span class="sr-only">{{ __('Order') }}</span></flux:table.column>
                 <flux:table.column>{{ __('Name') }}</flux:table.column>
@@ -363,7 +363,7 @@ return new #[Title('Lead & Sales Lists')] class extends Component {
                 @foreach ($this->options as $option)
                     <flux:table.row :key="$this->list.'-'.$option->id">
                         <flux:table.cell>
-                            <div class="flex gap-1">
+                            <div class="flex gap-1 max-md:[&>button]:size-10!">
                                 <flux:button
                                     size="xs"
                                     variant="ghost"
@@ -416,7 +416,7 @@ return new #[Title('Lead & Sales Lists')] class extends Component {
                         </flux:table.cell>
 
                         <flux:table.cell align="end">
-                            <div class="flex justify-end gap-2">
+                            <div class="flex flex-wrap gap-2 md:justify-end">
                                 <flux:button size="sm" wire:click="edit({{ $option->id }})">{{ __('Edit') }}</flux:button>
 
                                 @if ($option->isFallback())

@@ -25,7 +25,8 @@ use Livewire\Component;
  * Whether the customer was emailed their copy, and "Email again" for whoever
  * may sign for the Lead (slice 36, step 36a; decision 214).
  */
-return new #[Title('Signed agreement')] #[Layout('layouts::presentation')] class extends Component {
+return new #[Title('Signed agreement')] #[Layout('layouts::presentation')] class extends Component
+{
     #[Locked]
     public int $leadId;
 
@@ -146,7 +147,7 @@ return new #[Title('Signed agreement')] #[Layout('layouts::presentation')] class
             <x-agreement.summary :details="$agreement->details" />
             @unless ($agreement->isVoid())
                 <p class="homeowner-deposit print:hidden">{{ $agreement->deposit_cents > 0
-                    ? __('Signing did not charge you. If you still owe a deposit, ask your estimator for the invoice and payment instructions.')
+                    ? __('Signing did not charge you. Use the instructions on your separate deposit invoice. If you need a copy or want to confirm a payment, ask your estimator before paying again.')
                     : __('Signing did not charge you. Contact your estimator with any scheduling questions.') }}</p>
             @endunless
         </div>

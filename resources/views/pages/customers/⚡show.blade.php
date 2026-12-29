@@ -18,12 +18,16 @@ use App\Models\Account;
 use App\Models\Appointment;
 use App\Models\AccountContact;
 use App\Models\Contact;
+use App\Models\Estimate;
 use App\Models\Lead;
 use App\Models\Project;
 use App\Models\Property;
 use App\Support\Addresses\AddressCapturePage;
 use App\Support\Addresses\StructuredAddress;
 use App\Support\Customers\ContactDetails;
+use App\Support\Money;
+use App\Support\Projects\JobJourneyStep;
+use App\Support\Projects\Payments;
 use App\Support\Projects\ProjectQueueReturn;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Builder;
@@ -115,6 +119,11 @@ return new #[Title('Customer details')] class extends AddressCapturePage {
         ]);
 
         $this->startAddressCapture();
+    }
+
+    public function hydrate(): void
+    {
+        $this->authorize('view', $this->account);
     }
 
     /*
@@ -706,6 +715,18 @@ return new #[Title('Customer details')] class extends AddressCapturePage {
             ->get();
     }
 
+    /** @return Collection<int, Estimate> */
+    #[Computed]
+    public function estimates(): Collection
+    {
+        return Estimate::query()->whereNull('archived_at')
+            ->whereIn('lead_id', $this->leads->modelKeys())
+            ->whereIn('location_id', Auth::user()->locationsWhere(Permission::ViewLeads)->modelKeys())
+            ->with(['proposal.agreement', 'lead.location'])
+            ->orderByDesc('created_at')->orderByDesc('id')->get()
+            ->filter(fn (Estimate $estimate): bool => Auth::user()->can('view', $estimate));
+    }
+
     /**
      * The customer's Projects, newest sale first (slice 8 step 8a).
      *
@@ -738,6 +759,18 @@ return new #[Title('Customer details')] class extends AddressCapturePage {
     public function journeyProjectIds(): SupportCollection
     {
         return $this->account->projects()->visibleOnJourneyTo(Auth::user())->pluck('projects.id')->flip();
+    }
+
+    /** @return SupportCollection<int, Payments> Job ledgers available on this customer's timeline, keyed by job. */
+    #[Computed]
+    public function ledgers(): SupportCollection
+    {
+        $jobs = $this->projects->filter(fn (Project $job): bool => $this->journeyProjectIds->has($job->id) && ! $job->isCancelled());
+
+        $jobs->filter(fn (Project $job): bool => Auth::user()->can('viewPayouts', $job))
+            ->load(['workPackages' => fn ($packages) => $packages->whereHas('currentAward')->select(['id', 'project_id', 'name'])]);
+
+        return Payments::forJobs($jobs)->keyBy(fn (Payments $ledger): int => $ledger->project->id);
     }
 
     /**
@@ -892,7 +925,11 @@ return new #[Title('Customer details')] class extends AddressCapturePage {
     }
 }; ?>
 
-<section class="mx-auto flex w-full max-w-5xl flex-col gap-6">
+<section class="mx-auto flex w-full max-w-7xl flex-col gap-5 wrap-anywhere">
+    @php
+        $queue = ProjectQueueReturn::parameters($workContext, Auth::user());
+        $historyUrl = route('customers.workspace', ['account' => $account, ...$workContext, 'from' => $workContext === [] ? 'customer' : 'journey']);
+    @endphp
     <div>
         <flux:link :href="route('customers.journey', ['account' => $account, ...$workContext])" wire:navigate class="text-sm">&larr; {{ __('Back to customer') }}</flux:link>
     </div>
@@ -900,7 +937,7 @@ return new #[Title('Customer details')] class extends AddressCapturePage {
     <div class="flex flex-wrap items-start justify-between gap-4">
         <div class="flex flex-col gap-2">
             <div class="flex flex-wrap items-center gap-3">
-                <flux:heading size="xl" level="1">{{ $account->display_name }}</flux:heading>
+                <h1 class="font-nav text-2xl font-bold tracking-tight sm:text-3xl">{{ $account->display_name }}</h1>
                 <x-account-type :type="$account->type" data-test="customer-type" />
             </div>
 
@@ -918,7 +955,7 @@ return new #[Title('Customer details')] class extends AddressCapturePage {
                 <flux:button
                     size="sm"
                     icon="clock"
-                    :href="route('customers.workspace', ['account' => $account, ...$workContext, 'from' => $workContext === [] ? 'customer' : 'journey'])"
+                    :href="$historyUrl"
                     wire:navigate
                     data-test="customer-workspace"
                 >
@@ -973,17 +1010,33 @@ return new #[Title('Customer details')] class extends AddressCapturePage {
         </div>
     @endif
 
-    <div class="grid gap-6 md:grid-cols-2">
-        <div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="customer-contacts">
+    <nav aria-label="{{ __('Customer records') }}" class="flex flex-wrap gap-x-5 gap-y-1 rounded-xl border border-zinc-200 bg-card px-4 py-1 text-sm font-medium text-wall-teal shadow-sm [&_a]:inline-flex [&_a]:min-h-10 [&_a]:items-center [&_a]:gap-2 [&_a:hover]:underline">
+        <a href="#customer-contacts">{{ __('Contacts') }} <span class="tabular-nums text-zinc-500">{{ $this->contactLinks->count() }}</span></a>
+        <a href="#customer-properties">{{ __('Properties') }} <span class="tabular-nums text-zinc-500">{{ $this->properties->count() }}</span></a>
+        @if ($this->showsLeads)
+            <a href="#customer-leads">{{ __('Leads') }} <span class="tabular-nums text-zinc-500">{{ $this->leads->count() }}</span></a>
+            <a href="#customer-appointments">{{ __('Appointments') }} <span class="tabular-nums text-zinc-500">{{ $this->appointments->count() }}</span></a>
+            <a href="#customer-estimates">{{ __('Estimates') }} <span class="tabular-nums text-zinc-500">{{ $this->estimates->count() }}</span></a>
+        @endif
+        @if ($this->showsLeads || $this->projects->isNotEmpty())
+            <a href="#customer-jobs">{{ __('Jobs') }} <span class="tabular-nums text-zinc-500">{{ $this->projects->count() }}</span></a>
+        @endif
+        @if ($this->showsLeads && $this->leads->isNotEmpty())
+            <a href="{{ url()->query($historyUrl, ['section' => 'communications']) }}" wire:navigate>{{ __('Communications') }}</a>
+        @endif
+        <a href="{{ url()->query($historyUrl, ['section' => 'files']) }}" wire:navigate>{{ __('Photos & files') }}</a>
+    </nav>
+
+    <div class="grid items-start gap-5 lg:grid-cols-2">
+        <div id="customer-contacts" class="flex scroll-mt-20 flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-4 shadow-sm sm:p-5" data-test="customer-contacts">
             <div class="flex flex-wrap items-start justify-between gap-3">
                 <div>
                     <flux:heading size="lg" level="2">{{ __('Contacts') }}</flux:heading>
-                    <flux:subheading>{{ __('The people at this customer, and what each is to it.') }}</flux:subheading>
                 </div>
 
                 @can('update', $account)
                     <div class="flex flex-wrap gap-2">
-                        <flux:button size="sm" variant="primary" icon="plus" wire:click="addContact" data-test="add-contact">{{ __('Add contact') }}</flux:button>
+                        <flux:button size="sm" icon="plus" wire:click="addContact" data-test="add-contact">{{ __('Add contact') }}</flux:button>
                         <flux:button size="sm" wire:click="openLinkContact" data-test="link-contact">{{ __('Link existing') }}</flux:button>
                     </div>
                 @endcan
@@ -1087,15 +1140,14 @@ return new #[Title('Customer details')] class extends AddressCapturePage {
             @endif
         </div>
 
-        <div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="customer-properties">
+        <div id="customer-properties" class="flex scroll-mt-20 flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-4 shadow-sm sm:p-5" data-test="customer-properties">
             <div class="flex flex-wrap items-start justify-between gap-3">
                 <div>
                     <flux:heading size="lg" level="2">{{ __('Properties') }}</flux:heading>
-                    <flux:subheading>{{ __('The places where work could be done for this customer.') }}</flux:subheading>
                 </div>
 
                 @can('update', $account)
-                    <flux:button size="sm" variant="primary" icon="plus" wire:click="addProperty" data-test="add-property">{{ __('Add property') }}</flux:button>
+                    <flux:button size="sm" icon="plus" wire:click="addProperty" data-test="add-property">{{ __('Add property') }}</flux:button>
                 @endcan
             </div>
 
@@ -1163,10 +1215,7 @@ return new #[Title('Customer details')] class extends AddressCapturePage {
     </div>
 
     @if ($this->showsLeads)
-        @php
-            $queue = \Illuminate\Support\Arr::only($workContext, ['queue', 'queue_location', 'queue_week']);
-        @endphp
-        <div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="customer-leads">
+        <div id="customer-leads" class="flex scroll-mt-20 flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-4 shadow-sm sm:p-5" data-test="customer-leads">
             <div>
                 <flux:heading size="lg" level="2">{{ __('Leads') }}</flux:heading>
                 <flux:subheading>{{ __('Inquiries from this customer that you can open.') }}</flux:subheading>
@@ -1203,10 +1252,10 @@ return new #[Title('Customer details')] class extends AddressCapturePage {
             @endif
         </div>
 
-        <div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="customer-appointments">
+        <div id="customer-appointments" class="flex scroll-mt-20 flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-4 shadow-sm sm:p-5" data-test="customer-appointments">
             <div>
                 <flux:heading size="lg" level="2">{{ __('Appointments') }}</flux:heading>
-                <flux:subheading>{{ __('Appointments booked for this customer\'s leads that you can open, latest first. Each time is in its own location\'s time.') }}</flux:subheading>
+                <flux:subheading>{{ __('Newest first, in each location’s time zone.') }}</flux:subheading>
             </div>
 
             @if ($this->appointments->isEmpty())
@@ -1251,10 +1300,38 @@ return new #[Title('Customer details')] class extends AddressCapturePage {
             @endif
         </div>
 
-        <div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="customer-projects">
+        <div id="customer-estimates" class="flex scroll-mt-20 flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-4 shadow-sm sm:p-5">
+            <flux:heading size="lg" level="2">{{ __('Estimates') }}</flux:heading>
+            @if ($this->estimates->isEmpty())
+                <flux:text>{{ __('No estimates to show.') }}</flux:text>
+            @else
+                <ul class="divide-y divide-zinc-200">
+                    @foreach ($this->estimates as $estimate)
+                        <li wire:key="customer-estimate-{{ $estimate->id }}" class="flex flex-wrap items-center justify-between gap-3 py-3 text-sm first:pt-0 last:pb-0">
+                            <div>
+                                <flux:link :href="route('leads.estimate', [$estimate->lead_id, $estimate])" wire:navigate class="font-semibold">{{ __('Estimate #:id', ['id' => $estimate->id]) }} · {{ $estimate->estimate_type->label() }}</flux:link>
+                                <p class="text-zinc-600">{{ __('Lead #:id', ['id' => $estimate->lead_id]) }} · {{ $estimate->created_by_name }} @if ($estimate->created_at) · <x-local-time :at="$estimate->created_at" /> @endif</p>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-3">
+                                @if ($agreement = $estimate->proposal?->agreement)
+                                    <flux:link :href="route('leads.agreement', [$estimate->lead_id, $agreement])" wire:navigate>{{ __('Signed agreement') }}</flux:link>
+                                @endif
+                                @if ($estimate->proposal)
+                                    <flux:badge size="sm">{{ $estimate->proposal->result->label() }}</flux:badge>
+                                @endif
+                            </div>
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
+        </div>
+    @endif
+
+    @if ($this->showsLeads || $this->projects->isNotEmpty())
+        <div id="customer-jobs" class="flex scroll-mt-20 flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-4 shadow-sm sm:p-5" data-test="customer-projects">
             <div>
                 <flux:heading size="lg" level="2">{{ __('Projects') }}</flux:heading>
-                <flux:subheading>{{ __('Sold jobs for this customer that you can see, newest first. Each sold estimate is a project of its own.') }}</flux:subheading>
+                <flux:subheading>{{ __('Each sold estimate has its own job record.') }}</flux:subheading>
             </div>
 
             @if ($this->projects->isEmpty())
@@ -1274,7 +1351,7 @@ return new #[Title('Customer details')] class extends AddressCapturePage {
                                 @else
                                     <span class="font-semibold text-ink">{{ $project->title }}</span>
                                 @endcan
-                                <span class="text-sm text-zinc-600">{{ $project->proposal->name }} &middot; {{ $project->property->summary() }}</span>
+                                <span class="text-sm text-zinc-600">{{ __('Job #:id', ['id' => $project->id]) }} · {{ $project->proposal->name }} &middot; {{ $project->property->summary() }}</span>
                             </div>
 
                             <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-zinc-600">
@@ -1286,6 +1363,27 @@ return new #[Title('Customer details')] class extends AddressCapturePage {
                                     {{ $project->isCancelled() ? __('Cancelled: sale corrected') : __('Sold') }}
                                 </flux:badge>
                             </div>
+                            @if ($ledger = $this->ledgers->get($project->id))
+                                <div class="mt-2 flex w-full flex-wrap items-center gap-x-4 gap-y-2 rounded-lg bg-ink/[0.035] px-3 py-2 text-sm tabular-nums">
+                                    <flux:link :href="JobJourneyStep::paymentsUrl($project, context: $queue)" wire:navigate class="font-semibold">{{ __('Payments') }}</flux:link>
+                                    <span>{{ $ledger->stateLabel() }}</span>
+                                    @foreach ($ledger->invoices as $invoice)
+                                        <flux:link wire:key="customer-invoice-{{ $invoice->id }}" :href="JobJourneyStep::paymentsUrl($project, $invoice, $queue)" wire:navigate>{{ $invoice->label() }} #{{ $invoice->number }}</flux:link>
+                                    @endforeach
+                                    @if ($ledger->invoices->isNotEmpty())
+                                        <span>{{ __('Paid :amount', ['amount' => Money::format($ledger->paidCents())]) }}</span>
+                                        <span class="font-semibold">{{ __('Invoice balance :amount', ['amount' => $ledger->balance()]) }}</span>
+                                        @if ($pending = $ledger->awaitingApprovalCents())
+                                            <span class="text-amber-800">{{ __(':amount awaiting verification', ['amount' => Money::format($pending)]) }}</span>
+                                        @endif
+                                    @endif
+                                </div>
+                                @can('viewPayouts', $project)
+                                    @foreach ($project->workPackages as $package)
+                                        <flux:link wire:key="customer-order-{{ $package->id }}" :href="route('projects.work-order', ['project' => $project, 'workPackage' => $package, 'via' => 'journey', ...$queue])" wire:navigate class="inline-flex min-h-10 items-center text-sm">{{ __('Work order') }} · {{ $package->name }}</flux:link>
+                                    @endforeach
+                                @endcan
+                            @endif
                         </li>
                     @endforeach
                 </ul>

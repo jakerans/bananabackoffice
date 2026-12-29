@@ -2,6 +2,25 @@
 
 ## Where we are
 
+**Staff workspaces, phases 5–11 (2026-12-29).** Jacob [approved both waves](decisions.md#staff-workspaces-and-automation-review-2026-12-29)
+on the release at `87b67f8`. The reference walkthrough covers Home and
+Leads, estimator visits, the homeowner agreement and production closeout.
+Those workflows exist. Extend their shared patterns to the remaining lists,
+settings and reports. Keep detailed work on pages and short decisions in dialogs.
+
+| Phase | Work area and dependencies |
+| --- | --- |
+| 5 | Shared layout, controls and navigation for all staff pages. Verify tablet, phone, print and keyboard behavior. |
+| 6 | Customer pages collect related work and history. Reuse existing account access and link to the selected job for money and dispatch. |
+| 7 | Sales calendar and Production schedule own filtering, date navigation and return state. Keep existing booking and date changes. |
+| 8 | Receivables, job payments and homeowner deposit instructions use existing payment records and QuickBooks delivery. |
+| 11 | Executive Board uses the established department and Finance calculations. Keep period, location and source visible. |
+| 9 | Field work builds on the schedule and issued work order. Separate staff actions from crew documents. |
+| 10 | Contact Center and personal notices use existing triggers and permissions. Review draft reminders separately from live messages. |
+
+Review the integrated work against the original mockups, then run the
+release checks on the working branch before updating staging.
+
 **Historical QuickBooks import (2026-12-28).** [Import and review](review/current.md#historical-quickbooks-import)
 original expenses and invoices. Finance sees pending work on Home and
 in Monthly close. Reconciliation against source statements, linking costs

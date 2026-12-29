@@ -43,10 +43,11 @@ final class OutstandingBalances
      * @param  array<string, int>  $pages
      * @return array<string, array{total: int, rows: LengthAwarePaginator<int, Payments>}>
      */
-    public static function pages(Collection $locations, array $pages): array
+    public static function pages(Collection $locations, array $pages, string $lookup = ''): array
     {
         $dates = $locations->mapWithKeys(fn ($location): array => [$location->id => RoughTimeframe::today($location)]);
         $jobs = Project::query()->whereIn('location_id', $dates->keys())->orderBy('projects.id');
+        self::filterJobs($jobs, $lookup);
         $sections = array_fill_keys([...array_keys(self::AGES), 'deposits'], []);
         foreach (self::amounts($jobs) as $id => $amount) {
             $days = $amount['final'] === null ? null : (int) CarbonImmutable::parse($amount['final'], 'UTC')->diffInDays($dates[$amount['location']]);
@@ -84,6 +85,34 @@ final class OutstandingBalances
         }
 
         return $result;
+    }
+
+    /**
+     * Match the whole job so that a payment under review and an open invoice
+     * stay together. Always group the alternatives inside the location scope.
+     *
+     * @param  Builder<Project>  $jobs
+     */
+    public static function filterJobs(Builder $jobs, string $lookup): void
+    {
+        $number = trim($lookup);
+        if ($number === '') {
+            return;
+        }
+
+        if (mb_strlen($number) > ProjectInvoice::NUMBER_LENGTH) {
+            $jobs->whereKey([]);
+
+            return;
+        }
+
+        $jobs->where(function (Builder $matches) use ($number): void {
+            $matches->whereHas('invoices', fn (Builder $invoice) => $invoice->where('number', $number)->whereNull('voided_at'));
+            $id = filter_var(ltrim($number, '#'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($id !== false) {
+                $matches->orWhere('projects.id', $id);
+            }
+        });
     }
 
     /**

@@ -3,6 +3,7 @@
 namespace App\Support\Projects;
 
 use App\Enums\Permission;
+use App\Models\ProjectInvoice;
 use App\Models\User;
 use Illuminate\Support\Facades\URL;
 
@@ -41,6 +42,10 @@ final class ProjectQueueReturn
 
         $context = ['queue' => (string) $queue, 'queue_location' => (string) $location];
         if ($queue === 'receivables') {
+            $lookup = $query['queue_find'] ?? null;
+            if (is_string($lookup) && trim($lookup) !== '' && mb_strlen($lookup) <= ProjectInvoice::NUMBER_LENGTH) {
+                $context['queue_find'] = trim($lookup);
+            }
             foreach (OutstandingBalances::sections() as $section) {
                 $key = 'queue_'.$section.'Page';
                 $page = filter_var($query[$key] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 2, 'max_range' => intdiv(PHP_INT_MAX, OutstandingBalances::PER_PAGE)]]);
@@ -52,6 +57,15 @@ final class ProjectQueueReturn
         $week = $query['queue_week'] ?? null;
         if ($queue === 'schedule' && is_string($week) && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $week, $parts) && checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1])) {
             $context['queue_week'] = $week;
+            foreach (['queue_view' => ['day', 'week', 'month'], 'queue_status' => ['waiting', 'active', 'finished', 'unassigned', 'overdue'], 'queue_mine' => ['1']] as $key => $allowed) {
+                if (in_array($query[$key] ?? null, $allowed, true)) {
+                    $context[$key] = $query[$key];
+                }
+            }
+            $crew = filter_var($query['queue_crew'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($crew !== false) {
+                $context['queue_crew'] = (string) $crew;
+            }
         }
 
         return $context;
@@ -83,10 +97,20 @@ final class ProjectQueueReturn
         }
 
         $filters = array_filter(['location' => $parameters['queue_location'], 'from' => $parameters['queue_week'] ?? null]);
+        if ($parameters['queue'] === 'schedule') {
+            foreach (['view', 'status', 'crew', 'mine'] as $filter) {
+                if (isset($parameters['queue_'.$filter])) {
+                    $filters[$filter] = $parameters['queue_'.$filter];
+                }
+            }
+        }
         if ($parameters['queue'] === 'job-costing' && $parameters['queue_location'] === 'all') {
             unset($filters['location']);
         }
         if ($parameters['queue'] === 'receivables') {
+            if (isset($parameters['queue_find'])) {
+                $filters['find'] = $parameters['queue_find'];
+            }
             foreach (OutstandingBalances::sections() as $section) {
                 $name = $section.'Page';
                 if (isset($parameters['queue_'.$name])) {

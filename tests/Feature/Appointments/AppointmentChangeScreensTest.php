@@ -560,6 +560,37 @@ test('cancellation reasons are a list on lead and sales lists, and say what Othe
 |--------------------------------------------------------------------------
 */
 
+test('the week opens a visit on its local day and filters only appointments the viewer can access', function () {
+    $rileys = bookableLead($this->lakeview);
+    $rileys->account->forceFill(['display_name' => 'Riley Customer'])->save();
+    bookAppointment($rileys, $this->riley, $this->manager, '2026-10-09', '10:00');
+    $harborRep = User::factory()->withRoleAt(Role::SalesConsultant, $this->harbor)->create(['name' => 'Harbor Rep']);
+    $other = bookableLead($this->harbor);
+    $other->account->forceFill(['display_name' => 'Harbor Customer'])->save();
+    bookAppointment($other, $harborRep, $this->owner, '2026-10-09', '17:00');
+
+    Livewire::actingAs($this->owner)->test('pages::sales.calendar')
+        ->set('show', 'week')
+        ->assertSee('Pat Customer')->assertSee('Riley Customer')->assertSee('Harbor Customer')
+        ->set('locationId', $this->lakeview->id)
+        ->assertDontSee('Harbor Customer')->assertDontSee('Harbor Rep')
+        ->set('estimatorId', $this->sam->id)
+        ->assertSee('Pat Customer')->assertDontSee('Riley Customer')
+        ->call('shiftDate', 1)->assertSee('No appointments for these dates.')
+        ->call('shiftDate', 0)->assertSee('Pat Customer')
+        ->call('selectDay', '2026-10-08')->assertSet('show', 'day')
+        ->assertSee('3:00 PM to 4:30 PM EDT')
+        ->set('locationId', $this->harbor->id)->assertSet('estimatorId', null)
+        ->call('shiftDate', 1)->assertSee('Harbor Customer')->assertSee('5:00 PM to 6:30 PM PDT')
+        ->call('shiftDate', 1)->assertDontSee('Harbor Customer');
+
+    Livewire::actingAs($this->sam)->test('pages::sales.calendar')
+        ->set('show', 'week')->set('estimatorId', $this->riley->id)
+        ->assertDontSee('Riley Customer')->assertDontSee('Riley Rep')
+        ->set('locationId', $this->harbor->id)->set('show', 'day')->set('date', '2026-10-09')
+        ->assertDontSee('Harbor Customer')->assertDontSee('Harbor Rep');
+});
+
 test('the calendar shows a month with each day\'s appointments, to the same people as the list', function () {
     $rileys = bookableLead($this->lakeview);
     $rileys->account->forceFill(['display_name' => 'Riley Customer'])->save();

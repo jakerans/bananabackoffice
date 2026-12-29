@@ -15,6 +15,7 @@ use LogicException;
  *
  * @property int $id
  * @property int $version
+ * @property array<string, array{hours: int, message: string}>|null $reminder_drafts
  * @property list<array{type: string, waits_minutes?: list<int>, attempts?: int}> $cadence
  * @property int $calling_opens_at Minutes after midnight, in each Location's local time.
  * @property int $calling_closes_at Minutes after midnight, in each Location's local time.
@@ -108,6 +109,7 @@ class ContactCenterSettings extends Model
         return [
             'version' => 'integer',
             'cadence' => 'array',
+            'reminder_drafts' => 'encrypted:array',
             'calling_opens_at' => 'integer',
             'calling_closes_at' => 'integer',
             'calling_days' => 'array',

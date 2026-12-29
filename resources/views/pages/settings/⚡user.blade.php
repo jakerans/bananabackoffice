@@ -319,7 +319,7 @@ return new #[Title('Manage access')] class extends Component {
             </div>
         @else
             <div class="overflow-hidden rounded-xl border border-zinc-200 bg-card px-4">
-                <flux:table>
+                <flux:table class="staff-records">
                     <flux:table.columns>
                         <flux:table.column>{{ __('Role') }}</flux:table.column>
                         <flux:table.column>{{ __('Where') }}</flux:table.column>
@@ -343,7 +343,7 @@ return new #[Title('Manage access')] class extends Component {
                                     @endif
                                 </flux:table.cell>
 
-                                <flux:table.cell class="tabular-nums">{{ $grant->created_at?->toFormattedDateString() }}</flux:table.cell>
+                                <flux:table.cell class="tabular-nums"><span class="md:hidden">{{ __('Granted') }} </span>{{ $grant->created_at?->toFormattedDateString() }}</flux:table.cell>
 
                                 <flux:table.cell align="end">
                                     <flux:button

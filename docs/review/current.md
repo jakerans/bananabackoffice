@@ -3,7 +3,61 @@
 How this file is used: [../collaboration.md](../collaboration.md), "Review handoff".
 No secrets or customer information belong here.
 
-**Updated** 2026-12-28
+**Updated** 2026-12-29
+
+## Staff workspaces, phases 5–11
+
+Use fictitious records only. [Scope](../decisions.md#staff-workspaces-and-automation-review-2026-12-29)
+and [access](../permission-model.md#staff-workspaces-2026-12-29).
+Staging mail is real. Skip invitations, invoice delivery, external
+posting and payment submission.
+
+1. **5 · Staff layout.** On desktop and phone open Company → Settings
+   → Users and Access. Search a role or location, clear the search and
+   open Manage. Check keyboard focus and the same row's actions. Check
+   the Performance and Audit Log filters at both widths.
+2. **6 · Customers.** Filter Customers, open a customer and choose
+   Customer details. Follow a visit, an estimate and a job. Check the
+   job balance against Payments. In Activity & notes check the timeline,
+   Communications and Photos & files. Repeat with a limited role.
+3. **7 · Dispatch.** Filter Calendar by estimator, open a week and
+   select a day. In Schedule, compare a crew's week with its month.
+   Check a multi-day job and an overlap. Drag an unstarted eligible
+   booking to a new day, verify the suggested date, then cancel.
+   Check that Reschedule opens the same review without dragging.
+4. **8 · Money.** Search Receivables by job or invoice number. Open a
+   partially paid job and compare confirmed, pending and remaining
+   amounts. Return to the filtered queue. Review the signed deposit
+   guidance and the separate handoff and deposit requirements.
+5. **9 · Field work.** On a phone open Schedule → My jobs today. Check
+   the address, arrival contact, scope, daily update, blockers, photos
+   and the work order. Compare the staff view with Crew copy. Check
+   completion and signoff on a finished job.
+6. **10 · Automation.** Open Contact Center → Automations. Compare
+   the example calls with Calling rules. Choose an event, edit hours and
+   message, use `{first_name}`, save the draft and reopen it. Delivery
+   remains off. Under the bell open View history and filter by Jobs.
+7. **11 · Reporting.** Open Executive Board, switch comparison columns
+   on a phone, then Explore reports. Compare a custom period and location
+   with Sales and Marketing reports. Switch to crew scorecards. Check
+   current backlog separately from period results and review balances
+   with Finance access.
+
+### Decisions for later activation
+
+- **Crew access.** Should painters sign in directly? The current staff
+  screen and external crew copy work within existing access. Separate
+  painter accounts would require assignment, revocation and document
+  access rules. Recommend assignment-only access with an expiry before
+  any outside login is introduced.
+- **Customer delivery.** Choose channels, consent and suppression rules,
+  sending windows, repeat limits and approved copy before enabling any
+  new reminders. Recommend validating one transactional reminder first.
+  Drafts have no sending capability. Existing staff notices and approved
+  communications run under their current rules.
+- **Payments.** Keep checkout on the separate invoice. Provider onboarding,
+  sandbox posting and settlement verification remain prerequisites to
+  any new live payment path. No additional processor is enabled.
 
 ## Historical QuickBooks import
 

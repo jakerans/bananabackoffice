@@ -8,6 +8,8 @@
         [$leadsUrl, __('Leads'), 'identification', request()->routeIs('leads', 'leads.show', 'leads.create', 'leads.customer')],
         [$customersUrl, __('Customers'), 'user-group', request()->routeIs('customers', 'customers.*')],
         [$jobsUrl, __('Jobs'), 'briefcase', request()->routeIs('production.workspace')],
+        [$current?->id === 'marketing' ? null : $shell->shortcutUrl('sales.calendar'), __('Calendar'), 'calendar-days', request()->routeIs('sales.calendar')],
+        [$shell->shortcutUrl('production.schedule'), __('Schedule'), 'truck', request()->routeIs('production.schedule')],
     ];
 @endphp
 
@@ -18,7 +20,7 @@
         {{ __('Home') }}
     </a>
 
-    @if ($leadsUrl || $customersUrl || $jobsUrl)
+    @if (array_filter(array_column($shortcuts, 0)))
         <div class="border-t border-zinc-200 pt-5">
             <p class="{{ $heading }}">{{ __('Shortcuts') }}</p>
             <ul class="space-y-0.5">

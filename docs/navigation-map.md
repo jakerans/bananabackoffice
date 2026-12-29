@@ -8,6 +8,17 @@ and MySQL 8.4 CI, and was merged into `main` on 2026-10-07.
 
 ## Canonical target and compatibility migration
 
+**Staff workspaces (2026-12-29).** Calendar and Schedule in Shortcuts
+open Sales visits by date and Production dispatch respectively. Marketing
+keeps its Contact Center menu and omits the Sales Calendar shortcut. Schedule
+→ My jobs today opens the assigned day. Customers → Customer details
+links to related records and Activity & notes, including Communications
+and Photos & files. Finance → Receivables opens the selected job from
+an invoice or job search. Company → Executive Board → Explore reports
+opens `company.performance.reports`. Company → Settings → Contact
+Center → Automations reviews reminder drafts. Bell → View history
+opens `notices` with the current user's updates.
+
 **QuickBooks history (2026-12-28).** Finance → Reports → QuickBooks
 history opens the company review queue. Home → Review classifications
 appears while records are pending. Monthly close links to the same queue.

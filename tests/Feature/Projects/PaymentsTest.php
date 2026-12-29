@@ -90,6 +90,20 @@ test('the payment state runs Deposit due, Deposit paid, Balance due and Paid in 
         ->and(standingOf($this)->balanceCents())->toBe(0);
 });
 
+test('a partial payment and an unverified receipt stay distinct on the invoice and in receivables', function () {
+    $deposit = invoiceFor($this);
+    paidBy($this, $deposit, '2,000');
+    paidBy($this, $deposit, '500', 'check', UploadedFile::fake()->image('receipt.jpg'));
+
+    Livewire::actingAs($this->fran)->test('pages::projects.payments', ['project' => $this->project])
+        ->assertSee('$2,000 paid')->assertSee('$500 awaiting verification')->assertSee('$2,225')
+        ->call('openPayment', $deposit->id)->assertSet('paymentAmount', '1725.00')
+        ->assertSee('Job balance including adjustments: $2,225.')->assertSee('For a partial payment');
+
+    $this->actingAs($this->fran)->get(route('finance.receivables'))->assertOk()
+        ->assertSee('$500 awaiting verification. Check before collecting again.')->assertSee('$2,225');
+});
+
 test('each invoice and payment is in the job\'s history, under its Location', function () {
     $deposit = invoiceFor($this);
     paidBy($this, $deposit, '4,225');

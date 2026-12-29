@@ -36,7 +36,8 @@ use Livewire\WithFileUploads;
  * manager there or Finance records invoices and payments; Finance approves
  * cash and check, and reverses a payment.
  */
-return new class extends Component {
+return new class extends Component
+{
     use WithFileUploads;
 
     #[Locked]
@@ -724,7 +725,7 @@ return new class extends Component {
     <flux:error name="quickBooksDeposit" />
 
     @if ($standing->invoices->isNotEmpty())
-        <dl class="grid grid-cols-3 gap-2 text-xs sm:text-sm" data-test="payment-totals">
+        <dl class="grid grid-cols-2 gap-3 rounded-xl border border-zinc-200 p-4 text-sm sm:grid-cols-3" data-test="payment-totals">
             <div class="min-w-0">
                 <dt class="text-zinc-600">{{ __('Invoiced') }}</dt>
                 <dd class="font-nav text-base font-bold tabular-nums text-ink wrap-anywhere sm:text-lg">{{ Money::format($standing->invoicedCents()) }}</dd>
@@ -733,10 +734,18 @@ return new class extends Component {
                 <dt class="text-zinc-600">{{ __('Paid') }}</dt>
                 <dd class="font-nav text-base font-bold tabular-nums text-ink wrap-anywhere sm:text-lg">{{ Money::format($standing->paidCents()) }}</dd>
             </div>
-            <div class="min-w-0">
+            <div class="col-span-2 min-w-0 border-t border-zinc-200 pt-2 sm:col-span-1 sm:border-t-0 sm:pt-0">
                 <dt class="text-zinc-600">{{ __('Invoice balance') }}</dt>
                 <dd class="font-nav text-base font-bold tabular-nums text-ink wrap-anywhere sm:text-lg" data-test="payment-balance">{{ $standing->balance() }}</dd>
             </div>
+            @foreach ([__('Credits') => -$standing->creditedCents(), __('Write-offs') => -$standing->writtenOffCents(), __('Refunds paid') => $standing->refundedCents()] as $label => $adjustment)
+                @if ($adjustment !== 0)
+                    <div wire:key="balance-change-{{ $loop->index }}" class="flex min-w-0 flex-wrap items-center justify-between gap-2 text-sm sm:justify-start">
+                        <dt class="text-zinc-600">{{ $label }}</dt>
+                        <dd class="font-semibold tabular-nums text-ink">{{ $adjustment > 0 ? '+' : '' }}{{ Money::format($adjustment) }}</dd>
+                    </div>
+                @endif
+            @endforeach
         </dl>
     @endif
 
@@ -757,15 +766,27 @@ return new class extends Component {
     @endif
 
     @if ($this->invoices->isNotEmpty())
-        <ul class="flex flex-col divide-y divide-zinc-200" data-test="invoices">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <flux:heading level="3">{{ __('Invoices and payment history') }}</flux:heading>
+            @if ($standing->invoices->count() > 1)
+                <nav class="flex flex-wrap gap-3 text-sm" aria-label="{{ __('Current invoices') }}">
+                    @foreach ($standing->invoices as $activeInvoice)
+                        <a wire:key="jump-invoice-{{ $activeInvoice->id }}" href="#invoice-{{ $activeInvoice->id }}" class="font-medium text-wall-teal hover:underline">{{ __($activeInvoice->label()) }} #{{ $activeInvoice->number }}</a>
+                    @endforeach
+                </nav>
+            @endif
+        </div>
+        <ul class="flex min-w-0 flex-col gap-4" data-test="invoices">
             @foreach ($this->invoices as $invoice)
                 @php
-                    $owed = $invoice->amount_cents - $standing->paidOnCents($invoice, withAwaiting: true);
+                    $confirmed = $standing->paidOnCents($invoice);
+                    $pending = $standing->paidOnCents($invoice, withAwaiting: true) - $confirmed;
+                    $owed = $invoice->amount_cents - $confirmed - $pending;
                 @endphp
 
-                <li id="invoice-{{ $invoice->id }}" wire:key="invoice-{{ $invoice->id }}" class="flex scroll-mt-20 flex-col gap-2 py-3 first:pt-0 last:pb-0" data-test="invoice" data-kind="{{ $invoice->kind }}">
+                <li id="invoice-{{ $invoice->id }}" wire:key="invoice-{{ $invoice->id }}" class="flex min-w-0 scroll-mt-24 flex-col gap-3 rounded-xl border border-zinc-200 p-3 sm:p-4" data-test="invoice" data-kind="{{ $invoice->kind }}">
                     <div class="flex flex-wrap items-start justify-between gap-3">
-                        <div class="flex min-w-64 flex-1 flex-col">
+                        <div class="flex min-w-0 flex-1 basis-64 flex-col gap-1">
                             <span class="font-semibold {{ $invoice->isVoided() ? 'text-zinc-500 line-through' : 'text-ink' }}">
                                 {{ __(':invoice #:number', ['invoice' => __($invoice->label()), 'number' => $invoice->number]) }} &middot; {{ $invoice->amount() }}
                             </span>
@@ -774,11 +795,20 @@ return new class extends Component {
                             </span>
                             @if ($invoice->isVoided())
                                 <span class="text-sm text-zinc-600" data-test="invoice-voided">{{ __('Voided by :name: ":reason"', ['name' => $invoice->voided_by_name ?? __('Unknown'), 'reason' => $invoice->voided_reason]) }}</span>
+                            @elseif ($confirmed > 0 || $pending > 0)
+                                <div class="flex flex-wrap items-center gap-2 text-sm tabular-nums">
+                                    @if ($confirmed > 0)
+                                        <flux:badge size="sm" :color="$confirmed >= $invoice->amount_cents ? 'emerald' : 'sky'">{{ __(':amount paid', ['amount' => Money::format($confirmed)]) }}</flux:badge>
+                                    @endif
+                                    @if ($pending > 0)
+                                        <flux:badge size="sm" color="amber">{{ __(':amount awaiting verification', ['amount' => Money::format($pending)]) }}</flux:badge>
+                                    @endif
+                                </div>
                             @endif
                         </div>
 
                         @if (! $invoice->isVoided() && $mayRecord)
-                            <div class="flex shrink-0 flex-wrap gap-1">
+                            <div class="flex min-w-0 flex-wrap gap-2">
                                 @if ($owed > 0)
                                     <flux:button size="sm" variant="primary" wire:click="openPayment({{ $invoice->id }})" data-test="record-payment">{{ __('Record a payment') }}</flux:button>
                                 @endif
@@ -873,13 +903,13 @@ return new class extends Component {
                     @endif
 
                     @if ($invoice->payments->isNotEmpty())
-                        <ul class="flex flex-col gap-2 rounded-lg bg-zinc-50 p-3" data-test="payments">
+                        <ul class="flex flex-col divide-y divide-zinc-200 rounded-lg bg-zinc-50 px-3" data-test="payments">
                             @foreach ($invoice->payments as $payment)
                                 @php
                                     $overBalance = $payment->isReadyForApproval() && $standing->exceedsInvoiceBalance($payment);
                                 @endphp
-                                <li id="payment-{{ $payment->id }}" wire:key="payment-{{ $payment->id }}" class="flex scroll-mt-20 flex-wrap items-start justify-between gap-2" data-test="payment">
-                                    <div class="flex min-w-56 flex-1 flex-col text-sm wrap-anywhere">
+                                <li id="payment-{{ $payment->id }}" wire:key="payment-{{ $payment->id }}" class="flex scroll-mt-24 flex-wrap items-start justify-between gap-2 py-3" data-test="payment">
+                                    <div class="flex min-w-0 flex-1 basis-56 flex-col gap-1 text-sm wrap-anywhere">
                                         <strong class="font-medium text-ink">{{ $payment->statusLabel() }}</strong>
                                         @if ($payment->posting_missing_at && ! $payment->isReversed())
                                             <span class="text-amber-700">{{ __('Missing in QuickBooks. Verify the bank result before collecting again.') }}</span>
@@ -1027,6 +1057,12 @@ return new class extends Component {
                 <div>
                     <flux:heading size="lg">{{ __('Record a payment') }}</flux:heading>
                     <flux:subheading>{{ $paying === null ? '' : __('Toward :invoice #:number.', ['invoice' => mb_strtolower(__($paying->label())), 'number' => $paying->number]) }}</flux:subheading>
+                    @if ($paying)
+                        <p class="mt-2 rounded-lg bg-zinc-50 p-3 text-sm">
+                            {{ __('Job balance including adjustments: :amount.', ['amount' => $standing->balance()]) }}
+                            {{ __('Record only the amount received. For a partial payment, replace the suggested amount. This does not charge the customer.') }}
+                        </p>
+                    @endif
                 </div>
 
                 <flux:radio.group wire:model.live="paymentMethod" :label="__('How they paid')" data-test="payment-method">

@@ -7,6 +7,7 @@ use App\Models\Location;
 use App\Models\SaleEntry;
 use App\Models\User;
 use App\Support\Performance\ExecutiveBoard;
+use Livewire\Livewire;
 
 /*
  * Company > Executive Board, step 25c
@@ -84,4 +85,32 @@ test('current exceptions keep their location and link only to boards the person 
         ->assertDontSee(route('finance.receivables', ['location' => 'all']))
         ->assertDontSee(route('finance.performance', ['location' => $this->harbor->id, 'month' => '2026-10']));
     $this->actingAs($this->owner)->get($board)->assertOk()->assertSee(route('finance.receivables', ['location' => 'all']));
+});
+
+test('executive reports retain the selected dates and location when opening details, with finance figures only in scope', function () {
+    $period = ['range' => 'custom', 'from' => '2026-10-01', 'to' => '2026-10-31'];
+    $job = soldProject($this->lakeview, $this->sam);
+    app(RecordPayments::class)->recordInvoice($job, 'deposit', 'D-100', '560', '2026-10-20', $this->owner);
+    $report = route('company.performance.reports', $period);
+    $this->actingAs($this->owner)->get(route('company.performance'))->assertOk()->assertSee($report);
+    $this->get($report)->assertOk()->assertSee('$11,450')->assertSee('$5,725')
+        ->assertSee('Sam Sales')->assertSee('Riley Rep')
+        ->assertSee('Job costs and receivables')->assertSee('$560')
+        ->assertSee(route('finance.reports', $period));
+
+    $this->actingAs($this->manager)->get($report)->assertForbidden();
+    $this->actingAs($this->leader)->get($report)->assertOk()
+        ->assertDontSee('Job costs and receivables')->assertDontSee('$560')->assertDontSee(route('finance.reports'));
+    $mixed = User::factory()->withRoleEverywhere(Role::Leadership)->withRoleAt(Role::Finance, $this->lakeview)->create();
+    Livewire::actingAs($mixed)->withQueryParams($period)->test('pages::company.executive-reports')
+        ->assertDontSee('$560')
+        ->set('locationId', (string) $this->lakeview->id)
+        ->assertSee('$8,450')->assertSee('$560')->assertDontSee('Riley Rep')
+        ->assertSee(route('sales.reports.figures', $period + ['location' => $this->lakeview->id]))
+        ->set('breakdown', 'marketing_source')
+        ->assertSee(route('marketing.reports', $period + ['location' => $this->lakeview->id, 'by' => 'marketing_source']))
+        ->set('locationId', (string) $this->harbor->id)
+        ->assertDontSee('Job costs and receivables')->assertDontSee('$560')
+        ->set('to', '2026-10-18')->assertDontSee('$3,000')
+        ->set('locationId', 'unknown')->assertForbidden();
 });

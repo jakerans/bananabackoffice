@@ -4,10 +4,16 @@ use App\Actions\Notes\AddNote;
 use App\Actions\Notes\RemoveNote;
 use App\Enums\Permission;
 use App\Models\Account;
+use App\Models\AgreementEmail;
+use App\Models\Attachment;
 use App\Models\AuditEvent;
+use App\Models\ContactAttempt;
+use App\Models\Estimate;
+use App\Models\EstimateEmail;
 use App\Models\Lead;
 use App\Models\Note;
 use App\Models\Project;
+use App\Models\WorkPackage;
 use App\Support\Customers\CustomerActivity;
 use App\Support\Projects\ProjectQueueReturn;
 use Flux\Flux;
@@ -18,11 +24,15 @@ use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
 
 return new #[Title('Customer activity & notes')] class extends Component {
     use WithPagination;
+
+    #[Url(history: true)]
+    public string $section = 'history';
 
     #[Locked]
     public Account $account;
@@ -206,6 +216,12 @@ return new #[Title('Customer activity & notes')] class extends Component {
                         });
                 });
             })
+            ->orWhere(function (Builder $jobs) use ($user, $projectType): void {
+                $jobs->where('subject_type', $projectType)
+                    ->whereIn('action', CustomerActivity::jobActions())
+                    ->whereIn('location_id', $user->locationsWhere(Permission::ViewProjects)->modelKeys())
+                    ->whereIn('subject_id', $this->account->projects()->visibleOnJourneyTo($user)->select('projects.id'));
+            })
             ->with(['location', 'subject'])
             ->orderByDesc('created_at')
             ->orderByDesc('id')
@@ -214,6 +230,93 @@ return new #[Title('Customer activity & notes')] class extends Component {
         $events->getCollection()->loadMorph('subject', [Lead::class => ['services'], Project::class => ['location']]);
 
         return $events;
+    }
+
+    /**
+     * Attempts stay separate from activity. Both the Lead now and the location
+     * when contact was made must be visible. Never transfer a previous customer's
+     * attempts to a different account when someone corrects a link.
+     *
+     * @return LengthAwarePaginator<int, ContactAttempt>
+     */
+    #[Computed]
+    public function attempts(): LengthAwarePaginator
+    {
+        return ContactAttempt::query()->visibleTo(Auth::user())
+            ->whereIn('lead_id', $this->visibleLeadIds())
+            ->where(fn (Builder $links) => $links->whereNull('account_id')->orWhere('account_id', $this->account->id))
+            ->with('location')
+            ->orderByDesc('occurred_at')->orderByDesc('id')
+            ->paginate(perPage: 10, pageName: 'attemptsPage');
+    }
+
+    /** @return Builder<Estimate> */
+    private function visibleEstimates(): Builder
+    {
+        return Estimate::query()->whereNull('archived_at')
+            ->whereIn('lead_id', $this->visibleLeadIds())
+            ->whereIn('location_id', Auth::user()->locationsWhere(Permission::ViewLeads)->modelKeys());
+    }
+
+    /** @return LengthAwarePaginator<int, EstimateEmail> */
+    #[Computed]
+    public function estimateEmails(): LengthAwarePaginator
+    {
+        return EstimateEmail::query()
+            ->whereIn('estimate_id', $this->visibleEstimates()->select('id'))
+            ->with('estimate:id,lead_id')
+            ->orderByDesc('created_at')->orderByDesc('id')
+            ->paginate(perPage: 5, columns: ['id', 'estimate_id', 'outcome', 'created_at', 'opened_at', 'declined_at'], pageName: 'estimateEmailsPage');
+    }
+
+    /** @return LengthAwarePaginator<int, AgreementEmail> */
+    #[Computed]
+    public function agreementEmails(): LengthAwarePaginator
+    {
+        return AgreementEmail::query()
+            ->whereIn('lead_id', $this->visibleLeadIds())
+            ->whereHas('agreement', fn (Builder $query) => $query->whereColumn('agreements.lead_id', 'agreement_emails.lead_id')
+                ->whereIn('location_id', Auth::user()->locationsWhere(Permission::ViewLeads)->modelKeys()))
+            ->orderByDesc('created_at')->orderByDesc('id')
+            ->paginate(perPage: 5, columns: ['id', 'lead_id', 'agreement_id', 'outcome', 'created_at'], pageName: 'agreementEmailsPage');
+    }
+
+    /**
+     * Only sales attachments and work photos belong here. Receipts, job costs
+     * and compliance files retain their separate access rules.
+     *
+     * @return LengthAwarePaginator<int, Attachment>
+     */
+    #[Computed]
+    public function files(): LengthAwarePaginator
+    {
+        $jobs = $this->account->projects()->visibleOnJourneyTo(Auth::user())->select('projects.id');
+
+        $files = Attachment::query()->shown()
+            ->where(function (Builder $sources) use ($jobs): void {
+                $sources->where(function (Builder $estimates): void {
+                    $estimates->where('attachable_type', (new Estimate)->getMorphClass())
+                        ->whereIn('attachable_id', $this->visibleEstimates()->select('id'));
+                })->orWhere(function (Builder $projects) use ($jobs): void {
+                    $projects->where('attachable_type', (new Project)->getMorphClass())
+                        ->whereIn('kind', array_keys((new Project)->photoKinds()))
+                        ->whereIn('attachable_id', $jobs);
+                })->orWhere(function (Builder $packages) use ($jobs): void {
+                    $packages->where('attachable_type', (new WorkPackage)->getMorphClass())
+                        ->whereIn('kind', array_keys((new WorkPackage)->photoKinds()))
+                        ->whereIn('attachable_id', WorkPackage::query()->whereIn('project_id', $jobs)->select('id'));
+                });
+            })
+            ->with('attachable')->orderByDesc('created_at')->orderByDesc('id')
+            ->paginate(perPage: 12, pageName: 'filesPage');
+
+        $files->getCollection()->loadMorph('attachable', [
+            Estimate::class => ['lead.location'],
+            Project::class => ['location'],
+            WorkPackage::class => ['project.location'],
+        ]);
+
+        return $files;
     }
 
     public function addNote(AddNote $addNote): void
@@ -365,22 +468,147 @@ return new #[Title('Customer activity & notes')] class extends Component {
 
 }; ?>
 
-<section class="mx-auto flex w-full max-w-6xl flex-col gap-6">
+<section class="mx-auto flex w-full max-w-7xl flex-col gap-5 wrap-anywhere">
     <div>
         <flux:link :href="$this->backUrl" wire:navigate class="text-sm" data-test="workspace-back">&larr; {{ $returnContext === 'lead' ? __('Back to lead') : __('Back to customer') }}</flux:link>
     </div>
 
     <div class="flex flex-wrap items-start justify-between gap-4">
         <div class="flex flex-col gap-2">
-            <flux:heading size="xl" level="1">{{ $account->display_name }}</flux:heading>
-            <flux:subheading>{{ __('Customer activity and notes across the leads you can currently access.') }}</flux:subheading>
+            <h1 class="font-nav text-2xl font-bold tracking-tight sm:text-3xl">{{ $account->display_name }}</h1>
+            <flux:subheading>{{ __('Customer history') }}</flux:subheading>
         </div>
 
         <flux:button size="sm" :href="route('customers.show', ['account' => $account, ...$this->workContext])" wire:navigate>{{ __('Customer details') }}</flux:button>
     </div>
 
-    <div class="grid items-start gap-6 lg:grid-cols-2">
-        <div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="customer-notes">
+    @php
+        $sections = ['history' => __('Activity & notes'), 'communications' => __('Communications'), 'files' => __('Photos & files')];
+        if ($this->visibleLeads->isEmpty()) {
+            unset($sections['communications']);
+        }
+        $activeSection = isset($sections[$section]) ? $section : 'history';
+    @endphp
+    <nav aria-label="{{ __('Customer history') }}" class="flex flex-wrap gap-x-1 border-b border-zinc-200 text-sm">
+        @foreach ($sections as $key => $label)
+            <button type="button" wire:key="history-{{ $key }}" wire:click="$set('section', '{{ $key }}')" @if ($activeSection === $key) aria-current="page" @endif
+                @class(['min-h-11 cursor-pointer border-b-3 px-2.5 py-2 font-medium sm:px-4', 'border-banana bg-banana/10 text-ink' => $activeSection === $key, 'border-transparent text-zinc-600 hover:text-wall-teal' => $activeSection !== $key])>{{ $label }}</button>
+        @endforeach
+    </nav>
+
+    @if ($activeSection === 'files')
+        <div wire:key="customer-files" class="space-y-4 rounded-xl border border-zinc-200 bg-card p-4 shadow-sm sm:p-5">
+            <div>
+                <flux:heading size="lg" level="2">{{ __('Photos & files') }}</flux:heading>
+                <flux:subheading>{{ __('Estimate attachments, crew photos and walkthroughs. Files open in a new tab.') }}</flux:subheading>
+            </div>
+            @if ($this->files->isEmpty())
+                <flux:text>{{ __('No photos or files to show.') }}</flux:text>
+            @else
+                <ul class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                    @foreach ($this->files as $file)
+                        @php($source = $file->attachable)
+                        @can('view', $source)
+                            <li wire:key="customer-file-{{ $file->id }}" class="min-w-0 rounded-lg border border-zinc-200 bg-white p-3 text-sm">
+                                <a href="{{ route('attachments.open', $file) }}" target="_blank" rel="noopener" class="flex items-center gap-3 text-wall-teal hover:underline">
+                                    @if ($file->isImage())
+                                        <img class="size-16 shrink-0 rounded-md bg-zinc-100 object-cover" src="{{ route('attachments.open', $file) }}" loading="lazy" alt="">
+                                    @else
+                                        <flux:icon.document-text class="size-8 shrink-0" />
+                                    @endif
+                                    <span class="font-semibold">{{ $file->displayName() }}</span>
+                                </a>
+                                <p class="mt-3 text-zinc-600">
+                                    @if ($source instanceof Estimate)
+                                        <flux:link :href="route('leads.estimate', [$source->lead_id, $source])" wire:navigate>{{ $source->attachmentDescription($file->kind) }}</flux:link>
+                                    @else
+                                        @php($job = $source->photoProject())
+                                        <flux:link :href="route('customers.journey', ['account' => $account, 'project' => $job, ...$queueContext])" wire:navigate>{{ __('Job #:number', ['number' => $job->id]) }}</flux:link>
+                                        · {{ $source->attachmentDescription($file->kind) }}
+                                    @endif
+                                </p>
+                                @if ($file->created_at)
+                                    <p class="text-xs text-zinc-600"><x-local-time :at="$file->created_at" /></p>
+                                @endif
+                            </li>
+                        @endcan
+                    @endforeach
+                </ul>
+                @if ($this->files->hasPages())
+                    <flux:pagination :paginator="$this->files" />
+                @endif
+            @endif
+        </div>
+    @elseif ($activeSection === 'communications')
+        <div wire:key="customer-communications" class="grid items-start gap-5 lg:grid-cols-2">
+            <section class="space-y-4 rounded-xl border border-zinc-200 bg-card p-4 shadow-sm sm:p-5">
+                <flux:heading size="lg" level="2">{{ __('Logged calls and messages') }}</flux:heading>
+                <ol class="divide-y divide-zinc-200 text-sm">
+                    @forelse ($this->attempts as $attempt)
+                        <li wire:key="customer-attempt-{{ $attempt->id }}" class="space-y-1 py-3 first:pt-0 last:pb-0">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <strong>{{ $attempt->channel->label() }} · {{ $attempt->direction->label() }}</strong>
+                                <flux:badge size="sm">{{ $attempt->disposition->label() }}</flux:badge>
+                            </div>
+                            <p>{{ $attempt->recordedBy() }} · <x-local-time :at="$attempt->occurred_at" /></p>
+                            <p class="text-zinc-600">
+                                <flux:link :href="route('leads.show', $attempt->lead_id)" wire:navigate>{{ __('Lead #:id', ['id' => $attempt->lead_id]) }}</flux:link>
+                                · {{ $attempt->location?->name ?? __('Unrouted') }}
+                                @if ($attempt->durationLabel()) · {{ $attempt->durationLabel() }} @endif
+                            </p>
+                        </li>
+                    @empty
+                        <li class="text-zinc-600">{{ __('No calls or messages logged.') }}</li>
+                    @endforelse
+                </ol>
+                @if ($this->attempts->hasPages())
+                    <flux:pagination :paginator="$this->attempts" />
+                @endif
+            </section>
+            <div class="grid gap-5">
+                <section class="space-y-4 rounded-xl border border-zinc-200 bg-card p-4 shadow-sm sm:p-5">
+                    <flux:heading size="lg" level="2">{{ __('Estimate emails') }}</flux:heading>
+                    <ol class="divide-y divide-zinc-200 text-sm">
+                        @forelse ($this->estimateEmails as $delivery)
+                            <li wire:key="customer-delivery-{{ $delivery->id }}" class="space-y-1 py-3 first:pt-0 last:pb-0">
+                                <flux:link :href="route('leads.estimate', [$delivery->estimate->lead_id, $delivery->estimate_id])" wire:navigate>{{ __('Estimate #:id', ['id' => $delivery->estimate_id]) }}</flux:link>
+                                <p>{{ $delivery->status() }} · <x-local-time :at="$delivery->created_at" /></p>
+                                @if ($delivery->opened_at)
+                                    <p class="text-zinc-600">{{ __('Opened') }} · <x-local-time :at="$delivery->opened_at" /></p>
+                                @endif
+                                @if ($delivery->declined_at)
+                                    <p class="text-zinc-600">{{ __('Declined') }} · <x-local-time :at="$delivery->declined_at" /></p>
+                                @endif
+                            </li>
+                        @empty
+                            <li class="text-zinc-600">{{ __('No estimate emails recorded.') }}</li>
+                        @endforelse
+                    </ol>
+                    @if ($this->estimateEmails->hasPages())
+                        <flux:pagination :paginator="$this->estimateEmails" />
+                    @endif
+                </section>
+                <section class="space-y-4 rounded-xl border border-zinc-200 bg-card p-4 shadow-sm sm:p-5">
+                    <flux:heading size="lg" level="2">{{ __('Agreement emails') }}</flux:heading>
+                    <ol class="divide-y divide-zinc-200 text-sm">
+                        @forelse ($this->agreementEmails as $copy)
+                            <li wire:key="customer-copy-{{ $copy->id }}" class="space-y-1 py-3 first:pt-0 last:pb-0">
+                                <flux:link :href="route('leads.agreement', [$copy->lead_id, $copy->agreement_id])" wire:navigate>{{ __('Agreement #:id', ['id' => $copy->agreement_id]) }}</flux:link>
+                                <p>{{ $copy->wasSent() ? __('Copy sent') : __('Copy not sent') }} · <x-local-time :at="$copy->created_at" /></p>
+                            </li>
+                        @empty
+                            <li class="text-zinc-600">{{ __('No agreement emails recorded.') }}</li>
+                        @endforelse
+                    </ol>
+                    @if ($this->agreementEmails->hasPages())
+                        <flux:pagination :paginator="$this->agreementEmails" />
+                    @endif
+                </section>
+            </div>
+        </div>
+    @else
+    <div wire:key="customer-history" class="grid items-start gap-5 lg:grid-cols-2">
+        <div class="flex min-w-0 flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-4 shadow-sm sm:p-5" data-test="customer-notes">
             <div>
                 <flux:heading size="lg" level="2">{{ __('Notes') }}</flux:heading>
                 <flux:subheading>{{ __('One history, with each note kept in the lead where it was written.') }}</flux:subheading>
@@ -448,23 +676,28 @@ return new #[Title('Customer activity & notes')] class extends Component {
                     @endforeach
                 </ul>
 
-                <flux:pagination :paginator="$this->notes" />
+                @if ($this->notes->hasPages())
+                    <flux:pagination :paginator="$this->notes" />
+                @endif
             @endif
         </div>
 
-        <div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="customer-activity">
+        <div class="flex min-w-0 flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-4 shadow-sm sm:p-5" data-test="customer-activity">
             <div>
                 <flux:heading size="lg" level="2">{{ __('Activity') }}</flux:heading>
-                <flux:subheading>{{ __('Major business events from the customer and the leads you can currently access.') }}</flux:subheading>
+                <flux:subheading>{{ __('Customer, lead and job milestones, newest first.') }}</flux:subheading>
             </div>
 
             @if ($this->activity->isEmpty())
                 <flux:text data-test="no-customer-activity">{{ __('No activity yet.') }}</flux:text>
             @else
-                <ol class="flex flex-col divide-y divide-zinc-200">
+                <ol class="ms-1 flex flex-col border-s-2 border-zinc-200">
                     @foreach ($this->activity as $event)
-                        <li wire:key="customer-activity-{{ $event->id }}" class="flex flex-col gap-1 py-4 first:pt-0 last:pb-0" data-test="customer-activity-event">
-                            <div class="font-semibold text-ink">{{ $this->activityLabel($event) }}</div>
+                        <li wire:key="customer-activity-{{ $event->id }}" class="flex flex-col gap-1 pb-5 ps-4 last:pb-0" data-test="customer-activity-event">
+                            <div class="relative font-semibold text-ink">
+                                <span aria-hidden="true" class="absolute top-1.5 -start-[22px] size-2.5 rounded-full bg-wall-teal ring-4 ring-card"></span>
+                                {{ $this->activityLabel($event) }}
+                            </div>
 
                             <div class="text-sm text-zinc-600">
                                 @if ($event->subject instanceof Lead)
@@ -492,10 +725,13 @@ return new #[Title('Customer activity & notes')] class extends Component {
                     @endforeach
                 </ol>
 
-                <flux:pagination :paginator="$this->activity" />
+                @if ($this->activity->hasPages())
+                    <flux:pagination :paginator="$this->activity" />
+                @endif
             @endif
         </div>
     </div>
+    @endif
 
     <x-confirmation-modal
         name="remove-customer-note-confirmation"

@@ -7,6 +7,7 @@ use App\Enums\AuditAction;
 use App\Enums\Permission;
 use App\Models\ContactCenterSettings;
 use App\Models\User;
+use App\Support\Queue\ReminderDrafts;
 use Closure;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -16,6 +17,29 @@ use Illuminate\Validation\ValidationException;
 class ChangeContactCenterSettings
 {
     public function __construct(private RecordAuditEvent $recordAuditEvent) {}
+
+    /** Save a draft for review only. The immutable version holds the text, never the audit summary. */
+    public function reminderDraft(User $actor, int $loadedVersion, string $event, string $hours, string $message): bool
+    {
+        return $this->save($actor, $loadedVersion, function (ContactCenterSettings $current) use ($event, $hours, $message): ?array {
+            $draft = ReminderDrafts::validate($event, $hours, $message);
+            $drafts = $current->reminder_drafts ?? [];
+            $previous = $drafts[$event] ?? null;
+
+            if ($previous === $draft) {
+                return null;
+            }
+
+            $drafts[$event] = $draft;
+
+            return [
+                ['reminder_drafts' => $drafts],
+                AuditAction::ContactCenterReminderDraftChanged,
+                ['event' => $event, 'hours' => $previous['hours'] ?? null, 'version' => $current->version],
+                ['event' => $event, 'hours' => $draft['hours'], 'version' => $current->version + 1],
+            ];
+        });
+    }
 
     /**
      * Save the call cadence: a list of cadence days. Day 1 is timed (a list of
@@ -264,6 +288,7 @@ class ChangeContactCenterSettings
                     'hold_minutes' => $current->hold_minutes,
                     'cancelled_release_days' => $current->cancelled_release_days,
                     'proposal_valid_days' => $current->proposal_valid_days,
+                    'reminder_drafts' => $current->reminder_drafts,
                     ...$changes,
                     'changed_by' => $actor->getKey(),
                     'changed_by_name' => $actor->name,

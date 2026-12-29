@@ -26,6 +26,22 @@ the work. Keep contact and property information close to the brief.
 Use the available width for work orders and estimating, with the same
 reading order and controls on small screens.
 
+### Staff lists and reports (2026-12-29)
+
+Use the shared staff shell. Calendar and Schedule shortcuts follow the
+same permissions as the centers. Flux page and section headings inherit
+Poppins. Use `x-workspace-filters` to group filters above results on
+performance boards, the crew directory and Audit Log. Keep labels visible
+and let the controls wrap. Staff and settings lists use `staff-records`
+on Flux tables to place actions beneath the record on narrow screens.
+Keep comparative financial grids aligned by period and location.
+On phones, the Executive Board shows one selected column at a time.
+
+Use day views for field actions. Month and week layouts should open the
+relevant day or record. Dragging prepares dates for review. Keep a visible
+keyboard and touch path to the same form. Crew documents retain their
+own print rules and never inherit staff controls.
+
 ## Estimating
 
 Follow the [PaintScout v2 decision](decisions.md#paintscout-v2-estimating-direction-2026-12-19)

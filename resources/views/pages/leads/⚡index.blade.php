@@ -376,7 +376,7 @@ return new #[Title('Leads')] class extends Component {
 <section class="mx-auto flex w-full max-w-7xl flex-col gap-5">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="min-w-0 flex-1 basis-60">
-            <h1 class="text-2xl font-bold tracking-tight text-ink sm:text-3xl">{{ __('Leads') }}</h1>
+            <h1 class="font-nav text-2xl font-bold tracking-tight text-ink sm:text-3xl">{{ __('Leads') }}</h1>
             <p class="mt-1 text-sm text-zinc-600" data-test="leads-scope">
                 @switch($this->currentView)
                     @case($this::MINE)

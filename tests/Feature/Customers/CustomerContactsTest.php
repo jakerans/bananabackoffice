@@ -119,7 +119,10 @@ test('a customer cannot be changed once the person can no longer see it', functi
     // The customer's only lead here moves away while the form is open.
     $lead->forceFill(['location_id' => $northside->id])->save();
 
-    $page->set('contactFirstName', 'Sneaky')->set('contactRoles', [ContactRole::Other->value])->call('saveContact')->assertForbidden();
+    sendLivewireAction($page->snapshot, 'saveContact', updates: [
+        'contactFirstName' => 'Sneaky',
+        'contactRoles' => [ContactRole::Other->value],
+    ])->assertForbidden();
 
     expect(Contact::query()->where('first_name', 'Sneaky')->exists())->toBeFalse();
 });

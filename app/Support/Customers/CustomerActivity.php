@@ -54,6 +54,8 @@ class CustomerActivity
             AuditAction::LeadProposalStillPending,
             AuditAction::LeadProposalResultCorrected,
             AuditAction::LeadProposalAddedInError,
+            AuditAction::LeadAgreementSigned,
+            AuditAction::LeadAgreementVoided,
             AuditAction::LeadMarkedLost,
             AuditAction::LeadLostUndone,
             AuditAction::ProjectCreated,
@@ -90,6 +92,27 @@ class CustomerActivity
             AuditAction::ProjectNotSatisfied,
             AuditAction::LeadCustomerLinked,
             AuditAction::LeadCustomerLinkChanged,
+        ];
+    }
+
+    /**
+     * These labels require access to the job itself, beyond visibility of its sale.
+     *
+     * @return list<AuditAction>
+     */
+    public static function jobActions(): array
+    {
+        return [
+            AuditAction::ProjectInvoiceRecorded,
+            AuditAction::ProjectInvoiceVoided,
+            AuditAction::ProjectPaymentRecorded,
+            AuditAction::ProjectPaymentApproved,
+            AuditAction::ProjectPaymentReversed,
+            AuditAction::ProjectReleasedToProduction,
+            AuditAction::ProjectChangeOrderSigned,
+            AuditAction::ProjectRefundPaid,
+            AuditAction::ProjectFinanciallyClosed,
+            AuditAction::ProjectFinancialCloseReopened,
         ];
     }
 
@@ -133,6 +156,18 @@ class CustomerActivity
             AuditAction::LeadProposalStillPending => __('Estimate still pending'),
             AuditAction::LeadProposalResultCorrected => __('Estimate result corrected'),
             AuditAction::LeadProposalAddedInError => __('Estimate marked added in error'),
+            AuditAction::LeadAgreementSigned => __('Agreement signed'),
+            AuditAction::LeadAgreementVoided => __('Agreement voided'),
+            AuditAction::ProjectInvoiceRecorded => __('Invoice recorded'),
+            AuditAction::ProjectInvoiceVoided => __('Invoice voided'),
+            AuditAction::ProjectPaymentRecorded => __('Payment recorded'),
+            AuditAction::ProjectPaymentApproved => __('Payment approved'),
+            AuditAction::ProjectPaymentReversed => __('Payment reversed'),
+            AuditAction::ProjectReleasedToProduction => __('Released to Production'),
+            AuditAction::ProjectChangeOrderSigned => __('Change order signed'),
+            AuditAction::ProjectRefundPaid => __('Refund paid'),
+            AuditAction::ProjectFinanciallyClosed => __('Financially closed'),
+            AuditAction::ProjectFinancialCloseReopened => __('Financial close reopened'),
             AuditAction::LeadMarkedLost => __('Lead marked lost'),
             AuditAction::LeadLostUndone => __('Lead no longer marked lost'),
             AuditAction::ProjectCreated => __('Project created from a sale'),

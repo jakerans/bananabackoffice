@@ -5946,6 +5946,19 @@ through December 28 export in production for review. Keep staging
 fictitious. This approval does not authorize posting to QuickBooks,
 changing location mappings, approving costs or locking a month.
 
+## Staff workspaces and automation review (2026-12-29)
+
+Jacob approved design phases 5–11 together, including concurrent work,
+integration and a verified staging release. Keep the [design direction](#staff-and-homeowner-design-direction-2026-12-28),
+one Customer timeline, current role and location boundaries, reporting
+definitions, payment evidence, release gates and audit requirements.
+Use fictitious records for review. Production remains a separate decision.
+
+Do not turn on new outbound messages, use a new provider, process live
+payments or change financial controls. Preserve opt-outs, consent, calling
+hours and duplicate prevention. Changes needing a new decision wait for
+Jacob while independent work continues.
+
 ## Future decisions already constrained by the brief
 
 - New estimates have one base scope and any number of selectable extras.

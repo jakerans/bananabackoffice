@@ -207,7 +207,7 @@ return new #[Title('Sales performance')] class extends Component {
             <flux:text>{{ __('There are no sales figures for you to see. They are shown to Sales Consultants, for their own work, and to the managers of a location.') }}</flux:text>
         </div>
     @else
-        <div class="flex flex-wrap items-end gap-4" data-test="performance-filters">
+        <x-workspace-filters data-test="performance-filters">
             <flux:select wire:model.live="month" :label="__('Month')" class="max-w-xs" data-test="performance-month">
                 @foreach ($this->months as $option)
                     <flux:select.option :value="$option['value']" wire:key="month-{{ $option['value'] }}">{{ $option['label'] }}</flux:select.option>
@@ -230,7 +230,7 @@ return new #[Title('Sales performance')] class extends Component {
                     @endforeach
                 </flux:select>
             @endif
-        </div>
+        </x-workspace-filters>
 
         @php
             // Each line under a figure is built whole here, so it reads as one sentence on the page.

@@ -51,6 +51,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('profitability', 'pages::finance.profit')->can(Permission::ViewReports)->name('profitability');
     Route::livewire('purchasing/{project?}', 'pages::finance.purchases')->name('purchases');
     Route::view('dashboard', 'dashboard')->name('dashboard');
+    Route::livewire('notices', 'pages::notifications.history')->name('notices');
 
     Route::post('location', SwitchLocationController::class)->name('location.switch');
 
@@ -151,6 +152,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Primary sections that are not built yet. Each becomes a real page when its feature is built.
     // Company > Executive Board (slice 25, step 25c).
     Route::livewire('company/performance', 'pages::company.performance')->can(Permission::CompanyOverviewAccess)->name('company.performance');
+    Route::livewire('company/performance/reports', 'pages::company.executive-reports')->can(Permission::CompanyOverviewAccess)->name('company.performance.reports');
     // The Executive Board in TV Mode (slice 27, step 27c).
     Route::livewire('company/performance/tv', 'pages::company.performance-tv')->can(Permission::CompanyOverviewAccess)->name('company.performance.tv');
     // Company > Leadership Scorecards (slice 27, step 27b).

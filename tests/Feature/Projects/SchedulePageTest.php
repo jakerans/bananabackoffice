@@ -9,6 +9,7 @@ use App\Enums\Role;
 use App\Models\Location;
 use App\Models\Project;
 use App\Models\User;
+use App\Support\Access\CurrentLocation;
 use App\Support\Navigation\Navigation;
 use App\Support\Projects\NeedsDatesSoon;
 use Livewire\Features\SupportTesting\Testable;
@@ -174,6 +175,14 @@ test('only the location shown is listed, and a cancelled job is not', function (
     schedulePage($this->manager, ['location' => $this->harbor->id])->assertSee('Work booked at Lakeview')->assertDontSee('9 Dock Rd');
 
     schedulePage($harborManager)->assertSee('9 Dock Rd');
+
+    $mixed = User::factory()->withRoleAt(Role::ProductionManager, $this->lakeview)
+        ->withRoleAt(Role::Finance, $this->harbor)->create();
+    app(CurrentLocation::class)->switchTo($mixed, $this->lakeview);
+    schedulePage($mixed, ['location' => $this->harbor->id])
+        ->assertSee('Work booked at Lakeview')->assertDontSee('9 Dock Rd')
+        ->set('locationId', $this->harbor->id)->set('show', 'week')->set('from', '2026-10-15')
+        ->assertSee('Lakeview')->assertDontSee('9 Dock Rd');
 });
 
 /*
@@ -224,6 +233,9 @@ test('the schedule and the workspace show the jobs that need dates soon', functi
     $soon = (string) str($page->html())->after('data-test="schedule-needs-dates"')->before('data-test="schedule-range"')->stripTags()->squish();
 
     expect($soon)->toContain('1 Oak St')->toContain('Rough timeframe: Mid to late October')->toContain('Pat Production')->not->toContain('2 Elm St');
+
+    $page->set('allUnscheduled', true)->assertSee('2 Elm St')->assertSee('1 Oak St')
+        ->set('mine', true)->assertDontSee('2 Elm St')->assertDontSee('1 Oak St');
 
     $workspace = Livewire::actingAs($this->pat)->test('pages::production.workspace')->html();
     $ready = (string) str($workspace)->after('data-test="workspace-ready"')->before('class="flex flex-col gap-4 rounded-xl')->stripTags()->squish();

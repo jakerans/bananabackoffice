@@ -87,6 +87,14 @@ function checkRenderedPage(string $chrome, string $scenario, string $html, array
     expect(trim($process->getOutput()))->toBe('passed');
 }
 
+test('staff search keeps the matching account and its manage action together on every screen', function () {
+    $owner = User::factory()->withRoleEverywhere(Role::Owner)->create(['name' => 'Morgan Manager']);
+    $staff = User::factory()->withRoleAt(Role::SalesConsultant, Location::factory()->create(['name' => 'Lakeview']))->create(['name' => 'Casey Sample']);
+    $html = $this->actingAs($owner)->get(route('settings.users'))->assertOk()->getContent();
+
+    checkRenderedPage($this->chrome, 'staff-search', $html, ['manage' => route('settings.users.show', $staff)]);
+});
+
 test('staff can reach lead search and open the selected inquiry from the list at every screen size', function () {
     $location = Location::factory()->create();
     $agent = User::factory()->withRoleAt(Role::CallCenterAgent, $location)->create();

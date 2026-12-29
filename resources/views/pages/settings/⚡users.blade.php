@@ -91,8 +91,12 @@ return new #[Title('Users and Access')] class extends Component {
         @endcan
     </div>
 
-    <div class="overflow-hidden rounded-xl border border-zinc-200 bg-card px-4">
-        <flux:table>
+    <div class="overflow-hidden rounded-xl border border-zinc-200 bg-card px-4" x-data="{ query: '' }">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 py-4">
+            <flux:input type="search" x-model="query" icon="magnifying-glass" class="max-w-sm" :aria-label="__('Search staff')" :placeholder="__('Find a name, email, role or location')" />
+            <span class="text-sm tabular-nums text-zinc-600">{{ trans_choice('{1} :count staff member|[0,*] :count staff members', $this->staff->count()) }}</span>
+        </div>
+        <flux:table class="staff-records">
             <flux:table.columns>
                 <flux:table.column>{{ __('Name') }}</flux:table.column>
                 <flux:table.column>{{ __('Status') }}</flux:table.column>
@@ -102,7 +106,7 @@ return new #[Title('Users and Access')] class extends Component {
 
             <flux:table.rows>
                 @foreach ($this->staff as $member)
-                    <flux:table.row :key="$member->id">
+                    <flux:table.row :key="$member->id" data-staff-member x-show="$el.textContent.toLowerCase().includes(query.trim().toLowerCase())">
                         <flux:table.cell>
                             <div class="font-medium text-ink">{{ $member->name }}</div>
                             <div class="text-sm text-zinc-500">{{ $member->email }}</div>
@@ -130,6 +134,10 @@ return new #[Title('Users and Access')] class extends Component {
                 @endforeach
             </flux:table.rows>
         </flux:table>
+        <div x-cloak x-show="query.trim() && !Array.from($root.querySelectorAll('[data-staff-member]')).some(row => row.textContent.toLowerCase().includes(query.trim().toLowerCase()))" class="py-5 text-sm" role="status">
+            {{ __('No matching staff.') }}
+            <button type="button" x-on:click="query = ''" class="ms-2 font-semibold text-wall-teal underline">{{ __('Clear search') }}</button>
+        </div>
     </div>
 
     <flux:modal name="invite-staff" class="w-full max-w-md">

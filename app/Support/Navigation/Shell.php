@@ -248,6 +248,10 @@ class Shell
             return $this->navigationRoute = 'estimates.index';
         }
 
+        if ($this->request->routeIs('company.performance.reports')) {
+            return $this->navigationRoute = 'company.performance';
+        }
+
         return $this->navigationRoute = ProjectQueueReturn::link($this->queueContext())['route'] ?? $this->request->route()?->getName();
     }
 

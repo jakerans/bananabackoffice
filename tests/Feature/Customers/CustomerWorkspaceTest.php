@@ -1,14 +1,77 @@
 <?php
 
+use App\Actions\Attachments\AttachFile;
+use App\Actions\Attachments\RemoveAttachment;
+use App\Enums\AgreementEmailOutcome;
 use App\Enums\AuditAction;
 use App\Enums\Role;
 use App\Models\Account;
 use App\Models\AuditEvent;
+use App\Models\ContactAttempt;
+use App\Models\Estimate;
+use App\Models\EstimateEmail;
 use App\Models\Lead;
 use App\Models\Location;
 use App\Models\Note;
 use App\Models\User;
+use App\Support\Attachments\EstimateMedia;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
+
+test('communications respect the current lead, original account and recorded location and preserve an unfinished note', function () {
+    $here = Location::factory()->create();
+    $away = Location::factory()->create();
+    $rep = User::factory()->withRoleAt(Role::SalesConsultant, $here)->create();
+    $account = Account::factory()->create();
+    $lead = Lead::factory()->at($here)->from($account)->create();
+    $hidden = Lead::factory()->at($away)->from($account)->create();
+    ContactAttempt::factory()->forLead($lead)->create(['responsible_user_name' => 'Visible caller']);
+    ContactAttempt::factory()->forLead($lead)->create(['responsible_user_name' => 'Other household', 'account_id' => Account::factory()->create()->id]);
+    ContactAttempt::factory()->forLead($lead)->create(['responsible_user_name' => 'Other location', 'location_id' => $away->id]);
+    ContactAttempt::factory()->forLead($hidden)->create(['responsible_user_name' => 'Other lead', 'location_id' => $here->id]);
+    $estimate = Estimate::factory()->for($lead)->for($here)->create();
+    $private = Estimate::factory()->for($hidden)->for($away)->create();
+    EstimateEmail::factory()->for($estimate)->create(['outcome' => AgreementEmailOutcome::Failed]);
+    EstimateEmail::factory()->for($private)->create();
+
+    Livewire::actingAs($rep)->test('pages::customers.workspace', ['account' => $account])
+        ->assertDontSee('Visible caller')->set('noteBody', 'Customer asked for satin.')
+        ->set('section', 'communications')->assertSee('Visible caller')->assertSee('Connected')
+        ->assertSee(route('leads.estimate', [$lead, $estimate]))->assertSee('Estimate not sent')
+        ->assertDontSee('Other household')->assertDontSee('Other location')->assertDontSee('Other lead')
+        ->assertDontSee('Estimate sent')->assertDontSee(route('leads.estimate', [$hidden, $private]))
+        ->set('section', 'history')->assertSet('noteBody', 'Customer asked for satin.');
+
+    $this->get(route('customers.show', $account))->assertSee(route('leads.estimate', [$lead, $estimate]))
+        ->assertDontSee(route('leads.estimate', [$hidden, $private]));
+});
+
+test('customer files open through authorized attachment links and exclude removed or inaccessible documents', function () {
+    Storage::fake('files');
+    $branch = Location::factory()->create();
+    $manager = User::factory()->withRoleAt(Role::LocationManager, $branch)->create();
+    $rep = User::factory()->withRoleAt(Role::SalesConsultant, $branch)->create();
+    $lead = bookableLead($branch);
+    bookAppointment($lead, $rep, $manager);
+    $estimate = estimateFor($lead->fresh(), $rep, ['Kitchen' => '250']);
+    $kind = EstimateMedia::kind($estimate->options->sole(), 'private');
+    $files = app(AttachFile::class);
+    $kept = $files->handle($estimate, $kind, UploadedFile::fake()->create('specifications.pdf', 30, 'application/pdf'), 'update', $rep);
+    $removed = $files->handle($estimate, $kind, UploadedFile::fake()->image('discarded.jpg'), 'update', $rep);
+    app(RemoveAttachment::class)->handle($removed, 'Duplicate', 'update', $rep);
+    $job = soldProject($branch, $rep, ['account_id' => $lead->account_id, 'production_manager_id' => $manager->id]);
+    $photo = $files->handle($job, 'walkthrough', UploadedFile::fake()->image('inspection.jpg'), 'managePhotos', $manager);
+
+    $url = route('customers.workspace', ['account' => $lead->account_id, 'section' => 'files']);
+    $this->actingAs($rep)->get($url)->assertSee('specifications.pdf')->assertSee(route('attachments.open', $kept))
+        ->assertSee('inspection.jpg')->assertSee(route('attachments.open', $photo))
+        ->assertDontSee('discarded.jpg')->assertDontSee(route('attachments.open', $removed))->assertDontSee($kept->path);
+    $this->actingAs(User::factory()->withRoleEverywhere(Role::Finance)->create())->get($url)
+        ->assertSee('inspection.jpg')->assertDontSee('specifications.pdf')->assertDontSee(route('attachments.open', $kept));
+    $this->actingAs(User::factory()->withRoleAt(Role::CallCenterAgent, $branch)->create())->get($url)
+        ->assertSee('specifications.pdf')->assertDontSee('inspection.jpg')->assertDontSee(route('attachments.open', $photo));
+});
 
 test('the customer workspace includes only notes and activity from related leads the viewer can currently see', function () {
     $lakeview = Location::factory()->create(['name' => 'Lakeview']);

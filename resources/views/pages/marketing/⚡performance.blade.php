@@ -55,7 +55,7 @@ return new #[Title('Marketing performance')] class extends PerformanceBoard {
         </div>
     </div>
 
-    <div class="flex flex-wrap items-end gap-4" data-test="performance-filters">
+    <x-workspace-filters data-test="performance-filters">
         <flux:select wire:model.live="month" :label="__('Month')" class="max-w-xs" data-test="performance-month">
             @foreach ($this->months as $option)
                 <flux:select.option :value="$option['value']" wire:key="month-{{ $option['value'] }}">{{ $option['label'] }}</flux:select.option>
@@ -69,7 +69,7 @@ return new #[Title('Marketing performance')] class extends PerformanceBoard {
                 @endforeach
             </flux:select>
         @endif
-    </div>
+    </x-workspace-filters>
 
     <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div class="rounded-xl border border-zinc-200 bg-card p-5" data-test="board-spend">

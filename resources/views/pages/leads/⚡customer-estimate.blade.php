@@ -18,7 +18,8 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
-return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class extends Component {
+return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class extends Component
+{
     #[Locked]
     public int $deliveryId;
 
@@ -321,7 +322,8 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
                         @if ($depositRequired)
                             <div>
                                 <h2 class="font-semibold">{{ __('Paying your deposit') }}</h2>
-                                <p class="mt-1 text-zinc-600">{{ __('Use the payment instructions on your separate deposit invoice. If you haven’t received it, reply to the estimate email to request it.') }}</p>
+                                <p class="mt-1 text-zinc-600">{{ __('Follow the instructions on your separate deposit invoice. If you haven’t received it, reply to the estimate email to request it.') }}</p>
+                                <p class="mt-3 text-zinc-600">{{ __('Already paid? Keep your receipt. If you’re unsure whether your payment went through, check with your estimator before paying again.') }}</p>
                             </div>
                         @else
                             <p>{{ __('For scheduling questions, reply to the estimate email.') }}</p>

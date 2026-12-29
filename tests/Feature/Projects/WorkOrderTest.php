@@ -6,6 +6,7 @@ use App\Actions\Projects\AwardWorkPackage;
 use App\Actions\Projects\ChangeColorSpecification;
 use App\Actions\Projects\ChangeInsuranceDeduction;
 use App\Actions\Projects\ChangeWorkPackages;
+use App\Actions\Projects\LogDailyWorkUpdate;
 use App\Actions\Projects\RecordColorApproval;
 use App\Actions\Projects\RecordWelcomeCall;
 use App\Actions\Projects\RecordWork;
@@ -114,6 +115,64 @@ function workOrderSent($test, ?User $by = null): WorkOrderSent
 {
     return app(SendWorkOrder::class)->handle($test->project, $test->package->id, 'email', '2026-10-14', $by ?? $test->pat);
 }
+
+test('dispatch warns before overlapping an accepted window and only drafts a dropped booking', function () {
+    $crew = workOrderAwarded($this);
+    $packages = app(ChangeWorkPackages::class);
+    $second = $packages->addPackage($this->project, ['name' => 'Fence', 'scope' => 'Stain the fence.', 'workingDays' => '1', 'minimumCrew' => '2'], $this->pat);
+    $packages->setPayout($this->project, $second->id, '400', null, $this->pat);
+    $window = $packages->proposeWindow($this->project, $second->id, '2026-11-20', '2026-11-20', $this->pat);
+
+    Livewire::actingAs($this->pat)->test('pages::projects.work', ['project' => $this->project])
+        ->call('openAward', $second->id)->set('awardSubcontractorId', (string) $crew->id)
+        ->assertSeeHtml('data-test="award-overlap"');
+    app(AwardWorkPackage::class)->award($this->project, $second->id, $crew->id, $window->id, 'Rosa Alvarez', 'phone', '2026-10-14', $this->pat);
+    $packages->confirmWindow($this->project, $this->first->id, 'Pat Customer', 'phone', '2026-10-14', $this->pat);
+    $packages->confirmWindow($this->project, $window->id, 'Pat Customer', 'phone', '2026-10-14', $this->pat);
+
+    $filters = ['view' => 'week', 'from' => '2026-11-16', 'crew' => $crew->id];
+    Livewire::actingAs($this->pat)->withQueryParams($filters)->test('pages::production.schedule')
+        ->assertSee('Crew overlap')->assertSee('Fence')->assertSeeHtml('draggable="true"')
+        ->set('status', 'unassigned')->assertDontSee('Fence')
+        ->set('status', 'waiting')->assertSee('Fence')
+        ->set('crewId', 999999)->assertDontSee('Fence')
+        ->set('crewId', null)->set('show', 'month')->assertSee('November 2026')->assertSee('Crew overlap')
+        ->call('move', 1)->assertSee('December 2026')->assertDontSee('Fence');
+
+    $this->get(route('customers.journey', [
+        'account' => $this->project->account_id, 'project' => $this->project, 'stage' => 'production',
+        'queue' => 'schedule', 'queue_location' => $this->lakeview->id, 'queue_week' => '2026-11-16',
+        'queue_view' => 'week', 'queue_crew' => $crew->id, 'reschedule_package' => $second->id, 'new_start' => '2026-11-24',
+    ]))->assertOk()->assertSeeHtml('wire:init="openReschedule('.$second->id.", '2026-11-24')")
+        ->assertSee(route('production.schedule', ['location' => $this->lakeview->id, 'from' => '2026-11-16', 'view' => 'week', 'crew' => $crew->id]));
+    Livewire::actingAs($this->pat)->test('pages::projects.work', ['project' => $this->project])
+        ->call('openReschedule', $second->id, '2026-11-19')->assertSeeHtml('data-test="reschedule-overlap"')
+        ->set('scheduleFirstDay', '2026-11-24')->assertSet('scheduleLastDay', '2026-11-24')
+        ->assertDontSeeHtml('data-test="reschedule-overlap"')
+        ->call('reschedule')->assertHasErrors('rescheduleReason')
+        ->set('rescheduleReason', 'Rain forecast.')->call('reschedule')->assertHasErrors('confirmationMethod');
+    expect($second->fresh()->scheduled_first_day->toDateString())->toBe('2026-11-20');
+});
+
+test('my jobs today opens only assigned field work with the correct package links and no payout', function () {
+    workOrderAwarded($this);
+    app(ChangeWorkPackages::class)->confirmWindow($this->project, $this->first->id, 'Pat Customer', 'phone', '2026-10-14', $this->pat);
+    workOrderColorsApproved($this);
+    $this->travelTo('2026-11-16 16:00:00');
+    app(RecordWork::class)->start($this->project, $this->package->id, '2026-11-16', $this->pat);
+
+    $day = Livewire::actingAs($this->pat)->test('pages::production.schedule')
+        ->call('today')->assertSee('All four sides, two coats.')->assertSee('Directions in Google Maps')
+        ->assertSee('daily_update='.$this->package->id)->assertSee('#work-photos-'.$this->package->id)
+        ->assertSee(route('projects.work-order', [$this->project, $this->package]))
+        ->assertDontSee('Reschedule')->assertDontSee('$4,250');
+    app(LogDailyWorkUpdate::class)->handle($this->project, $this->package->id, 'Trim done.', 'Need paint.', null, $this->pat);
+    $day->set('status', 'active')->assertSee('1 open blocker')->assertDontSee('Need paint.')->assertDontSee('Log daily update')
+        ->set('status', 'finished')->assertDontSee('All four sides, two coats.');
+
+    Livewire::actingAs($this->manager)->test('pages::production.schedule')->call('today')
+        ->assertDontSee('All four sides, two coats.')->set('mine', false)->assertSee('All four sides, two coats.');
+});
 
 test('Home links to the ready crew order until its current delivery is recorded', function () {
     workOrderAwarded($this);

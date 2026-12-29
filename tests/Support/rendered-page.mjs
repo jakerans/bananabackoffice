@@ -50,6 +50,26 @@ async function check(frame, scenario, fixtures) {
     await doc.fonts.ready
     assert(win.Livewire && win.Flux, 'missing page scripts')
     assert(doc.documentElement.scrollWidth <= Number(frame.width), 'page overflow')
+    if (scenario === 'staff-search') {
+        win.requestAnimationFrame = callback => win.setTimeout(() => callback(win.performance.now()), 16)
+        const search = find('main input[type="search"]')
+        const rows = () => [...doc.querySelectorAll('[data-staff-member]')].filter(visible)
+        const type = value => {
+            search.value = value
+            search.dispatchEvent(new win.Event('input', { bubbles: true }))
+        }
+        type('lakeview')
+        await until(() => rows().length === 1, 'search did not filter by grant')
+        const manage = rows()[0].querySelector('a')
+        assert(manage.href === fixtures.manage && visible(manage), 'wrong staff action')
+        assert(manage.getBoundingClientRect().right <= frame.width, 'manage action outside the viewport')
+        type('no matching user')
+        await until(() => rows().length === 0 && doc.body.innerText.includes('No matching staff.'), 'missing empty state')
+        const clear = [...doc.querySelectorAll('main button')].find(button => button.innerText === 'Clear search')
+        clear.click()
+        await until(() => rows().length === 2, 'clear did not restore the list')
+        return
+    }
     if (['directory', 'crew', 'activity', 'media-empty', 'estimate', 'room', 'quantity', 'swap', 'customer', 'create', 'media', 'template', 'preview', 'staff', 'line', 'products', 'materials', 'saved-line'].includes(scenario)) {
         win.requestAnimationFrame = callback => win.setTimeout(() => callback(win.performance.now()), 16)
     }

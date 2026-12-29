@@ -55,6 +55,18 @@ return new #[Title('Customers')] class extends Component {
         }
     }
 
+    public function hydrate(): void
+    {
+        $this->authorize(Permission::ViewAccounts);
+    }
+
+    public function clearFilters(): void
+    {
+        $this->reset('search', 'type', 'archived');
+        $this->location = self::ANY_LOCATION;
+        $this->resetPage();
+    }
+
     /**
      * The locations the list can be narrowed to: the ones where this person can
      * see Leads, since "a customer at a location" means "with a Lead there".
@@ -194,10 +206,13 @@ return new #[Title('Customers')] class extends Component {
     }
 }; ?>
 
-<section class="mx-auto flex w-full flex-col gap-6">
+<section class="mx-auto flex w-full max-w-7xl flex-col gap-5 wrap-anywhere">
     <div class="flex flex-wrap items-end justify-between gap-4">
         <div>
-            <flux:heading size="xl" level="1">{{ $intake ? __('Find a customer') : __('Customers') }}</flux:heading>
+            <div class="flex items-center gap-3">
+                <h1 class="font-nav text-2xl font-bold tracking-tight sm:text-3xl">{{ $intake ? __('Find a customer') : __('Customers') }}</h1>
+                <span class="rounded-full bg-ink/5 px-2.5 py-1 text-sm font-semibold tabular-nums">{{ number_format($this->customers->total()) }}</span>
+            </div>
             <flux:subheading data-test="customers-scope">
                 @if ($this->filteredLocation !== null)
                     {{ __('Customers with a lead at :location.', ['location' => $this->filteredLocation->name]) }}
@@ -221,19 +236,19 @@ return new #[Title('Customers')] class extends Component {
         @endif
     </div>
 
-    <div class="flex flex-col gap-3 lg:flex-row lg:items-end">
-        <div class="flex-1">
+    <div class="grid grid-cols-2 items-end gap-3 rounded-xl border border-zinc-200 bg-card p-4 shadow-sm lg:flex lg:flex-wrap">
+        <div class="col-span-2 min-w-0 lg:min-w-60 lg:flex-1">
             <flux:input
                 wire:model.live.debounce.300ms="search"
                 type="search"
                 icon="magnifying-glass"
                 :label="__('Search')"
-                :placeholder="__('Name, business, phone, email or address')"
+                :placeholder="__('Name, phone, email or address')"
                 autocomplete="off"
             />
         </div>
 
-        <div class="lg:w-44">
+        <div class="min-w-0 lg:w-40">
             <flux:select wire:model.live="type" :label="__('Type')">
                 <flux:select.option value="">{{ __('Any type') }}</flux:select.option>
                 @foreach (AccountType::cases() as $option)
@@ -243,7 +258,7 @@ return new #[Title('Customers')] class extends Component {
         </div>
 
         @if ($this->locations->isNotEmpty())
-            <div class="lg:w-52">
+            <div class="min-w-0 lg:w-48">
                 <flux:select wire:model.live="location" :label="__('With a lead at')" data-test="customers-location-filter">
                     <flux:select.option :value="$this::ANY_LOCATION">{{ __('Any location') }}</flux:select.option>
                     @foreach ($this->locations as $option)
@@ -253,8 +268,11 @@ return new #[Title('Customers')] class extends Component {
             </div>
         @endif
 
-        <div class="lg:pb-2">
+        <div class="col-span-2 flex flex-wrap items-center gap-3 lg:min-h-10">
             <flux:checkbox wire:model.live="archived" :label="__('Show archived')" />
+            @if (trim($search) !== '' || $type !== '' || $archived || $this->filteredLocation !== null)
+                <flux:link as="button" wire:click="clearFilters" class="text-sm">{{ __('Clear filters') }}</flux:link>
+            @endif
         </div>
     </div>
 
@@ -277,7 +295,7 @@ return new #[Title('Customers')] class extends Component {
         </div>
     @else
         {{-- Wide screens: a table. --}}
-        <div class="hidden overflow-hidden rounded-xl border border-zinc-200 bg-card px-4 lg:block">
+        <div class="hidden overflow-hidden rounded-xl border border-zinc-200 bg-card px-4 shadow-sm lg:block">
             <flux:table>
                 <flux:table.columns>
                     <flux:table.column>{{ __('Customer') }}</flux:table.column>
@@ -298,7 +316,7 @@ return new #[Title('Customers')] class extends Component {
 
                         <flux:table.row :key="'row-'.$customer->id">
                             <flux:table.cell variant="strong" class="min-w-40 whitespace-normal">
-                                <a href="{{ route('customers.journey', $customer) }}" wire:navigate class="underline decoration-zinc-300 underline-offset-2 hover:decoration-ink">
+                                <a href="{{ route('customers.journey', $customer) }}" wire:navigate class="font-semibold text-wall-teal hover:underline">
                                     {{ $customer->display_name }}
                                 </a>
                                 <div class="mt-1 flex flex-wrap gap-1">
@@ -311,9 +329,15 @@ return new #[Title('Customers')] class extends Component {
 
                             <flux:table.cell class="min-w-32 whitespace-normal">{{ $primary?->fullName() ?? '—' }}</flux:table.cell>
 
-                            <flux:table.cell class="tabular-nums">
-                                <div>{{ $primary?->displayPhone() ?? '—' }}</div>
-                                <div class="text-sm text-zinc-500">{{ $primary?->email }}</div>
+                            <flux:table.cell class="max-w-64 whitespace-normal tabular-nums">
+                                @if ($primary?->phone !== null)
+                                    <a href="tel:{{ $primary->phone_normalized ?? $primary->phone }}" class="text-wall-teal hover:underline">{{ $primary->displayPhone() }}</a>
+                                @endif
+                                @if ($primary?->email !== null)
+                                    <a href="mailto:{{ $primary->email }}" class="block text-sm text-wall-teal hover:underline">{{ $primary->email }}</a>
+                                @elseif ($primary?->phone === null)
+                                    —
+                                @endif
                             </flux:table.cell>
 
                             <flux:table.cell>
@@ -344,7 +368,7 @@ return new #[Title('Customers')] class extends Component {
                     $primary = $customer->primaryContact();
                 @endphp
 
-                <li wire:key="card-{{ $customer->id }}" class="rounded-xl border border-zinc-200 bg-card p-4">
+                <li wire:key="card-{{ $customer->id }}" class="rounded-xl border border-zinc-200 bg-card p-4 shadow-sm">
                     <div class="flex items-start justify-between gap-3">
                         <a href="{{ route('customers.journey', $customer) }}" wire:navigate class="font-semibold text-ink underline decoration-zinc-300 underline-offset-2">
                             {{ $customer->display_name }}
@@ -352,7 +376,7 @@ return new #[Title('Customers')] class extends Component {
                         <x-account-type :type="$customer->type" />
                     </div>
 
-                    <dl class="mt-2 flex flex-col gap-1 text-sm text-zinc-600">
+                    <div class="mt-2 flex flex-col gap-1 text-sm text-zinc-600">
                         @if ($customer->isCommercial() && $primary?->fullName())
                             <div>{{ $primary->fullName() }}</div>
                         @endif
@@ -360,7 +384,7 @@ return new #[Title('Customers')] class extends Component {
                             <div><a href="tel:{{ $primary->phone_normalized ?? $primary->phone }}" class="tabular-nums text-wall-teal underline">{{ $primary->displayPhone() }}</a></div>
                         @endif
                         @if ($primary?->email !== null)
-                            <div class="break-all">{{ $primary->email }}</div>
+                            <a href="mailto:{{ $primary->email }}" class="text-wall-teal underline">{{ $primary->email }}</a>
                         @endif
                         @if ($customer->properties->isNotEmpty())
                             <div>
@@ -373,11 +397,19 @@ return new #[Title('Customers')] class extends Component {
                         @if ($customer->isArchived())
                             <div>{{ __('Archived') }}</div>
                         @endif
-                    </dl>
+                    </div>
+                    <div class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-200 pt-3 text-sm">
+                        @if ($this->showsLeads)
+                            <span class="tabular-nums">{{ __('Open leads') }} · {{ $customer->getAttribute('open_leads_count') }}</span>
+                        @endif
+                        <flux:button size="sm" :href="route('customers.show', $customer)" wire:navigate>{{ __('Customer details') }}</flux:button>
+                    </div>
                 </li>
             @endforeach
         </ul>
 
-        <flux:pagination :paginator="$this->customers" />
+        @if ($this->customers->hasPages())
+            <flux:pagination :paginator="$this->customers" />
+        @endif
     @endif
 </section>

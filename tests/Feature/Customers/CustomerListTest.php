@@ -193,3 +193,17 @@ test('the list is paged', function () {
 
     expect(substr_count($page->html(), 'data-test="open-leads"'))->toBe(25);
 });
+
+test('clearing a customer search keeps intake mode and only returns active customers in permitted locations', function () {
+    $here = Location::query()->sole();
+    $other = Location::factory()->create();
+    $hidden = Location::factory()->create();
+    $agent = User::factory()->withRoleAt(Role::CallCenterAgent, $here)->withRoleAt(Role::CallCenterAgent, $other)->create();
+    Lead::factory()->at($other)->from(Account::factory()->commercial('Other branch bakery')->create())->create();
+    Lead::factory()->at($hidden)->from(Account::factory()->commercial('Hidden bakery')->create())->create();
+
+    Livewire::actingAs($agent)->withQueryParams(['location' => (string) $here->id, 'intake' => 1])->test('pages::customers.index')
+        ->set('search', 'Missing')->set('archived', true)->set('type', 'residential')
+        ->call('clearFilters')->assertSet('search', '')->assertSet('type', '')->assertSet('archived', false)
+        ->assertSee('Find a customer')->assertSee('Other branch bakery')->assertDontSee('Hidden bakery');
+});

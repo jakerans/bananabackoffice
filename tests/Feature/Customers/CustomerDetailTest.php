@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Projects\RecordPayments;
 use App\Enums\ContactRole;
 use App\Enums\PropertyType;
 use App\Enums\Role;
@@ -9,7 +10,54 @@ use App\Models\Contact;
 use App\Models\Lead;
 use App\Models\Location;
 use App\Models\Property;
+use App\Models\Subcontractor;
 use App\Models\User;
+use App\Models\WorkPackage;
+use App\Models\WorkPackageAward;
+use App\Support\Projects\JobJourneyStep;
+use Livewire\Livewire;
+
+test('job links and invoice balances follow the viewer’s project and payout access independently of lead access', function () {
+    $this->travelTo('2026-12-12 14:00:00');
+    $here = Location::factory()->create();
+    $finance = User::factory()->withRoleEverywhere(Role::Finance)->create();
+    $rep = User::factory()->withRoleAt(Role::SalesConsultant, $here)->create();
+    $agent = User::factory()->withRoleAt(Role::CallCenterAgent, $here)->create();
+    $job = soldProject($here, $rep);
+    $billing = app(RecordPayments::class);
+    $invoice = $billing->recordInvoice($job, 'deposit', 'D-625', '2,500', '2026-12-12', $finance);
+    $billing->recordPayment($job, $invoice->id, '650', 'card', '2026-12-12', 'demo-receipt', null, $finance);
+    $package = WorkPackage::query()->forceCreate([
+        'project_id' => $job->id, 'position' => 1, 'name' => 'Entry trim', 'scope' => 'Two coats', 'working_days' => 1, 'minimum_crew' => 2,
+    ]);
+    WorkPackageAward::query()->forceCreate([
+        'work_package_id' => $package->id, 'subcontractor_id' => Subcontractor::factory()->at($here)->create()->id,
+        'first_day' => '2026-12-15', 'last_day' => '2026-12-15', 'accepted_by' => 'Crew lead',
+        'accepted_on' => '2026-12-12', 'acceptance_method' => 'phone', 'payout_cents' => 80000,
+    ]);
+    $details = route('customers.show', $job->account_id);
+    $history = route('customers.workspace', $job->account_id);
+    $order = route('projects.work-order', [$job, $package, 'via' => 'journey']);
+
+    $this->actingAs($finance)->get($details)->assertSee('D-625')->assertSee('Paid $650')->assertSee('Invoice balance $1,850')
+        ->assertSee(JobJourneyStep::paymentsUrl($job, $invoice))->assertSee($order)->assertDontSee('customer-leads');
+    $this->get($history)->assertSee('Payment recorded')->assertSee('Invoice recorded')->assertDontSee('demo-receipt');
+    $this->actingAs($rep)->get($details)->assertSee('D-625')->assertDontSee($order);
+    $this->actingAs($agent)->get($details)->assertSee($job->title)->assertDontSee($order)
+        ->assertDontSee('D-625')->assertDontSee('Invoice balance')->assertDontSee(JobJourneyStep::paymentsUrl($job));
+    $this->get($history)->assertDontSee('Payment recorded')->assertDontSee('Invoice recorded');
+});
+
+test('customer details cannot be refreshed after losing access to the only linked lead', function () {
+    $here = Location::factory()->create();
+    $rep = User::factory()->withRoleAt(Role::SalesConsultant, $here)->create();
+    $lead = bookableLead($here);
+    $page = Livewire::actingAs($rep)->test('pages::customers.show', ['account' => $lead->account]);
+
+    $lead->forceFill(['location_id' => Location::factory()->create()->id])->save();
+
+    $page->call('$refresh')->assertForbidden();
+});
 
 /*
 |--------------------------------------------------------------------------

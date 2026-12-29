@@ -8,6 +8,7 @@ use App\Enums\ProposalResult;
 use App\Models\Appointment;
 use App\Models\ContactCenterSettings;
 use App\Models\Lead;
+use App\Models\Location;
 use App\Support\Proposals\ProposalValidity;
 use App\Support\Sales\AppointmentDays;
 use Carbon\CarbonImmutable;
@@ -35,7 +36,7 @@ return new #[Title('Calendar')] class extends Component {
     /** The most appointments listed. More than this is said, not hidden. */
     public const int LIMIT = 200;
 
-    /** "list", or "month" for the month to look at (slice 43, step 43a). */
+    /** List is upcoming only. The calendar also shows visits that were held. */
     #[Url(as: 'view')]
     public string $show = 'list';
 
@@ -43,9 +44,88 @@ return new #[Title('Calendar')] class extends Component {
     #[Url]
     public string $month = '';
 
+    #[Url]
+    public string $date = '';
+
+    #[Url(as: 'location')]
+    public ?int $locationId = null;
+
+    #[Url(as: 'estimator')]
+    public ?int $estimatorId = null;
+
     public function mount(): void
     {
         $this->authorize(Permission::SalesAccess);
+    }
+
+    public function hydrate(): void
+    {
+        $this->authorize(Permission::SalesAccess);
+    }
+
+    /** @return Collection<int, Location> */
+    #[Computed]
+    public function locations(): Collection
+    {
+        $user = Auth::user();
+
+        return $user->locationsWhere(Permission::ViewLeads)
+            ->merge($user->locationsWhere(Permission::ManageAppointments))
+            ->sortBy('name')->values();
+    }
+
+    public function updatedLocationId(): void
+    {
+        $this->estimatorId = null;
+    }
+
+    /** @return Collection<int, string> */
+    #[Computed]
+    public function estimators(): Collection
+    {
+        return $this->visibleAppointments()
+            ->whereIn('state', [AppointmentState::Booked, AppointmentState::Run, AppointmentState::NoShow])
+            ->whereNotNull('salesperson_id')
+            ->selectRaw('salesperson_id, max(salesperson_name) as name')
+            ->groupBy('salesperson_id')
+            ->orderBy('name')
+            ->pluck('name', 'salesperson_id');
+    }
+
+    #[Computed]
+    public function focusDay(): CarbonImmutable
+    {
+        $zone = (string) config('app.display_timezone');
+        if (preg_match('/^[1-9]\d{3}-\d{2}-\d{2}$/D', $this->date)) {
+            $day = CarbonImmutable::createFromFormat('!Y-m-d', $this->date, $zone);
+            if ($day && $day->toDateString() === $this->date) {
+                return $day;
+            }
+        }
+
+        return CarbonImmutable::now($zone)->startOfDay();
+    }
+
+    public function selectDay(string $date): void
+    {
+        $this->date = $date;
+        unset($this->focusDay);
+        $this->date = $this->focusDay->toDateString();
+        $this->month = $this->focusDay->format('Y-m');
+        $this->show = 'day';
+    }
+
+    public function shiftDate(int $direction): void
+    {
+        $step = $this->show === 'week' ? 7 : 1;
+        $this->date = $direction === 0 ? '' : $this->focusDay->addDays($direction < 0 ? -$step : $step)->toDateString();
+        $this->updatedDate();
+    }
+
+    public function updatedDate(): void
+    {
+        unset($this->focusDay);
+        $this->month = $this->focusDay->format('Y-m');
     }
 
     /**
@@ -64,11 +144,12 @@ return new #[Title('Calendar')] class extends Component {
     {
         $this->month = ($by < 0 ? $this->monthStart->subMonth() : $this->monthStart->addMonth())->format('Y-m');
         unset($this->monthStart, $this->monthDays);
+        $this->date = $this->monthStart->toDateString();
     }
 
     public function thisMonth(): void
     {
-        $this->month = '';
+        $this->month = $this->date = '';
         unset($this->monthStart, $this->monthDays);
     }
 
@@ -82,40 +163,39 @@ return new #[Title('Calendar')] class extends Component {
     #[Computed]
     public function monthDays(): Collection
     {
-        $user = Auth::user();
-        $managed = $user->locationsWhere(Permission::ManageAppointments)->modelKeys();
-        $viewable = $user->locationsWhere(Permission::ViewLeads)->modelKeys();
         $start = $this->monthStart;
 
-        $appointments = Appointment::query()
+        return $this->visitsBetween($start, $start->addMonth());
+    }
+
+    /** @return Collection<string, Collection<int, Appointment>> */
+    private function visitsBetween(CarbonImmutable $start, CarbonImmutable $until): Collection
+    {
+        $appointments = $this->filteredAppointments()
             ->whereIn('state', [AppointmentState::Booked, AppointmentState::Run, AppointmentState::NoShow])
             // A day wider each side: a Location's own day can start before or after the company's.
-            ->whereBetween('starts_at', [$start->subDay()->utc(), $start->addMonth()->addDay()->utc()])
-            ->where(function (Builder $visible) use ($user, $managed, $viewable): void {
-                $visible
-                    ->whereIn('location_id', $managed)
-                    ->orWhere(fn (Builder $own) => $own->where('salesperson_id', $user->id)->whereIn('location_id', $viewable));
-            })
-            ->with(['account', 'location', 'lead.account' => fn ($accounts) => $accounts->visibleTo($user)])
+            ->whereBetween('starts_at', [$start->subDay()->utc(), $until->addDay()->utc()])
+            ->with(['account', 'property', 'location', 'lead.account' => fn ($accounts) => $accounts->visibleTo(Auth::user())])
             ->orderBy('starts_at')
             ->orderBy('id')
             ->get();
 
         return AppointmentDays::group($appointments)
-            ->filter(fn (Collection $day, string $date): bool => str_starts_with($date, $start->format('Y-m')));
+            ->filter(fn (Collection $day, string $date): bool => $date >= $start->toDateString() && $date < $until->toDateString())
+            ->sortKeys();
     }
 
     /**
      * @return Builder<Appointment>
      */
-    private function upcoming(): Builder
+    private function visibleAppointments(): Builder
     {
         $user = Auth::user();
         $managed = $user->locationsWhere(Permission::ManageAppointments)->modelKeys();
         $viewable = $user->locationsWhere(Permission::ViewLeads)->modelKeys();
 
         return Appointment::query()
-            ->upcomingAt(now())
+            ->when($this->locationId !== null, fn (Builder $query) => $query->where('location_id', $this->locationId))
             ->where(function (Builder $visible) use ($user, $managed, $viewable): void {
                 $visible
                     ->whereIn('location_id', $managed)
@@ -123,10 +203,17 @@ return new #[Title('Calendar')] class extends Component {
             });
     }
 
+    /** @return Builder<Appointment> */
+    private function filteredAppointments(): Builder
+    {
+        return $this->visibleAppointments()
+            ->when($this->estimatorId !== null, fn (Builder $query) => $query->where('salesperson_id', $this->estimatorId));
+    }
+
     #[Computed]
     public function total(): int
     {
-        return $this->upcoming()->count();
+        return $this->filteredAppointments()->upcomingAt(now())->count();
     }
 
     /**
@@ -138,7 +225,14 @@ return new #[Title('Calendar')] class extends Component {
     #[Computed]
     public function days(): Collection
     {
-        $appointments = $this->upcoming()
+        if (in_array($this->show, ['day', 'week'], true)) {
+            $week = $this->show === 'week';
+            $start = $week ? $this->focusDay->startOfWeek(CarbonImmutable::SUNDAY) : $this->focusDay;
+
+            return $this->visitsBetween($start, $start->addDays($week ? 7 : 1));
+        }
+
+        $appointments = $this->filteredAppointments()->upcomingAt(now())
             ->with(['account', 'property', 'location', 'lead.account' => fn ($accounts) => $accounts->visibleTo(Auth::user())])
             ->orderBy('starts_at')
             ->orderBy('id')
@@ -297,22 +391,56 @@ return new #[Title('Calendar')] class extends Component {
     }
 }; ?>
 
-<section class="mx-auto flex w-full max-w-4xl flex-col gap-6">
+<section class="mx-auto flex w-full max-w-7xl flex-col gap-5 wrap-anywhere">
     @php
         $visitUrl = fn (Appointment $appointment): string => $appointment->lead->account !== null
             && $appointment->account_id === $appointment->lead->account_id && $appointment->location_id === $appointment->lead->location_id
             ? route('customers.journey', ['account' => $appointment->account_id, 'lead' => $appointment->lead_id, 'stage' => 'appointment', 'appointment' => $appointment->id])
             : route('leads.show', $appointment->lead_id);
+        $dated = in_array($show, ['day', 'week'], true);
+        $focus = $this->focusDay;
+        $weekStart = $focus->startOfWeek(CarbonImmutable::SUNDAY);
+        $views = ['list' => __('List'), 'day' => __('Day'), 'week' => __('Week'), 'month' => __('Month')];
     @endphp
 
-    <header class="space-y-2">
+    <header class="space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2" data-test="calendar-views">
-            <flux:heading size="xl" level="1">{{ __('Calendar') }}</flux:heading>
-            <flux:button.group aria-label="{{ __('Calendar view') }}">
-                <flux:button aria-pressed="{{ $show === 'month' ? 'false' : 'true' }}" :variant="$show === 'month' ? 'outline' : 'primary'" wire:click="$set('show', 'list')" data-test="calendar-show-list">{{ __('List') }}</flux:button>
-                <flux:button aria-pressed="{{ $show === 'month' ? 'true' : 'false' }}" :variant="$show === 'month' ? 'primary' : 'outline'" wire:click="$set('show', 'month')" data-test="calendar-show-month">{{ __('Month') }}</flux:button>
-            </flux:button.group>
+            <h1 class="font-nav text-2xl font-bold tracking-tight text-ink sm:text-3xl">{{ __('Calendar') }}</h1>
+            @can(Permission::ProductionAccess)
+                <flux:button icon="calendar-days" :href="route('production.schedule', ['location' => $locationId, 'view' => $dated || $show === 'month' ? $show : null, 'from' => $show === 'month' ? $this->monthStart->toDateString() : $date])" wire:navigate>{{ __('Production schedule') }}</flux:button>
+            @endcan
         </div>
+        <div class="production-tabs grid-cols-4" role="group" aria-label="{{ __('Calendar view') }}">
+            @foreach ($views as $key => $label)
+                <button type="button" wire:key="calendar-view-{{ $key }}" aria-pressed="{{ ($show === $key || ($key === 'list' && !isset($views[$show]))) ? 'true' : 'false' }}" wire:click="$set('show', '{{ $key }}')" data-test="calendar-show-{{ $key }}">{{ $label }}</button>
+            @endforeach
+        </div>
+        @if ($this->locations->count() > 1 || $this->seesOthers || $dated)
+            <div class="flex flex-wrap items-end gap-3">
+                @if ($this->locations->count() > 1)
+                    <flux:select wire:model.live="locationId" :label="__('Visit location')" class="w-full sm:max-w-56">
+                        <flux:select.option value="">{{ __('All my locations') }}</flux:select.option>
+                        @foreach ($this->locations as $place)
+                            <flux:select.option :value="$place->id" wire:key="visit-location-{{ $place->id }}">{{ $place->name }}</flux:select.option>
+                        @endforeach
+                    </flux:select>
+                @endif
+                @if ($this->seesOthers)
+                    <flux:select wire:model.live="estimatorId" :label="__('Estimator')" class="w-full sm:max-w-56" wire:key="visit-estimator-{{ $locationId }}">
+                        <flux:select.option value="">{{ __('All estimators') }}</flux:select.option>
+                        @foreach ($this->estimators as $id => $name)
+                            <flux:select.option :value="$id" wire:key="visit-estimator-option-{{ $id }}">{{ $name }}</flux:select.option>
+                        @endforeach
+                    </flux:select>
+                @endif
+                @if ($dated)
+                    <flux:input wire:model.live="date" type="date" :label="__('Go to date')" class="w-full sm:max-w-48" />
+                @endif
+            </div>
+            @if ($estimatorId !== null || $locationId !== null)
+                <flux:text size="sm">{{ __('Filters apply to the calendar. Closeout and follow-up lists still show all your work.') }}</flux:text>
+            @endif
+        @endif
         @if ($show === 'month')
             <div class="flex flex-wrap items-center gap-2">
                 <div class="flex items-center gap-1">
@@ -323,6 +451,16 @@ return new #[Title('Calendar')] class extends Component {
                 <flux:button size="sm" variant="ghost" wire:click="thisMonth" data-test="calendar-this-month">{{ __('This month') }}</flux:button>
             </div>
             <flux:subheading>{{ __('Each visit uses its location’s time. Scroll across the calendar to see the full week.') }}</flux:subheading>
+        @elseif ($dated)
+            <div class="flex flex-wrap items-center gap-2">
+                <flux:button icon="chevron-left" wire:click="shiftDate(-1)" :aria-label="$show === 'week' ? __('Previous week') : __('Previous day')" />
+                <span aria-live="polite" class="min-w-36 text-center font-nav text-sm font-semibold tabular-nums sm:text-lg">
+                    {{ $show === 'week' ? $weekStart->format('M j').' – '.$weekStart->addDays(6)->format('M j, Y') : $focus->format('D, M j, Y') }}
+                </span>
+                <flux:button icon="chevron-right" wire:click="shiftDate(1)" :aria-label="$show === 'week' ? __('Next week') : __('Next day')" />
+                <flux:button variant="ghost" wire:click="shiftDate(0)">{{ __('Today') }}</flux:button>
+            </div>
+            <flux:subheading>{{ __('Times are local to each visit. Open a customer to review or reschedule the appointment.') }}</flux:subheading>
         @else
             <flux:subheading>
                 {{ $this->seesOthers
@@ -398,7 +536,8 @@ return new #[Title('Calendar')] class extends Component {
                         $held = $inMonth ? ($this->monthDays[$day->toDateString()] ?? collect()) : collect();
                     @endphp
                     <div wire:key="calendar-cell-{{ $day->toDateString() }}" @class(['flex min-h-24 flex-col gap-1 border-b border-e border-zinc-100 p-1.5', 'bg-zinc-50 text-zinc-400' => ! $inMonth]) data-test="calendar-cell" data-day="{{ $day->toDateString() }}">
-                        <span @class(['self-end rounded-full px-1.5 text-xs tabular-nums', 'bg-banana font-bold text-ink' => $day->toDateString() === $today, 'text-zinc-600' => $inMonth && $day->toDateString() !== $today])>{{ $day->day }}</span>
+                        <button type="button" class="size-8 cursor-pointer self-end rounded-full text-sm tabular-nums hover:bg-banana/30 {{ $day->toDateString() === $today ? 'bg-banana font-bold text-ink' : 'text-zinc-600' }}"
+                            wire:click="selectDay('{{ $day->toDateString() }}')" aria-label="{{ $day->format('l, F j, Y') }}">{{ $day->day }}</button>
                         @foreach ($held as $appointment)
                             <a wire:key="calendar-cell-appointment-{{ $appointment->id }}" href="{{ $visitUrl($appointment) }}" wire:navigate
                                 @class(['block rounded px-1.5 py-1 leading-tight no-underline', 'bg-emerald-50 text-emerald-900' => $appointment->state === AppointmentState::Booked, 'bg-zinc-100 text-zinc-600' => $appointment->state !== AppointmentState::Booked])
@@ -418,18 +557,35 @@ return new #[Title('Calendar')] class extends Component {
         @if ($this->monthDays->isEmpty())
             <flux:text data-test="calendar-month-empty">{{ __('No appointments in :month.', ['month' => $first->format('F Y')]) }}</flux:text>
         @endif
-    @elseif ($this->days->isEmpty())
-        <div class="rounded-xl border border-zinc-200 bg-card p-5" data-test="calendar-empty">
-            <flux:text>{{ __('No upcoming appointments.') }}</flux:text>
-        </div>
     @else
-        @if ($this->total > self::LIMIT)
+        @if ($show === 'week')
+            <div class="grid grid-cols-7 gap-1 sm:gap-2" role="group" aria-label="{{ __('Appointments by day') }}">
+                @for ($i = 0; $i < 7; $i++)
+                    @php
+                        $day = $weekStart->addDays($i);
+                        $count = $this->days->get($day->toDateString())?->count() ?? 0;
+                    @endphp
+                    <button type="button" wire:key="week-{{ $day->toDateString() }}" wire:click="selectDay('{{ $day->toDateString() }}')"
+                        aria-label="{{ $day->format('l, F j').' · '.trans_choice(':count appointment|:count appointments', $count) }}"
+                        class="flex cursor-pointer flex-col items-center gap-1 rounded-lg border bg-card py-2 text-xs tabular-nums hover:bg-banana/10 {{ $day->isToday() ? 'border-banana ring-1 ring-banana' : 'border-zinc-200' }}">
+                        <span class="text-zinc-600">{{ $day->format('D') }}</span>
+                        <span class="font-nav text-lg font-semibold">{{ $day->day }}</span>
+                        <span class="rounded-full px-2 py-0.5 {{ $count ? 'bg-wall-teal text-white' : 'text-zinc-500' }}">{{ $count }}</span>
+                    </button>
+                @endfor
+            </div>
+        @endif
+        @if ($this->days->isEmpty())
+            <div class="production-card" data-test="calendar-empty">
+                <flux:text>{{ $dated ? __('No appointments for these dates.') : __('No upcoming appointments.') }}</flux:text>
+            </div>
+        @elseif (! $dated && $this->total > self::LIMIT)
             <flux:text data-test="calendar-limited">{{ __('Showing the next :shown of :total appointments.', ['shown' => self::LIMIT, 'total' => $this->total]) }}</flux:text>
         @endif
 
         @foreach ($this->days as $day => $appointments)
-            <div wire:key="calendar-day-{{ $loop->index }}" class="flex flex-col gap-3 rounded-xl border border-zinc-200 bg-card p-5" data-test="calendar-day">
-                <flux:heading size="lg" level="2">{{ $day }}</flux:heading>
+            <div wire:key="calendar-day-{{ $day }}" class="production-card flex flex-col gap-3" data-test="calendar-day">
+                <h2 class="production-title">{{ $dated ? CarbonImmutable::parse($day)->format('l, F j, Y') : $day }}</h2>
 
                 <ul class="divide-y divide-zinc-200">
                     @foreach ($appointments as $appointment)
@@ -442,6 +598,9 @@ return new #[Title('Calendar')] class extends Component {
                             <div class="min-w-0">
                                 <div class="font-medium tabular-nums text-ink">
                                     {{ $startsAt->format('g:i A') }} {{ __('to') }} {{ $endsAt->format('g:i A T') }}
+                                    @if ($appointment->state !== AppointmentState::Booked)
+                                        <flux:badge size="sm">{{ $appointment->state === AppointmentState::Run ? __('Ran') : __('No-show') }}</flux:badge>
+                                    @endif
                                 </div>
                                 <a href="{{ $visitUrl($appointment) }}" wire:navigate class="font-semibold text-wall-teal underline">
                                     {{ $appointment->account->display_name }}

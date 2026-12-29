@@ -20,6 +20,7 @@ use App\Models\WorkPackageExtension;
 use App\Models\WorkPackagePayout;
 use App\Models\WorkPackageSchedule;
 use App\Models\WorkPackageWindow;
+use App\Support\Projects\CrewBookings;
 use App\Support\Projects\HandoffReview;
 use App\Support\Projects\Readiness;
 use App\Support\Projects\RoughTimeframe;
@@ -282,6 +283,41 @@ return new class extends Component {
         }
     }
 
+    #[Computed]
+    public function awardOverlap(): bool
+    {
+        $package = $this->project->workPackages->firstWhere('id', $this->packageId);
+        $crew = $this->candidates->firstWhere('id', (int) $this->awardSubcontractorId);
+        if ($package === null || $crew === null) {
+            return false;
+        }
+
+        $window = $package->windows->firstWhere('id', (int) $this->awardWindowId);
+        $first = $package->scheduled_first_day ?? $window?->first_day;
+        $last = $package->scheduled_last_day ?? $window?->last_day;
+
+        return $first !== null && $last !== null && CrewBookings::during($this->project->location, $first->toDateString(), $last->toDateString())
+            ->overlaps($crew->id, 'package-'.$package->id, $first, $last);
+    }
+
+    #[Computed]
+    public function rescheduleOverlap(): bool
+    {
+        $package = $this->project->workPackages->firstWhere('id', $this->packageId);
+        $award = $package?->awards->first(fn (WorkPackageAward $award): bool => $award->isCurrent());
+        if ($package === null || $award === null || ! $this->mayChange || ! $this->validDay($this->scheduleFirstDay)
+            || ! $this->validDay($this->scheduleLastDay) || $this->scheduleLastDay < $this->scheduleFirstDay) {
+            return false;
+        }
+
+        $first = CarbonImmutable::parse($this->scheduleFirstDay);
+        $last = CarbonImmutable::parse($this->scheduleLastDay);
+
+        return $first->diffInDays($last) <= WorkPackageWindow::MAX_LENGTH_DAYS
+            && CrewBookings::during($this->project->location, $this->scheduleFirstDay, $this->scheduleLastDay)
+                ->overlaps($award->subcontractor_id, 'package-'.$package->id, $first, $last);
+    }
+
     public function saveAward(AwardWorkPackage $awardWorkPackage): void
     {
         $this->authorize('managePayouts', $this->project);
@@ -427,11 +463,25 @@ return new class extends Component {
     {
         $package = $this->packageId === null ? null : $this->project->workPackages->firstWhere('id', $this->packageId);
 
-        if ($package === null || preg_match('/^\d{4}-\d{2}-\d{2}$/', $firstDay) !== 1) {
+        if ($package === null || ! $this->validDay($firstDay)) {
             return null;
         }
 
         return WorkPackageWindow::lastDayFor(CarbonImmutable::parse($firstDay), $package->working_days)->toDateString();
+    }
+
+    private function validDay(string $date): bool
+    {
+        return preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $date, $parts) === 1
+            && checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1]);
+    }
+
+    #[Computed]
+    public function proposedStart(): string
+    {
+        $date = request()->query('new_start');
+
+        return is_string($date) && $this->validDay($date) ? $date : '';
     }
 
     public function openScopeReview(): void
@@ -717,7 +767,7 @@ return new class extends Component {
         $this->saved('work-extend', __('More days given. The days it had are kept.'));
     }
 
-    public function openReschedule(int $packageId): void
+    public function openReschedule(int $packageId, string $proposedStart = ''): void
     {
         $this->authorize('managePreProduction', $this->project);
 
@@ -726,6 +776,10 @@ return new class extends Component {
         $this->packageId = $package->id;
         $this->scheduleFirstDay = (string) $package->scheduled_first_day?->toDateString();
         $this->scheduleLastDay = (string) $package->scheduled_last_day?->toDateString();
+        if ($this->validDay($proposedStart) && $this->scheduleFirstDay !== $proposedStart) {
+            $this->scheduleFirstDay = $proposedStart;
+            $this->updatedScheduleFirstDay();
+        }
         $this->rescheduleReason = '';
         $this->startConfirmation();
 
@@ -1022,7 +1076,11 @@ return new class extends Component {
 
                                 {{-- Once work has started, it is given more days rather than rescheduled (slice 14, step 14a). --}}
                                 @if ($mayChange && ! $shown->hasStarted())
-                                    <flux:button size="sm" class="shrink-0" wire:click="openReschedule({{ $shown->id }})" data-test="reschedule-work">{{ __('Reschedule') }}</flux:button>
+                                    <div @if ($journeyAccountId === $project->account_id && request()->integer('reschedule_package') === $shown->id)
+                                        wire:init="openReschedule({{ $shown->id }}, '{{ $this->proposedStart }}')"
+                                    @endif>
+                                        <flux:button size="sm" class="shrink-0" wire:click="openReschedule({{ $shown->id }})" data-test="reschedule-work">{{ __('Reschedule') }}</flux:button>
+                                    </div>
                                 @endif
                             </div>
 
@@ -1105,7 +1163,7 @@ return new class extends Component {
                             @endif
 
                             {{-- Before, progress and after photos (slice 16, step 16c). --}}
-                            <div class="border-t border-emerald-200 pt-2">
+                            <div id="work-photos-{{ $shown->id }}" class="scroll-mt-20 border-t border-emerald-200 pt-2">
                                 <livewire:pages::projects.photos :attachable="$shown" :journey-account-id="$journeyAccountId" :key="'photos-package-'.$shown->id" />
                             </div>
 
@@ -1396,7 +1454,7 @@ return new class extends Component {
                         @if ($chosen?->isScheduled())
                             <flux:text class="text-sm" data-test="award-confirmed-dates">{{ __('They take the dates the customer confirmed: :days.', ['days' => WorkPackageWindow::describe($chosen->scheduled_first_day, $chosen->scheduled_last_day)]) }}</flux:text>
                         @else
-                            <flux:select wire:model="awardWindowId" :label="__('The dates they take')" data-test="award-window">
+                            <flux:select wire:model.live="awardWindowId" :label="__('The dates they take')" data-test="award-window">
                                 <flux:select.option value="">{{ __('Choose one of the dates offered to the customer') }}</flux:select.option>
                                 @foreach ($chosen?->windows ?? [] as $window)
                                     <flux:select.option :value="$window->id" wire:key="award-window-{{ $window->id }}">{{ $window->words() }}</flux:select.option>
@@ -1404,6 +1462,9 @@ return new class extends Component {
                             </flux:select>
                         @endif
 
+                        @if ($candidate && $chosen && $this->awardOverlap)
+                            <p class="rounded-lg bg-amber-100 p-3 text-sm text-amber-900" role="status" data-test="award-overlap">{{ __('Crew overlap. Another accepted window, job or warranty visit at this location uses these dates. Check capacity with the crew before assigning.') }}</p>
+                        @endif
                         <flux:input wire:model="acceptedBy" maxlength="{{ Subcontractor::NAME_LENGTH }}" :label="__('Who accepted for them')" data-test="award-accepted-by" />
 
                         <div class="grid gap-4 sm:grid-cols-2">
@@ -1694,8 +1755,12 @@ return new class extends Component {
 
                 <div class="grid gap-4 sm:grid-cols-2">
                     <flux:input wire:model.live="scheduleFirstDay" type="date" :label="__('First day')" data-test="reschedule-first" />
-                    <flux:input wire:model="scheduleLastDay" type="date" :label="__('Last day')" data-test="reschedule-last" />
+                    <flux:input wire:model.live="scheduleLastDay" type="date" :label="__('Last day')" data-test="reschedule-last" />
                 </div>
+
+                @if ($this->rescheduleOverlap)
+                    <p class="rounded-lg bg-amber-100 p-3 text-sm text-amber-900" role="status" data-test="reschedule-overlap">{{ __('Crew overlap. Another accepted window, job or warranty visit at this location uses these dates. Check capacity with the crew before saving.') }}</p>
+                @endif
 
                 <flux:textarea wire:model="rescheduleReason" rows="2" maxlength="{{ WorkPackageSchedule::REASON_LENGTH }}" :label="__('Why the dates are changing (required)')" data-test="reschedule-reason" />
 

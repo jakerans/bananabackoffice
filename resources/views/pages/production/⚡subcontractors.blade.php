@@ -224,7 +224,7 @@ return new #[Title('Subcontractors')] class extends Component {
             <flux:text>{{ __('There are no subcontractors for you to see.') }}</flux:text>
         </div>
     @else
-        <div class="flex flex-wrap items-end gap-4">
+        <x-workspace-filters>
             @if ($this->locations->count() > 1)
                 <flux:select wire:model.live="locationId" :label="__('Location')" class="max-w-xs" data-test="subcontractors-location">
                     @foreach ($this->locations as $option)
@@ -234,7 +234,7 @@ return new #[Title('Subcontractors')] class extends Component {
             @endif
 
             <flux:input wire:model.live.debounce.300ms="search" icon="magnifying-glass" :label="__('Search by name')" class="max-w-xs" data-test="subcontractors-search" />
-        </div>
+        </x-workspace-filters>
 
         @if ($this->subcontractors->count() >= $this::LIMIT)
             <flux:callout icon="information-circle" data-test="subcontractors-limit">

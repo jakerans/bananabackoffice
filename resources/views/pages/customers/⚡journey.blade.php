@@ -605,16 +605,11 @@ return new #[Title('Customer')] class extends Component {
 
         <div class="flex flex-wrap gap-2">
             @can('view', $account)
-                <flux:dropdown align="end">
-                    <flux:button icon="ellipsis-horizontal">{{ __('Customer') }}</flux:button>
-                    <flux:menu>
-                        @if (! $account->isArchived() && Auth::user()->can('create', Lead::class))
-                            <flux:menu.item icon="plus" :href="route('leads.create', ['customer' => $account->id])" wire:navigate>{{ __('Start a new inquiry') }}</flux:menu.item>
-                        @endif
-                        <flux:menu.item icon="user" :href="route('customers.show', [...$context, 'stage' => $viewing])" wire:navigate>{{ __('Customer details') }}</flux:menu.item>
-                        <flux:menu.item icon="clock" :href="route('customers.workspace', [...$context, 'stage' => $viewing, 'from' => 'journey'])" wire:navigate>{{ __('Activity & notes') }}</flux:menu.item>
-                    </flux:menu>
-                </flux:dropdown>
+                <flux:button size="sm" icon="user" :href="route('customers.show', [...$context, 'stage' => $viewing])" wire:navigate>{{ __('Customer details') }}</flux:button>
+                <flux:button size="sm" icon="clock" :href="route('customers.workspace', [...$context, 'stage' => $viewing, 'from' => 'journey'])" wire:navigate>{{ __('Activity & notes') }}</flux:button>
+                @if (! $account->isArchived() && Auth::user()->can('create', Lead::class))
+                    <flux:button size="sm" icon="plus" :variant="$choices === 0 ? 'primary' : 'ghost'" :href="route('leads.create', ['customer' => $account->id])" wire:navigate>{{ __('Start a new inquiry') }}</flux:button>
+                @endif
             @endcan
             @if ($workspaceVisit && $workspaceVisit->stands())
                 @can('create', [Estimate::class, $lead])

@@ -173,7 +173,7 @@ return new #[Title('Audit Log')] class extends Component {
         </flux:callout>
     @endif
 
-    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5" data-test="audit-filters">
+    <x-workspace-filters data-test="audit-filters">
         <flux:select wire:model.live="area" :label="__('Area')" data-test="audit-area">
             <flux:select.option value="">{{ __('Every area') }}</flux:select.option>
             @foreach (AuditAction::AREAS as $key => $label)
@@ -194,7 +194,7 @@ return new #[Title('Audit Log')] class extends Component {
         </flux:select>
         <flux:input wire:model.live="from" type="date" :label="__('From')" data-test="audit-from" />
         <flux:input wire:model.live="to" type="date" :label="__('To')" data-test="audit-to" />
-    </div>
+    </x-workspace-filters>
 
     @if ($filtered)
         <div>
