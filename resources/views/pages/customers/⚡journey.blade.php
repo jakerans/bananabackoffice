@@ -464,7 +464,7 @@ return new #[Title('Customer')] class extends Component {
     }
 }; ?>
 
-<section class="mx-auto flex w-full max-w-7xl flex-col gap-4 text-sm wrap-anywhere" data-test="customer-journey">
+<section class="mx-auto flex w-full max-w-7xl flex-col gap-4 text-sm wrap-anywhere [&_ui-modal]:contents" data-test="customer-journey">
     @if ($limitedReview)
         @php
             $held = $this->heldJob;

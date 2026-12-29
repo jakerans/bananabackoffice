@@ -780,7 +780,7 @@ return new class extends Component {
     }
 }; ?>
 
-<div id="lead-appointment" class="flex scroll-mt-24 flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-4 shadow-sm sm:p-5 [&>ui-modal]:contents" data-test="lead-appointment">
+<div id="lead-appointment" class="flex scroll-mt-24 flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-4 shadow-sm sm:p-5" data-test="lead-appointment">
     @php
         $lead = $this->lead;
         $appointment = $this->appointment;

@@ -441,7 +441,7 @@ return new class extends Component {
         $when = fn (Appointment $appointment): string => $appointment->starts_at->copy()->timezone($appointment->timezone)->format('D, M j, Y \a\t g:i A T');
     @endphp
 
-    <div class="flex flex-wrap items-start justify-between gap-4 has-[div:only-child:not(:has(*))]:hidden">
+    <div @class(['flex flex-wrap items-start justify-between gap-4', 'not-has-[a,button,form]:hidden' => $journeyMode])>
         @unless ($journeyMode)
         <div class="flex flex-col gap-2">
             <flux:heading size="lg" level="2">{{ __('Job details') }}</flux:heading>
