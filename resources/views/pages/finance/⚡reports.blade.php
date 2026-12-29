@@ -149,6 +149,7 @@ return new #[Title('Finance reports')] class extends ProfitReportPage {
         @if ($this->user->hasPermissionAcrossAllLocations(Permission::FinanceAccess))
             <div class="flex flex-wrap gap-2">
                 <flux:button icon="arrows-right-left" :href="route('finance.reconciliation')" wire:navigate>{{ __('Reconciliation') }}</flux:button>
+                <flux:button icon="inbox" :href="route('finance.quickbooks-history')" wire:navigate>{{ __('QuickBooks history') }}</flux:button>
                 <flux:button icon="calendar-days" :href="route('finance.accruals')" wire:navigate>{{ __('Accruals and reversals') }}</flux:button>
                 <flux:button icon="lock-closed" :href="route('finance.monthly-close')" wire:navigate>{{ __('Monthly close') }}</flux:button>
             </div>

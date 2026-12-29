@@ -1348,6 +1348,12 @@ independent balances and review exceptions across Locations. Preserve
 prior versions and review evidence. The pilot writes only its own review
 records and audit history. Formal reconciliation stays in QuickBooks.
 
+The [historical import](decisions.md#historical-quickbooks-import-2026-12-28)
+retains expenses and invoices in a separate Finance review queue. Keep
+original transaction IDs and company codes independent of current office
+mappings. The evidence supports classification without duplicating
+operational costs, recording payments or changing accounting entries.
+
 10. PROJECT ECONOMICS / GP
 
 10.1 COGS

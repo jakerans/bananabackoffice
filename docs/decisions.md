@@ -5902,6 +5902,25 @@ Jacob approved the five compatible PHP updates identified by the branch
 audit, a full retest and staging after the checks pass. Keep existing
 constraints and audit thresholds. Production remains separate.
 
+## Historical QuickBooks import (2026-12-28)
+
+Jacob approved catching up from October 2026 across the original
+Albuquerque, Four Corners and parent files. Preserve the original IDs,
+prevent duplicates, flag potential transfers and let Finance classify
+transactions in Backoffice. Pending reviews belong in daily work.
+
+Use the shared Finance boundary for this import. Each company code in
+the normalized file must stay stable. Keep the original company, record
+type and transaction ID together. Repeated document numbers and equal
+amounts do not establish identity. Preserve decisions and their evidence.
+Unresolved classifications block the affected month under the
+[monthly close rules](#monthly-close-and-period-locking-2026-12-28).
+
+The historical review does not create a purchase, approve a cost, post
+income or prove settlement. The [shared books decision](#shared-books-and-purchasing-foundation-2026-12-23)
+still requires sandbox verification before historical cutover. Live
+changes to existing ledger postings remain a separate decision.
+
 ## Future decisions already constrained by the brief
 
 - New estimates have one base scope and any number of selectable extras.

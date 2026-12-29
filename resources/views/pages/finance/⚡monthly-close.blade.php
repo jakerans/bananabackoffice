@@ -187,7 +187,7 @@ return new #[Title('Monthly close')] class extends Component {
                     <flux:text>{{ __('Late adjustment from') }} {{ $late['original'] }} · {{ $late['purchase_id'] ? __('Purchase').' #'.$late['purchase_id'] : __('Payroll allocation').' #'.$late['payroll_allocation_id'] }} · {{ Money::format($late['amount_cents'],true) }}</flux:text>
                 @endforeach
                 <div class="flex flex-wrap gap-3 text-sm">
-                    @foreach (['finance.reconciliation'=>'Reconciliation','finance.job-costing'=>'Job costing','finance.receivables'=>'Receivables','purchases'=>'Purchases','finance.accruals'=>'Accruals','finance.payroll'=>'Payroll'] as $route=>$title)
+                    @foreach (['finance.reconciliation'=>'Reconciliation','finance.quickbooks-history'=>'QuickBooks history','finance.job-costing'=>'Job costing','finance.receivables'=>'Receivables','purchases'=>'Purchases','finance.accruals'=>'Accruals','finance.payroll'=>'Payroll'] as $route=>$title)
                         <flux:link :href="route($route)" wire:navigate>{{ __($title) }}</flux:link>
                     @endforeach
                 </div>
