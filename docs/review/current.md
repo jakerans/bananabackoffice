@@ -13,18 +13,22 @@ Staging mail is real. Skip invitations, invoice delivery, external
 posting and payment submission.
 
 1. **5 · Staff layout.** On desktop and phone open Company → Settings
-   → Users and Access. Search a role or location, clear the search and
-   open Manage. Check keyboard focus and the same row's actions. Check
+   → Users and Access. Search a role or location and compare the count
+   with the rows. Try no matches, clear the search and open Manage.
+   Check keyboard focus and the same row's actions. Check
    the Performance and Audit Log filters at both widths.
 2. **6 · Customers.** Filter Customers, open a customer and choose
    Customer details. Follow a visit, an estimate and a job. Check the
    job balance against Payments. In Activity & notes check the timeline,
    Communications and Photos & files. Repeat with a limited role.
-3. **7 · Dispatch.** Filter Calendar by estimator, open a week and
-   select a day. In Schedule, compare a crew's week with its month.
-   Check a multi-day job and an overlap. Drag an unstarted eligible
-   booking to a new day, verify the suggested date, then cancel.
-   Check that Reschedule opens the same review without dragging.
+3. **7 · Dispatch.** Filter Calendar by estimator. On a phone check all
+   seven weekdays in Month, open a visit and use the Sales calendar
+   return link. Verify the date, view, location and estimator. Check both
+   years on a week spanning New Year in Calendar and Schedule. Compare
+   a crew's week with its month and check a multi-day overlap. Drag
+   an unstarted booking by its name, crew or grip. Check the proposed
+   dates and cancel. Repeat with Reschedule and Escape. Check focus,
+   refresh without reopening, then return to the same filtered schedule.
 4. **8 · Money.** Search Receivables by job or invoice number. Open a
    partially paid job and compare confirmed, pending and remaining
    amounts. Return to the filtered queue. Review the signed deposit
@@ -38,8 +42,10 @@ posting and payment submission.
    message, use `{first_name}`, save the draft and reopen it. Delivery
    remains off. Under the bell open View history and filter by Jobs.
 7. **11 · Reporting.** Open Executive Board, switch comparison columns
-   on a phone, then Explore reports. Compare a custom period and location
-   with Sales and Marketing reports. Switch to crew scorecards. Check
+   on a phone, then Explore reports. Verify the chosen location and
+   month in both directions. Compare Sales and Marketing totals, expand
+   More figures on a phone and scroll to the rightmost desktop metric
+   with row labels still in view. Switch to crew scorecards. Check
    current backlog separately from period results and review balances
    with Finance access.
 

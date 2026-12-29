@@ -1078,8 +1078,14 @@ return new class extends Component {
                                 @if ($mayChange && ! $shown->hasStarted())
                                     <div @if ($journeyAccountId === $project->account_id && request()->integer('reschedule_package') === $shown->id)
                                         wire:init="openReschedule({{ $shown->id }}, '{{ $this->proposedStart }}')"
+                                        x-init="$nextTick(() => {
+                                            const url = new URL(window.location.href)
+                                            url.searchParams.delete('reschedule_package')
+                                            url.searchParams.delete('new_start')
+                                            window.history.replaceState(window.history.state, '', url)
+                                        })"
                                     @endif>
-                                        <flux:button size="sm" class="shrink-0" wire:click="openReschedule({{ $shown->id }})" data-test="reschedule-work">{{ __('Reschedule') }}</flux:button>
+                                        <flux:button id="reschedule-work-{{ $shown->id }}" size="sm" class="shrink-0" wire:click="openReschedule({{ $shown->id }})" data-test="reschedule-work">{{ __('Reschedule') }}</flux:button>
                                     </div>
                                 @endif
                             </div>
@@ -1740,7 +1746,8 @@ return new class extends Component {
             </form>
         </flux:modal>
 
-        <flux:modal name="reschedule-work" class="w-full max-w-lg">
+        <flux:modal name="reschedule-work" class="w-full max-w-lg"
+            x-on:close="$nextTick(() => document.getElementById('reschedule-work-' + $wire.packageId)?.focus())">
             <form wire:submit="reschedule" class="flex flex-col gap-5">
                 <flux:error name="work" />
 

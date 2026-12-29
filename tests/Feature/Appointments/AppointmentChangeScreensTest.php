@@ -16,6 +16,7 @@ use App\Models\LeadDisqualificationReason;
 use App\Models\LeadIssue;
 use App\Models\Location;
 use App\Models\User;
+use Dom\HTMLDocument;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
@@ -591,6 +592,55 @@ test('the week opens a visit on its local day and filters only appointments the 
         ->assertDontSee('Harbor Customer')->assertDontSee('Harbor Rep');
 });
 
+test('the calendar labels both years of a New Year week and opens the selected month', function () {
+    Livewire::actingAs($this->sam)->withQueryParams(['view' => 'week', 'date' => '2026-12-29'])
+        ->test('pages::sales.calendar')
+        ->assertSee('Dec 27, 2026 – Jan 2, 2027')
+        ->set('show', 'month')->assertSee('December 2026')
+        ->call('shiftMonth', 1)->assertSee('January 2027')
+        ->call('thisMonth')->assertSee('October 2026');
+});
+
+test('a calendar visit returns to its selected view and permitted filters', function (string $view) {
+    $filters = array_filter([
+        'location' => $this->lakeview->id,
+        'view' => $view,
+        'date' => $view === 'list' ? null : '2026-10-08',
+        'month' => $view === 'month' ? '2026-10' : null,
+        'estimator' => $this->sam->id,
+    ]);
+    $page = $this->actingAs($this->manager)->get(route('sales.calendar', $filters))->assertOk();
+    $visit = HTMLDocument::createFromString($page->getContent(), LIBXML_NOERROR)
+        ->querySelector('[data-test="calendar-appointment"] a, [data-test="calendar-cell-appointment"]');
+
+    expect($visit->textContent)->toContain('Pat Customer');
+    $this->get($visit->getAttribute('href'))->assertOk()
+        ->assertSee('Sales calendar')
+        ->assertSee(route('sales.calendar', $filters));
+})->with(['list', 'day', 'week', 'month']);
+
+test('a visit refuses calendar returns outside the viewer’s scope or with invalid dates and views', function () {
+    bookAppointment(bookableLead($this->lakeview), $this->riley, $this->manager, '2026-10-09', '10:00');
+    $context = [
+        'account' => $this->lead->account_id, 'lead' => $this->lead->id,
+        'stage' => 'appointment', 'appointment' => $this->appointment->id,
+        'queue' => 'sales-calendar', 'queue_view' => 'day', 'queue_date' => '2026-10-08',
+    ];
+
+    $this->actingAs($this->sam)->get(route('customers.journey', $context))
+        ->assertOk()->assertSee(route('sales.calendar', ['view' => 'day', 'date' => '2026-10-08']));
+    foreach ([
+        ['queue_location' => $this->harbor->id],
+        ['queue_estimator' => $this->riley->id],
+        ['queue_date' => '2026-02-30'],
+        ['queue_view' => 'https://example.test'],
+    ] as $forged) {
+        $this->get(route('customers.journey', $forged + $context))->assertOk()
+            ->assertDontSee('Sales calendar')
+            ->assertDontSee('queue=sales-calendar');
+    }
+});
+
 test('the calendar shows a month with each day\'s appointments, to the same people as the list', function () {
     $rileys = bookableLead($this->lakeview);
     $rileys->account->forceFill(['display_name' => 'Riley Customer'])->save();
@@ -607,6 +657,11 @@ test('the calendar shows a month with each day\'s appointments, to the same peop
     // Sam's own, on its day at its Location's time; nobody else's.
     expect($cell($page, '2026-10-08'))->toContain('3:00 PM')->toContain('Pat Customer')
         ->and($cell($page, '2026-10-20'))->not->toContain('Riley Customer');
+
+    $picker = HTMLDocument::createFromString($page->html(), LIBXML_NOERROR)->querySelector('[data-test="calendar-month-picker"]');
+    expect($picker->querySelectorAll('button')->count())->toBe(31)
+        ->and($picker->querySelector('[aria-label="Thursday, October 8, 2026 · 1 appointment"]')->getAttribute('wire:click'))->toBe("selectDay('2026-10-08')")
+        ->and($picker->querySelector('[aria-label="Tuesday, October 20, 2026 · 0 appointments"]'))->not->toBeNull();
 
     // The month after has none; back again with "This month".
     $page->call('shiftMonth', 1)

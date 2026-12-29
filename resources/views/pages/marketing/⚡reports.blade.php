@@ -146,14 +146,15 @@ return new #[Title('Marketing reports')] class extends ReportPage {
             $bySpend = $this->grouping === MarketingReport::BY_LEAD_SOURCE;
             $columns = $bySpend ? $this->columns() : array_diff_key($this->columns(), array_flip(['spend', 'cpl', 'cpa', 'cps', 'return']));
             $allColumns = $this->columns();
+            $highlights = ['leads', 'booking'];
             $speed = $this->report->speedToLead();
         @endphp
 
-        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" data-test="marketing-totals">
+        <div class="grid grid-cols-2 gap-3 lg:grid-cols-4" data-test="marketing-totals">
             @foreach (['spend', 'leads', 'cpl', 'booking', 'appointments', 'cps', 'sold', 'return'] as $key)
-                <div class="rounded-xl border border-zinc-200 bg-card p-4" data-test="total-{{ $key }}">
+                <div wire:key="marketing-total-{{ $key }}" class="min-w-0 rounded-xl border border-zinc-200 bg-card p-4 wrap-anywhere" data-test="total-{{ $key }}">
                     <div class="text-sm font-medium text-zinc-500">{{ $allColumns[$key]['label'] }}</div>
-                    <div class="mt-1 font-nav text-3xl font-bold tabular-nums text-ink" data-test="figure-value">{{ ($allColumns[$key]['show'])($total) }}</div>
+                    <div class="mt-1 font-nav text-xl font-bold tabular-nums text-ink sm:text-3xl" data-test="figure-value">{{ ($allColumns[$key]['show'])($total) }}</div>
                 </div>
             @endforeach
         </div>
@@ -169,10 +170,18 @@ return new #[Title('Marketing reports')] class extends ReportPage {
             @unless ($bySpend)
                 <flux:text class="text-sm">{{ __('Marketing Source is what the customer says brought them. Spend is entered by Lead Source, so it is not split this way.') }}</flux:text>
             @endunless
-            <div class="overflow-x-auto rounded-xl border border-zinc-200 bg-card px-4">
+            <div class="grid gap-3 md:hidden" data-test="mobile-marketing-sources">
+                @forelse ($this->rows as $row)
+                    @include('partials.reports.mobile-figures', ['rowKey' => $this->grouping.'-summary-'.$loop->index, 'rowLabel' => $row->source, 'metrics' => $columns, 'figures' => $row])
+                @empty
+                    <flux:text>{{ __('No spend, leads or sales in these days.') }}</flux:text>
+                @endforelse
+                @include('partials.reports.mobile-figures', ['rowKey' => 'marketing-summary', 'rowLabel' => __('Total'), 'metrics' => $columns, 'figures' => $total])
+            </div>
+            <div class="hidden min-w-0 rounded-xl border border-zinc-200 bg-card px-4 md:block">
                 <flux:table data-test="marketing-by-source">
                     <flux:table.columns>
-                        <flux:table.column>{{ $bySpend ? __('Lead Source') : __('Marketing Source') }}</flux:table.column>
+                        <flux:table.column sticky class="bg-zinc-100">{{ $bySpend ? __('Lead Source') : __('Marketing Source') }}</flux:table.column>
                         @foreach ($columns as $column)
                             <flux:table.column align="end">{{ $column['label'] }}</flux:table.column>
                         @endforeach
@@ -180,7 +189,7 @@ return new #[Title('Marketing reports')] class extends ReportPage {
                     <flux:table.rows>
                         @forelse ($this->rows as $row)
                             <flux:table.row :key="'source-'.$loop->index" data-test="source-row">
-                                <flux:table.cell class="font-medium text-ink">{{ $row->source }}</flux:table.cell>
+                                <flux:table.cell sticky class="max-w-48 bg-card font-medium whitespace-normal text-ink wrap-anywhere">{{ $row->source }}</flux:table.cell>
                                 @foreach ($columns as $key => $column)
                                     <flux:table.cell align="end" class="tabular-nums" data-test="cell-{{ $key }}">{{ ($column['show'])($row) }}</flux:table.cell>
                                 @endforeach
@@ -191,7 +200,7 @@ return new #[Title('Marketing reports')] class extends ReportPage {
                             </flux:table.row>
                         @endforelse
                         <flux:table.row data-test="marketing-total">
-                            <flux:table.cell class="font-semibold text-ink">{{ __('Total') }}</flux:table.cell>
+                            <flux:table.cell sticky class="bg-card font-semibold text-ink">{{ __('Total') }}</flux:table.cell>
                             @foreach ($columns as $key => $column)
                                 <flux:table.cell align="end" class="font-semibold tabular-nums text-ink" data-test="cell-{{ $key }}">{{ ($column['show'])($total) }}</flux:table.cell>
                             @endforeach
@@ -207,10 +216,15 @@ return new #[Title('Marketing reports')] class extends ReportPage {
                     <flux:heading size="lg" level="2">{{ __('Month by month') }}</flux:heading>
                     <flux:button size="sm" icon="arrow-down-tray" wire:click="download('months')" data-test="download-months">{{ __('Download') }}</flux:button>
                 </div>
-                <div class="overflow-x-auto rounded-xl border border-zinc-200 bg-card px-4">
+                <div class="grid gap-3 md:hidden" data-test="mobile-marketing-months">
+                    @foreach ($this->byMonth as $month => $figures)
+                        @include('partials.reports.mobile-figures', ['rowKey' => 'marketing-month-summary-'.$month, 'rowLabel' => \Carbon\CarbonImmutable::createFromFormat('!Y-m', $month)->format('M Y'), 'metrics' => $allColumns])
+                    @endforeach
+                </div>
+                <div class="hidden min-w-0 rounded-xl border border-zinc-200 bg-card px-4 md:block">
                     <flux:table data-test="marketing-by-month">
                         <flux:table.columns>
-                            <flux:table.column>{{ __('Month') }}</flux:table.column>
+                            <flux:table.column sticky class="bg-zinc-100">{{ __('Month') }}</flux:table.column>
                             @foreach ($allColumns as $column)
                                 <flux:table.column align="end">{{ $column['label'] }}</flux:table.column>
                             @endforeach
@@ -218,7 +232,7 @@ return new #[Title('Marketing reports')] class extends ReportPage {
                         <flux:table.rows>
                             @foreach ($this->byMonth as $month => $figures)
                                 <flux:table.row :key="'month-'.$month" data-test="marketing-month-{{ $month }}">
-                                    <flux:table.cell class="font-medium text-ink">{{ \Carbon\CarbonImmutable::createFromFormat('!Y-m', $month)->format('M Y') }}</flux:table.cell>
+                                    <flux:table.cell sticky class="bg-card font-medium text-ink">{{ \Carbon\CarbonImmutable::createFromFormat('!Y-m', $month)->format('M Y') }}</flux:table.cell>
                                     @foreach ($allColumns as $key => $column)
                                         <flux:table.cell align="end" class="tabular-nums" data-test="cell-{{ $key }}">{{ ($column['show'])($figures) }}</flux:table.cell>
                                     @endforeach

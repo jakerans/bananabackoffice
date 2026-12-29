@@ -72,9 +72,10 @@ test('over several months it shows each salesperson, month by month, and who sol
         ->assertSeeHtml('data-test="figures-person-'.$this->sam->id.'"')
         ->assertSeeHtml('data-test="figures-person-'.$this->riley->id.'"')
         ->assertSeeInOrder(['By salesperson', 'Sam Sales', 'Riley Sales', 'Total'])
+        ->assertSeeInOrder(['Sam Sales', 'Sold revenue', '$8,450', 'Close Rate', '100%', 'Average job size', '$8,450', 'More figures', 'Leads issued', 'NSLI', 'Riley Sales'])
         ->assertSeeHtml('data-test="figures-month-2026-09"')
         ->assertSeeHtml('data-test="figures-month-2026-10"')
-        ->assertSeeInOrder(['Sold revenue by month', '1. Sam Sales'])
+        ->assertSeeInOrder(['Sold revenue by month', '1. Sam Sales', '$8,450', 'Oct 2026', 'Top sales', '$8,450'])
         ->assertSeeInOrder(['Why leads were lost', 'Went with a competitor', '1', '100%'])
         ->assertSeeInOrder(['Objections heard', 'Price too high', '1']);
 

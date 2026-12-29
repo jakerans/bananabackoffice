@@ -61,6 +61,7 @@ test('a month by Lead Source reads as Marketing > Performance reads it', functio
         ->assertOk()
         ->assertSee('This month: Oct 1, 2026 to Oct 31, 2026, at Lakeview.')
         ->assertSeeInOrder(['Spend', '$1,000', 'Leads', '2', 'Cost per lead', '$500', 'Booking rate', '50%', 'Appointments', '1', 'Cost per sale', '$1,000', 'Sold revenue', '$8,450', 'Return on spend', '$8.45 per $1'])
+        ->assertSeeInOrder(['Google', 'Sold revenue', '$8,450', 'Leads', '2', 'Booking rate', '50%', 'More figures', 'Spend', '$1,000', 'Return on spend', '$8.45 per $1'])
         ->assertSeeInOrder(['Google', '$1,000', '2', '$500', '50%', '1', '50%', '$1,000', '1', '100%']);
 
     $board = MarketingBoard::for(collect([$this->lakeview]), '2026-10')->total();

@@ -5,6 +5,7 @@ namespace App\Support\Projects;
 use App\Enums\Permission;
 use App\Models\ProjectInvoice;
 use App\Models\User;
+use App\Support\Sales\AppointmentDays;
 use Illuminate\Support\Facades\URL;
 
 /** A return path to an authorized queue, built solely from named routes and validated filters. */
@@ -22,6 +23,9 @@ final class ProjectQueueReturn
         if ($queue === 'home' && ($viewer->locationsWhere(Permission::ProductionAccess)->isNotEmpty()
             || $viewer->canAny([Permission::SalesAccess, Permission::FinanceAccess]))) {
             return ['queue' => 'home'];
+        }
+        if ($queue === 'sales-calendar') {
+            return self::calendarParameters($query, $viewer);
         }
         $location = $query['queue_location'] ?? null;
         $permission = match ($queue) {
@@ -71,6 +75,48 @@ final class ProjectQueueReturn
         return $context;
     }
 
+    /**
+     * @param  array<string, mixed>  $query
+     * @return array<string, string>
+     */
+    private static function calendarParameters(array $query, User $viewer): array
+    {
+        $view = $query['queue_view'] ?? null;
+        if (! $viewer->can(Permission::SalesAccess) || ! in_array($view, ['list', 'day', 'week', 'month'], true)) {
+            return [];
+        }
+
+        $context = ['queue' => 'sales-calendar', 'queue_view' => $view];
+        if ($view !== 'list') {
+            $date = $query['queue_date'] ?? null;
+            if (! is_string($date) || ! preg_match('/^([1-9]\d{3})-(\d{2})-(\d{2})$/D', $date, $parts)
+                || ! checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1])) {
+                return [];
+            }
+            $context['queue_date'] = $date;
+        }
+
+        $location = null;
+        if (isset($query['queue_location'])) {
+            $location = filter_var($query['queue_location'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($location === false || (! $viewer->locationsWhere(Permission::ViewLeads)->contains($location)
+                && ! $viewer->locationsWhere(Permission::ManageAppointments)->contains($location))) {
+                return [];
+            }
+            $context['queue_location'] = (string) $location;
+        }
+
+        if (isset($query['queue_estimator'])) {
+            $estimator = filter_var($query['queue_estimator'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($estimator === false || ! AppointmentDays::calendar($viewer, $location)->where('salesperson_id', $estimator)->exists()) {
+                return [];
+            }
+            $context['queue_estimator'] = (string) $estimator;
+        }
+
+        return $context;
+    }
+
     /** @param array<string, string> $parameters
      * @return array{label:string, url:string, route:string}|null
      */
@@ -78,6 +124,18 @@ final class ProjectQueueReturn
     {
         if (($parameters['queue'] ?? null) === 'home') {
             return ['label' => __('My work today'), 'url' => route('dashboard'), 'route' => 'dashboard'];
+        }
+
+        if (($parameters['queue'] ?? null) === 'sales-calendar') {
+            $filters = array_filter([
+                'location' => $parameters['queue_location'] ?? null,
+                'view' => $parameters['queue_view'],
+                'date' => $parameters['queue_date'] ?? null,
+                'month' => $parameters['queue_view'] === 'month' ? substr($parameters['queue_date'], 0, 7) : null,
+                'estimator' => $parameters['queue_estimator'] ?? null,
+            ]);
+
+            return ['label' => __('Sales calendar'), 'url' => route('sales.calendar', $filters), 'route' => 'sales.calendar'];
         }
 
         if (($parameters['queue'] ?? null) === 'awaiting-costs') {

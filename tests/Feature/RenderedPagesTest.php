@@ -4,6 +4,11 @@ use App\Actions\Attachments\AttachFile;
 use App\Actions\Estimates\EmailEstimate;
 use App\Actions\Estimates\SaveEstimateLineItem;
 use App\Actions\Estimates\StartEstimate;
+use App\Actions\Projects\ChangeWorkPackages;
+use App\Actions\Projects\RecordWelcomeCall;
+use App\Actions\Projects\SetProjectTimeframe;
+use App\Actions\Projects\TakeProject;
+use App\Actions\Proposals\RecordProposalResult;
 use App\Enums\EstimateType;
 use App\Enums\RateCalculation;
 use App\Enums\RateMeasure;
@@ -130,6 +135,56 @@ test('removing a customer link starts on Cancel and returns focus without making
     ]);
     expect($lead->fresh()->account_id)->toBe($lead->account_id);
 });
+
+test('a booking supports dragging from the job text and returns focus after cancelling a move', function () {
+    $this->travelTo('2026-12-14 15:00:00');
+    $location = Location::factory()->create();
+    $sales = User::factory()->withRoleAt(Role::SalesConsultant, $location)->create();
+    $manager = User::factory()->withRoleAt(Role::ProductionManager, $location)->create();
+    $job = soldProject($location, $sales);
+    completeHandoff($job, $sales);
+    app(TakeProject::class)->handle($job, $manager);
+    app(RecordWelcomeCall::class)->handle($job, '2026-12-14', null, $manager);
+    app(SetProjectTimeframe::class)->handle($job, '2026-12-28', '2027-01-08', null, null, $manager);
+    $packages = app(ChangeWorkPackages::class);
+    $package = $packages->addPackage($job, [
+        'name' => 'Cabinets', 'scope' => 'Kitchen cabinets', 'workingDays' => '2', 'minimumCrew' => '2',
+    ], $manager);
+    $window = $packages->proposeWindow($job, $package->id, '2026-12-30', '2026-12-31', $manager);
+    $packages->confirmWindow($job, $window->id, 'Pat Customer', 'phone', '2026-12-14', $manager);
+
+    $schedule = $this->actingAs($manager)->get(route('production.schedule', [
+        'location' => $location->id, 'view' => 'week', 'from' => '2026-12-28',
+    ]))->assertOk()->getContent();
+    checkRenderedPage($this->chrome, 'dispatch', $schedule, ['package' => $package->id]);
+
+    $html = $this->get(route('customers.journey', [
+        'account' => $job->account_id, 'project' => $job, 'stage' => 'production',
+    ]))->assertOk()->getContent();
+    checkRenderedPage($this->chrome, 'reschedule', $html, [
+        'open' => renderedUpdate($this, $html, 'pages::projects.work', 'openReschedule', [$package->id]),
+    ]);
+});
+
+test('department figures expose revenue and keep row labels in view', function (string $route, string $cards, string $table) {
+    $this->travelTo('2026-12-14 15:00:00');
+    $location = Location::factory()->create();
+    $manager = User::factory()->withRoleAt(Role::LocationManager, $location)->create();
+    $sales = User::factory()->withRoleAt(Role::SalesConsultant, $location)->create();
+    $lead = bookableLead($location);
+    bookAppointment($lead, $sales, $manager, '2026-12-17', '10:00');
+    $this->travelTo('2026-12-17 21:00:00');
+    runAppointment($lead->fresh(), $sales);
+    $estimate = estimateFor($lead->fresh(), $sales);
+    $proposal = presentEstimate($estimate, $sales);
+    app(RecordProposalResult::class)->handle($lead->fresh(), $proposal, 'sold', ['optionId' => $estimate->options->first()->id], $sales);
+
+    $html = $this->actingAs($manager)->get(route($route, ['location' => $location->id]))->assertOk()->getContent();
+    checkRenderedPage($this->chrome, 'department', $html, compact('cards', 'table'));
+})->with([
+    ['sales.reports.figures', 'mobile-salespeople', 'figures-by-salesperson'],
+    ['marketing.reports', 'mobile-marketing-sources', 'marketing-by-source'],
+]);
 
 test('a deposit task opens beside the selected job with one timeline and a visible invoice action', function () {
     $location = Location::factory()->create(['deposit_percent' => 50]);

@@ -167,7 +167,7 @@ return new #[Title('Executive reports')] class extends ReportPage
             <flux:heading size="xl" level="1">{{ __('Executive reports') }}</flux:heading>
             <flux:subheading>{{ __('Review sales, crews and current production work.') }}</flux:subheading>
         </div>
-        <flux:button :href="route('company.performance', ['month' => $this->days()[1]->format('Y-m')])" icon="arrow-left" wire:navigate>{{ __('Monthly board') }}</flux:button>
+        <flux:button :href="route('company.performance', ['month' => $this->days()[1]->format('Y-m'), 'location' => $locationId ?: null])" icon="arrow-left" wire:navigate>{{ __('Monthly board') }}</flux:button>
     </header>
 
     @if ($this->shown->isEmpty())

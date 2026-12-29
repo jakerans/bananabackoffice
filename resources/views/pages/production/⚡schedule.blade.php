@@ -412,7 +412,7 @@ return new #[Title('Schedule')] class extends Component {
                 {{ match ($view) {
                     'month' => $first->format('F Y'),
                     'day' => $first->format('l, M j, Y'),
-                    default => __(':from to :to', ['from' => $first->format('M j'), 'to' => $last->format('M j, Y')]),
+                    default => __(':from to :to', ['from' => $first->format($first->year === $last->year ? 'M j' : 'M j, Y'), 'to' => $last->format('M j, Y')]),
                 } }}
             </flux:heading>
 
@@ -440,7 +440,7 @@ return new #[Title('Schedule')] class extends Component {
             <p class="text-sm text-zinc-600">
                 {{ __('Select a date for field details. Crew overlaps include other accepted windows and scheduled warranty visits here.') }}
                 @if ($movable !== [])
-                    {{ __('Use Reschedule or drag a booking to review a new start date before saving.') }}
+                    {{ __('Drag a booking to a date or choose Reschedule to review the change before saving.') }}
                 @endif
             </p>
             <div class="overflow-x-auto rounded-xl border border-zinc-200 bg-card shadow-sm focus-visible:outline-2 focus-visible:outline-wall-teal"
@@ -469,19 +469,24 @@ return new #[Title('Schedule')] class extends Component {
                             @foreach ($work as $item)
                                 @php
                                     $award = $item->currentAward;
+                                    $isMovable = in_array($item->id, $movable, true);
                                     $overlap = ! $item->hasFinished() && $this->commitments->overlaps($award?->subcontractor_id, 'package-'.$item->id, $day, $day);
                                     $reschedule = $jobLink($item, ['reschedule_package' => $item->id]).'#work-schedule-'.$item->id;
                                 @endphp
                                 <div wire:key="dispatch-{{ $day->toDateString() }}-{{ $item->id }}"
-                                    @class(['rounded-lg border-s-3 p-2 text-xs', 'border-zinc-300 bg-zinc-100' => $item->hasFinished(),
+                                    @class(['rounded-lg border-s-3 p-2 text-xs', 'cursor-grab select-none active:cursor-grabbing' => $isMovable,
+                                        'border-zinc-300 bg-zinc-100' => $item->hasFinished(),
                                         'border-amber-400 bg-amber-50' => ! $item->hasFinished() && ($overlap || ! $award),
                                         'border-wall-teal bg-teal-50' => ! $item->hasFinished() && ! $overlap && $award])
-                                    @if (in_array($item->id, $movable, true))
+                                    @if ($isMovable)
                                         draggable="true" data-move="{{ $reschedule }}"
-                                        x-on:dragstart="moving = $el.dataset.move; $event.dataTransfer.setData('text/plain', '{{ $item->id }}')"
+                                        x-on:dragstart="moving = $el.dataset.move; $event.dataTransfer.clearData(); $event.dataTransfer.setData('text/plain', '{{ $item->id }}')"
                                         x-on:dragend="moving = over = null"
                                     @endif>
-                                    <a draggable="false" href="{{ $jobLink($item).'#work-package-'.$item->id }}" wire:navigate class="block hover:underline">
+                                    {{-- wire:navigate cancels mousedown, preventing a drag from starting on the job text. --}}
+                                    <a href="{{ $jobLink($item).'#work-package-'.$item->id }}"
+                                        @if ($isMovable) draggable="true" @else draggable="false" wire:navigate @endif
+                                        @class(['block hover:underline', 'cursor-grab active:cursor-grabbing' => $isMovable])>
                                         <strong class="block">{{ $item->project->customerAndJobNumber() }}</strong>
                                         <span class="block">{{ $item->name }}</span>
                                         <span class="mt-1 block font-medium">{{ $award?->subcontractor->business_name ?? __('Needs a crew') }}</span>
@@ -493,8 +498,16 @@ return new #[Title('Schedule')] class extends Component {
                                             <span>{{ __('In progress') }}</span>
                                         @endif
                                     </a>
-                                    @if (in_array($item->id, $movable, true))
-                                        <a draggable="false" href="{{ $reschedule }}" class="mt-1 inline-flex min-h-7 items-center font-medium text-wall-teal underline" wire:navigate>{{ __('Reschedule') }}</a>
+                                    @if ($isMovable)
+                                        <div class="mt-1 flex flex-wrap items-center justify-between gap-1">
+                                            <a draggable="false" href="{{ $reschedule }}" class="inline-flex min-h-9 items-center font-medium text-wall-teal underline" wire:navigate>{{ __('Reschedule') }}</a>
+                                            <span class="grid size-9 place-content-center grid-cols-[repeat(2,3px)] gap-[3px] rounded-md bg-ink/5 text-zinc-600 hover:bg-ink/10"
+                                                title="{{ __('Drag to reschedule') }}" aria-hidden="true">
+                                                @for ($dot = 0; $dot < 6; $dot++)
+                                                    <span class="size-[3px] rounded-full bg-current"></span>
+                                                @endfor
+                                            </span>
+                                        </div>
                                     @endif
                                 </div>
                             @endforeach

@@ -87,6 +87,25 @@ test('current exceptions keep their location and link only to boards the person 
     $this->actingAs($this->owner)->get($board)->assertOk()->assertSee(route('finance.receivables', ['location' => 'all']));
 });
 
+test('the compared location follows the monthly board into reports and back without widening the selected totals', function () {
+    $range = ['range' => 'custom', 'from' => '2026-10-01', 'to' => '2026-10-31'];
+    $report = route('company.performance.reports', $range + ['location' => $this->harbor->id]);
+    $board = route('company.performance', ['month' => '2026-10', 'location' => $this->harbor->id]);
+    $this->travelTo('2026-11-02 15:00:00');
+
+    Livewire::actingAs($this->leader)->test('pages::company.performance')
+        ->set('locationId', (string) $this->harbor->id)->set('month', '2026-10')
+        ->assertSee($report)->assertSeeInOrder(['Sold revenue', '$3,000', 'Location comparison'])
+        ->assertSee(route('sales.performance', ['month' => '2026-10', 'location' => $this->harbor->id]))
+        ->set('locationId', '')->assertDontSee($report)->assertSee(route('company.performance.reports', $range))
+        ->set('locationId', -1)->assertForbidden();
+
+    $this->actingAs($this->leader)->get($report)->assertOk()
+        ->assertSee('$3,000')->assertDontSee('$11,450')->assertSee($board);
+    $this->get($board)->assertOk()->assertSee($report)
+        ->assertSeeInOrder(['Harbor · October 2026', 'Sold revenue', '$3,000', 'Location comparison']);
+});
+
 test('executive reports retain the selected dates and location when opening details, with finance figures only in scope', function () {
     $period = ['range' => 'custom', 'from' => '2026-10-01', 'to' => '2026-10-31'];
     $job = soldProject($this->lakeview, $this->sam);

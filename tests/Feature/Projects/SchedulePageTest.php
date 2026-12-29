@@ -142,6 +142,12 @@ test('a split job lists each part by name, and a part not yet confirmed is not l
     expect($week)->toContain('Front porch')->not->toContain('Back deck')->toContain('Yours');
 });
 
+test('a dispatch week spanning New Year identifies both years', function () {
+    schedulePage($this->manager, ['view' => 'week', 'from' => '2026-12-28'])
+        ->assertSee('Dec 28, 2026 to Jan 3, 2027')
+        ->call('move', 1)->assertSee('Jan 4 to Jan 10, 2027');
+});
+
 test('the weeks move on and back by six, and back to this week', function () {
     bookedFor($this, readyJob($this, 'Exterior — 1 Oak St', '2026-11-16', '2026-11-27'), '2026-11-23', '2026-11-25');
 

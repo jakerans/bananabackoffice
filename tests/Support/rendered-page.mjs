@@ -50,24 +50,75 @@ async function check(frame, scenario, fixtures) {
     await doc.fonts.ready
     assert(win.Livewire && win.Flux, 'missing page scripts')
     assert(doc.documentElement.scrollWidth <= Number(frame.width), 'page overflow')
+    if (scenario === 'department') {
+        const cards = control(fixtures.cards)
+        const table = control(fixtures.table)
+        if (Number(frame.width) < 768) {
+            assert(visible(cards) && !visible(table), 'expected summaries instead of a wide grid')
+            const card = cards.querySelector('article')
+            assert(card.innerText.includes('Sold revenue') && card.innerText.includes('$8,450'), 'missing sold amount')
+            card.querySelector('summary').click()
+            assert(visible(card.querySelector('details dd')), 'remaining figures unavailable')
+            assert(cards.scrollWidth <= cards.clientWidth, 'figures overflow the phone')
+        } else {
+            assert(visible(table) && !visible(cards), 'expected desktop comparison')
+            const label = table.querySelector('tbody td')
+            const left = label.getBoundingClientRect().left
+            const viewport = table.closest('ui-table-scroll-area')
+            viewport.scrollLeft = viewport.scrollWidth
+            assert(Math.abs(label.getBoundingClientRect().left - left) < 1, 'row label scrolled away')
+        }
+        return
+    }
+    if (scenario === 'dispatch') {
+        const card = find('[data-day="2026-12-30"] [data-move]')
+        const link = card.querySelector('a')
+        assert(visible(link) && link.draggable && link.hash === '#work-package-' + fixtures.package, 'missing draggable job link')
+        const text = link.querySelector('strong')
+        const press = new win.MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 })
+        assert(text.dispatchEvent(press), 'job text cancelled the drag')
+        const dataTransfer = new win.DataTransfer()
+        text.dispatchEvent(new win.DragEvent('dragstart', { bubbles: true, dataTransfer }))
+        assert(dataTransfer.getData('text/plain') === String(fixtures.package), 'drag lost the booking')
+        const review = [...card.querySelectorAll('a')].find(a => a.innerText === 'Reschedule')
+        assert(visible(review) && review.href === card.dataset.move, 'keyboard and drag destinations differ')
+        return
+    }
+    if (scenario === 'reschedule') {
+        win.fetch = async () => win.Response.json(fixtures.open)
+        const trigger = control('reschedule-work')
+        trigger.click()
+        const dialog = find('dialog[data-modal="reschedule-work"]')
+        await until(() => dialog.open, 'reschedule dialog did not open')
+        finishDialogTransitions(dialog)
+        const cancel = [...dialog.querySelectorAll('button')].find(button => button.innerText === 'Cancel')
+        cancel.click()
+        finishDialogTransitions(dialog)
+        await until(() => !dialog.open && doc.activeElement === trigger, 'cancel lost the booking focus')
+        return
+    }
     if (scenario === 'staff-search') {
         win.requestAnimationFrame = callback => win.setTimeout(() => callback(win.performance.now()), 16)
         const search = find('main input[type="search"]')
         const rows = () => [...doc.querySelectorAll('[data-staff-member]')].filter(visible)
+        const count = () => control('staff-count').innerText.trim().replace(/\s+/g, ' ')
         const type = value => {
             search.value = value
             search.dispatchEvent(new win.Event('input', { bubbles: true }))
         }
         type('lakeview')
         await until(() => rows().length === 1, 'search did not filter by grant')
+        assert(count() === '1 of 2 staff members', 'wrong filtered staff count')
         const manage = rows()[0].querySelector('a')
         assert(manage.href === fixtures.manage && visible(manage), 'wrong staff action')
         assert(manage.getBoundingClientRect().right <= frame.width, 'manage action outside the viewport')
         type('no matching user')
         await until(() => rows().length === 0 && doc.body.innerText.includes('No matching staff.'), 'missing empty state')
+        assert(count() === '0 of 2 staff members', 'wrong empty staff count')
         const clear = [...doc.querySelectorAll('main button')].find(button => button.innerText === 'Clear search')
         clear.click()
         await until(() => rows().length === 2, 'clear did not restore the list')
+        assert(count() === '2 staff members', 'clear did not restore the total')
         return
     }
     if (['directory', 'crew', 'activity', 'media-empty', 'estimate', 'room', 'quantity', 'swap', 'customer', 'create', 'media', 'template', 'preview', 'staff', 'line', 'products', 'materials', 'saved-line'].includes(scenario)) {
@@ -1019,14 +1070,14 @@ try {
     const script = 'window.onload = async () => { try { for (const frame of document.querySelectorAll("iframe")) ' +
         'await (' + check + ')(frame, "' + scenario + '", ' + data + '); document.body.innerText = "passed" ' +
         '} catch(error) { document.body.innerText = error.message } ' +
-        (scenario === 'send' ? 'console.info("BACKOFFICE_RESULT:" + document.body.innerText)' : '') + ' }'
+        (['send', 'reschedule'].includes(scenario) ? 'console.info("BACKOFFICE_RESULT:" + document.body.innerText)' : '') + ' }'
     const file = join(folder, 'test.html')
     writeFileSync(file, '<!doctype html><body>' + frames.join('') + '<script>' + script + '</script></body>')
     writeFileSync(join(folder, 'app.css'), css)
     const args = ['--headless', '--disable-background-networking', '--no-first-run',
         '--disable-sync', '--hide-scrollbars', '--user-data-dir=' + join(folder, 'profile'),
         '--window-size=1400,900']
-    if (scenario === 'send') {
+    if (['send', 'reschedule'].includes(scenario)) {
         console.log(await checkWithRealTime(args, file))
     } else {
         const budget = ['customer', 'directory', 'estimate'].includes(scenario) ? 9500 : 4500
