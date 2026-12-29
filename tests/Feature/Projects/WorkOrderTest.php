@@ -158,6 +158,13 @@ test('Home selects the unsent package even when an earlier package was sent and 
 
     $orderUrl = fn (WorkPackage $package): string => route('projects.work-order', [$this->project, $package, 'via' => 'journey', 'queue' => 'home']);
     $this->actingAs($this->pat)->get(route('dashboard'))->assertOk()->assertSee($orderUrl($second))->assertDontSee($orderUrl($this->package));
+    $this->get(route('customers.journey', ['account' => $this->project->account_id, 'project' => $this->project, 'stage' => 'production', 'queue' => 'home']))
+        ->assertOk()->assertSeeHtmlInOrder([
+            'href="#project-step-work"', 'id="project-step-work"',
+            'href="#work-package-'.$this->package->id.'"', 'Package 1 · Whole exterior', 'href="#work-progress-'.$this->package->id.'"', 'href="'.e($orderUrl($this->package)).'"',
+            'href="#work-package-'.$second->id.'"', 'Package 2 · Fence', 'href="#work-progress-'.$second->id.'"', 'href="'.e($orderUrl($second)).'"',
+            'id="work-progress-'.$this->package->id.'"', 'id="work-progress-'.$second->id.'"',
+        ]);
     app(RecordWork::class)->start($this->project, $second->id, '2026-10-14', $this->pat);
     $this->get(route('dashboard'))->assertOk()->assertSee('Log daily update')->assertDontSee('Review and send crew work order');
 
@@ -525,6 +532,7 @@ test('color approval returns to the originating crew order on the selected custo
         ->assertHasNoErrors()->assertSee('Return to crew work order')->assertSee(route('projects.work-order', $source));
     app(AwardWorkPackage::class)->takeBack($this->project, $this->package->id, 'customer_or_banana', 'Scheduling changed.', $this->pat);
     $page->call('$refresh')->assertDontSee('Return to crew work order');
+    $this->get(route('customers.journey', $colors))->assertOk()->assertDontSeeHtml('data-test="open-work-order"');
 });
 
 test('the Colors page only offers a return for an authorized work order on this job', function () {
@@ -544,6 +552,11 @@ test('the Colors page only offers a return for an authorized work order on this 
 
 test('the page needs payouts: finance reads it, the salesperson cannot open it', function () {
     workOrderAwarded($this);
+
+    $production = route('customers.journey', ['account' => $this->project->account_id, 'project' => $this->project, 'stage' => 'production']);
+    $this->actingAs($this->pat)->get($production)->assertOk()->assertSeeHtml('data-test="open-work-order"')
+        ->assertDontSeeHtml('href="#work-progress-'.$this->package->id.'"');
+    $this->actingAs($this->sam)->get($production)->assertOk()->assertSee('Crew assignment')->assertDontSeeHtml('data-test="open-work-order"');
 
     $this->actingAs($this->finance)->get(route('projects.work-order', [$this->project, $this->package]))->assertOk()->assertSee('$4,250');
     Livewire::actingAs($this->finance)->test('pages::projects.work-order', ['project' => $this->project, 'workPackage' => $this->package])

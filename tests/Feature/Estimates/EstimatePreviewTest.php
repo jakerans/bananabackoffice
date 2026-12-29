@@ -107,6 +107,19 @@ test('optional surfaces and whole areas are priced once and only accepted custom
         ->and($agreement->details['area_work'])->toBe(['Hall: Paint trim — Hall instructions']);
 });
 
+test('accepting from a filtered estimate list keeps the visit and list on the way back from signing', function () {
+    $context = ['appointment' => $this->visit->id, 'from' => 'estimates', 'status' => 'draft', 'page' => 2];
+    $query = [...$context, 'search' => 'Private search'];
+    $sign = route('leads.estimate.sign', [$this->lead, $this->estimate, $this->option, ...$context]);
+    $preview = route('leads.estimate.present', [$this->lead, $this->estimate, ...$context]);
+
+    Livewire::actingAs($this->rep)->withQueryParams($query)->test('pages::leads.estimate-present', $this->params)
+        ->call('saveSelection', true)->assertRedirect($sign);
+    $this->get(route('leads.estimate.sign', [$this->lead, $this->estimate, $this->option, ...$query]))
+        ->assertOk()->assertSeeHtml('href="'.e($preview).'"');
+    $this->get($preview)->assertOk()->assertSee(route('leads.estimate', [$this->lead, $this->estimate, ...$context]));
+});
+
 test('starting acceptance saves the reviewed scope and signing refuses a subsequent edit', function () {
     Livewire::actingAs($this->rep)->test('pages::leads.estimate-present', $this->params)
         ->call('chooseExtra', $this->doors->scopeKey(), true)

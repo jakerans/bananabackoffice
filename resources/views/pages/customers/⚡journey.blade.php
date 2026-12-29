@@ -6,6 +6,7 @@ use App\Enums\Permission;
 use App\Enums\ProjectProductionState;
 use App\Models\Account;
 use App\Models\Appointment;
+use App\Models\Attachment;
 use App\Models\Contact;
 use App\Models\Estimate;
 use App\Models\Lead;
@@ -15,6 +16,7 @@ use App\Models\ProjectJobCostingStep;
 use App\Models\Proposal;
 use App\Models\WarrantyCase;
 use App\Models\WorkPackage;
+use App\Support\Attachments\EstimateMedia;
 use App\Support\Projects\Payments;
 use App\Support\Customers\LeadJourneyStep;
 use App\Support\Projects\JobJourneyStep;
@@ -87,6 +89,8 @@ return new #[Title('Customer')] class extends Component {
     public bool $reviewOnly = false;
 
     public string $noteBody = '';
+
+    public ?int $visitOptionId = null;
 
     public function mount(?Account $account = null, ?Project $project = null, ?WorkPackage $workPackage = null, ?WarrantyCase $warrantyCase = null): void
     {
@@ -419,6 +423,53 @@ return new #[Title('Customer')] class extends Component {
         }
 
         return VisitContext::estimatesForVisit($lead, $visit);
+    }
+
+    /**
+     * Preview only files attached to the selected estimate option. Room
+     * and line attachments stay with the work they describe in the editor.
+     *
+     * @return array{choices: array<int, string>, selected: int, files: Collection<int, Attachment>, more: bool, editable: bool, url: string}|null
+     */
+    #[Computed]
+    public function visitMedia(): ?array
+    {
+        $visit = $this->workspaceVisit;
+        $lead = $this->selection['lead'];
+        if ($visit === null || $lead === null) {
+            return null;
+        }
+
+        $choices = [];
+        $options = [];
+        foreach ($this->visitEstimates as $estimate) {
+            $estimate->setRelation('lead', $lead);
+            if (Auth::user()->cannot('view', $estimate)) {
+                continue;
+            }
+
+            foreach ($estimate->options as $option) {
+                $choices[$option->id] = __('Estimate #:number · :option', ['number' => $estimate->id, 'option' => $option->name]);
+                $options[$option->id] = $option;
+            }
+        }
+
+        if ($options === []) {
+            return null;
+        }
+
+        $option = $options[$this->visitOptionId ?? array_key_first($options)] ?? abort(404);
+        $estimate = $this->visitEstimates->findOrFail($option->estimate_id);
+        $files = EstimateMedia::editor($option)->reorder('id', 'desc')->limit(5)->get();
+
+        return [
+            'choices' => $choices,
+            'selected' => $option->id,
+            'files' => $files->take(4),
+            'more' => $files->count() > 4,
+            'editable' => Auth::user()->can('update', $estimate),
+            'url' => route('leads.estimate', [$lead, $estimate, 'appointment' => $visit->id, 'option' => $option->id]).'#estimate-photos',
+        ];
     }
 
     /** @return Collection<int, Note> */
@@ -821,7 +872,7 @@ return new #[Title('Customer')] class extends Component {
             @if ($workspaceVisit)
                 <div class="grid items-start gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(18rem,1fr)]">
                     <div class="min-w-0 space-y-5">
-                        <x-lead.visit-brief :$lead :visit="$workspaceVisit" :notes="$this->visitNotes" :$reportUrl :$editorUrl :$estimateUrl />
+                        <x-lead.visit-brief :$lead :visit="$workspaceVisit" :notes="$this->visitNotes" :media="$this->visitMedia" :$reportUrl :$editorUrl :$estimateUrl />
                         <livewire:pages::leads.discovery :lead="$lead" :journey-account-id="$account->id" :key="'journey-discovery-'.$lead->id" />
                     </div>
                     <x-lead.visit-sidebar :$lead :visit="$workspaceVisit" :$contact :$phone :$email :$editorUrl :$estimateUrl :estimates="$this->visitEstimates" />

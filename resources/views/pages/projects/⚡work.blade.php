@@ -807,6 +807,9 @@ return new class extends Component {
     @php
         $project = $this->project;
         $packages = $project->workPackages;
+        $currentAwards = $packages->map(fn (WorkPackage $package): ?WorkPackageAward => $package->awards->first(
+            fn (WorkPackageAward $award): bool => $award->isCurrent()
+        ))->filter()->keyBy('work_package_id');
         $reviewingScope = $packageId === null && ($firstPackage ?? $packages->isEmpty());
         $scopeAction = WorkFromEstimate::reviewLabel($project);
         $readiness = $this->readiness;
@@ -839,6 +842,29 @@ return new class extends Component {
     @if ($packages->isEmpty())
         <flux:text data-test="work-none">{{ __('No work package yet. Confirm the work for the crew. You can split the job between crews later.') }}</flux:text>
     @else
+        @if ($packages->count() > 1 || $packages->first()->isScheduled() || ($this->seesPayouts && $currentAwards->isNotEmpty()))
+            <nav aria-label="{{ __('Crew shortcuts') }}" class="divide-y divide-zinc-200 rounded-lg bg-ink/[0.035] px-3 text-sm font-medium">
+                @foreach ($packages as $shortcut)
+                    @php
+                        $packageLabel = __('Package :number · :name', ['number' => $loop->iteration, 'name' => $shortcut->name]);
+                    @endphp
+                    <div wire:key="crew-links-{{ $shortcut->id }}" class="flex flex-wrap items-center gap-x-4 gap-y-1 py-2">
+                        <a href="#work-package-{{ $shortcut->id }}" class="me-auto inline-flex min-h-10 min-w-0 items-center text-wall-teal hover:underline">{{ $packageLabel }}</a>
+                        @if ($shortcut->isScheduled())
+                            <a href="#work-progress-{{ $shortcut->id }}" class="inline-flex min-h-10 items-center gap-1.5 text-wall-teal hover:underline">
+                                <flux:icon.clipboard-document-list variant="micro" />
+                                {{ __('Field log') }}<span class="sr-only"> · {{ $packageLabel }}</span>
+                            </a>
+                        @endif
+                        @if ($this->seesPayouts && $currentAwards->has($shortcut->id))
+                            <flux:button size="sm" variant="primary" :href="route('projects.work-order', ['project' => $project, 'workPackage' => $shortcut, 'via' => $journeyAccountId === null ? null : 'journey', ...$queueContext])" wire:navigate icon="document-text" data-test="open-work-order">
+                                {{ __('Work order') }}<span class="sr-only"> · {{ $packageLabel }}</span>
+                            </flux:button>
+                        @endif
+                    </div>
+                @endforeach
+            </nav>
+        @endif
         <ul class="flex flex-col gap-5" data-test="work-packages">
             @foreach ($packages as $shown)
                 <li id="work-package-{{ $shown->id }}" wire:key="work-package-{{ $shown->id }}" class="min-w-0 scroll-mt-20 space-y-4 border-t border-zinc-200 pt-4" data-test="work-package">
@@ -898,7 +924,7 @@ return new class extends Component {
 
                             {{-- Who has the work (slice 13, step 13b). Everyone who sees the job sees who; only those allowed see the payout. --}}
                             @php
-                                $award = $shown->awards->first(fn (WorkPackageAward $award): bool => $award->isCurrent());
+                                $award = $currentAwards->get($shown->id);
                                 $pastAwards = $shown->awards->filter(fn (WorkPackageAward $award): bool => ! $award->isCurrent() && $award->ended_cause !== WorkPackageAward::ENDED_PAYOUT_CHANGED);
                             @endphp
 
@@ -935,12 +961,6 @@ return new class extends Component {
                                                 </ul>
                                             @endif
                                         </div>
-
-                                        @if ($this->seesPayouts)
-                                            <div class="flex shrink-0 flex-wrap justify-end gap-1">
-                                                <flux:button size="sm" variant="primary" :href="route('projects.work-order', ['project' => $project, 'workPackage' => $shown, 'via' => $journeyAccountId === null ? null : 'journey', ...$queueContext])" wire:navigate icon="document-text" data-test="open-work-order">{{ __('Work order') }}</flux:button>
-                                            </div>
-                                        @endif
 
                                         @if ($this->mayPay)
                                             <div class="flex max-w-full flex-wrap gap-1">

@@ -539,6 +539,17 @@ return new class extends Component {
             ], true);
         @endphp
 
+        @if ($hasManager)
+            <nav aria-label="{{ __('Production sections') }}" class="flex flex-wrap items-center gap-x-5 text-sm font-medium text-wall-teal [&>a]:inline-flex [&>a]:min-h-10 [&>a]:items-center [&>a]:gap-1.5 [&>a:hover]:underline">
+                <a href="#project-step-pre-production"><flux:icon.phone variant="micro" /> {{ __('Pre-production') }}</a>
+                <a href="#project-step-colors"><flux:icon.swatch variant="micro" /> {{ __('Colors') }}</a>
+                @if ($canPlanWork)
+                    <a href="#project-step-work"><flux:icon.calendar-days variant="micro" /> {{ __('Work and schedule') }}</a>
+                @endif
+                <a href="#project-step-readiness"><flux:icon.check-circle variant="micro" /> {{ __('Readiness') }}</a>
+            </nav>
+        @endif
+
         <div @class(['grid min-w-0 items-start gap-4', 'lg:grid-cols-[minmax(0,1.85fr)_minmax(17rem,1fr)]' => $hasManager])>
         <div id="project-step-readiness" @class(['production-card flex scroll-mt-20 flex-col gap-4', 'lg:col-start-2' => $hasManager, 'lg:row-start-2' => $workUnderway, 'lg:row-start-1' => ! $workUnderway]) data-test="project-readiness">
             <div class="flex flex-wrap items-start justify-between gap-3">
@@ -603,15 +614,7 @@ return new class extends Component {
             @endphp
 
             <div id="project-step-pre-production" @class(['production-card flex scroll-mt-20 flex-col gap-5 lg:col-start-1', $workUnderway ? 'lg:row-start-2' : 'lg:row-start-1']) data-test="project-pre-production">
-                <div>
-                    <h2 class="production-title">{{ __('Pre-production') }}</h2>
-                    <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm font-medium text-wall-teal">
-                        <a href="#project-step-colors" class="hover:underline">{{ __('Colors') }} →</a>
-                        @if ($canPlanWork)
-                            <a href="#project-step-work" class="hover:underline">{{ __('Work and schedule') }} →</a>
-                        @endif
-                    </div>
-                </div>
+                <h2 class="production-title">{{ __('Pre-production') }}</h2>
 
                 <div id="project-step-welcome" class="flex scroll-mt-20 flex-col items-start gap-3" data-test="project-welcome-call">
                     <div class="flex min-w-0 flex-1 flex-col gap-1">

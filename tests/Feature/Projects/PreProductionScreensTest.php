@@ -67,10 +67,13 @@ test('a project has its pre-production part once a production manager has it', f
     $waiting = soldProject($this->lakeview, $this->sam);
     completeHandoff($waiting, $this->sam);
 
-    preProductionPage($this->manager, $waiting)->assertDontSeeHtml('data-test="project-pre-production"');
+    preProductionPage($this->manager, $waiting)->assertDontSeeHtml('data-test="project-pre-production"')
+        ->assertDontSeeHtml('href="#project-step-colors"');
 
     preProductionPage($this->pat, $this->project)
         ->assertSeeHtml('data-test="project-pre-production"')
+        ->assertSeeHtml('href="#project-step-colors"')
+        ->assertDontSeeHtml('href="#project-step-work"')
         ->assertSee('Customer not yet called.')
         ->assertDontSeeHtml('data-test="welcome-call-behind"')
         ->assertSee('No rough timeframe yet.')

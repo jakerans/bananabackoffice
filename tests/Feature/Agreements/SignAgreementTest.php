@@ -176,6 +176,15 @@ test('the signed agreement shows what was signed, the wording and the signature,
     $this->actingAs($this->sam)->get(route('leads.agreement', [bookableLead($this->lakeview), $agreement]))->assertNotFound();
 });
 
+test('choosing a presented option keeps the sales visit filter through signing', function () {
+    $context = ['appointment' => $this->appointment->id, 'from' => 'visits', 'who' => 'everyone'];
+    $preview = route('leads.estimate.present', [$this->lead, $this->estimate, ...$context]);
+    $sign = route('leads.estimate.sign', [$this->lead, $this->estimate, $this->frontOnly, ...$context]);
+
+    $this->actingAs($this->manager)->get($preview)->assertOk()->assertSeeHtml('href="'.e($sign).'"');
+    $this->get($sign)->assertOk()->assertSeeHtml('href="'.e($preview).'"');
+});
+
 test('the salesperson takes the option chosen from the presentation to the agreement, and the customer signs there', function () {
     $this->actingAs($this->sam)->get(route('leads.estimate.present', [$this->lead, $this->estimate]))->assertOk()
         ->assertSee('data-test="accept-'.$this->frontOnly->id.'"', false)

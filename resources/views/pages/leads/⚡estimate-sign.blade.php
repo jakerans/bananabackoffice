@@ -61,9 +61,14 @@ return new #[Title('Customer agreement')] #[Layout('layouts::presentation')] cla
     #[Locked]
     public ?int $visitId = null;
 
+    /** @var array<string, int|string> */
+    #[Locked]
+    public array $returnContext = [];
+
     public function mount(Lead $lead, Estimate $estimate, EstimateOption $option): void
     {
         $this->visitId = \App\Support\Sales\VisitContext::fromEstimateQuery($lead, $estimate);
+        $this->returnContext = app(\App\Support\Navigation\Shell::class)->estimateReturnContext();
         $this->leadId = $lead->id;
         $this->estimateId = $estimate->id;
         $this->optionId = $option->id;
@@ -217,7 +222,7 @@ return new #[Title('Customer agreement')] #[Layout('layouts::presentation')] cla
         <x-agreement.steps :step="2" :deposit="$this->details['deposit_cents'] > 0" />
         <header class="flex flex-col items-start gap-3">
             <flux:button
-                :href="route('leads.estimate.present', [$leadId, $estimateId, 'appointment' => $visitId])"
+                :href="route('leads.estimate.present', [$leadId, $estimateId, 'appointment' => $visitId, ...$returnContext])"
                 wire:navigate
                 variant="ghost"
                 size="sm"
@@ -234,7 +239,7 @@ return new #[Title('Customer agreement')] #[Layout('layouts::presentation')] cla
                 @if ($taxWaiting !== null)
                     <x-slot name="actions">
                         <flux:button size="sm"
-                            :href="route('leads.estimate.sign', [$leadId, $estimateId, $optionId, 'appointment' => $visitId])"
+                            :href="route('leads.estimate.sign', [$leadId, $estimateId, $optionId, 'appointment' => $visitId, ...$returnContext])"
                             data-test="retry-quickbooks-tax"
                         >{{ __('Try again') }}</flux:button>
                     </x-slot>

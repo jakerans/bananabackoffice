@@ -1,4 +1,4 @@
-@props(['lead', 'visit', 'notes', 'reportUrl', 'editorUrl', 'estimateUrl'])
+@props(['lead', 'visit', 'notes', 'media', 'reportUrl', 'editorUrl', 'estimateUrl'])
 
 @php
     $discovery = $lead->discovery;
@@ -93,11 +93,44 @@
                 <p class="whitespace-pre-line">{{ $note->body }}</p>
             </div>
         @endforeach
-        <div class="space-y-1 border-t border-zinc-200 pt-3">
-            <a class="inline-flex items-center gap-2 py-1 font-medium text-wall-teal hover:underline" href="{{ $editorUrl ? $editorUrl.'#estimate-photos' : $estimateUrl }}">
-                <flux:icon.camera class="size-4" /> {{ $editorUrl ? __('Manage estimate photos') : __('Open estimates for photos') }}
-            </a>
-            <p class="text-xs text-zinc-600">{{ __('Choose who can see each photo in the estimate editor.') }}</p>
+        <div class="space-y-3 border-t border-zinc-200 pt-4" data-test="visit-files">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="inline-flex items-center gap-2 font-semibold">
+                    <flux:icon.camera class="size-4 text-wall-teal" /> {{ __('Estimate photos & files') }}
+                </h3>
+                <a class="inline-flex min-h-9 items-center gap-1 font-medium text-wall-teal hover:underline" href="{{ $media['url'] ?? $estimateUrl }}">
+                    {{ $media === null ? __('Open estimates') : ($media['editable'] ? __('Manage estimate photos') : __('View in estimate')) }}
+                    <flux:icon.arrow-right class="size-4" />
+                </a>
+            </div>
+            @if ($media)
+                @if (count($media['choices']) > 1)
+                    <flux:select wire:change="$set('visitOptionId', $event.target.value)" :aria-label="__('Estimate for photos and files')" data-test="visit-file-option">
+                        @foreach ($media['choices'] as $id => $label)
+                            <flux:select.option :value="$id" :selected="$id === $media['selected']">{{ $label }}</flux:select.option>
+                        @endforeach
+                    </flux:select>
+                @else
+                    <p class="text-xs font-medium text-zinc-600">{{ $media['choices'][$media['selected']] }}</p>
+                @endif
+                <div wire:key="visit-files-{{ $media['selected'] }}" wire:loading.class="opacity-50" wire:target="visitOptionId" class="space-y-2">
+                    @include('partials.estimate-media-gallery', ['files' => $media['files'], 'showAudience' => true])
+                    @if ($media['more'])
+                        <a class="inline-flex py-1 font-medium text-wall-teal hover:underline" href="{{ $media['url'] }}">{{ __('See all files in estimate') }}</a>
+                    @elseif ($media['files']->isEmpty())
+                        <p class="text-sm text-zinc-600">{{ __('No files attached to this option yet.') }}</p>
+                    @endif
+                </div>
+                <p class="text-xs text-zinc-600">{{ __('Open the editor for room and line item files.') }}</p>
+            @else
+                <p class="text-sm text-zinc-600">
+                    @if ($visit->stands() && auth()->user()->can('create', [\App\Models\Estimate::class, $lead]))
+                        {{ __('Start an estimate for this visit to attach photos and choose who can see them.') }}
+                    @else
+                        {{ __('No estimate files available for this visit.') }}
+                    @endif
+                </p>
+            @endif
         </div>
     </section>
 </div>

@@ -23,6 +23,11 @@
                             @if (filled($caption['title'] ?? null)){{ $file->original_name }} · @endif
                             {{ $file->size() }}
                         </span>
+                        @if ($showAudience ?? false)
+                            <span class="mt-1 inline-block rounded-md bg-ink/5 px-1.5 py-0.5 text-xs font-medium">
+                                {{ __(\App\Support\Attachments\EstimateMedia::AUDIENCES[\App\Support\Attachments\EstimateMedia::audience($file)]) }}
+                            </span>
+                        @endif
                     </span>
                 </a>
             </li>

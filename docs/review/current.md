@@ -351,17 +351,24 @@ are unchanged. No migration or new integration is required.
 1. As the assigned estimator, open Sales → Sales visits → Start visit.
    Verify the appointment time, property and project brief. Save a staff
    note, then complete Discovery. Open Job stages to inspect the timeline.
+   Under Notes & photos, switch between estimates on the visit. Check
+   the four latest option files and their audiences. Manage estimate
+   photos opens that same option. Room files stay with their rooms.
 2. Select Build estimate → New Estimate → Interior → Empty Quote. Add
    a room, dimensions, surfaces, prep and an extra. Check the price
    breakdown and photo visibility. Reopen the estimate from Sales visits.
-3. Select Present. Check the included work, choose an extra and compare
+3. From a filtered Estimates list, select Present. Go to signing, back
+   out and check that the filters and appointment survive. Repeat from
+   Sales visits. Check the included work, choose an extra and compare
    the total and deposit. Continue to the agreement and review the
    signature and confirmation on a test record. The existing deposit
    invoice is separate. Signing does not collect money.
 4. Complete the visit report and sales handoff. Use a sample job with
    a cleared deposit to check Production → Production jobs. Review the
    handoff, take the job, check colors and schedule the crew.
-5. Open Work order on a scheduled package. Compare Staff workspace,
+5. In Production, try the links to colors, schedule and readiness. On a
+   two-crew job, use Field log and Work order for the second package.
+   Check that both open the chosen package. Compare Staff workspace,
    Crew copy, Phone view, print and Delivery history. Staff record a
    delivery after sending the document externally. Return to the job
    and check field updates, completion and closeout.
@@ -370,18 +377,13 @@ The design uses the actual included scope and extras. A job can have
 multiple work packages, each with its own full work order. The printed
 crew document and PDF keep the approved content.
 
-**Release hold, December 28.** The [branch audit](https://github.com/jakerans/bananabackoffice/actions/runs/52443561690)
-flagged Livewire 4.4.13, also locked on main. The [maintainer advisory](https://github.com/livewire/livewire/security/advisories/GHSA-cj62-77f8-5j8p)
-rates this critical. The runtime audit without development packages
-confirms the same finding. The npm audit passed.
-
-**Decision needed for release.** Approve the single compatible Livewire
-patch from 4.4.13 to 4.4.14. Composer's dry run shows one update, no
-package additions or removals and no need to change version constraints.
-After approval, rerun the build, Livewire browser checks, full suite,
-both database jobs and dependency audits before staging. Hold release
-if a regression appears. Review deployed versions separately and keep
-production changes under separate approval.
+**Release coordination, December 29.** The [initial branch audit](https://github.com/jakerans/bananabackoffice/actions/runs/52443561690)
+flagged [Livewire 4.4.13](https://github.com/livewire/livewire/security/advisories/GHSA-cj62-77f8-5j8p).
+Jacob assigned the update separately and asked for this rollout to
+continue in parallel. This branch uses the same 4.4.14 lockfile as
+the historical import work. Both local Composer audits and the npm
+audit passed. Verify the combined build, full suite, both database
+jobs and dependency audits before staging. Production remains separate.
 
 ## Customer journey
 

@@ -113,7 +113,7 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
         }
 
         if ($proceed) {
-            $this->redirectRoute('leads.estimate.sign', [$this->leadId, $this->estimateId, $option->id, 'appointment' => $this->visitId], navigate: true);
+            $this->redirectRoute('leads.estimate.sign', [$this->leadId, $this->estimateId, $option->id, 'appointment' => $this->visitId, ...$this->returnContext], navigate: true);
 
             return;
         }
@@ -393,7 +393,7 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
                         @endif
                         @if ($this->canSign && $priced->totalCents > 0)
                             <flux:button
-                                :href="route('leads.estimate.sign', [$leadId, $estimateId, $option->id, 'appointment' => $visitId])"
+                                :href="route('leads.estimate.sign', [$leadId, $estimateId, $option->id, 'appointment' => $visitId, ...$returnContext])"
                                 wire:navigate
                                 variant="primary"
                                 class="mt-2"

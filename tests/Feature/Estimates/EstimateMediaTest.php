@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Attachments\AttachFile;
+use App\Actions\Attachments\RemoveAttachment;
 use App\Actions\Estimates\EmailEstimate;
 use App\Actions\Estimates\RemoveFromEstimate;
 use App\Actions\Estimates\SaveEstimateMedia;
@@ -31,6 +32,46 @@ beforeEach(function () {
     $this->option = $this->estimate->options->sole();
     $this->page = Livewire::actingAs($rep)->test('pages::leads.estimate', ['lead' => $lead, 'estimate' => $this->estimate]);
     $this->pdf = fn (string $name) => UploadedFile::fake()->create($name, 100, 'application/pdf');
+});
+
+test('the visit previews current option files and keeps each photo link scoped to the selected estimate', function () {
+    $lead = $this->estimate->lead;
+    $visit = $lead->standingAppointment();
+    $second = estimateFor($lead, $this->rep, ['Trim' => '150']);
+    $trim = $second->options->sole();
+    $attach = app(AttachFile::class);
+    $private = $attach->handle($this->estimate, EstimateMedia::kind($this->option, 'private'), ($this->pdf)('reference.pdf'), 'update', $this->rep);
+    $crew = $attach->handle($second, EstimateMedia::kind($trim, 'crew'), ($this->pdf)('trim.pdf'), 'update', $this->rep);
+    $removed = $attach->handle($second, EstimateMedia::kind($trim, 'both'), ($this->pdf)('discarded.pdf'), 'update', $this->rep);
+    app(RemoveAttachment::class)->handle($removed, 'Added twice', 'update', $this->rep);
+
+    $page = Livewire::actingAs($this->rep)->withQueryParams(['lead' => $lead->id, 'stage' => 'appointment', 'appointment' => $visit->id])
+        ->test('pages::customers.journey', ['account' => $lead->account])
+        ->assertSeeHtml('data-test="visit-file-option"')
+        ->set('visitOptionId', $this->option->id)
+        ->assertSee('reference.pdf')->assertSee(route('attachments.open', $private))->assertDontSee('trim.pdf')
+        ->set('visitOptionId', $trim->id)
+        ->assertSee('trim.pdf')->assertSee(route('attachments.open', $crew))->assertDontSee('discarded.pdf')->assertDontSee('reference.pdf')
+        ->assertSee(route('leads.estimate', [$lead, $second, 'appointment' => $visit->id, 'option' => $trim->id]).'#estimate-photos');
+
+    $other = bookableLead($lead->location);
+    bookAppointment($other, $this->rep, User::factory()->withRoleAt(Role::LocationManager, $lead->location)->create(), time: '10:00');
+    $foreign = estimateFor($other->fresh(), $this->rep)->options->sole();
+    $page->set('visitOptionId', $foreign->id)->assertNotFound();
+});
+
+test('a read-only visit shows the four latest files with their audiences and links to the full estimate', function () {
+    $lead = $this->estimate->lead;
+    $visit = $lead->standingAppointment();
+    $reader = User::factory()->withRoleAt(Role::SalesConsultant, $lead->location)->create();
+    foreach (range(1, 5) as $number) {
+        app(AttachFile::class)->handle($this->estimate, EstimateMedia::kind($this->option, 'private'),
+            ($this->pdf)("walkthrough-{$number}.pdf"), 'update', $this->rep);
+    }
+
+    $this->actingAs($reader)->get(route('customers.journey', ['account' => $lead->account_id, 'lead' => $lead->id, 'stage' => 'appointment', 'appointment' => $visit->id]))
+        ->assertOk()->assertSeeTextInOrder(['View in estimate', 'walkthrough-5.pdf', 'Staff only', 'walkthrough-4.pdf', 'walkthrough-3.pdf', 'walkthrough-2.pdf', 'See all files in estimate'])
+        ->assertDontSee('walkthrough-1.pdf')->assertDontSee('Manage estimate photos')->assertDontSeeHtml('data-test="visit-file-option"');
 });
 
 test('staff must opt files in individually and only authorized staff can open private originals', function () {
