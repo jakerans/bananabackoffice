@@ -5921,6 +5921,14 @@ income or prove settlement. The [shared books decision](#shared-books-and-purcha
 still requires sandbox verification before historical cutover. Live
 changes to existing ledger postings remain a separate decision.
 
+## Historical import release (2026-12-29)
+
+Jacob approved patching Livewire from 4.4.13 to 4.4.14, retesting and
+releasing the historical import to production. Use the private October
+through December 28 export in production for review. Keep staging
+fictitious. This approval does not authorize posting to QuickBooks,
+changing location mappings, approving costs or locking a month.
+
 ## Future decisions already constrained by the brief
 
 - New estimates have one base scope and any number of selectable extras.

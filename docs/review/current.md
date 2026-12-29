@@ -7,6 +7,14 @@ No secrets or customer information belong here.
 
 ## Historical QuickBooks import
 
+**Release review, 2026-12-29.** Jacob approved the [Livewire patch and
+production release](decisions.md#historical-import-release-2026-12-29).
+Check the [security notes](security-notes.md#livewire-pagination-2026-12-29)
+and verify the installed version after deployment. Keep imports in the
+review queue. The source companies remain distinct from the operating
+locations. Confirm the count on Home against the pending filter and
+verify the original source totals before making classification decisions.
+
 [Decision](../decisions.md#historical-quickbooks-import-2026-12-28) and
 [access](../permission-model.md#historical-quickbooks-import-2026-12-28).
 Backoffice accepts normalized USD invoices and expenses from October 2026

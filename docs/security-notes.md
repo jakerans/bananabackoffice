@@ -618,6 +618,23 @@ the lockfile moves only spomky-labs/pki-framework from 1.6.4 to 1.6.5.
 The WebAuthn constraints and audit policy stay in place. Both local
 Composer lockfile scans and the npm audit passed after the patch.
 
+## Livewire pagination (2026-12-29)
+
+The [history branch audit](https://github.com/jakerans/bananabackoffice/actions/runs/52444767629)
+flagged a critical [runtime advisory](https://github.com/livewire/livewire/security/advisories/GHSA-cj62-77f8-5j8p).
+The working tree used 4.4.13 and production reported 4.4.7 before release.
+Both fall within the affected versions. The production workspace, Audit Log
+and history queue use pagination. This finding establishes affected versions
+without determining whether any incident occurred.
+
+The [approved patch](decisions.md#historical-import-release-2026-12-29)
+changes only Livewire to 4.4.14 within the existing constraints.
+Composer validation, platform checks, both locked Composer audits and
+the npm audit passed locally. Retain the previous lock in Git for comparison.
+If a regression requires withdrawing the release, restrict access while
+preparing a corrected build with the patch. Avoid reverting a public
+deployment to a vulnerable version.
+
 ## Monthly close dependency review (2026-12-28)
 
 The [branch audit](https://github.com/jakerans/bananabackoffice/actions/runs/52431299298)
