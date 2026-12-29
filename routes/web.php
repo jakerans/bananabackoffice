@@ -169,6 +169,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('finance/reconciliation', 'pages::finance.reconciliation')->can(Permission::FinanceAccess)->name('finance.reconciliation');
     Route::livewire('finance/accruals', 'pages::finance.accruals')->can(Permission::FinanceAccess)->name('finance.accruals');
     Route::livewire('finance/monthly-close', 'pages::finance.monthly-close')->can(Permission::FinanceAccess)->name('finance.monthly-close');
+    Route::livewire('finance/quickbooks-history', 'pages::finance.quickbooks-history')->can(Permission::FinanceAccess)->name('finance.quickbooks-history');
     Route::livewire('finance/reports', 'pages::finance.reports')->can(Permission::ViewReports)->name('finance.reports');
     Route::get('color-studio/color-projects', SectionController::class)->defaults('section', 'color_studio.projects')->name('color_studio.projects');
 });

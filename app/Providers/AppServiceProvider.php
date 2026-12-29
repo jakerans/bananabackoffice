@@ -36,6 +36,7 @@ use App\Models\ProjectSize;
 use App\Models\Property;
 use App\Models\PunchItem;
 use App\Models\Purchase;
+use App\Models\QuickBooksHistory;
 use App\Models\ReconciliationSource;
 use App\Models\SalesLossReason;
 use App\Models\Scorecard;
@@ -157,6 +158,7 @@ class AppServiceProvider extends ServiceProvider
             'payroll_period' => PayrollPeriod::class,
             'payroll_import' => PayrollImport::class,
             'monthly_close' => MonthlyClose::class,
+            'quickbooks_history' => QuickBooksHistory::class,
             'accrual' => Accrual::class,
             'warranty_case' => WarrantyCase::class,
             'warranty_cost' => WarrantyCost::class,

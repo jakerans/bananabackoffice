@@ -165,6 +165,8 @@ enum AuditAction: string
     case MonthLocked = 'reconciliation.month_locked';
     case AccrualReversed = 'reconciliation.accrual_reversed';
     case StatementImported = 'reconciliation.statement_imported';
+    case HistoryImported = 'reconciliation.quickbooks_history_imported';
+    case HistoryReviewed = 'reconciliation.quickbooks_history_reviewed';
     case EntryReviewed = 'reconciliation.entry_reviewed';
     case BooksMapped = 'location.books_mapped';
     case PurchaseChanged = 'location.purchase_changed';

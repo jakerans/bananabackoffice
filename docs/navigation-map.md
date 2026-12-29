@@ -8,6 +8,10 @@ and MySQL 8.4 CI, and was merged into `main` on 2026-10-07.
 
 ## Canonical target and compatibility migration
 
+**QuickBooks history (2026-12-28).** Finance → Reports → QuickBooks
+history opens the company review queue. Home → Review classifications
+appears while records are pending. Monthly close links to the same queue.
+
 **Monthly close (2026-12-28).** Finance → Reports → Monthly close
 opens the trial, checklist, comparison and final lock. Location Managers
 review requests under Home → Location profitability.

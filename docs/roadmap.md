@@ -2,6 +2,11 @@
 
 ## Where we are
 
+**Historical QuickBooks import (2026-12-28).** [Import and review](review/current.md#historical-quickbooks-import)
+original expenses and invoices. Finance sees pending work on Home and
+in Monthly close. Reconciliation against source statements, linking costs
+to approved postings and updating historical ledger lines remain separate.
+
 **Monthly close (2026-12-28).** Built the [company close and lock](decisions.md#monthly-close-and-period-locking-2026-12-28)
 with a read-only trial, evidence, GM requests, financial checks and
 frozen P&L results. [Rehearsal and review](review/current.md#monthly-close-and-period-locking)

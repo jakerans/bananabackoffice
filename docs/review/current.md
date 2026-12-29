@@ -5,6 +5,53 @@ No secrets or customer information belong here.
 
 **Updated** 2026-12-28
 
+## Historical QuickBooks import
+
+**Release review, 2026-12-29.** Jacob approved the [Livewire patch and
+production release](decisions.md#historical-import-release-2026-12-29).
+Check the [security notes](security-notes.md#livewire-pagination-2026-12-29)
+and verify the installed version after deployment. Keep imports in the
+review queue. The source companies remain distinct from the operating
+locations. Confirm the count on Home against the pending filter and
+verify the original source totals before making classification decisions.
+
+[Decision](../decisions.md#historical-quickbooks-import-2026-12-28) and
+[access](../permission-model.md#historical-quickbooks-import-2026-12-28).
+Backoffice accepts normalized USD invoices and expenses from October 2026
+onward. The private export stays outside the repository and staging.
+Source codes are stable aliases for the original files. They cannot
+authorize a live posting. An exact replay skips previously imported rows.
+A changed original stops the batch for investigation.
+
+**Staging review using fictitious records**
+
+1. As company Finance or Owner, open Finance → Reports → QuickBooks
+   history. Download Example file. Select it, preview and cancel. Check
+   that no rows were saved. Preview again and import the sample once.
+2. Check Home → Review classifications. Follow the link, filter by
+   October 2026 and review the expense. For the sample, enter a transfer
+   reference and supporting explanation. Verify the saved review and
+   confirm that the invoice is still pending.
+3. Check the October Monthly close warning. Review the sample invoice
+   using Already recorded with a reference and evidence. Verify the
+   warning and Home task disappear when no pending records remain.
+   Return one item to pending and inspect both reviews.
+4. Preview the same file again. Verify zero new rows. Change an amount
+   and its control total and confirm the conflict stops the preview.
+   Local Finance and location managers should have no access.
+
+**Next decision for existing QuickBooks postings**
+
+The normalized list lacks ledger splits, verified company bindings and
+current versions. It cannot establish which account to replace. I recommend
+a separate sandbox step to fetch the original expense, compare each line
+and require independent Finance approval of the proposed account change.
+Update only the reviewed line in the original company and read it back.
+Route changed, reconciled, closed or ambiguous records to Finance.
+Keep transfers, payroll, tax, splits and invoice corrections outside
+automatic updates until their handling is approved. Live writes and
+production rollout require separate approval.
+
 ## Monthly close and period locking
 
 Jacob approved the [five compatible dependency fixes](../security-notes.md#monthly-close-dependency-review-2026-12-28)

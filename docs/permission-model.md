@@ -52,6 +52,14 @@ the requester and cost recorder. A GM cannot approve their own order or
 cost. An Owner with settings access maps shared books. Sharing a company
 grants no new access to another Location's projects or purchase approvals.
 
+### Historical QuickBooks import (2026-12-28)
+
+Require active company-wide Finance access, including Owner, for daily
+work counts, the example, previews, imports and classification history.
+Recheck each action. Only active locations and jobs belonging to the
+selected location can be linked. History grants no authority to approve
+spending, pay a bill, change the books or bypass existing job controls.
+
 ### Monthly close (2026-12-28)
 
 Company-wide Finance or Owner runs a trial, records checklist evidence,

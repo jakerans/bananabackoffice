@@ -12,6 +12,7 @@ use App\Models\ProjectCompletionStep;
 use App\Models\ProjectJobCostingStep;
 use App\Models\ProjectPayment;
 use App\Models\Purchase;
+use App\Models\QuickBooksHistory;
 use App\Models\ReconciliationSource;
 use App\Models\User;
 use App\Support\Compensation\PayPeriods;
@@ -33,6 +34,14 @@ final class CloseReview
         $books = FinanceReport::for($offices, $start, $start->endOfMonth())->sharedBooks();
         $issues = [];
         $stats = [];
+        $history = QuickBooksHistory::query()->whereBetween('posted_on', [$month.'-01', $end])->orderBy('id')->get(['id', 'revision', 'classification']);
+        if ($history->isNotEmpty()) {
+            $unclassified = $history->whereNull('classification')->count();
+            $stats['QuickBooks records awaiting classification'] = $unclassified;
+            if ($unclassified) {
+                $issues[] = "Review {$unclassified} unclassified records in QuickBooks history.";
+            }
+        }
         $sources = ReconciliationSource::query()->where('first_month', '<=', $month)->orderBy('id')->get()->keyBy('id');
         $statements = DB::table('reconciliation_statements')->where('current_version', true)->where('month', $month)
             ->whereIn('source_id', $sources->keys())->orderBy('source_id')->get()->keyBy('source_id');
@@ -157,6 +166,9 @@ final class CloseReview
             $issues[] = 'No active locations are available.';
         }
         $proof = hash('sha256', json_encode([$statements, $rows, $payments, $purchases, $payroll, $period?->id, $accruals->modelKeys(), $profit->jobs], JSON_THROW_ON_ERROR));
+        if ($history->isNotEmpty()) {
+            $proof = hash('sha256', $proof.json_encode($history->pluck('revision', 'id'), JSON_THROW_ON_ERROR));
+        }
         $data = ['month' => $month, 'compensation' => $period !== null, 'issues' => $issues, 'stats' => $stats, 'columns' => $profit->columns, 'offices' => $offices->pluck('name', 'id')->all(),
             'books' => ($books && ! $books['stale']) ? $books['net'] : null, 'bookDate' => ($books && ! $books['stale']) ? $books['oldest'] : null, 'proof' => $proof, 'unlinked' => $unlinked, 'late' => $late, 'needsPayroll' => ! $payroll->count() && ! $estimates];
 

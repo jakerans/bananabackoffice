@@ -19,6 +19,7 @@ use App\Models\ProjectHandoff;
 use App\Models\ProjectInvoice;
 use App\Models\ProjectPayment;
 use App\Models\Proposal;
+use App\Models\QuickBooksHistory;
 use App\Models\User;
 use App\Models\WorkPackage;
 use App\Models\WorkPackageDailyUpdate;
@@ -66,6 +67,12 @@ final readonly class MyWorkToday
             $tasks = [...$tasks, ...$this->requestedInvoiceEmails()];
         }
         if ($this->viewer->hasPermissionIn(Permission::FinanceAccess, $this->context)) {
+            if ($this->viewer->hasPermissionAcrossAllLocations(Permission::FinanceAccess)) {
+                $pending = QuickBooksHistory::query()->whereNull('classification')->count();
+                if ($pending) {
+                    $tasks[] = ['customer' => __('QuickBooks history'), 'customerUrl' => null, 'action' => __('Review classifications'), 'detail' => __('Pending across all companies: :count', ['count' => $pending]), 'url' => route('finance.quickbooks-history')];
+                }
+            }
             $tasks = [...$tasks, ...$this->billing()];
             $tasks = [...$tasks, ...$this->financeCosting($tasks)];
         }
