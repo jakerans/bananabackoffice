@@ -127,17 +127,18 @@
 >
     @unless ($online ?? false)
         <flux:heading size="lg" level="2">{{ __('Sign to accept') }}</flux:heading>
+        <p class="text-sm text-zinc-600">{{ __('Signing will not charge you.') }}</p>
         <flux:input wire:model="signerName" :label="__('Your full name')" autocomplete="off" class="max-w-md" data-test="signer-name" />
         <flux:checkbox wire:model="agreed" :label="__('I have read and agree to the :title, and accept this option at this price.', ['title' => $this->wording->title])" data-test="signer-agrees" />
     @endunless
 
     <div class="flex flex-col gap-2">
         @if ($online ?? false)
-            <div role="group" aria-label="{{ __('Signature method') }}" class="flex self-start rounded-lg bg-(--quote-pale) p-0.5 text-[13px]"
+            <div role="group" aria-label="{{ __('Signature method') }}" class="flex self-start rounded-lg bg-(--quote-pale) p-1 text-sm"
                  x-on:keydown.right.prevent="$refs.typeButton.focus()" x-on:keydown.left.prevent="$refs.drawButton.focus()">
                 @foreach (['draw' => 'Draw', 'type' => 'Type'] as $method => $label)
                     <button type="button" data-test="method-{{ $method }}" x-ref="{{ $method }}Button" wire:key="signature-{{ $method }}"
-                            class="min-h-7 min-w-[72px] rounded-md px-3 font-medium text-zinc-600 hover:bg-white/60 aria-pressed:bg-banana aria-pressed:text-ink aria-pressed:shadow-sm"
+                            class="min-h-9 min-w-[80px] rounded-md px-3 font-semibold text-zinc-600 hover:bg-white/60 aria-pressed:bg-ink aria-pressed:text-card aria-pressed:shadow-sm"
                             x-bind:aria-pressed="{{ $method === 'type' ? 'typed' : '!typed' }}"
                             x-on:click="chooseMethod(@js($method === 'type'))">{{ __($label) }}</button>
                 @endforeach

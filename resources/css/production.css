@@ -1,0 +1,78 @@
+@layer components {
+    .production-card {
+        @apply min-w-0 rounded-xl border border-zinc-200 bg-card p-4 text-sm text-ink shadow-sm wrap-anywhere sm:p-5;
+    }
+
+    .production-title {
+        @apply font-nav text-base font-semibold tracking-tight text-ink;
+    }
+
+    .production-split {
+        @apply grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1.85fr)_minmax(17rem,1fr)];
+    }
+
+    .production-facts {
+        @apply grid gap-x-5 gap-y-4 sm:grid-cols-2;
+    }
+
+    .production-facts dt {
+        @apply text-xs text-zinc-600;
+    }
+
+    .production-facts dd {
+        @apply mt-0.5 font-medium;
+    }
+
+    .production-tabs {
+        @apply grid grid-cols-2 items-center gap-x-1 border-b border-zinc-200 text-sm font-medium text-zinc-600 sm:flex sm:flex-wrap;
+    }
+
+    .production-tabs :is(a, button) {
+        @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 border-b-3 border-transparent px-2 transition-colors hover:bg-banana/10 hover:text-ink sm:px-4;
+    }
+
+    .production-tabs [aria-pressed="true"] {
+        @apply border-banana font-semibold text-ink;
+    }
+
+    .production-note {
+        @apply rounded-lg bg-ink/[0.035] px-4 py-3 text-sm text-ink;
+    }
+}
+
+@media screen {
+    .crew-preview {
+        max-width: 51rem;
+        width: 100%;
+        margin-inline: auto;
+    }
+
+    .crew-preview.is-phone {
+        max-width: 24rem;
+    }
+
+    .is-phone .crew-document {
+        padding: 1rem;
+    }
+
+    .is-phone .crew-document h1 {
+        font-size: 1.5rem;
+    }
+
+    .is-phone .crew-logo {
+        width: 7rem;
+    }
+
+    .is-phone .crew-letterhead-reference {
+        font-size: 0.75rem;
+    }
+
+    .is-phone :is(.crew-facts, .crew-fact) {
+        display: block;
+        width: 100%;
+    }
+
+    .is-phone .crew-fact + .crew-fact {
+        padding: 0;
+    }
+}

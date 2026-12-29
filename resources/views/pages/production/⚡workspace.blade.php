@@ -403,7 +403,7 @@ return new #[Title('Production jobs')] class extends Component {
     }
 }; ?>
 
-<section class="mx-auto flex w-full max-w-5xl flex-col gap-6" data-test="production-workspace">
+<section class="mx-auto flex w-full max-w-7xl flex-col gap-5" x-data="{ showEmpty: false }" data-test="production-workspace">
     @php
         $location = $this->location;
         $chosen = $this->projectId === null ? null : Project::query()->find($this->projectId);
@@ -456,16 +456,23 @@ return new #[Title('Production jobs')] class extends Component {
         foreach ($preProductionLists as $list) {
             $jobStages[$list['key']] = [$list['heading'], $list['projects']->count()];
         }
+        $emptyStages = count($jobStages);
         $jobStages = array_filter($jobStages, fn (array $stage): bool => $stage[1] > 0);
+        $emptyStages -= count($jobStages);
         $underWay = ['scheduled', 'in-progress', 'complete'];
     @endphp
 
-    <div>
-        <flux:heading size="xl" level="1">{{ __('Production jobs') }}</flux:heading>
-        <flux:subheading data-test="workspace-scope">
-            {{ $location === null ? __('Sold jobs coming to Production.') : __('Sold jobs at :location, from sales handoff through work completion and signoff.', ['location' => $location->name]) }}
-        </flux:subheading>
-    </div>
+    <header class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h1 class="font-nav text-2xl font-bold tracking-tight text-ink sm:text-3xl">{{ __('Production workspace') }}</h1>
+            <flux:subheading data-test="workspace-scope">
+                {{ $location === null ? __('Sold jobs coming to Production.') : __('Sold jobs at :location, from sales handoff through work completion and signoff.', ['location' => $location->name]) }}
+            </flux:subheading>
+        </div>
+        @if ($location !== null)
+            <flux:button icon="calendar-days" variant="primary" :href="route('production.schedule', ['location' => $location->id])" wire:navigate>{{ __('Crew schedule') }}</flux:button>
+        @endif
+    </header>
 
     @if ($location === null)
         <div class="rounded-xl border border-zinc-200 bg-card p-5" data-test="workspace-none">
@@ -483,18 +490,67 @@ return new #[Title('Production jobs')] class extends Component {
         @endif
 
         @if ($jobStages !== [])
-            <nav aria-label="{{ __('Jump to a job stage') }}" class="flex flex-wrap items-center gap-x-5 gap-y-1 border-b border-zinc-200 text-sm">
-                @foreach ($jobStages as $key => [$label, $count])
-                    <flux:link :href="'#jobs-'.$key" class="inline-flex min-h-11 items-center">{{ $label }} ({{ $count }})</flux:link>
-                @endforeach
-            </nav>
+            @php
+                $mine = collect($preProductionLists)->flatMap(fn (array $list) => $list['projects']
+                    ->where('production_manager_id', Auth::id())
+                    ->map(fn (Project $job) => ['project' => $job, 'stage' => $list['key'], 'label' => $list['heading']]));
+            @endphp
+            <div class="production-split">
+                <section class="production-card">
+                    <div class="mb-1 flex items-center justify-between gap-2">
+                        <h2 class="production-title">{{ __('My work') }}</h2>
+                        <span class="text-xs text-zinc-600">{{ trans_choice('{1} 1 job|[0,*] :count jobs', $mine->count()) }}</span>
+                    </div>
+                    <ul class="divide-y divide-zinc-200">
+                        @forelse ($mine->take(4) as $row)
+                            @php
+                                $job = $row['project'];
+                            @endphp
+                            <li wire:key="own-job-{{ $job->id }}">
+                                <a class="group flex items-center gap-3 py-3" href="{{ route('customers.journey', ['account' => $job->account_id, 'project' => $job->id, 'stage' => $row['stage'] === 'complete' ? 'completion' : 'production', ...$queue]) }}" wire:navigate>
+                                    <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-teal-100 text-wall-teal"><flux:icon.briefcase class="size-4" /></span>
+                                    <span class="min-w-0 flex-1">
+                                        <span class="block font-semibold group-hover:text-wall-teal group-hover:underline">{{ $job->customerAndJobNumber() }}</span>
+                                        <span class="text-xs text-zinc-600">{{ $row['label'] }} · {{ $job->title }}</span>
+                                    </span>
+                                    <flux:icon.chevron-right class="size-4 shrink-0 text-zinc-500" />
+                                </a>
+                            </li>
+                        @empty
+                            <li class="py-3 text-zinc-600">{{ __('No production jobs assigned to you here.') }}</li>
+                        @endforelse
+                    </ul>
+                    @if ($mine->count() > 4)
+                        <p class="mt-2 text-xs text-zinc-600">{{ __('Showing the first four. See all jobs by stage below.') }}</p>
+                    @endif
+                    @if ($this->newFromSales->isNotEmpty())
+                        <a href="#jobs-new" class="mt-2 flex items-center gap-3 rounded-lg bg-banana/15 p-3 font-medium hover:underline">
+                            <flux:icon.clipboard-document-check class="size-5 shrink-0" /> {{ __('Review new handoffs') }} ({{ $this->newFromSales->total() }})
+                        </a>
+                    @endif
+                </section>
+                <nav aria-label="{{ __('Jump to a job stage') }}" class="production-card">
+                    <h2 class="production-title mb-2">{{ __('Production jobs') }}</h2>
+                    <ul class="divide-y divide-zinc-200">
+                        @foreach ($jobStages as $key => [$label, $count])
+                            <li>
+                                <a href="#jobs-{{ $key }}" class="group flex min-h-11 items-center gap-3 py-2">
+                                    <span class="flex-1 font-medium group-hover:text-wall-teal group-hover:underline">{{ $label }}</span>
+                                    <span class="rounded-full bg-ink/5 px-2 py-0.5 text-xs tabular-nums">{{ $count }}</span>
+                                    <flux:icon.chevron-right class="size-4 text-zinc-500" />
+                                </a>
+                            </li>
+                        @endforeach
+                    </ul>
+                </nav>
+            </div>
         @endif
 
         <flux:error name="productionManagerId" />
 
         {{-- Sold jobs held back until the deposit (slice 39). Shown to managers, only when there are some. --}}
         @if ($this->awaitingDeposit->isNotEmpty())
-            <div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="workspace-awaiting-deposit">
+            <div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-4 shadow-sm sm:p-5" data-test="workspace-awaiting-deposit">
                 <div>
                     <flux:heading size="lg" level="2">{{ __('Waiting for the deposit') }}</flux:heading>
                     <flux:subheading>{{ __('A manager can review the deposit on the job. Production can take the job after the deposit clears and Sales finishes the handoff.') }}</flux:subheading>
@@ -516,7 +572,7 @@ return new #[Title('Production jobs')] class extends Component {
 
         {{-- Final balances to chase today (slice 17, step 17c). Shown only when there are some. --}}
         @if ($this->toChase->isNotEmpty())
-            <div class="flex flex-col gap-4 rounded-xl border border-amber-300 bg-card p-5" data-test="workspace-to-chase">
+            <div class="flex flex-col gap-4 rounded-xl border border-amber-300 bg-card p-4 shadow-sm sm:p-5" data-test="workspace-to-chase">
                 <div>
                     <flux:heading size="lg" level="2">{{ __('Balances to chase today') }}</flux:heading>
                     <flux:subheading>{{ __('Contact these customers about what they owe, then record the contact on the job. Yours come first.') }}</flux:subheading>
@@ -543,7 +599,7 @@ return new #[Title('Production jobs')] class extends Component {
 
         {{-- Brand Ambassador items due (slice 21, step 21b). Shown only when there are some. --}}
         @if ($this->ambassadorDue->isNotEmpty())
-            <div class="flex flex-col gap-4 rounded-xl border border-amber-300 bg-card p-5" data-test="workspace-ambassador-due">
+            <div class="flex flex-col gap-4 rounded-xl border border-amber-300 bg-card p-4 shadow-sm sm:p-5" data-test="workspace-ambassador-due">
                 <div>
                     <flux:heading size="lg" level="2">{{ __('Brand Ambassador items due') }}</flux:heading>
                     <flux:subheading>{{ __('What customers promised for their discount: due today or before, or not handled yet on a signed-off job. Yours come first.') }}</flux:subheading>
@@ -566,7 +622,7 @@ return new #[Title('Production jobs')] class extends Component {
             </div>
         @endif
 
-        <div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5 scroll-mt-20" id="jobs-new" data-test="workspace-new">
+        <div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-4 shadow-sm sm:p-5 scroll-mt-20" id="jobs-new" @if ($this->newFromSales->isEmpty()) x-cloak x-show="showEmpty" @endif data-test="workspace-new">
             <div>
                 <flux:heading size="lg" level="2">{{ __('New from Sales') }}</flux:heading>
                 <flux:subheading>{{ __('Review what Sales promised, longest-waiting first. Jobs can be taken once their deposit clears.') }}</flux:subheading>
@@ -601,7 +657,7 @@ return new #[Title('Production jobs')] class extends Component {
             @endif
         </div>
 
-        <div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5 scroll-mt-20" id="jobs-awaiting-handoff" data-test="workspace-awaiting-handoff">
+        <div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-4 shadow-sm sm:p-5 scroll-mt-20" id="jobs-awaiting-handoff" @if ($this->awaitingHandoff->isEmpty()) x-cloak x-show="showEmpty" @endif data-test="workspace-awaiting-handoff">
             <div>
                 <flux:heading size="lg" level="2">{{ __('Waiting for the salesperson\'s handoff') }}</flux:heading>
                 <flux:subheading>{{ __('Sold, and coming. Production takes each one once its salesperson has answered the handoff questions.') }}</flux:subheading>
@@ -627,7 +683,7 @@ return new #[Title('Production jobs')] class extends Component {
         </div>
 
         @foreach ($preProductionLists as $list)
-            <div id="jobs-{{ $list['key'] }}" wire:key="workspace-list-{{ $list['key'] }}" class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5 scroll-mt-20" data-test="workspace-{{ $list['key'] }}">
+            <div id="jobs-{{ $list['key'] }}" wire:key="workspace-list-{{ $list['key'] }}" class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-4 shadow-sm sm:p-5 scroll-mt-20" @if ($list['projects']->isEmpty()) x-cloak x-show="showEmpty" @endif data-test="workspace-{{ $list['key'] }}">
                 <div>
                     <flux:heading size="lg" level="2">{{ $list['heading'] }}</flux:heading>
                     @if ($list['projects']->isNotEmpty())
@@ -722,6 +778,19 @@ return new #[Title('Production jobs')] class extends Component {
                 @endif
             </div>
         @endforeach
+
+        @if ($emptyStages > 0)
+            <div class="flex flex-wrap items-center gap-3">
+                @if ($jobStages === [])
+                    <p class="text-sm text-zinc-600">{{ __('No jobs in the production stages at this location.') }}</p>
+                @endif
+                <button type="button" class="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium text-wall-teal hover:underline"
+                    x-bind:aria-expanded="showEmpty" x-on:click="showEmpty = !showEmpty">
+                    <span x-show="!showEmpty">{{ __('Show empty stages') }} ({{ $emptyStages }})</span>
+                    <span x-cloak x-show="showEmpty">{{ __('Hide empty stages') }}</span>
+                </button>
+            </div>
+        @endif
 
         @if ($this->manages)
             <flux:modal name="assign-production-manager" class="w-full max-w-lg">

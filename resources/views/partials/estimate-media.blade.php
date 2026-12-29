@@ -6,7 +6,7 @@
     $staged = $forRoom ? $roomMedia : null;
     $files = $files->except(array_keys($staged['removals'] ?? []));
 @endphp
-<div class="mt-5 space-y-3" data-test="{{ $forRoom ? 'room-media' : 'estimate-media' }}">
+<div @unless ($forRoom) id="estimate-photos" @endunless class="mt-5 scroll-mt-28 space-y-3" data-test="{{ $forRoom ? 'room-media' : 'estimate-media' }}">
     @include('partials.estimate-media-gallery', ['files' => $files, 'draftLabels' => $staged['labels'] ?? []])
     @if ($staged)
         @foreach ($staged['uploads'] as $upload)

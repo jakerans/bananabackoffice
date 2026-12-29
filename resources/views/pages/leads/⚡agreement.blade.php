@@ -69,14 +69,14 @@ return new #[Title('Signed agreement')] #[Layout('layouts::presentation')] class
     }
 }; ?>
 
-<div class="flex flex-col" data-test="signed-agreement">
+<div class="quote-customer homeowner-page flex flex-col wrap-anywhere" data-test="signed-agreement">
     @php
         $agreement = $this->agreement;
         $copyAddress = $agreement->copyAddress();
         $visit = $agreement->visibleSigningVisit($agreement->lead, Auth::user());
     @endphp
 
-    <main class="mx-auto flex w-full max-w-4xl flex-col gap-8 px-4 py-6 sm:px-6 sm:py-8">
+    <main class="quote-agreement mx-auto flex w-full max-w-[994px] flex-col gap-5 px-4 py-5 sm:px-5">
         <header class="flex flex-col gap-3">
             <div class="flex flex-wrap items-center justify-between gap-3 print:hidden">
                 @if ($visit?->rest_of_report_due && Auth::user()->can('closeOutAppointment', [$agreement->lead, $visit]))
@@ -90,7 +90,16 @@ return new #[Title('Signed agreement')] #[Layout('layouts::presentation')] class
                 @endif
                 <flux:button size="sm" icon="printer" x-on:click="window.print()" data-test="print-agreement">{{ __('Print') }}</flux:button>
             </div>
-            <flux:heading size="xl" level="1">{{ $agreement->wording->title }}</flux:heading>
+            <div class="flex items-center justify-between gap-3 border-b border-zinc-200 pb-4">
+                <img class="w-36 max-w-[44%]" src="{{ asset('images/banana-painting-horizontal.png') }}" alt="{{ __('Banana Painting') }}">
+                <span class="text-sm font-semibold">{{ __('Estimate #:id', ['id' => $agreement->estimate_id]) }}</span>
+            </div>
+            @unless ($agreement->isVoid())
+                <div class="flex items-center gap-2 text-sm font-semibold text-wall-teal">
+                    <flux:icon.check-circle class="size-5" /> {{ __('Agreement signed') }}
+                </div>
+            @endunless
+            <h1 class="homeowner-title">{{ $agreement->wording->title }}</h1>
             <flux:text class="text-base" data-test="agreement-signed-line">
                 {{ __('Signed by :name on :when. Presented by :salesperson.', ['name' => $agreement->signer_name, 'when' => $agreement->signed_at->copy()->timezone($agreement->timezone())->format('M j, Y \a\t g:i A T'), 'salesperson' => $agreement->signed_by_name]) }}
             </flux:text>
@@ -136,9 +145,9 @@ return new #[Title('Signed agreement')] #[Layout('layouts::presentation')] class
         <div class="flex flex-col gap-3">
             <x-agreement.summary :details="$agreement->details" />
             @unless ($agreement->isVoid())
-                <flux:text class="print:hidden">{{ $agreement->deposit_cents > 0
+                <p class="homeowner-deposit print:hidden">{{ $agreement->deposit_cents > 0
                     ? __('Signing did not charge you. If you still owe a deposit, ask your estimator for the invoice and payment instructions.')
-                    : __('Signing did not charge you. Contact your estimator with any scheduling questions.') }}</flux:text>
+                    : __('Signing did not charge you. Contact your estimator with any scheduling questions.') }}</p>
             @endunless
         </div>
 

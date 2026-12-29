@@ -162,39 +162,56 @@ return new #[Title('Work order')] class extends Component {
     }
 }; ?>
 
-<section class="mx-auto flex w-full max-w-3xl flex-col gap-4 print:block print:max-w-none" data-test="work-order-page">
+<section class="mx-auto flex w-full max-w-7xl flex-col gap-4 print:block print:max-w-none" data-test="work-order-page" x-data="{ panel: 'staff' }">
     @php
         $project = $this->project;
         $package = $this->package;
         $order = $this->order;
         $copy = $this->document;
         $walkthrough = $order === null ? null : $this->walkthrough;
+        $delivered = $order !== null && $order->lastSent?->crew_copy_number === $copy->number && ! $order->changedSinceSent();
     @endphp
 
-    <div class="flex flex-wrap items-center justify-between gap-3 print:hidden">
-        <flux:link :href="$returnUrl" wire:navigate class="text-sm">&larr; {{ __('Back to :job', ['job' => $project->title]) }}</flux:link>
-
-        @if ($order !== null)
-            <div class="flex flex-wrap gap-2">
-                <flux:button icon="printer" x-data="{ preparing: false }" x-bind:disabled="preparing"
-                    x-on:click="preparing = true; try { await Promise.all(Array.from(document.querySelectorAll('.crew-document img'), image => image.decode().catch(() => {}))); window.print() } finally { preparing = false }"
-                    data-test="print-work-order"><span x-show="!preparing">{{ __('Print') }}</span><span x-cloak x-show="preparing">{{ __('Preparing photos…') }}</span></flux:button>
-                <flux:button icon="arrow-down-tray" :href="route('projects.work-order.pdf', [$project, $package])" data-test="download-work-order">{{ __('Download PDF') }}</flux:button>
-                @if ($this->mayRecord)
-                    <flux:button variant="primary" wire:click="openSent({{ $copy->number }})" :disabled="! $order->canBeSent()" data-test="record-work-order-sent">{{ __('Record that the work order was sent') }}</flux:button>
+    <header class="flex flex-wrap items-center justify-between gap-3 print:hidden">
+        <div class="min-w-0 wrap-anywhere">
+            <a class="inline-flex items-center gap-1 text-sm font-medium text-wall-teal hover:underline" href="{{ $returnUrl }}" wire:navigate>
+                <flux:icon.arrow-left class="size-4" /> {{ __('Back to :job', ['job' => $project->title]) }}
+            </a>
+            <div class="mt-2 flex flex-wrap items-center gap-3">
+                <h1 class="font-nav text-2xl font-bold tracking-tight text-ink sm:text-3xl">{{ __('Work order') }}</h1>
+                @if ($order)
+                    <flux:badge size="sm" :color="$order->canBeSent() ? 'emerald' : 'amber'">
+                        {{ $delivered ? __('Delivered') : ($order->canBeSent() ? __('Ready to send') : __('Draft')) }}
+                    </flux:badge>
                 @endif
             </div>
+            <p class="mt-1 text-sm text-zinc-600">{{ $project->customerAndJobNumber() }} · {{ $package->name }}</p>
+        </div>
+        @if ($order)
+            <div class="flex flex-wrap gap-2">
+                <flux:button x-show="panel === 'staff' || panel === 'history'" variant="primary" icon="document-text" x-on:click="panel = 'crew'" data-test="preview-crew-copy">{{ __('Preview crew copy') }}</flux:button>
+                <div class="flex flex-wrap gap-2" x-cloak x-show="panel === 'crew' || panel === 'phone'">
+                    <flux:button icon="printer" x-data="{ preparing: false }" x-bind:disabled="preparing"
+                        x-on:click="preparing = true; try { await Promise.all(Array.from(document.querySelectorAll('.crew-document img'), image => image.decode().catch(() => {}))); window.print() } finally { preparing = false }"
+                        data-test="print-work-order"><span x-show="!preparing">{{ __('Print') }}</span><span x-cloak x-show="preparing">{{ __('Preparing photos…') }}</span></flux:button>
+                    <flux:button icon="arrow-down-tray" :href="route('projects.work-order.pdf', [$project, $package])" data-test="download-work-order">{{ __('Download PDF') }}</flux:button>
+                </div>
+            </div>
         @endif
-    </div>
+    </header>
 
     @if ($order === null)
-        <div class="rounded-xl border border-zinc-200 bg-card p-5" data-test="work-order-none">
+        <div class="production-card" data-test="work-order-none">
             <flux:text>{{ __('This work is not given to a subcontractor, so it has no work order.') }}</flux:text>
         </div>
     @else
-        {{-- Whether it can go out, and whether it has (on screen only). --}}
-        <div class="print:hidden">
-            @unless ($order->canBeSent())
+        <nav class="production-tabs print:hidden" aria-label="{{ __('Work order views') }}">
+            @foreach (['staff' => __('Staff workspace'), 'crew' => __('Crew copy'), 'phone' => __('Phone view'), 'history' => __('Delivery history')] as $key => $label)
+                <button type="button" x-bind:aria-pressed="panel === '{{ $key }}'" x-on:click="panel = '{{ $key }}'" data-test="order-view-{{ $key }}">{{ $label }}</button>
+            @endforeach
+        </nav>
+        @unless ($order->canBeSent())
+            <div class="print:hidden">
                 <flux:callout icon="exclamation-triangle" color="amber" data-test="work-order-missing">
                     <flux:callout.text>{{ __('It cannot be sent yet. It still needs :things.', ['things' => implode(', ', array_map(fn (string $thing): string => __($thing), $order->missing()))]) }}</flux:callout.text>
                     @if ($order->colors === null && $this->mayRecord)
@@ -204,35 +221,26 @@ return new #[Title('Work order')] class extends Component {
                         <flux:link :href="$returnUrl" wire:navigate>{{ __('Go to package to record acceptance') }}</flux:link>
                     @endif
                 </flux:callout>
-            @endunless
+            </div>
+        @endunless
+        @include('partials.work-order-staff')
 
-            @if ($order->colors !== null && $this->mayRecord)
-                <flux:link :href="$colorsUrl" wire:navigate>{{ __('View approved colors') }}</flux:link>
-            @endif
-
-            @if ($order->lastSent !== null)
-                <flux:text class="mt-2 text-sm" data-test="work-order-last-sent">
-                    {{ __('Sent :how on :day by :name.', ['how' => mb_strtolower(__($order->lastSent->method->label())), 'day' => $order->lastSent->sent_on->format('M j, Y'), 'name' => $order->lastSent->sent_by_name ?? __('Unknown')]) }}
-                    {{ $order->lastSent->crew_copy_number === null ? __('That delivery was an unnumbered copy.') : __('Delivered crew copy :number.', ['number' => $order->lastSent->crew_copy_number]) }}
-                    @if ($order->lastSent->crew_copy_number !== $copy->number)
-                        <span>{{ __('Current crew copy :number has no recorded delivery.', ['number' => $copy->number]) }}</span>
-                    @endif
-                    @if ($order->changedSinceSent())
-                        <span class="font-medium text-amber-700" data-test="work-order-changed">{{ $order->canBeSent() ? __('The order has changed. Send the updated copy to the crew.') : __('The order has changed since that delivery.') }}</span>
-                    @endif
-                </flux:text>
-            @else
-                <flux:text class="mt-2 text-sm" data-test="work-order-not-sent">{{ __('Not sent yet.') }}</flux:text>
-            @endif
-            @if ($walkthrough === null)
-                <flux:text class="mt-2 text-sm" data-test="work-order-walkthrough-missing">
-                    {{ __('No walkthrough QR yet. Ask :salesperson to add a shareable video or project link to the Sales handoff.', ['salesperson' => $project->salesperson_name ?: __('Sales')]) }}
-                    @can('completeHandoff', $project)
-                        <flux:link :href="route('projects.handoff', $project)" wire:navigate>{{ __('Open Sales handoff') }}</flux:link>
-                    @endcan
-                </flux:text>
-            @endif
-        </div>
+        <section x-show="panel === 'history'" x-cloak class="production-card print:hidden" data-test="work-order-history">
+            <h2 class="production-title">{{ __('Delivery history') }}</h2>
+            <ul class="mt-4 divide-y divide-zinc-200 border-t border-zinc-200">
+                @forelse ($package->workOrdersSent()->get() as $delivery)
+                    <li wire:key="delivery-{{ $delivery->id }}" class="flex flex-wrap items-center justify-between gap-3 py-3">
+                        <div>
+                            <p class="font-semibold">{{ $delivery->crew_copy_number === null ? __('Unnumbered copy') : __('Crew copy :number', ['number' => $delivery->crew_copy_number]) }}</p>
+                            <p class="text-zinc-600">{{ $delivery->sent_on->format('M j, Y') }} · {{ __($delivery->method->label()) }} · {{ $delivery->sent_by_name ?? __('Unknown') }}</p>
+                        </div>
+                        <p>{{ \App\Models\WorkPackageWindow::describe($delivery->first_day, $delivery->last_day) }}</p>
+                    </li>
+                @empty
+                    <li class="py-4 text-zinc-600">{{ __('No deliveries recorded for this package.') }}</li>
+                @endforelse
+            </ul>
+        </section>
 
         @php
             $printReference = __('Job #:job · Package #:package', ['job' => $project->id, 'package' => $package->id]).' · '.$copy->label().' · '.($package->revisions_count > 0 ? __('Revision :number', ['number' => $package->revisions_count]) : __('Original'));
@@ -246,24 +254,9 @@ return new #[Title('Work order')] class extends Component {
                 @bottom-right { content: counter(page) " / " counter(pages); font: 8pt Arial, sans-serif; }
             }
         </style>
-        @can('managePhotos', $package)
-            <details class="rounded-lg border border-zinc-200 bg-card p-3 print:hidden" data-test="manage-work-order-photos">
-                <summary class="cursor-pointer text-sm font-medium">{{ __('Add or remove work order photos') }}</summary>
-                <div class="mt-3 flex flex-col gap-3">
-                    <flux:text size="sm">{{ __('Photos on this package appear in the crew’s printed and downloaded work order.') }}</flux:text>
-                    <livewire:pages::projects.photos :attachable="$package" :journey-account-id="$journeyAccountId" :key="'order-photos-'.$package->id" />
-                </div>
-            </details>
-        @endcan
-        @if ($this->mayRecord && ! $package->hasFinished())
-            <div class="flex flex-wrap items-center gap-2 print:hidden">
-                <flux:button wire:click="openArrival" size="sm">{{ $package->arrival_from === null && $package->arrival_contact_name === null ? __('Set arrival details') : __('Edit arrival details') }}</flux:button>
-                @if ($package->arrival_from === null || $package->arrival_contact_name === null)
-                    <flux:text size="sm">{{ __('Give the crew an arrival window and someone to call for access.') }}</flux:text>
-                @endif
-            </div>
-        @endif
-        @include('partials.work-order-document', ['order' => $order, 'showPay' => true, 'crewPhotos' => $this->crewPhotos])
+        <div class="crew-preview print:block!" x-cloak x-show="panel === 'crew' || panel === 'phone'" x-bind:class="{ 'is-phone': panel === 'phone' }">
+            @include('partials.work-order-document', ['order' => $order, 'showPay' => true, 'crewPhotos' => $this->crewPhotos])
+        </div>
 
         @if ($this->mayRecord)
             <flux:modal name="crew-arrival" class="w-full max-w-md">

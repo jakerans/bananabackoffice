@@ -803,7 +803,7 @@ return new class extends Component {
     }
 }; ?>
 
-<div class="flex flex-col gap-5 rounded-xl border border-zinc-200 bg-card p-5" data-test="project-work-schedule">
+<div class="production-card flex flex-col gap-5" data-test="project-work-schedule">
     @php
         $project = $this->project;
         $packages = $project->workPackages;
@@ -817,8 +817,8 @@ return new class extends Component {
 
     <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
-            <flux:heading size="lg" level="2">{{ __('Work and schedule') }}</flux:heading>
-            <flux:subheading>{{ __('The work in one or more packages, and the dates offered to the customer for each. Offered dates are not booked until the customer confirms them.') }}</flux:subheading>
+            <h2 class="production-title">{{ __('Work and schedule') }}</h2>
+            <p class="mt-1 text-sm text-zinc-600">{{ __('Offered dates are booked only when the customer confirms them.') }}</p>
         </div>
 
         @if ($project->production_state === ProjectProductionState::Scheduled)
@@ -839,128 +839,146 @@ return new class extends Component {
     @if ($packages->isEmpty())
         <flux:text data-test="work-none">{{ __('No work package yet. Confirm the work for the crew. You can split the job between crews later.') }}</flux:text>
     @else
-        <ul class="flex flex-col divide-y divide-zinc-200" data-test="work-packages">
+        <ul class="flex flex-col gap-5" data-test="work-packages">
             @foreach ($packages as $shown)
-                <li id="work-package-{{ $shown->id }}" wire:key="work-package-{{ $shown->id }}" class="flex scroll-mt-20 flex-col gap-3 py-4 first:pt-0 last:pb-0" data-test="work-package">
-                    <div class="flex items-start justify-between gap-3">
-                        <div class="flex min-w-0 flex-1 flex-col gap-1">
-                            <span class="font-semibold text-ink" data-test="work-package-name">{{ $shown->name }}</span>
-                            <span class="text-sm text-zinc-700" data-test="work-package-size">
-                                {{ trans_choice(':count working day|:count working days', $shown->working_days) }} &middot; {{ trans_choice('smallest crew: :count person|smallest crew: :count people', $shown->minimum_crew) }}
-                            </span>
-                            <span class="whitespace-pre-line text-sm text-zinc-700" data-test="work-package-scope">{{ $shown->scope }}</span>
-
-                            {{-- What Banana will pay for it, only for those who may see payouts (slice 13, step 13a). --}}
-                            @if ($this->seesPayouts)
-                                <div class="mt-1 flex flex-wrap items-center gap-2 text-sm" data-test="work-package-payout">
-                                    <span class="text-zinc-500">{{ __('Payout') }}</span>
-                                    <span class="font-semibold text-ink tabular-nums">{{ $shown->payout_cents === null ? __('Not set yet') : \App\Support\Money::format($shown->payout_cents) }}</span>
-                                    @if ($this->mayPay)
-                                        <flux:button size="sm" :variant="$shown->payout_cents === null ? 'primary' : 'ghost'" wire:click="openPayout({{ $shown->id }})" data-test="set-work-payout">{{ $shown->payout_cents === null ? __('Set crew payout') : __('Change payout') }}</flux:button>
-                                    @endif
-                                </div>
-                                @if ($shown->payouts->count() > 1)
-                                    <ul class="flex flex-col gap-0.5 text-sm text-zinc-500" data-test="work-payout-history">
-                                        @foreach ($shown->payouts->slice(1) as $kept)
-                                            <li wire:key="work-payout-{{ $kept->id }}">{{ __('Was :amount', ['amount' => $kept->amount()]) }} &middot; {{ $kept->set_by_name ?? __('Unknown') }} &middot; <x-local-time :at="$kept->created_at" /></li>
-                                        @endforeach
-                                    </ul>
-                                @endif
-                                @if ($shown->payouts->first()?->reason !== null)
-                                    <span class="text-sm text-zinc-500">&ldquo;{{ $shown->payouts->first()->reason }}&rdquo;</span>
-                                @endif
-                            @endif
-                        </div>
-
-                        @if ($mayChange)
-                            <div class="flex shrink-0 gap-1">
-                                <flux:button size="sm" variant="ghost" wire:click="openChange({{ $shown->id }})" data-test="change-work-package">{{ __('Change') }}</flux:button>
-                                {{-- Work with confirmed dates is rescheduled, not removed; work given out is taken back first. --}}
-                                @unless ($shown->isScheduled() || $shown->awards->contains(fn (WorkPackageAward $award): bool => $award->isCurrent()))
-                                    <flux:button size="sm" variant="ghost" wire:click="openRemove({{ $shown->id }})" data-test="remove-work-package">{{ __('Remove') }}</flux:button>
-                                @endunless
+                <li id="work-package-{{ $shown->id }}" wire:key="work-package-{{ $shown->id }}" class="min-w-0 scroll-mt-20 space-y-4 border-t border-zinc-200 pt-4" data-test="work-package">
+                    <div class="grid min-w-0 items-start gap-4 lg:grid-cols-2">
+                        <section class="min-w-0 space-y-2">
+                            <div class="mb-3 flex items-center gap-2">
+                                <span class="grid size-7 place-items-center rounded-lg bg-teal-100 text-wall-teal"><flux:icon.clipboard-document-list class="size-4" /></span>
+                                <h3 class="font-nav font-semibold">{{ __('Work package :number', ['number' => $loop->iteration]) }}</h3>
                             </div>
-                        @endif
-                    </div>
-
-                    {{-- Who has the work (slice 13, step 13b). Everyone who sees the job sees who; only those allowed see the payout. --}}
-                    @php
-                        $award = $shown->awards->first(fn (WorkPackageAward $award): bool => $award->isCurrent());
-                        $pastAwards = $shown->awards->filter(fn (WorkPackageAward $award): bool => ! $award->isCurrent() && $award->ended_cause !== WorkPackageAward::ENDED_PAYOUT_CHANGED);
-                    @endphp
-
-                    @if ($award !== null)
-                        <div id="crew-acceptance-{{ $shown->id }}" class="flex scroll-mt-20 flex-col gap-2 rounded-lg bg-sky-50 p-3" data-test="work-award">
-                            <div class="flex items-start justify-between gap-3">
-                                <div class="flex min-w-0 flex-1 flex-col">
-                                    <span class="text-sm font-medium text-sky-800">{{ __('Given to') }}</span>
-                                    <span class="font-semibold text-ink" data-test="work-award-subcontractor">{{ $award->subcontractor->business_name }}</span>
-                                    <span class="text-sm text-zinc-700">
-                                        {{ __('They took :days', ['days' => WorkPackageWindow::describe($award->first_day, $award->last_day)]) }}
-                                        &middot; {{ __('accepted by :name, :how, on :day', ['name' => $award->accepted_by, 'how' => mb_strtolower(__($award->acceptance_method->label())), 'day' => $award->accepted_on->format('M j, Y')]) }}@if ($this->seesPayouts) &middot; {{ __('at :amount', ['amount' => \App\Support\Money::format($award->payout_cents)]) }}@endif
+                            <div class="flex flex-wrap items-start justify-between gap-3">
+                                <div class="flex min-w-0 flex-1 basis-52 flex-col gap-1">
+                                    <span class="font-semibold text-ink" data-test="work-package-name">{{ $shown->name }}</span>
+                                    <span class="text-sm text-zinc-700" data-test="work-package-size">
+                                        {{ trans_choice(':count working day|:count working days', $shown->working_days) }} &middot; {{ trans_choice('smallest crew: :count person|smallest crew: :count people', $shown->minimum_crew) }}
                                     </span>
-                                    <span class="text-sm text-zinc-500">{{ __('Recorded by :name', ['name' => $award->recorded_by_name ?? __('Unknown')]) }} &middot; <x-local-time :at="$award->created_at" /></span>
-                                    @if (! $award->matches($shown))
-                                        {{-- A revision waits for their acceptance (slice 18, step 18b). The amount only for those who may see payouts. --}}
-                                        <span class="mt-1 text-sm font-medium text-amber-700" data-test="work-award-payout-changed">
-                                            @if ($award->payout_cents !== $shown->payout_cents && $this->seesPayouts)
-                                                {{ __('The work was revised since they accepted. Record their acceptance of it, at :amount, then send the work order again.', ['amount' => \App\Support\Money::format((int) $shown->payout_cents)]) }}
-                                            @else
-                                                {{ __('The work was revised since they accepted. Record their acceptance of it, then send the work order again.') }}
+                                    <span class="mt-1 whitespace-pre-line text-sm text-zinc-700" data-test="work-package-scope">{{ $shown->scope }}</span>
+
+                                    {{-- What Banana will pay for it, only for those who may see payouts (slice 13, step 13a). --}}
+                                    @if ($this->seesPayouts)
+                                        <div class="mt-1 flex flex-wrap items-center gap-2 text-sm" data-test="work-package-payout">
+                                            <span class="text-zinc-500">{{ __('Payout') }}</span>
+                                            <span class="font-semibold text-ink tabular-nums">{{ $shown->payout_cents === null ? __('Not set yet') : \App\Support\Money::format($shown->payout_cents) }}</span>
+                                            @if ($this->mayPay)
+                                                <flux:button size="sm" :variant="$shown->payout_cents === null ? 'primary' : 'ghost'" wire:click="openPayout({{ $shown->id }})" data-test="set-work-payout">{{ $shown->payout_cents === null ? __('Set crew payout') : __('Change payout') }}</flux:button>
                                             @endif
-                                        </span>
-                                    @endif
-                                    @if ($shown->revisions->isNotEmpty())
-                                        <ul class="mt-1 flex flex-col gap-0.5 text-sm text-zinc-600" data-test="work-revisions">
-                                            @foreach ($shown->revisions as $revision)
-                                                <li wire:key="work-revision-{{ $revision->id }}" data-test="work-revision">
-                                                    {{ __($revision->words($this->seesPayouts)) }}@if ($revision->changeOrder !== null) &middot; {{ __('from change order :number', ['number' => $revision->changeOrder->number]) }}@endif
-                                                    &middot; &ldquo;{{ $revision->reason }}&rdquo; &middot; {{ $revision->created_by_name ?? __('Unknown') }} &middot; <x-local-time :at="$revision->created_at" />
-                                                    &middot; {{ ! $award->matches($shown) && $revision->created_at->greaterThanOrEqualTo($award->created_at) ? __('waiting for their acceptance') : __('accepted') }}
-                                                </li>
-                                            @endforeach
-                                        </ul>
+                                        </div>
+                                        @if ($shown->payouts->count() > 1)
+                                            <ul class="flex flex-col gap-0.5 text-sm text-zinc-500" data-test="work-payout-history">
+                                                @foreach ($shown->payouts->slice(1) as $kept)
+                                                    <li wire:key="work-payout-{{ $kept->id }}">{{ __('Was :amount', ['amount' => $kept->amount()]) }} &middot; {{ $kept->set_by_name ?? __('Unknown') }} &middot; <x-local-time :at="$kept->created_at" /></li>
+                                                @endforeach
+                                            </ul>
+                                        @endif
+                                        @if ($shown->payouts->first()?->reason !== null)
+                                            <span class="text-sm text-zinc-500">&ldquo;{{ $shown->payouts->first()->reason }}&rdquo;</span>
+                                        @endif
                                     @endif
                                 </div>
 
-                                @if ($this->seesPayouts)
-                                    <div class="flex shrink-0 flex-wrap justify-end gap-1">
-                                    <flux:button size="sm" :href="route('projects.work-order', ['project' => $project, 'workPackage' => $shown, 'via' => $journeyAccountId === null ? null : 'journey', ...$queueContext])" wire:navigate icon="document-text" data-test="open-work-order">{{ __('Work order') }}</flux:button>
-                                    </div>
-                                @endif
-
-                                @if ($this->mayPay)
-                                    <div class="flex shrink-0 flex-wrap justify-end gap-1">
-                                        @if (! $award->matches($shown))
-                                            <flux:button size="sm" variant="primary" wire:click="openAcceptAgain({{ $shown->id }})" data-test="work-accept-again">{{ __('They accepted the revised work') }}</flux:button>
-                                        @endif
-                                        <flux:button size="sm" variant="ghost" wire:click="openTakeBack({{ $shown->id }})" data-test="work-take-back">{{ __('Take back') }}</flux:button>
+                                @if ($mayChange)
+                                    <div class="flex shrink-0 gap-1">
+                                        <flux:button size="sm" variant="ghost" wire:click="openChange({{ $shown->id }})" data-test="change-work-package">{{ __('Change') }}</flux:button>
+                                        {{-- Work with confirmed dates is rescheduled, not removed; work given out is taken back first. --}}
+                                        @unless ($shown->isScheduled() || $shown->awards->contains(fn (WorkPackageAward $award): bool => $award->isCurrent()))
+                                            <flux:button size="sm" variant="ghost" wire:click="openRemove({{ $shown->id }})" data-test="remove-work-package">{{ __('Remove') }}</flux:button>
+                                        @endunless
                                     </div>
                                 @endif
                             </div>
-                        </div>
-                    @elseif ($this->mayPay)
-                        <div>
-                            @if ($shown->payout_cents === null)
-                                <flux:text class="text-sm" data-test="work-award-needs-payout">{{ __('Set the payout to give this work to a subcontractor.') }}</flux:text>
-                            @else
-                                <div @if (request()->integer('assign_crew') === $shown->id) wire:init="openAward({{ $shown->id }})" @endif>
-                                    <flux:button size="sm" variant="primary" wire:click="openAward({{ $shown->id }})" data-test="give-work">{{ __('Give this work to a subcontractor') }}</flux:button>
-                                </div>
-                            @endif
-                        </div>
-                    @endif
 
-                    @if ($pastAwards->isNotEmpty())
-                        <ul class="flex flex-col gap-1 text-sm text-zinc-500" data-test="work-award-history">
-                            @foreach ($pastAwards as $past)
-                                <li wire:key="work-award-{{ $past->id }}">
-                                    {{ __('Was given to :name', ['name' => $past->subcontractor->business_name]) }} &middot; {{ __('taken back: :cause', ['cause' => __((string) $past->endedCauseLabel())]) }}@if ($past->ended_reason !== null) &middot; &ldquo;{{ $past->ended_reason }}&rdquo;@endif
-                                    &middot; {{ $past->ended_by_name ?? __('Unknown') }}@if ($past->ended_at !== null) &middot; <x-local-time :at="$past->ended_at" />@endif
-                                </li>
-                            @endforeach
-                        </ul>
-                    @endif
+                        </section>
+                        <section class="min-w-0 space-y-3">
+                            <div class="flex items-center gap-2">
+                                <span class="grid size-7 place-items-center rounded-lg bg-amber-100 text-amber-800"><flux:icon.user-group class="size-4" /></span>
+                                <h3 class="font-nav font-semibold">{{ __('Crew assignment') }}</h3>
+                            </div>
+
+                            {{-- Who has the work (slice 13, step 13b). Everyone who sees the job sees who; only those allowed see the payout. --}}
+                            @php
+                                $award = $shown->awards->first(fn (WorkPackageAward $award): bool => $award->isCurrent());
+                                $pastAwards = $shown->awards->filter(fn (WorkPackageAward $award): bool => ! $award->isCurrent() && $award->ended_cause !== WorkPackageAward::ENDED_PAYOUT_CHANGED);
+                            @endphp
+
+                            @if ($award !== null)
+                                <div id="crew-acceptance-{{ $shown->id }}" class="flex scroll-mt-20 flex-col gap-2 rounded-lg bg-ink/[0.035] p-3" data-test="work-award">
+                                    <div class="flex flex-wrap items-start justify-between gap-3">
+                                        <div class="flex min-w-0 flex-1 basis-52 flex-col">
+                                            <span class="text-sm font-medium text-sky-800">{{ __('Given to') }}</span>
+                                            <span class="font-semibold text-ink" data-test="work-award-subcontractor">{{ $award->subcontractor->business_name }}</span>
+                                            <span class="text-sm text-zinc-700">
+                                                {{ __('They took :days', ['days' => WorkPackageWindow::describe($award->first_day, $award->last_day)]) }}
+                                                &middot; {{ __('accepted by :name, :how, on :day', ['name' => $award->accepted_by, 'how' => mb_strtolower(__($award->acceptance_method->label())), 'day' => $award->accepted_on->format('M j, Y')]) }}@if ($this->seesPayouts) &middot; {{ __('at :amount', ['amount' => \App\Support\Money::format($award->payout_cents)]) }}@endif
+                                            </span>
+                                            <span class="text-sm text-zinc-500">{{ __('Recorded by :name', ['name' => $award->recorded_by_name ?? __('Unknown')]) }} &middot; <x-local-time :at="$award->created_at" /></span>
+                                            @if (! $award->matches($shown))
+                                                {{-- A revision waits for their acceptance (slice 18, step 18b). The amount only for those who may see payouts. --}}
+                                                <span class="mt-1 text-sm font-medium text-amber-700" data-test="work-award-payout-changed">
+                                                    @if ($award->payout_cents !== $shown->payout_cents && $this->seesPayouts)
+                                                        {{ __('The work was revised since they accepted. Record their acceptance of it, at :amount, then send the work order again.', ['amount' => \App\Support\Money::format((int) $shown->payout_cents)]) }}
+                                                    @else
+                                                        {{ __('The work was revised since they accepted. Record their acceptance of it, then send the work order again.') }}
+                                                    @endif
+                                                </span>
+                                            @endif
+                                            @if ($shown->revisions->isNotEmpty())
+                                                <ul class="mt-1 flex flex-col gap-0.5 text-sm text-zinc-600" data-test="work-revisions">
+                                                    @foreach ($shown->revisions as $revision)
+                                                        <li wire:key="work-revision-{{ $revision->id }}" data-test="work-revision">
+                                                            {{ __($revision->words($this->seesPayouts)) }}@if ($revision->changeOrder !== null) &middot; {{ __('from change order :number', ['number' => $revision->changeOrder->number]) }}@endif
+                                                            &middot; &ldquo;{{ $revision->reason }}&rdquo; &middot; {{ $revision->created_by_name ?? __('Unknown') }} &middot; <x-local-time :at="$revision->created_at" />
+                                                            &middot; {{ ! $award->matches($shown) && $revision->created_at->greaterThanOrEqualTo($award->created_at) ? __('waiting for their acceptance') : __('accepted') }}
+                                                        </li>
+                                                    @endforeach
+                                                </ul>
+                                            @endif
+                                        </div>
+
+                                        @if ($this->seesPayouts)
+                                            <div class="flex shrink-0 flex-wrap justify-end gap-1">
+                                                <flux:button size="sm" variant="primary" :href="route('projects.work-order', ['project' => $project, 'workPackage' => $shown, 'via' => $journeyAccountId === null ? null : 'journey', ...$queueContext])" wire:navigate icon="document-text" data-test="open-work-order">{{ __('Work order') }}</flux:button>
+                                            </div>
+                                        @endif
+
+                                        @if ($this->mayPay)
+                                            <div class="flex max-w-full flex-wrap gap-1">
+                                                @if (! $award->matches($shown))
+                                                    <flux:button size="sm" variant="primary" wire:click="openAcceptAgain({{ $shown->id }})" data-test="work-accept-again">{{ __('They accepted the revised work') }}</flux:button>
+                                                @endif
+                                                <flux:button size="sm" variant="ghost" wire:click="openTakeBack({{ $shown->id }})" data-test="work-take-back">{{ __('Take back') }}</flux:button>
+                                            </div>
+                                        @endif
+                                    </div>
+                                </div>
+                            @elseif ($this->mayPay)
+                                <div>
+                                    @if ($shown->payout_cents === null)
+                                        <flux:text class="text-sm" data-test="work-award-needs-payout">{{ __('Set the payout to give this work to a subcontractor.') }}</flux:text>
+                                    @else
+                                        <div @if (request()->integer('assign_crew') === $shown->id) wire:init="openAward({{ $shown->id }})" @endif>
+                                            <flux:button size="sm" variant="primary" wire:click="openAward({{ $shown->id }})" data-test="give-work">{{ __('Give this work to a subcontractor') }}</flux:button>
+                                        </div>
+                                    @endif
+                                </div>
+                            @else
+                                <p class="text-sm text-zinc-600">{{ __('No crew assigned yet.') }}</p>
+                            @endif
+
+                            @if ($pastAwards->isNotEmpty())
+                                <ul class="flex flex-col gap-1 text-sm text-zinc-500" data-test="work-award-history">
+                                    @foreach ($pastAwards as $past)
+                                        <li wire:key="work-award-{{ $past->id }}">
+                                            {{ __('Was given to :name', ['name' => $past->subcontractor->business_name]) }} &middot; {{ __('taken back: :cause', ['cause' => __((string) $past->endedCauseLabel())]) }}@if ($past->ended_reason !== null) &middot; &ldquo;{{ $past->ended_reason }}&rdquo;@endif
+                                            &middot; {{ $past->ended_by_name ?? __('Unknown') }}@if ($past->ended_at !== null) &middot; <x-local-time :at="$past->ended_at" />@endif
+                                        </li>
+                                    @endforeach
+                                </ul>
+                            @endif
+
+                        </section>
+                    </div>
 
                     @if ($shown->isScheduled())
                         @php
@@ -969,9 +987,9 @@ return new class extends Component {
                         @endphp
 
                         {{-- Confirmed by the customer (slice 11, step 11b). --}}
-                        <div id="work-schedule-{{ $shown->id }}" class="flex scroll-mt-20 flex-col gap-2 rounded-lg bg-emerald-50 p-3" data-test="work-confirmed">
-                            <div class="flex items-start justify-between gap-3">
-                                <div class="flex min-w-0 flex-1 flex-col">
+                        <div id="work-schedule-{{ $shown->id }}" class="flex scroll-mt-20 flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50/60 p-4" data-test="work-confirmed">
+                            <div class="flex flex-wrap items-start justify-between gap-3">
+                                <div class="flex min-w-0 flex-1 basis-52 flex-col">
                                     <span class="text-sm font-medium text-emerald-800">{{ __('Confirmed with the customer') }}</span>
                                     <span class="font-semibold text-ink" data-test="work-confirmed-days">{{ WorkPackageWindow::describe($shown->scheduled_first_day, $shown->scheduled_last_day) }}</span>
                                     <span class="text-sm text-zinc-700">
@@ -1111,7 +1129,7 @@ return new class extends Component {
                             @endif
                         </div>
                     @else
-                    <div class="flex flex-col gap-2 rounded-lg bg-zinc-50 p-3" data-test="work-windows">
+                    <div class="flex flex-col gap-3 rounded-xl border border-zinc-200 bg-ink/[0.025] p-4" data-test="work-windows">
                         <div class="text-sm font-medium text-zinc-500">{{ __('Dates offered to the customer') }}</div>
 
                         @forelse ($shown->windows as $window)
@@ -1119,7 +1137,7 @@ return new class extends Component {
                                 $days = $window->workingDays();
                             @endphp
 
-                            <div wire:key="work-window-{{ $window->id }}" class="flex items-start justify-between gap-3" data-test="work-window">
+                            <div wire:key="work-window-{{ $window->id }}" class="flex flex-col items-start sm:flex-row justify-between gap-3" data-test="work-window">
                                 <div class="flex min-w-0 flex-1 flex-col">
                                     <span class="text-ink">{{ $window->words() }}</span>
                                     <span class="text-sm text-zinc-500">
@@ -1129,7 +1147,7 @@ return new class extends Component {
                                 </div>
 
                                 @if ($mayChange)
-                                    <div class="flex shrink-0 flex-wrap justify-end gap-1">
+                                    <div class="flex max-w-full flex-wrap gap-1">
                                         <flux:button size="sm" variant="primary" wire:click="openConfirm({{ $window->id }})" data-test="confirm-work-window">{{ __('The customer confirmed') }}</flux:button>
                                         <flux:button size="sm" variant="ghost" wire:click="openWithdraw({{ $window->id }})" data-test="withdraw-work-window">{{ __('Withdraw') }}</flux:button>
                                     </div>

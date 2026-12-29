@@ -433,7 +433,7 @@ return new class extends Component {
     }
 }; ?>
 
-<section class="mx-auto flex w-full max-w-5xl flex-col gap-6" data-test="project-page">
+<section class="mx-auto flex w-full max-w-7xl flex-col gap-4 wrap-anywhere" data-test="project-page">
     @php
         $project = $this->project;
         $proposal = $project->proposal;
@@ -441,7 +441,7 @@ return new class extends Component {
         $when = fn (Appointment $appointment): string => $appointment->starts_at->copy()->timezone($appointment->timezone)->format('D, M j, Y \a\t g:i A T');
     @endphp
 
-    <div class="flex flex-wrap items-start justify-between gap-4">
+    <div class="flex flex-wrap items-start justify-between gap-4 has-[div:only-child:not(:has(*))]:hidden">
         @unless ($journeyMode)
         <div class="flex flex-col gap-2">
             <flux:heading size="lg" level="2">{{ __('Job details') }}</flux:heading>
@@ -531,13 +531,20 @@ return new class extends Component {
         {{-- Ready to schedule? Worked out from what is recorded; nobody ticks it (slice 10, step 10c). --}}
         @php
             $readiness = Readiness::for($project);
+            $hasManager = $project->production_manager_id !== null;
+            $canPlanWork = $hasManager && ($readiness->isReadyToSchedule() || $project->workPackages()->exists());
+            $workUnderway = $canPlanWork && in_array($project->production_state, [
+                \App\Enums\ProjectProductionState::Scheduled, \App\Enums\ProjectProductionState::InProgress,
+                \App\Enums\ProjectProductionState::WorkComplete, \App\Enums\ProjectProductionState::SignedOff,
+            ], true);
         @endphp
 
-        <div id="project-step-readiness" class="flex scroll-mt-20 flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="project-readiness">
+        <div @class(['grid min-w-0 items-start gap-4', 'lg:grid-cols-[minmax(0,1.85fr)_minmax(17rem,1fr)]' => $hasManager])>
+        <div id="project-step-readiness" @class(['production-card flex scroll-mt-20 flex-col gap-4', 'lg:col-start-2' => $hasManager, 'lg:row-start-2' => $workUnderway, 'lg:row-start-1' => ! $workUnderway]) data-test="project-readiness">
             <div class="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                    <flux:heading size="lg" level="2">{{ __('Ready to schedule?') }}</flux:heading>
-                    <flux:subheading>{{ __('Each line is ticked by what is recorded on this job, never by hand.') }}</flux:subheading>
+                    <h2 class="production-title">{{ __('Ready to schedule?') }}</h2>
+                    <p class="mt-1 text-xs text-zinc-600">{{ __('Updated automatically as you work.') }}</p>
                 </div>
 
                 @if ($readiness->isReadyToSchedule())
@@ -547,9 +554,12 @@ return new class extends Component {
                 @endif
             </div>
 
-            <ul class="flex flex-col gap-2">
+            <div class="h-1.5 overflow-hidden rounded-full bg-zinc-200" aria-hidden="true">
+                <div class="h-full rounded-full bg-wall-teal" style="width: {{ 100 * $readiness->done() / count($readiness->items) }}%"></div>
+            </div>
+            <ul class="divide-y divide-zinc-200">
                 @foreach ($readiness->items as $item)
-                    <li wire:key="readiness-{{ $item['key'] }}" class="flex items-start gap-2 {{ $item['done'] ? 'text-ink' : 'text-zinc-600' }}" data-test="readiness-item" data-done="{{ $item['done'] ? 'yes' : 'no' }}">
+                    <li wire:key="readiness-{{ $item['key'] }}" class="flex items-start gap-2 py-2 {{ $item['done'] ? 'text-ink' : 'text-zinc-600' }}" data-test="readiness-item" data-done="{{ $item['done'] ? 'yes' : 'no' }}">
                         @if ($item['done'])
                             <flux:icon.check-circle variant="mini" class="mt-0.5 shrink-0 text-emerald-600" aria-hidden="true" />
                         @else
@@ -578,7 +588,7 @@ return new class extends Component {
             </div>
         </div>
 
-        @if ($project->production_manager_id !== null)
+        @if ($hasManager)
             @php
                 $timeframe = RoughTimeframe::of($project);
                 $callDueAt = RoughTimeframe::welcomeCallDueAt($project);
@@ -592,10 +602,15 @@ return new class extends Component {
                     : ($contact->phone_normalized ?? $contact->phone);
             @endphp
 
-            <div id="project-step-pre-production" class="flex scroll-mt-20 flex-col gap-5 rounded-xl border border-zinc-200 bg-card p-5" data-test="project-pre-production">
+            <div id="project-step-pre-production" @class(['production-card flex scroll-mt-20 flex-col gap-5 lg:col-start-1', $workUnderway ? 'lg:row-start-2' : 'lg:row-start-1']) data-test="project-pre-production">
                 <div>
-                    <flux:heading size="lg" level="2">{{ __('Pre-production') }}</flux:heading>
-                    <flux:subheading>{{ __('What this job has and still needs before it is scheduled.') }}</flux:subheading>
+                    <h2 class="production-title">{{ __('Pre-production') }}</h2>
+                    <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm font-medium text-wall-teal">
+                        <a href="#project-step-colors" class="hover:underline">{{ __('Colors') }} →</a>
+                        @if ($canPlanWork)
+                            <a href="#project-step-work" class="hover:underline">{{ __('Work and schedule') }} →</a>
+                        @endif
+                    </div>
                 </div>
 
                 <div id="project-step-welcome" class="flex scroll-mt-20 flex-col items-start gap-3" data-test="project-welcome-call">
@@ -663,7 +678,7 @@ return new class extends Component {
                     @endif
                 </div>
 
-                <div id="project-step-timeframe" class="flex scroll-mt-20 flex-col items-start justify-between gap-3 border-t border-zinc-200 pt-5 sm:flex-row" data-test="project-timeframe">
+                <div id="project-step-timeframe" class="flex scroll-mt-20 flex-col items-start justify-between gap-3 border-t border-zinc-200 pt-5 sm:flex-row sm:flex-wrap" data-test="project-timeframe">
                     <div class="flex min-w-0 flex-1 flex-col gap-1">
                         <div class="text-sm font-medium text-zinc-500">{{ __('Rough timeframe') }}</div>
 
@@ -701,17 +716,18 @@ return new class extends Component {
             </div>
 
             {{-- The Color Specification (slice 10, step 10b). --}}
-            <div id="project-step-colors" class="scroll-mt-20">
+            <div id="project-step-colors" class="min-w-0 scroll-mt-20 lg:col-span-2">
                 <livewire:pages::projects.colors :project="$project" :journey-account-id="$journeyAccountId" :key="'colors-'.$project->id" />
             </div>
 
             {{-- Work Packages and the dates offered to the customer (slice 11, step 11a): once the job is ready to schedule, and kept in view after. --}}
-            <div id="project-step-work" class="scroll-mt-20">
-                @if ($readiness->isReadyToSchedule() || $project->workPackages()->exists())
+            @if ($canPlanWork)
+                <div id="project-step-work" @class(['min-w-0 scroll-mt-20 lg:col-span-2', 'order-first' => $workUnderway])>
                     <livewire:pages::projects.work :project="$project" :journey-account-id="$journeyAccountId" :queue-context="$queueContext" :key="'work-'.$project->id" />
-                @endif
-            </div>
+                </div>
+            @endif
         @endif
+        </div>
         @endif
     @endunless
 

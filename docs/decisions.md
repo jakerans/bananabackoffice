@@ -5743,8 +5743,25 @@ Jacob approved Phase 1 for the staff navigation, Home, Leads and the
 individual inquiry, including its Lead stage on the Customer timeline.
 Keep the current location, role-specific lists and calling rules. Preserve
 the selected inquiry and list filters when returning from its workspace.
-The shared search uses the existing Leads and Customers lists. Estimating,
-homeowner presentation and production redesigns wait for later approval.
+The shared search uses the existing Leads and Customers lists.
+
+Jacob approved the rest of this design rollout together on December 28,
+with a single review after implementation. Keep the staff navigation,
+one Customer timeline and the existing authorization and release rules.
+
+- Phase 2 covers Sales visits, the selected appointment, discovery,
+  estimating and the visit report. Use the staff design while building
+  the quote. Preserve the visit when returning from the estimate.
+- Phase 3 covers the homeowner experience from presentation and extras
+  through signing and the existing deposit flow. Use the PaintScout
+  reference and Banana Painting identity on customer surfaces.
+- Phase 4 covers the selected job, handoff, production schedule, crew
+  work orders, field updates and completion. Keep the staff workspace
+  and crew document separate. Use real job and payment states.
+
+The mockups guide layout. Existing product decisions still govern
+which actions are available and what they do. The rollout does not
+authorize live charges, new pricing models or deployment to production.
 
 ## One Customer screen for job tasks (2026-12-24)
 

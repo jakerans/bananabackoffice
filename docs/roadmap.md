@@ -33,6 +33,12 @@ Budget reservations, GM approvals, expense capture, independent Finance
 review, shared QuickBooks location routing and sandbox posting. Relay,
 supplier feeds, automated matching and live cutover remain separate.
 
+**Staff and homeowner redesign (2026-12-28).** Follow the
+[approved rollout](decisions.md#staff-and-homeowner-design-direction-2026-12-28).
+After Home and Leads, complete the estimator visit and builder, the
+homeowner presentation through deposit, and the job and crew workspaces
+through completion. Review the whole journey together on staging.
+
 **Banana estimating (2026-12-23).** Jacob approved all three phases
 for [staging](decisions.md#banana-estimating-staging-release-2026-12-23).
 Use the [walkthrough](review/current.md#banana-estimating-on-staging)

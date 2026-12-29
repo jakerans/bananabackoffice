@@ -283,47 +283,53 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
 
 <div class="quote-customer min-h-dvh bg-cream" data-test="customer-estimate">
     @if ($accepted || $declined)
-        <div class="min-h-dvh bg-(--quote-backdrop)">
-            <header class="flex min-h-[66px] items-center border-b border-zinc-200 bg-card px-6">
-                <img class="h-9 w-24 object-contain" src="{{ asset('images/banana-painting-horizontal.png') }}" alt="{{ __('Banana Painting') }}">
+        <main class="homeowner-page mx-auto max-w-3xl px-4 pb-12" data-test="{{ $accepted ? 'estimate-accepted' : 'estimate-declined' }}">
+            <header class="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 py-4">
+                <img class="w-36 max-w-[44%]" src="{{ asset('images/banana-painting-horizontal.png') }}" alt="{{ __('Banana Painting') }}">
                 @if ($accepted)
-                    <p class="ms-auto flex flex-wrap items-center justify-end gap-3 text-sm sm:text-lg" data-test="accepted-total">
+                    <p class="text-end text-sm" data-test="accepted-total">
                         <span class="text-zinc-600">{{ __('Total') }}</span>
-                        <strong class="font-medium tabular-nums">{{ \App\Support\Money::format($reviewedTotalCents, true) }}</strong>
+                        <strong class="block text-xl font-semibold tabular-nums">{{ \App\Support\Money::format($reviewedTotalCents, true) }}</strong>
                     </p>
                 @endif
             </header>
-            <main class="mx-auto max-w-[994px] px-4 pb-10 md:px-5" data-test="{{ $accepted ? 'estimate-accepted' : 'estimate-declined' }}">
-                <p role="status" @class([
-                    'flex items-center gap-1.5 rounded-b px-4 py-3 text-sm font-medium',
-                    'bg-green-100 text-green-900' => $accepted,
-                    'bg-red-50 text-red-800' => $declined,
-                ])>
+            @if ($accepted)
+                <x-agreement.steps :step="3" :deposit="$depositRequired" />
+            @endif
+
+            <section class="homeowner-offer mt-8">
+                <p role="status" class="mb-3 flex items-center gap-2 text-sm font-semibold text-wall-teal">
                     @if ($accepted)
-                        <flux:icon.check-circle variant="solid" class="size-5 text-green-600" />
+                        <flux:icon.check-circle class="size-6 shrink-0" />
                         {{ __('This estimate has been accepted.') }}
                     @else
-                        <flux:icon.x-circle variant="solid" class="size-5 text-red-500" />
+                        <flux:icon.x-circle class="size-6 shrink-0" />
                         {{ __('This estimate has been declined.') }}
                     @endif
                 </p>
-                <section class="mt-8 rounded-lg border border-(--quote-border) bg-card p-6 sm:p-9">
-                    <h1 class="text-lg font-medium focus:outline-none" tabindex="-1" x-init="$el.focus({ preventScroll: true })">{{ $accepted ? __('Estimate accepted') : __('Estimate declined') }}</h1>
-                    <p class="mt-2 text-zinc-600">{{ $accepted
-                        ? __('Thank you for choosing Banana Painting. Your signed agreement has been recorded.')
-                        : __('We recorded your decision and closed this link. If you change your mind, please reply to your estimator.') }}</p>
-                    @if ($accepted)
-                        <p class="mt-4 font-medium" data-test="accepted-deposit">{{ $acceptedDeposit }}</p>
-                        <p class="mt-1 text-zinc-600">{{ __('Signing did not charge you.') }}</p>
+                <h1 class="homeowner-title focus:outline-none" tabindex="-1" x-init="$el.focus({ preventScroll: true })">{{ $accepted ? __('Estimate accepted') : __('Estimate declined') }}</h1>
+                <p class="text-zinc-600">{{ $accepted
+                    ? __('Thank you for choosing Banana Painting. Your signed agreement has been recorded.')
+                    : __('We recorded your decision and closed this link. If you change your mind, please reply to your estimator.') }}</p>
+                @if ($accepted)
+                    <div class="homeowner-deposit mt-6">
+                        <p class="font-semibold" data-test="accepted-deposit">{{ $acceptedDeposit }}</p>
+                        <p class="mt-1 text-sm">{{ __('Signing did not charge you.') }}</p>
+                    </div>
+                    <div class="mt-5 flex items-start gap-3">
+                        <flux:icon :name="$depositRequired ? 'document-text' : 'calendar-days'" class="mt-0.5 size-5 shrink-0 text-wall-teal" />
                         @if ($depositRequired)
-                            <p class="mt-4 text-zinc-700">{{ __('Use the payment instructions on your separate deposit invoice. If you haven’t received it, reply to the estimate email to request it.') }}</p>
+                            <div>
+                                <h2 class="font-semibold">{{ __('Paying your deposit') }}</h2>
+                                <p class="mt-1 text-zinc-600">{{ __('Use the payment instructions on your separate deposit invoice. If you haven’t received it, reply to the estimate email to request it.') }}</p>
+                            </div>
                         @else
-                            <p class="mt-4 text-zinc-700">{{ __('For scheduling questions, reply to the estimate email.') }}</p>
+                            <p>{{ __('For scheduling questions, reply to the estimate email.') }}</p>
                         @endif
-                    @endif
-                </section>
-            </main>
-        </div>
+                    </div>
+                @endif
+            </section>
+        </main>
     @else
         @php
             $estimate = $this->estimate;
@@ -339,13 +345,19 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
             @if ($signing)
                 <div wire:key="review" class="accept-signature">
                     <header class="flex min-h-14 items-center justify-between gap-3 border-b border-(--quote-border) ps-4 pe-3">
-                        <h2 class="text-lg font-medium">{{ __('Accept Estimate') }}</h2>
+                        <div>
+                            <p class="homeowner-label">{{ __('Customer agreement') }}</p>
+                            <h2 class="text-lg font-medium">{{ __('Accept Estimate') }}</h2>
+                        </div>
                         <button type="button" wire:click="backToEstimate" wire:loading.attr="disabled" x-init="$nextTick(() => $el.focus())" autofocus
                                 aria-label="{{ __('Close') }}" class="grid size-8 place-items-center rounded text-zinc-600 hover:bg-zinc-100" data-test="cancel-accept">
                             <flux:icon.x-mark class="size-5" />
                         </button>
                     </header>
                     @if ($this->wording && $this->canAccept)
+                        <div class="px-4 sm:px-7">
+                            <x-agreement.steps :step="2" :deposit="$this->details['deposit_cents'] > 0" />
+                        </div>
                         @include('partials.agreement-signature', ['online' => true])
                     @else
                         <p role="alert">{{ __('Please contact your estimator to confirm the final price.') }}</p>

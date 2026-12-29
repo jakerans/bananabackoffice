@@ -93,6 +93,8 @@ test('workspace is refused to people without production access, and a guest is s
 
 test('each sold job is in the list for where it stands', function () {
     $page = workspacePage($this->pat)->assertSee('Sold jobs at Lakeview, from sales handoff through work completion and signoff.')
+        ->assertSeeInOrder(['My work', $this->pine->account->display_name, 'Review new handoffs', 'Production jobs'])
+        ->assertSee(route('production.schedule', ['location' => $this->lakeview->id]))
         ->assertSeeHtml('href="#jobs-new"')
         ->assertSeeHtml('id="jobs-new"')
         ->assertDontSeeHtml('href="#jobs-complete"');
@@ -136,6 +138,7 @@ test('a local production manager can read a held handoff while Finance owns the 
     completeHandoff($job, $this->manager);
     $url = JobJourneyStep::reviewHandoffUrl($job, ['queue' => 'home']);
     $this->actingAs($this->pat)->get($url)->assertOk()->assertSee(route('dashboard'))
+        ->assertDontSee('Customer & property')
         ->assertSee('Handoff from Morgan Manager')->assertSee('Waiting for $4,225 deposit balance · Finance')
         ->assertSeeText('no signed agreement')->assertSeeText('All four sides, trim and both doors. Two coats.')
         ->assertSeeText('Crew prep')->assertSeeText('Peeling on the south side.')->assertDontSeeText('Signed option')

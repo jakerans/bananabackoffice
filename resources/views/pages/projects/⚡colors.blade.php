@@ -338,7 +338,7 @@ return new class extends Component {
     }
 }; ?>
 
-<div class="flex flex-col gap-5 rounded-xl border border-zinc-200 bg-card p-5" data-test="project-colors">
+<div class="production-card flex flex-col gap-4" data-test="project-colors">
     @php
         $project = $this->project;
         $latest = $this->latest;
@@ -351,7 +351,10 @@ return new class extends Component {
 
     <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
-            <flux:heading size="lg" level="2">{{ __('Colors') }}</flux:heading>
+            <h2 class="production-title flex items-center gap-2">
+                <span class="grid size-8 place-items-center rounded-lg bg-violet-100 text-violet-700"><flux:icon.swatch class="size-4" /></span>
+                {{ __('Colors') }}
+            </h2>
             <flux:subheading>{{ __('What goes on each surface. Once the customer has approved them, these are the colors to paint, and they are kept for good.') }}</flux:subheading>
         </div>
 
@@ -374,7 +377,7 @@ return new class extends Component {
 
     {{-- What the salesperson said about colors when they handed the job over. --}}
     @if ($handoff !== null)
-        <flux:text class="text-sm" data-test="colors-from-handoff">
+        <flux:text class="production-note" data-test="colors-from-handoff">
             {{ __('From the handoff:') }} {{ __($handoff->colors_status->label()) }}@if ($handoff->colors_status === HandoffColors::Chosen && $handoff->colors_details !== null). <span class="whitespace-pre-line">&ldquo;{{ $handoff->colors_details }}&rdquo;</span>@endif
         </flux:text>
     @endif
@@ -384,8 +387,8 @@ return new class extends Component {
     @else
         <ul class="flex flex-col divide-y divide-zinc-200" data-test="color-lines">
             @foreach ($latest->lines as $shown)
-                <li wire:key="color-line-{{ $shown->id }}" class="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0" data-test="color-line">
-                    <div class="flex min-w-0 flex-1 flex-col">
+                <li wire:key="color-line-{{ $shown->id }}" class="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0" data-test="color-line">
+                    <div class="flex min-w-0 flex-1 basis-60 flex-col border-l-3 border-wall-teal pl-3">
                         <span class="font-semibold text-ink" data-test="color-line-where">{{ $shown->area }} &middot; {{ $shown->surface }}</span>
                         <span class="text-ink" data-test="color-line-what">{{ $describe($shown) }}</span>
                         @if ($shown->note !== null)

@@ -11,6 +11,7 @@ use App\Models\AgreementWording;
 use App\Models\Contact;
 use App\Models\Lead;
 use App\Models\Location;
+use App\Models\Note;
 use App\Models\Project;
 use App\Models\ProjectJobCostingStep;
 use App\Models\Property;
@@ -18,6 +19,7 @@ use App\Models\Proposal;
 use App\Models\User;
 use Dom\HTMLDocument;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Livewire;
 
 function journeyLead(Account $account, Location $location, array $attributes = []): Lead
@@ -99,6 +101,41 @@ test('an open payment form cannot save an invoice after the job moves to another
     $job->forceFill(['account_id' => Account::factory()->create()->id])->save();
     $card->call('saveInvoice')->assertForbidden();
     expect($job->invoices()->exists())->toBeFalse();
+});
+
+test('the estimate visit keeps its appointment and only shows visible staff notes for this inquiry', function () {
+    $branch = Location::factory()->create();
+    $rep = User::factory()->withRoleAt(Role::SalesConsultant, $branch)->create();
+    $lead = bookableLead($branch);
+    $visit = bookAppointment($lead, $rep, User::factory()->withRoleAt(Role::LocationManager, $branch)->create())->appointment;
+    Note::factory()->about($lead)->removed()->create(['body' => 'Removed note']);
+    Note::factory()->about(journeyLead($lead->account, $branch))->create(['body' => 'Other inquiry']);
+
+    $page = Livewire::actingAs($rep)->withQueryParams(['lead' => $lead->id, 'stage' => 'appointment'])
+        ->test('pages::customers.journey', ['account' => $lead->account])
+        ->assertSee('Project brief')->assertSee('Visit checklist')
+        ->assertSee(route('customers.journey', ['account' => $lead->account_id, 'lead' => $lead->id, 'appointment' => $visit->id, 'stage' => 'estimate']).'#estimates')
+        ->assertDontSee('Removed note')->assertDontSee('Other inquiry')
+        ->call('addVisitNote', $visit->id)->assertHasErrors(['noteBody' => 'required'])
+        ->set('noteBody', 'Protect the entry tile')->call('addVisitNote', $visit->id)->assertHasNoErrors()
+        ->assertSet('noteBody', '')->assertSee('Protect the entry tile');
+
+    $page->set('noteBody', 'Stale visit')->call('addVisitNote', $visit->id + 1)->assertNotFound();
+    expect($lead->notes()->visible()->sole())->body->toBe('Protect the entry tile')->author_id->toBe($rep->id);
+});
+
+test('the estimate visit checks note permission again when saving', function () {
+    $branch = Location::factory()->create();
+    $rep = User::factory()->withRoleAt(Role::SalesConsultant, $branch)->create();
+    $lead = bookableLead($branch);
+    $visit = bookAppointment($lead, $rep, User::factory()->withRoleAt(Role::LocationManager, $branch)->create())->appointment;
+    $page = Livewire::actingAs($rep)->withQueryParams(['lead' => $lead->id, 'appointment' => $visit->id, 'stage' => 'appointment'])
+        ->test('pages::customers.journey', ['account' => $lead->account])->set('noteBody', 'Permission changed');
+
+    Gate::before(fn (User $user, string $ability, array $arguments): ?bool => $ability === 'create' && ($arguments[0] ?? null) === Note::class ? false : null);
+
+    $page->call('addVisitNote', $visit->id)->assertForbidden();
+    expect($lead->notes()->exists())->toBeFalse();
 });
 
 test('the handoff preview names the booked salesperson and explains each role before a job exists', function () {

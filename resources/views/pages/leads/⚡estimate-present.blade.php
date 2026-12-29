@@ -248,7 +248,7 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
     }
 }; ?>
 
-<div class="flex flex-col" data-test="estimate-presentation">
+<div class="homeowner-page flex flex-col wrap-anywhere" data-test="estimate-presentation">
     @php
         $estimate = $this->estimate;
         $options = $this->options;
@@ -260,8 +260,12 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
     @if ($options->count() === 1)
         @include('partials.estimate-preview', ['entry' => $options->sole()])
     @else
+    <div class="mx-auto flex w-full max-w-4xl items-center justify-between gap-3 px-4 py-4 sm:px-6">
+        <img class="w-36 max-w-[44%]" src="{{ asset('images/banana-painting-horizontal.png') }}" alt="{{ __('Banana Painting') }}">
+        <span class="text-sm font-semibold">{{ __('Estimate #:id', ['id' => $estimate->id]) }}</span>
+    </div>
     {{-- The quick buttons stay at the top while the homeowner scrolls; on a phone they scroll sideways in one row. --}}
-    <nav class="sticky top-0 z-10 border-b border-zinc-200 bg-cream/95 backdrop-blur" aria-label="{{ __('Options') }}">
+    <nav class="sticky top-0 z-10 border-y border-zinc-200 bg-cream/95 backdrop-blur" aria-label="{{ __('Options') }}">
         <div class="mx-auto flex w-full max-w-4xl gap-2 overflow-x-auto px-4 py-3 sm:flex-wrap sm:px-6">
             @foreach ($options as $entry)
                 <a
@@ -278,7 +282,7 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
     </nav>
 
     <main class="mx-auto flex w-full max-w-4xl flex-col gap-8 px-4 py-6 sm:px-6 sm:py-8">
-        <header class="flex flex-col items-start gap-3">
+        <header class="flex flex-col items-start">
             <flux:button
                 :href="route('leads.estimate', [$leadId, $estimateId, 'appointment' => $visitId, ...$returnContext])"
                 wire:navigate
@@ -288,12 +292,7 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
                 class="-ms-3"
                 data-test="back-to-estimate"
             >{{ __('Back to the estimate') }}</flux:button>
-            <div class="flex flex-col gap-1">
-                <flux:heading size="xl" level="1">{{ __('Your estimate') }}</flux:heading>
-                <flux:text class="text-base">
-                    {{ $estimate->estimate_type->label() }}@if ($estimate->recipientName()) · {{ __('Prepared for :name', ['name' => $estimate->recipientName()]) }}@endif
-                </flux:text>
-            </div>
+            @include('partials.estimate-intro', ['property' => $estimate->proposal?->property?->address ?? $estimate->lead->property?->address])
         </header>
 
         @if ($upcoming = $this->upcomingSigningVisit)
@@ -346,7 +345,7 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
                                     $includedItems = $comparison->lineItems->filter(fn ($item, $index) => ! ($comparison->closets_out && $item->is_closet) && $entry['priced']->lineItems[$index]->isCounted);
                                 @endphp
                                 <div x-cloak x-show="{{ $side }} === '{{ $comparison->id }}'" class="mt-3 space-y-2">
-                                    <span class="font-display text-2xl tabular-nums">{{ Money::format($entry['priced']->totalCents) }}</span>
+                                    <span class="font-nav text-2xl font-semibold tabular-nums">{{ Money::format($entry['priced']->totalCents) }}</span>
                                     @if ($comparison->description)
                                         <div class="estimate-prose whitespace-pre-line text-sm">{{ \App\Support\Pricing\EstimateText::html($comparison->description) }}</div>
                                     @endif
@@ -373,18 +372,19 @@ return new #[Title('Your estimate')] #[Layout('layouts::presentation')] class ex
             <section
                 id="option-{{ $option->id }}"
                 wire:key="option-{{ $option->id }}"
-                class="flex scroll-mt-24 flex-col gap-5 rounded-2xl border border-zinc-200 bg-card p-6 sm:p-8"
+                class="homeowner-offer flex scroll-mt-24 flex-col gap-5"
                 data-test="option-{{ $option->id }}"
             >
                 <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                     <div class="min-w-0 flex-1">
-                        <flux:heading size="xl" level="2">{{ $option->name }}</flux:heading>
+                        <p class="homeowner-label mb-1">{{ __('Option :number', ['number' => $loop->iteration]) }}</p>
+                        <h2 class="homeowner-heading">{{ $option->name }}</h2>
                         @if ($option->description)
                             <div class="estimate-prose mt-2 whitespace-pre-line text-base">{{ \App\Support\Pricing\EstimateText::html($option->description) }}</div>
                         @endif
                     </div>
                     <div class="flex flex-col gap-1 sm:items-end sm:text-right">
-                        <span class="text-3xl font-semibold tabular-nums text-ink" data-test="price-{{ $option->id }}">{{ Money::format($priced->totalCents) }}</span>
+                        <span class="homeowner-price" data-test="price-{{ $option->id }}">{{ Money::format($priced->totalCents) }}</span>
                         @foreach (array_filter($priced->discounts, fn (array $discount): bool => $discount['cents'] > 0) as $discount)
                             <span class="text-sm text-wall-teal" data-test="saving-{{ $option->id }}">{{ __(':name: :amount off', ['name' => $discount['discount']->name, 'amount' => Money::format($discount['cents'])]) }}</span>
                         @endforeach

@@ -91,13 +91,17 @@ return new class extends Component {
     #[Locked]
     public ?int $journeyAppointmentId = null;
 
-    public function mount(Lead $lead, ?int $journeyAccountId = null, ?int $journeyAppointmentId = null): void
+    #[Locked]
+    public bool $hasVisitBrief = false;
+
+    public function mount(Lead $lead, ?int $journeyAccountId = null, ?int $journeyAppointmentId = null, bool $hasVisitBrief = false): void
     {
         $this->authorize('view', $lead);
 
         $this->leadId = $lead->id;
         $this->journeyAccountId = $journeyAccountId;
         $this->journeyAppointmentId = $journeyAppointmentId;
+        $this->hasVisitBrief = $hasVisitBrief;
         $this->checkJourney();
     }
 
@@ -776,19 +780,19 @@ return new class extends Component {
     }
 }; ?>
 
-<div id="lead-appointment" class="flex scroll-mt-24 flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="lead-appointment">
-    <flux:heading size="lg" level="2">{{ __('Appointment') }}</flux:heading>
-
+<div id="lead-appointment" class="flex scroll-mt-24 flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-4 shadow-sm sm:p-5 [&>ui-modal]:contents" data-test="lead-appointment">
     @php
         $lead = $this->lead;
         $appointment = $this->appointment;
         $upcoming = $appointment !== null && $appointment->isUpcomingAt(now());
         $visit = $this->historicalVisit;
+        $compact = $hasVisitBrief && $appointment?->stands() && ! $visit;
         $passed = $appointment !== null && $appointment->stands() && ! $upcoming;
         $withSales = $lead->isWithSales();
         $when = fn ($from, $to, $timezone) => $from->copy()->timezone($timezone)->format('D, M j, Y').', '.$from->copy()->timezone($timezone)->format('g:i A').' '.__('to').' '.$to->copy()->timezone($timezone)->format('g:i A T');
     @endphp
 
+    <flux:heading size="lg" level="2" class="{{ $compact ? 'sr-only' : '' }}">{{ __('Appointment') }}</flux:heading>
     @if ($visit !== null)
         <dl class="grid gap-3 sm:grid-cols-2" data-test="historical-appointment">
             <div><dt>{{ __('When') }}</dt><dd>{{ $when($visit->starts_at, $visit->ends_at, $visit->timezone) }}</dd></div>
@@ -835,31 +839,60 @@ return new class extends Component {
             $endsAt = $appointment->ends_at->copy()->timezone($appointment->timezone);
         @endphp
 
-        <dl class="flex flex-col gap-4">
-            <div>
-                <dt class="text-sm text-zinc-500">{{ __('When') }}</dt>
-                <dd class="text-ink" data-test="appointment-when">
-                    {{ $startsAt->format('D, M j, Y') }}<br>
-                    {{ $startsAt->format('g:i A') }} {{ __('to') }} {{ $endsAt->format('g:i A T') }}
-                </dd>
-                <dd class="text-sm text-zinc-500">{{ __('Location time, :location', ['location' => $appointment->location->name]) }}</dd>
-            </div>
-
-            <div>
-                <dt class="text-sm text-zinc-500">{{ __('Salesperson') }}</dt>
-                <dd class="text-ink" data-test="appointment-salesperson">{{ $appointment->salesperson_name }}</dd>
-            </div>
-
-            <div>
-                <dt class="text-sm text-zinc-500">{{ __('Booked by') }}</dt>
-                <dd class="text-ink" data-test="appointment-booked-by">
-                    {{ $appointment->booked_by_name ?? __('Unknown') }} &middot; <x-local-time :at="$appointment->created_at" />
-                </dd>
-                @if ($appointment->followsAnother())
-                    <dd class="text-sm text-zinc-500" data-test="appointment-follows">{{ __('Booked again while the lead was with Sales. It does not count as a new issued lead.') }}</dd>
+        @if ($compact)
+            <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+                <div class="flex min-w-0 items-center gap-3">
+                    <time datetime="{{ $startsAt->toIso8601String() }}" class="flex size-13 shrink-0 flex-col items-center justify-center rounded-lg bg-banana/25 text-ink">
+                        <span class="text-xs font-medium uppercase">{{ $startsAt->format('M') }}</span>
+                        <span class="font-nav text-xl font-semibold leading-6 tabular-nums">{{ $startsAt->format('j') }}</span>
+                    </time>
+                    <div class="min-w-0" data-test="appointment-when">
+                        <p class="text-base font-semibold tabular-nums">{{ $startsAt->format('g:i A') }} – {{ $endsAt->format('g:i A T') }}</p>
+                        <p class="text-xs text-zinc-600">{{ $startsAt->format('l, M j, Y') }} · {{ __(':minutes min', ['minutes' => $appointment->duration_minutes]) }}</p>
+                    </div>
+                </div>
+                <div class="w-full min-w-0 sm:w-auto sm:min-w-48 sm:max-w-xs sm:flex-1">
+                    <p class="text-xs text-zinc-600">{{ __('Service address') }}</p>
+                    <p class="font-medium">{{ $appointment->property->address }}</p>
+                </div>
+                @if ($upcoming && ! $this->manages)
+                    <div class="flex flex-wrap gap-2" data-test="appointment-actions">
+                        @can('rescheduleAppointment', [$lead, $appointment])
+                            <flux:button size="sm" variant="ghost" icon="calendar-days" wire:click="openReschedule" class="text-wall-teal!" data-test="reschedule-appointment">{{ __('Reschedule') }}</flux:button>
+                        @endcan
+                        @can('cancelAppointment', $lead)
+                            <flux:button size="sm" wire:click="openCancel" data-test="cancel-appointment">{{ __('Cancel appointment') }}</flux:button>
+                        @endcan
+                    </div>
                 @endif
             </div>
-        </dl>
+        @else
+            <dl class="flex flex-col gap-4">
+                <div>
+                    <dt class="text-sm text-zinc-500">{{ __('When') }}</dt>
+                    <dd class="text-ink" data-test="appointment-when">
+                        {{ $startsAt->format('D, M j, Y') }}<br>
+                        {{ $startsAt->format('g:i A') }} {{ __('to') }} {{ $endsAt->format('g:i A T') }}
+                    </dd>
+                    <dd class="text-sm text-zinc-500">{{ __('Location time, :location', ['location' => $appointment->location->name]) }}</dd>
+                </div>
+
+                <div>
+                    <dt class="text-sm text-zinc-500">{{ __('Salesperson') }}</dt>
+                    <dd class="text-ink" data-test="appointment-salesperson">{{ $appointment->salesperson_name }}</dd>
+                </div>
+
+                <div>
+                    <dt class="text-sm text-zinc-500">{{ __('Booked by') }}</dt>
+                    <dd class="text-ink" data-test="appointment-booked-by">
+                        {{ $appointment->booked_by_name ?? __('Unknown') }} &middot; <x-local-time :at="$appointment->created_at" />
+                    </dd>
+                    @if ($appointment->followsAnother())
+                        <dd class="text-sm text-zinc-500" data-test="appointment-follows">{{ __('Booked again while the lead was with Sales. It does not count as a new issued lead.') }}</dd>
+                    @endif
+                </div>
+            </dl>
+        @endif
 
         @if ($appointment->changes->isNotEmpty())
             <div class="flex flex-col gap-1" data-test="appointment-changes">
@@ -893,8 +926,8 @@ return new class extends Component {
                 <flux:text data-test="appointment-passed">{{ __('The time of this appointment has passed.') }}</flux:text>
             @endif
 
-            @if ($upcoming)
-                <div class="flex flex-wrap gap-2" data-test="appointment-actions">
+            @if ($upcoming && (! $compact || $this->manages))
+                <div class="flex flex-wrap gap-2 empty:hidden" data-test="appointment-actions">
                     @can('rescheduleAppointment', [$lead, $appointment])
                         <flux:button size="sm" wire:click="openReschedule" data-test="reschedule-appointment">{{ __('Reschedule') }}</flux:button>
                     @endcan

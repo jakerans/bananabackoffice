@@ -1,12 +1,15 @@
 <?php
 
+use App\Actions\Notes\AddNote;
 use App\Enums\LeadStatus;
 use App\Enums\Permission;
 use App\Enums\ProjectProductionState;
 use App\Models\Account;
 use App\Models\Appointment;
 use App\Models\Contact;
+use App\Models\Estimate;
 use App\Models\Lead;
+use App\Models\Note;
 use App\Models\Project;
 use App\Models\ProjectJobCostingStep;
 use App\Models\Proposal;
@@ -17,6 +20,7 @@ use App\Support\Customers\LeadJourneyStep;
 use App\Support\Projects\JobJourneyStep;
 use App\Support\Projects\ProjectQueueReturn;
 use App\Support\Sales\VisitContext;
+use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
@@ -81,6 +85,8 @@ return new #[Title('Customer')] class extends Component {
 
     #[Locked]
     public bool $reviewOnly = false;
+
+    public string $noteBody = '';
 
     public function mount(?Account $account = null, ?Project $project = null, ?WorkPackage $workPackage = null, ?WarrantyCase $warrantyCase = null): void
     {
@@ -384,6 +390,64 @@ return new #[Title('Customer')] class extends Component {
             ->whereHas('contact', fn ($query) => $query->whereNull('archived_at'))->with('contact')->first()?->contact;
     }
 
+    #[Computed]
+    public function workspaceVisit(): ?Appointment
+    {
+        if ($this->limitedReview || $this->panel !== null || $this->packageId !== null || $this->caseId !== null || ($this->stage ?? $this->currentStage) !== 'appointment') {
+            return null;
+        }
+
+        ['lead' => $lead, 'job' => $job] = $this->selection;
+        if ($lead === null || $job !== null) {
+            return null;
+        }
+
+        return $this->requestedVisit ?? $lead->appointments()->standing()
+            ->where('account_id', $this->account->id)
+            ->whereIn('location_id', Auth::user()->locationsWhere(Permission::ViewLeads)->modelKeys())
+            ->first();
+    }
+
+    /** @return Collection<int, Estimate> */
+    #[Computed]
+    public function visitEstimates(): Collection
+    {
+        $visit = $this->workspaceVisit;
+        $lead = $this->selection['lead'];
+        if ($visit === null || $lead === null) {
+            return new Collection;
+        }
+
+        return VisitContext::estimatesForVisit($lead, $visit);
+    }
+
+    /** @return Collection<int, Note> */
+    #[Computed]
+    public function visitNotes(): Collection
+    {
+        $lead = $this->selection['lead'];
+        if ($this->workspaceVisit === null || $lead === null) {
+            return new Collection;
+        }
+
+        return $lead->notes()->visible()->with('author')->latest()->orderByDesc('id')->limit(3)->get();
+    }
+
+    public function addVisitNote(int $visitId, AddNote $addNote): void
+    {
+        $visit = $this->workspaceVisit;
+        abort_unless($visit !== null && $visit->id === $visitId, 404);
+        $lead = $this->selection['lead'];
+        abort_unless($lead !== null && $visit->lead_id === $lead->id, 404);
+        $this->authorize('create', [Note::class, $lead]);
+        $this->validate(['noteBody' => ['required', 'string', 'max:'.AddNote::MAX_LENGTH]], attributes: ['noteBody' => 'note']);
+
+        $addNote->handle($lead, Auth::user(), $this->noteBody);
+        $this->noteBody = '';
+        unset($this->visitNotes);
+        Flux::toast(variant: 'success', text: __('Note added.'));
+    }
+
     #[On('lead-appointment-changed')]
     #[On('lead-changed')]
     #[On('project-completion-changed')]
@@ -400,7 +464,7 @@ return new #[Title('Customer')] class extends Component {
     }
 }; ?>
 
-<section class="mx-auto flex w-full max-w-5xl flex-col gap-5" data-test="customer-journey">
+<section class="mx-auto flex w-full max-w-7xl flex-col gap-4 text-sm wrap-anywhere" data-test="customer-journey">
     @if ($limitedReview)
         @php
             $held = $this->heldJob;
@@ -412,6 +476,12 @@ return new #[Title('Customer')] class extends Component {
             <flux:text>{{ $held->title }}</flux:text>
             <flux:callout icon="clock" :heading="__('Waiting for Sales and Finance')" :text="__('Production can review the scope after the sales handoff and take the job after deposit clearance.')" />
         @endif
+    @elseif ($packageId !== null)
+        @php
+            $job = $this->selection['job'];
+            abort_unless($job !== null && Auth::user()->can('viewPayouts', $job), 403);
+        @endphp
+        <livewire:pages::projects.work-order :project="$job" :work-package="$job->workPackages()->findOrFail($packageId)" :journey-account-id="$account->id" :key="'journey-order-'.$packageId" />
     @else
     @php
         ['lead' => $lead, 'job' => $job] = $this->selection;
@@ -439,36 +509,72 @@ return new #[Title('Customer')] class extends Component {
         $contact = $this->contact;
         $phone = $contact?->displayPhone() ?? $lead?->displayPhone();
         $email = $contact?->email ?? $lead?->inquiry_email;
+        $workspaceVisit = $this->workspaceVisit;
+        $estimateUrl = route('customers.journey', [...$context, 'appointment' => $workspaceVisit?->id ?? $appointmentId, 'stage' => 'estimate']).'#estimates';
+        $reportUrl = $workspaceVisit && VisitContext::reportable($lead, $workspaceVisit->id, Auth::user())
+            ? route('leads.report', [$lead, $workspaceVisit]) : null;
+        $singleEstimate = $workspaceVisit && $this->visitEstimates->count() === 1 ? $this->visitEstimates->first() : null;
+        $editorUrl = $singleEstimate && Auth::user()->can('update', $singleEstimate)
+            ? route('leads.estimate', [$lead, $singleEstimate, 'appointment' => $workspaceVisit->id]) : null;
     @endphp
 
     @if ($queueLink && ! $editingHandoff)
         <div><flux:link :href="$queueLink['url']" wire:navigate class="text-sm">&larr; {{ $queueLink['label'] }}</flux:link></div>
     @endif
-    <header class="flex flex-wrap items-start justify-between gap-4">
-        <div class="min-w-0">
-            <flux:heading level="1" size="xl">{{ $account->display_name }}</flux:heading>
-            @if ($contact?->fullName() && $contact->fullName() !== $account->display_name)
-                <flux:text>{{ $contact->fullName() }}</flux:text>
-            @endif
-            <div class="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-                @if ($phone)
-                    <a href="tel:{{ $contact?->phone_normalized ?? $contact?->phone ?? $lead?->inquiry_phone_normalized ?? $lead?->inquiry_phone }}" class="text-wall-teal underline">{{ $phone }}</a>
+    <header class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex min-w-0 items-center gap-3">
+            <span aria-hidden="true" class="hidden size-12 shrink-0 place-items-center rounded-full bg-teal-100 text-lg font-semibold text-wall-teal min-[24rem]:grid">{{ Str::limit(Str::initials($account->display_name, true), 2, '') }}</span>
+            <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <h1 class="font-nav text-2xl font-bold tracking-tight sm:text-3xl">{{ $account->display_name }}</h1>
+                    @if ($workspaceVisit || $job)
+                        <span class="inline-flex items-center gap-1.5 rounded-full bg-sky-100 px-2.5 py-1 text-xs font-medium text-sky-900">
+                            <span class="size-1.5 rounded-full bg-current"></span>
+                            {{ $workspaceVisit?->state->label() ?? ($job->isCancelled() ? __('Cancelled sale') : $job->production_state->label()) }}
+                        </span>
+                    @endif
+                </div>
+                @if ($contact?->fullName() && $contact->fullName() !== $account->display_name)
+                    <flux:text>{{ $contact->fullName() }}</flux:text>
                 @endif
-                @if ($email)
-                    <a href="mailto:{{ $email }}" class="break-all text-wall-teal underline">{{ $email }}</a>
+                @if ($workspaceVisit)
+                    <p class="mt-1 text-zinc-600">{{ $workspaceVisit->followsAnother() ? __('Return visit') : __('Estimate visit') }} · {{ $lead->primaryService()?->name ?? __('Service inquiry') }}</p>
+                @else
+                    <div class="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                        @if ($phone)
+                            <a href="tel:{{ $contact?->phone_normalized ?? $contact?->phone ?? $lead?->inquiry_phone_normalized ?? $lead?->inquiry_phone }}" class="text-wall-teal underline">{{ $phone }}</a>
+                        @endif
+                        @if ($email)
+                            <a href="mailto:{{ $email }}" class="break-all text-wall-teal underline">{{ $email }}</a>
+                        @endif
+                    </div>
                 @endif
             </div>
         </div>
 
-        @can('view', $account)
-            <div class="flex flex-wrap gap-2">
-                @if (! $account->isArchived() && Auth::user()->can('create', Lead::class))
-                    <flux:button size="sm" :href="route('leads.create', ['customer' => $account->id])" wire:navigate>{{ __('Start a new inquiry') }}</flux:button>
-                @endif
-                <flux:button size="sm" :href="route('customers.show', [...$context, 'stage' => $viewing])" wire:navigate>{{ __('Customer details') }}</flux:button>
-                <flux:button size="sm" :href="route('customers.workspace', [...$context, 'stage' => $viewing, 'from' => 'journey'])" wire:navigate>{{ __('Activity & notes') }}</flux:button>
-            </div>
-        @endcan
+        <div class="flex flex-wrap gap-2">
+            @can('view', $account)
+                <flux:dropdown align="end">
+                    <flux:button icon="ellipsis-horizontal">{{ __('Customer') }}</flux:button>
+                    <flux:menu>
+                        @if (! $account->isArchived() && Auth::user()->can('create', Lead::class))
+                            <flux:menu.item icon="plus" :href="route('leads.create', ['customer' => $account->id])" wire:navigate>{{ __('Start a new inquiry') }}</flux:menu.item>
+                        @endif
+                        <flux:menu.item icon="user" :href="route('customers.show', [...$context, 'stage' => $viewing])" wire:navigate>{{ __('Customer details') }}</flux:menu.item>
+                        <flux:menu.item icon="clock" :href="route('customers.workspace', [...$context, 'stage' => $viewing, 'from' => 'journey'])" wire:navigate>{{ __('Activity & notes') }}</flux:menu.item>
+                    </flux:menu>
+                </flux:dropdown>
+            @endcan
+            @if ($workspaceVisit && $workspaceVisit->stands())
+                @can('create', [Estimate::class, $lead])
+                    <flux:button variant="primary" icon="calculator" :href="$editorUrl ?? $estimateUrl" wire:navigate>
+                        {{ $editorUrl ? __('Open estimate') : ($this->visitEstimates->isEmpty() ? __('Build estimate') : __('View estimates')) }}
+                    </flux:button>
+                @endcan
+            @elseif ($job && ! $toolOpen && ! $editingHandoff)
+                <flux:button icon="clipboard-document-list" :href="JobJourneyStep::panelUrl($job, 'details', $panelContext)" wire:navigate>{{ __('Job details') }}</flux:button>
+            @endif
+        </div>
     </header>
 
     @if ($choices > 1)
@@ -522,31 +628,34 @@ return new #[Title('Customer')] class extends Component {
     @endif
 
     @if ($lead !== null || $job !== null)
-        <div class="rounded-xl border border-zinc-200 bg-card p-4 wrap-anywhere sm:p-5" data-test="selected-customer-work"
+        <div class="min-w-0 wrap-anywhere" data-test="selected-customer-work"
+            @if ($workspaceVisit) x-data="{ stagesOpen: false }" @endif
             @if (request()->routeIs('projects.show') && $panel === 'details')
                 data-job-link="{{ route('customers.journey', ['account' => $account, 'project' => $job, ...$queueContext]) }}"
             @endif>
-            <p class="mb-1 text-sm font-semibold text-wall-teal tabular-nums" data-test="selected-work-number">
-                {{ $job === null ? __('Inquiry #:number', ['number' => $lead->id]) : __('Job #:number', ['number' => $job->id]) }}
-                @if ($job?->awaiting_deposit && ! $job->isCancelled())
-                    · {{ $job->handoff_exists ? __('Handoff complete') : __('Handoff pending') }}
-                    · {{ __('Deposit pending') }}
-                @elseif ($current !== null)
-                    · {{ __($this::STAGES[$current]) }}
+            <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-zinc-600">
+                <p class="font-semibold text-wall-teal tabular-nums" data-test="selected-work-number">
+                    {{ $job === null ? __('Inquiry #:number', ['number' => $lead->id]) : __('Job #:number', ['number' => $job->id]) }}
+                    @if ($job?->awaiting_deposit && ! $job->isCancelled())
+                        · {{ $job->handoff_exists ? __('Handoff complete') : __('Handoff pending') }}
+                        · {{ __('Deposit pending') }}
+                    @elseif ($current !== null)
+                        · {{ __($this::STAGES[$current]) }}
+                    @endif
+                </p>
+                <div class="flex flex-wrap items-baseline gap-2">
+                    @unless ($workspaceVisit)<span class="text-sm font-semibold text-ink">{{ $job?->title ?? $lead?->primaryService()?->name ?? __('Service inquiry') }}</span>@endunless
+                    <span>{{ $job?->location->name ?? $lead?->location?->name ?? __('Unrouted') }} @if ($property = $workspaceVisit?->property ?? $job?->property ?? $lead?->property) · {{ $property->summary() }} @endif</span>
+                </div>
+                @if ($visit !== null)
+                    <flux:text size="sm" class="{{ $workspaceVisit ? 'sr-only' : '' }}">{{ __('Visit') }} · {{ $visit->starts_at->copy()->timezone($visit->timezone)->format('M j, Y g:i A T') }} · {{ $visit->salesperson_name }}</flux:text>
                 @endif
-            </p>
-            <div class="flex flex-wrap items-baseline justify-between gap-2">
-                <flux:heading level="2">{{ $job?->title ?? $lead?->primaryService()?->name ?? __('Service inquiry') }}</flux:heading>
-                <flux:text size="sm">{{ $job?->location->name ?? $lead?->location?->name ?? __('Unrouted') }} @if ($property = $job?->property ?? $lead?->property) · {{ $property->summary() }} @endif</flux:text>
             </div>
-            @if ($visit !== null)
-                <flux:text size="sm">{{ __('Visit') }} · {{ $visit->starts_at->copy()->timezone($visit->timezone)->format('M j, Y g:i A T') }} · {{ $visit->salesperson_name }}</flux:text>
-            @endif
             @if ($next && ! $editingHandoff)
-                <section aria-label="{{ __('Next step') }}" data-test="journey-next-step" class="mt-4 rounded-lg border-s-4 border-wall-teal bg-zinc-50 p-4">
+                <section aria-label="{{ __('Next step') }}" data-test="journey-next-step" class="mt-3 rounded-xl border border-banana/70 bg-banana/10 px-4 py-3">
                     <div class="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between" @if ($ownHandoff) data-test="handoff-prompt" role="status" @endif>
-                        <div class="min-w-0 space-y-1">
-                            <p class="text-sm font-semibold text-wall-teal">{{ __('Next step') }} · {{ $nextPanel ? __($panels[$nextPanel]) : __($this::STAGES[$next['stage']]) }}</p>
+                        <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1">
+                            <p class="font-semibold">{{ __('Next step') }} · {{ $nextPanel ? __($panels[$nextPanel]) : __($this::STAGES[$next['stage']]) }}</p>
                             @if (! $next['url'] || $alreadyOpen)
                                 <flux:heading level="3">{{ $next['action'] }}</flux:heading>
                             @endif
@@ -554,7 +663,7 @@ return new #[Title('Customer')] class extends Component {
                             @if ($ownHandoff)
                                 <p class="text-sm text-zinc-700">{{ __('This job is waiting for your handoff.') }}</p>
                             @endif
-                            <flux:text size="sm">{{ $next['detail'] }}</flux:text>
+                            <p class="w-full text-sm text-zinc-700">{{ $next['detail'] }}</p>
                         </div>
                         @if (! $toolOpen && $viewing === 'handoff' && $job !== null && Auth::user()->can('take', $job))
                             <flux:button variant="primary" href="#production-handoff-review">{{ __('Review handoff') }}</flux:button>
@@ -563,7 +672,7 @@ return new #[Title('Customer')] class extends Component {
                                 $prepareHandoff = $ownHandoff && $next['stage'] === 'handoff' && ! $paymentStep;
                                 $destination = $prepareHandoff ? route('projects.handoff', $job) : $next['url'];
                             @endphp
-                            <flux:button :variant="$toolOpen ? 'outline' : 'primary'" class="max-w-full h-auto! min-h-10 whitespace-normal! py-2 wrap-anywhere" :href="ProjectQueueReturn::carry($destination, $nextPanel ? $panelContext : $queueContext)" wire:navigate>
+                            <flux:button :variant="$toolOpen ? 'outline' : 'primary'" class="max-w-full h-auto! min-h-10 whitespace-normal! py-2 text-center wrap-anywhere sm:max-w-xs sm:shrink-0" :href="ProjectQueueReturn::carry($destination, $nextPanel ? $panelContext : $queueContext)" wire:navigate>
                                 {{ $prepareHandoff && $job->handoff_draft_saved_at !== null ? __('Resume sales handoff') : $next['action'] }}
                             </flux:button>
                         @endif
@@ -572,40 +681,57 @@ return new #[Title('Customer')] class extends Component {
             @elseif (! $next)
                 <p data-test="journey-previous-work" class="mt-3 text-sm text-zinc-700">{{ __('Previous work') }} · {{ $job === null ? __(($visit?->state ?? $lead->status)->label()) : ($job->isCancelled() ? __('Cancelled sale') : __('Financially closed')) }} · {{ __('No next step') }}</p>
             @endif
-            <nav aria-label="{{ __('Work records') }}" class="mt-3 flex flex-wrap items-center gap-x-5 text-sm font-semibold text-wall-teal">
-                @if ($lead !== null)
-                    <a class="py-2 underline underline-offset-2" href="{{ ! $toolOpen && in_array($viewing, ['lead', 'appointment'], true) ? '#discovery' : route('customers.journey', [...$context, 'stage' => 'lead']).'#discovery' }}">{{ __('Discovery') }}</a>
-                    <a class="py-2 underline underline-offset-2" href="{{ ! $toolOpen && $viewing === 'estimate' ? '#estimates' : route('customers.journey', [...$context, 'stage' => 'estimate']).'#estimates' }}">{{ __('Estimates') }}</a>
-                    @if ($job?->proposal->agreement !== null)
-                        <a class="py-2 underline underline-offset-2" href="{{ route('leads.agreement', [$lead, $job->proposal->agreement]) }}" wire:navigate data-test="journey-agreement">{{ __('Signed agreement') }}</a>
+            @if ($lead !== null)
+                <nav aria-label="{{ __('Work records') }}" class="mt-2 flex flex-wrap items-center gap-x-5 border-b border-zinc-300 text-sm font-medium text-zinc-600 [&>a]:inline-flex [&>a]:min-h-10 [&>a]:items-center [&>a]:border-b-3 [&>a]:border-transparent [&>a:hover]:text-wall-teal">
+                    @if ($workspaceVisit)
+                        <a href="#lead-appointment" class="border-banana! font-semibold text-ink">{{ __('Appointment') }}</a>
                     @endif
-                    <a class="py-2 underline underline-offset-2" href="{{ route('leads.show', $lead) }}#contact-attempts">{{ __('Contact history') }}</a>
-                @endif
-            </nav>
-            <nav aria-label="{{ __('Job stages') }}" class="mt-4">
+                    <a href="{{ ! $toolOpen && in_array($viewing, ['lead', 'appointment'], true) ? '#discovery' : route('customers.journey', [...$context, 'stage' => 'lead']).'#discovery' }}">{{ __('Discovery') }}</a>
+                    <a @class(['border-banana! font-semibold text-ink' => ! $toolOpen && $viewing === 'estimate']) href="{{ ! $toolOpen && $viewing === 'estimate' ? '#estimates' : $estimateUrl }}">{{ __('Estimates') }}</a>
+                    @if ($workspaceVisit)
+                        <a href="#visit-notes">{{ __('Notes & photos') }}</a>
+                    @endif
+                    @if ($job?->proposal->agreement !== null)
+                        <a href="{{ route('leads.agreement', [$lead, $job->proposal->agreement]) }}" wire:navigate data-test="journey-agreement">{{ __('Signed agreement') }}</a>
+                    @endif
+                    <a href="{{ route('leads.show', $lead) }}#contact-attempts">{{ __('Contact history') }}</a>
+                    @if ($reportUrl)
+                        <a href="{{ $reportUrl }}" wire:navigate>{{ __('Report') }}</a>
+                    @endif
+                    @if ($workspaceVisit)
+                        <button type="button" class="ms-auto inline-flex min-h-10 cursor-pointer items-center gap-1 text-wall-teal" x-on:click="stagesOpen = ! stagesOpen" x-bind:aria-expanded="stagesOpen" aria-controls="job-stages">
+                            {{ __('Job stages') }} <flux:icon.chevron-down class="size-4" />
+                        </button>
+                    @endif
+                </nav>
+            @endif
+            <nav id="job-stages" aria-label="{{ __('Job stages') }}" class="mt-4" @if ($workspaceVisit) x-cloak x-show="stagesOpen" @endif>
                 <ol class="grid grid-cols-3 gap-y-2 sm:flex">
                     @foreach ($stages as $key => $label)
+                        @php
+                            $earlier = $current !== null && $loop->index < array_search($current, array_keys($stages), true);
+                        @endphp
                         <li wire:key="stage-{{ $key }}" class="relative flex justify-center sm:flex-1">
                             @unless ($loop->last)
-                                <span aria-hidden="true" @class(['absolute start-1/2 top-[0.68rem] h-0.5 w-full bg-zinc-300', 'max-sm:hidden' => $loop->iteration % 3 === 0])></span>
+                                <span aria-hidden="true" @class(['absolute start-1/2 top-[0.7rem] h-0.5 w-full', 'bg-wall-teal/60' => $earlier, 'bg-zinc-300' => ! $earlier, 'max-sm:hidden' => $loop->iteration % 3 === 0])></span>
                             @endunless
                             <a href="{{ route('customers.journey', [...$context, 'stage' => $key]) }}" wire:navigate
                                 @if (! $toolOpen && $viewing === $key) aria-current="page" @endif
-                                @class(['relative flex min-h-11 flex-col items-center gap-1 rounded-sm px-1 text-center text-sm focus-visible:outline-2 focus-visible:outline-wall-teal', 'font-bold text-ink underline underline-offset-4' => ! $toolOpen && $viewing === $key, 'text-zinc-700' => $toolOpen || $viewing !== $key])>
-                                <span aria-hidden="true" @class(['size-6 shrink-0 rounded-full border-2', 'border-ink bg-banana' => $current === $key, 'border-zinc-400 bg-card' => $current !== $key])></span>
-                                <span>{{ __($label) }} @if ($current === $key)<span class="block text-xs font-normal text-ink">{{ __('Current stage') }}</span>@endif</span>
+                                @class(['relative flex min-h-11 flex-col items-center gap-1 rounded-sm px-1 text-center text-xs focus-visible:outline-2 focus-visible:outline-wall-teal hover:text-wall-teal hover:underline', 'font-bold text-ink' => ! $toolOpen && $viewing === $key, 'text-zinc-600' => $toolOpen || $viewing !== $key])>
+                                <span aria-hidden="true" @class(['grid size-6 shrink-0 place-items-center rounded-full border text-xs font-semibold tabular-nums', 'border-banana bg-banana text-ink ring-4 ring-banana/25' => $current === $key, 'border-wall-teal bg-wall-teal text-white' => $earlier, 'border-zinc-300 bg-card' => ! $earlier && $current !== $key])>{{ $loop->iteration }}</span>
+                                <span @class(['underline decoration-banana decoration-2 underline-offset-4' => ! $toolOpen && $viewing === $key && $key !== $current])>{{ __($label) }} @if ($current === $key)<span class="sr-only">{{ __('Current stage') }}</span>@endif</span>
                             </a>
                         </li>
                     @endforeach
                 </ol>
             </nav>
             @if ($job !== null)
-                <nav aria-label="{{ __('Job tools') }}" class="mt-4 flex flex-wrap items-center gap-1 border-t border-zinc-200 pt-3 text-sm font-semibold">
+                <nav aria-label="{{ __('Job tools') }}" class="mt-3 flex flex-wrap items-center gap-x-1 border-b border-zinc-300 text-sm font-medium">
                     @foreach ($panels as $name => $label)
                         @if ($panel === $name)
-                            <span class="rounded-md bg-wall-teal px-3 py-2 text-white" aria-current="page">{{ __($label) }}</span>
+                            <span class="border-b-3 border-banana px-2.5 py-2.5 font-semibold text-ink" aria-current="page">{{ __($label) }}</span>
                         @else
-                            <a class="rounded-md px-3 py-2 text-wall-teal underline underline-offset-2 hover:bg-zinc-100" href="{{ JobJourneyStep::panelUrl($job, $name, $panelContext) }}" wire:navigate>{{ __($label) }}</a>
+                            <a class="border-b-3 border-transparent px-2.5 py-2.5 text-zinc-600 hover:border-wall-teal hover:text-wall-teal" href="{{ JobJourneyStep::panelUrl($job, $name, $panelContext) }}" wire:navigate>{{ __($label) }}</a>
                         @endif
                     @endforeach
                     @if ($panel && ! $job->isCancelled())
@@ -615,9 +741,7 @@ return new #[Title('Customer')] class extends Component {
             @endif
         </div>
 
-        @if ($packageId !== null)
-            <livewire:pages::projects.work-order :project="$job" :work-package="$job->workPackages()->findOrFail($packageId)" :journey-account-id="$account->id" :key="'journey-order-'.$packageId" />
-        @elseif ($caseId !== null)
+        @if ($caseId !== null)
             <livewire:pages::projects.warranty-case :project="$job" :warranty-case="$job->warrantyCases()->findOrFail($caseId)" :journey-account-id="$account->id" :key="'journey-warranty-case-'.$caseId" />
         @elseif ($panel && $job)
             <div id="project-step-{{ $panel }}" class="scroll-mt-24 sm:scroll-mt-64">
@@ -693,8 +817,18 @@ return new #[Title('Customer')] class extends Component {
             </section>
             <livewire:pages::leads.discovery :lead="$lead" :journey-account-id="$account->id" :key="'journey-discovery-'.$lead->id" />
         @elseif ($viewing === 'appointment' && $lead !== null)
-            <livewire:pages::leads.appointment :lead="$lead" :journey-account-id="$account->id" :journey-appointment-id="$appointmentId" :key="'journey-appointment-'.$lead->id.'-'.$appointmentId" />
-            <livewire:pages::leads.discovery :lead="$lead" :journey-account-id="$account->id" :key="'journey-discovery-'.$lead->id" />
+            <livewire:pages::leads.appointment :lead="$lead" :journey-account-id="$account->id" :journey-appointment-id="$appointmentId" :has-visit-brief="$workspaceVisit !== null" :key="'journey-appointment-'.$lead->id.'-'.$appointmentId.'-'.$workspaceVisit?->id" />
+            @if ($workspaceVisit)
+                <div class="grid items-start gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(18rem,1fr)]">
+                    <div class="min-w-0 space-y-5">
+                        <x-lead.visit-brief :$lead :visit="$workspaceVisit" :notes="$this->visitNotes" :$reportUrl :$editorUrl :$estimateUrl />
+                        <livewire:pages::leads.discovery :lead="$lead" :journey-account-id="$account->id" :key="'journey-discovery-'.$lead->id" />
+                    </div>
+                    <x-lead.visit-sidebar :$lead :visit="$workspaceVisit" :$contact :$phone :$email :$editorUrl :$estimateUrl :estimates="$this->visitEstimates" />
+                </div>
+            @else
+                <livewire:pages::leads.discovery :lead="$lead" :journey-account-id="$account->id" :key="'journey-discovery-'.$lead->id" />
+            @endif
         @elseif ($viewing === 'estimate' && $lead !== null)
             <livewire:pages::leads.proposals :lead="$lead" :journey-account-id="$account->id" :journey-appointment-id="$appointmentId" :key="'journey-estimates-'.$lead->id.'-'.$appointmentId" />
         @elseif (in_array($viewing, ['lead', 'appointment', 'estimate'], true))

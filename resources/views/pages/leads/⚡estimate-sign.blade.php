@@ -208,14 +208,13 @@ return new #[Title('Customer agreement')] #[Layout('layouts::presentation')] cla
     }
 }; ?>
 
-<div class="quote-customer flex min-h-screen flex-col bg-cream" data-test="agreement-signing">
-    <div class="border-b border-zinc-200 bg-card">
-        <div class="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-8">
-            <img class="h-10 w-auto max-w-36 object-contain" src="{{ asset('images/banana-painting-horizontal.png') }}" alt="{{ __('Banana Painting') }}">
-            <span class="text-sm text-zinc-600">{{ __('Estimate #:id', ['id' => $estimateId]) }}</span>
-        </div>
+<div class="quote-customer homeowner-page flex min-h-screen flex-col bg-cream wrap-anywhere" data-test="agreement-signing">
+    <div class="mx-auto flex w-full max-w-[994px] items-center justify-between gap-3 border-b border-zinc-200 px-4 py-4 sm:px-5">
+        <img class="w-36 max-w-[44%]" src="{{ asset('images/banana-painting-horizontal.png') }}" alt="{{ __('Banana Painting') }}">
+        <span class="text-sm font-semibold">{{ __('Estimate #:id', ['id' => $estimateId]) }}</span>
     </div>
-    <main class="quote-agreement mx-auto flex w-full max-w-[994px] flex-col gap-4 px-4 py-6 lg:px-5">
+    <main class="quote-agreement mx-auto flex w-full max-w-[994px] flex-col gap-4 px-4 pb-10 sm:px-5">
+        <x-agreement.steps :step="2" :deposit="$this->details['deposit_cents'] > 0" />
         <header class="flex flex-col items-start gap-3">
             <flux:button
                 :href="route('leads.estimate.present', [$leadId, $estimateId, 'appointment' => $visitId])"
@@ -226,7 +225,7 @@ return new #[Title('Customer agreement')] #[Layout('layouts::presentation')] cla
                 class="-ms-3"
                 data-test="back-to-presentation"
             >{{ __('Back to estimate') }}</flux:button>
-            <flux:heading size="xl" level="1">{{ __('Customer agreement') }}</flux:heading>
+            <h1 class="homeowner-title">{{ __('Customer agreement') }}</h1>
         </header>
 
         @if ($this->unavailable !== null)

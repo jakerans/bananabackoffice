@@ -1087,7 +1087,7 @@ return new #[Title('Estimate')] class extends Component {
 }; ?>
 
 <div x-data="{
-    showTotal: true, details: window.matchMedia('(min-width: 80rem)').matches, manualLink: '',
+    showTotal: true, prices: true, details: window.matchMedia('(min-width: 80rem)').matches, manualLink: '',
     contactTrigger: null,
     async copyDocument(url) {
         if (url) {
@@ -1140,24 +1140,32 @@ return new #[Title('Estimate')] class extends Component {
             'notes' => __('Notes'),
         ];
     @endphp
-    <header class="quote-name flex flex-wrap items-center gap-2">
-        <div class="min-w-0">
-            <h1 class="flex items-center gap-2">
-                @if ($editable)
-                    <button type="button" class="text-start hover:text-wall-teal" wire:click="openEstimateSettings" aria-label="{{ __('Estimate settings for :name', ['name' => $title]) }}" data-test="title-settings">{{ $title }}</button>
-                @else
-                    {{ $title }}
-                @endif
-                <span class="hidden shrink-0 items-center gap-1.5 rounded-md bg-zinc-100 px-2 py-1 text-sm font-medium text-ink lg:inline-flex">
-                    <span class="size-2 rounded-full {{ $statusColor }}"></span>{{ $status }}
-                </span>
-            </h1>
-            <p class="mt-2 text-sm font-normal text-zinc-600 lg:hidden">{{ $status }} · {{ $shortType }} {{ $tabs[$tab] ?? __('Estimate') }}</p>
+    <header class="quote-name flex flex-wrap items-center justify-between gap-3">
+        <div class="flex min-w-0 items-center gap-3">
+            <span aria-hidden="true" class="grid size-12 shrink-0 place-items-center rounded-full bg-wall-teal/15 font-nav text-lg font-semibold text-wall-teal">
+                {{ \Illuminate\Support\Str::substr(\Illuminate\Support\Str::initials($customer, true), 0, 2) }}
+            </span>
+            <div class="min-w-0 space-y-1">
+                <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <h1>
+                        @if ($editable)
+                            <button type="button" class="text-start hover:text-wall-teal" wire:click="openEstimateSettings" aria-label="{{ __('Estimate settings for :name', ['name' => $title]) }}" data-test="title-settings">{{ $customer }}</button>
+                        @else
+                            {{ $customer }}
+                        @endif
+                    </h1>
+                    @include('partials.estimate-status', ['inDetails' => false])
+                </div>
+                <p class="text-sm text-zinc-600">
+                    {{ __('Estimate #:id', ['id' => $estimate->id]) }} · {{ $shortType }} {{ $tabs[$tab] ?? __('Estimate') }}
+                    @if ($this->options->count() > 1) · {{ trans_choice(':count option|:count options', $this->options->count()) }} @endif
+                </p>
+            </div>
         </div>
         <div class="quote-actions">
             @if ($editable)
-                <span class="hidden items-center gap-1.5 rounded-md bg-zinc-100 px-2 py-1.5 text-xs font-medium text-zinc-600 lg:inline-flex" role="status">
-                    <flux:icon.check variant="micro" />
+                <span class="hidden items-center gap-1 text-xs font-medium text-zinc-600 sm:inline-flex" role="status">
+                    <flux:icon.check-circle variant="micro" class="text-wall-teal" />
                     <span wire:loading.remove>{{ __('Saved') }}</span>
                     <span wire:loading style="display:none">{{ __('Working…') }}</span>
                 </span>
@@ -1166,12 +1174,81 @@ return new #[Title('Estimate')] class extends Component {
                 @if ($editable && $this->options->count() === 1)
                     <flux:button size="sm" wire:click="openEstimateEmail" data-test="open-email">{{ __('Send') }}</flux:button>
                 @else
-                    <flux:button size="sm" :href="$preview" wire:navigate data-test="present">{{ $estimate->isSettled() ? __('Preview') : __('Preview/Accept') }}</flux:button>
+                    <flux:button size="sm" variant="primary" :href="$preview" wire:navigate data-test="present">{{ $estimate->isSettled() ? __('Preview') : __('Preview/Accept') }}</flux:button>
                 @endif
                 @include('partials.estimate-actions')
             </div>
+            @if ($editable && $this->options->count() === 1)
+                <flux:button variant="primary" :href="$preview" wire:navigate icon="presentation-chart-bar" data-test="present-estimate">{{ __('Present') }}</flux:button>
+            @endif
         </div>
     </header>
+
+    <div class="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-zinc-300 pb-2 lg:pb-0">
+        <nav class="quote-tabs hidden items-center gap-5 lg:flex" aria-label="{{ __('Estimate views') }}">
+            @foreach ($tabs as $value => $label)
+                <button type="button" wire:key="editor-tab-{{ $value }}" wire:click="$set('tab', '{{ $value }}')" aria-pressed="{{ $tab === $value ? 'true' : 'false' }}">{{ $label }}</button>
+            @endforeach
+        </nav>
+        <div class="lg:hidden">
+            <flux:dropdown position="bottom" align="start">
+                <flux:button size="sm" class="rounded-lg! bg-banana! text-ink!" icon:trailing="chevron-down" data-test="document-switcher">{{ $tabs[$tab] ?? __('Estimate') }}</flux:button>
+                <flux:menu>
+                    @foreach ($tabs as $value => $label)
+                        <flux:menu.item wire:key="mobile-tab-{{ $value }}" wire:click="$set('tab', '{{ $value }}')">{{ $label }}</flux:menu.item>
+                    @endforeach
+                </flux:menu>
+            </flux:dropdown>
+        </div>
+        <div class="ms-auto flex items-center gap-2 lg:mb-2">
+            <button type="button" x-on:click="details = !details" x-bind:aria-expanded="details" aria-controls="estimate-details" x-bind:aria-label="details ? '{{ __('Close Sidebar') }}' : '{{ __('Open Sidebar') }}'" x-bind:title="details ? '{{ __('Close Sidebar') }}' : '{{ __('Open Sidebar') }}'" data-test="toggle-details"
+                class="quote-panel-toggle">
+                <flux:icon.view-columns variant="micro" /><span class="hidden sm:block">{{ __('Details') }}</span>
+            </button>
+            @if ($editable)
+                <div class="quote-tools flex">
+                    <flux:dropdown position="bottom" align="end">
+                        <button type="button" class="inline-flex items-center gap-1" data-test="quick-add" aria-label="{{ __('Add') }}">
+                            <flux:icon.plus variant="micro" /><span class="lg:hidden">{{ __('Add') }}</span>
+                        </button>
+                        <flux:menu class="w-[200px]">
+                            <flux:menu.item icon="list-bullet" wire:click="chooseItem(false)" data-test="quick-item">{{ __('Item') }}</flux:menu.item>
+                            <flux:menu.item icon="queue-list" wire:click="chooseItem(true)" data-test="quick-option">{{ __('Option') }}</flux:menu.item>
+                        </flux:menu>
+                    </flux:dropdown>
+                    <button type="button" class="hidden lg:block" data-test="settings-button" wire:click="openEstimateSettings" aria-label="{{ __('Estimate settings') }}"><flux:icon.cog-6-tooth variant="micro" /></button>
+                </div>
+            @endif
+        </div>
+    </div>
+
+    @if ($tab === 'estimate' || $this->options->count() > 1)
+        <div class="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-zinc-200 bg-card p-3.5 shadow-sm" data-test="estimate-options">
+            @foreach ($this->options as $option)
+                @if ($this->options->count() > 1)
+                    <button type="button" wire:key="option-tab-{{ $option->id }}" wire:click="showOption({{ $option->id }})"
+                        aria-pressed="{{ $option->id === $this->option->id ? 'true' : 'false' }}" class="quote-choice-tab" data-test="option-{{ $option->id }}">
+                        {{ $option->name }} · <span class="tabular-nums">{{ Money::format($option->total_cents, true) }}</span>
+                    </button>
+                @else
+                    <span class="inline-flex min-w-0 items-center gap-2 rounded-lg bg-wall-teal/10 px-3 py-2 font-semibold text-wall-teal">
+                        <flux:icon.document-text variant="micro" /> {{ $option->name }}
+                    </span>
+                @endif
+            @endforeach
+            @if ($editable)
+                <button type="button" wire:click="editOption" class="inline-flex items-center gap-1.5 py-2 font-medium text-wall-teal hover:underline" data-test="edit-estimate-option">
+                    <flux:icon.pencil variant="micro" /> {{ __('Name & describe') }}
+                </button>
+            @endif
+            <button type="button" wire:click="openCalculations" class="ms-auto inline-flex items-center gap-1.5 py-2 font-medium text-wall-teal hover:underline" data-test="quick-calculations">
+                <flux:icon.calculator variant="micro" /> {{ __('Calculations') }}
+                <span x-show="showTotal" x-cloak class="font-semibold text-ink tabular-nums" x-bind:class="{ 'xl:hidden': details }">
+                    {{ Money::format($priced->totalCents, true) }}
+                </span>
+            </button>
+        </div>
+    @endif
 
     <div class="relative">
         <div class="quote-layout" x-bind:class="{ 'with-details': details }">
@@ -1201,52 +1278,9 @@ return new #[Title('Estimate')] class extends Component {
                     <flux:text class="text-sm" data-test="estimate-presented">{{ __('On Hold. Changes here update the price on the lead.') }}</flux:text>
                 @endif
 
-                @if ($this->options->count() > 1)
-                    <div class="flex flex-wrap items-center gap-2" data-test="estimate-options">
-                        @foreach ($this->options as $option)
-                            <flux:button size="sm" wire:key="option-tab-{{ $option->id }}" wire:click="showOption({{ $option->id }})" :variant="$option->id === $this->option->id ? 'primary' : 'outline'" data-test="option-{{ $option->id }}">
-                                {{ $option->name }} · <span class="tabular-nums">{{ Money::format($option->total_cents) }}</span>
-                            </flux:button>
-                        @endforeach
-                    </div>
+                @if ($tab === 'estimate' && ! $bySubstrate)
+                    @include('partials.estimate-rooms')
                 @endif
-                <div class="flex flex-wrap items-center justify-between gap-2 max-lg:px-2">
-                    <nav class="quote-tabs hidden items-center gap-1.5 lg:flex" aria-label="{{ __('Estimate views') }}">
-                        @foreach ($tabs as $value => $label)
-                            <button type="button" wire:key="editor-tab-{{ $value }}" wire:click="$set('tab', '{{ $value }}')" aria-pressed="{{ $tab === $value ? 'true' : 'false' }}">{{ $label }}</button>
-                        @endforeach
-                    </nav>
-                    <div class="lg:hidden">
-                        <flux:dropdown position="bottom" align="start">
-                            <flux:button size="sm" class="rounded-lg! bg-banana! text-ink!" icon:trailing="chevron-down" data-test="document-switcher">{{ $tabs[$tab] ?? __('Estimate') }}</flux:button>
-                            <flux:menu>
-                                @foreach ($tabs as $value => $label)
-                                    <flux:menu.item wire:key="mobile-tab-{{ $value }}" wire:click="$set('tab', '{{ $value }}')">{{ $label }}</flux:menu.item>
-                                @endforeach
-                            </flux:menu>
-                        </flux:dropdown>
-                    </div>
-                    <div class="ms-auto flex items-center gap-2">
-                        <button type="button" x-on:click="details = !details" x-bind:aria-expanded="details" aria-controls="estimate-details" x-bind:aria-label="details ? '{{ __('Close Sidebar') }}' : '{{ __('Open Sidebar') }}'" x-bind:title="details ? '{{ __('Close Sidebar') }}' : '{{ __('Open Sidebar') }}'" data-test="toggle-details"
-                            class="quote-panel-toggle xl:absolute xl:end-0 xl:top-0">
-                            <flux:icon.view-columns variant="micro" /><span class="hidden sm:block xl:hidden">{{ __('Details') }}</span>
-                        </button>
-                        @if ($editable)
-                            <div class="quote-tools flex">
-                                <flux:dropdown position="bottom" align="end">
-                                    <button type="button" class="inline-flex items-center gap-1" data-test="quick-add" aria-label="{{ __('Add') }}">
-                                        <flux:icon.plus variant="micro" /><span class="lg:hidden">{{ __('Add') }}</span>
-                                    </button>
-                                    <flux:menu class="w-[200px]">
-                                        <flux:menu.item icon="list-bullet" wire:click="chooseItem(false)" data-test="quick-item">{{ __('Item') }}</flux:menu.item>
-                                        <flux:menu.item icon="queue-list" wire:click="chooseItem(true)" data-test="quick-option">{{ __('Option') }}</flux:menu.item>
-                                    </flux:menu>
-                                </flux:dropdown>
-                                <button type="button" class="hidden lg:block" data-test="settings-button" wire:click="openEstimateSettings" aria-label="{{ __('Estimate settings') }}"><flux:icon.cog-6-tooth variant="micro" /></button>
-                            </div>
-                        @endif
-                    </div>
-                </div>
 
                 @if ($tab === 'estimate' && $project && auth()->user()->can('completeHandoff', $project) && ! $project->hasHandoff())
                     <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-teal-50 p-3 text-sm text-teal-950" data-test="estimate-handoff">
@@ -1282,6 +1316,39 @@ return new #[Title('Estimate')] class extends Component {
             </div>
 
             <aside id="estimate-details" x-cloak x-show="details" class="min-w-0" aria-label="{{ __('Estimate details') }}">
+                @if ($tab === 'estimate')
+                    <section class="space-y-4 rounded-xl border border-zinc-200 bg-card p-4 shadow-sm sm:p-5" x-show="showTotal" data-test="estimate-summary">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <h2 class="font-nav text-base font-semibold tracking-tight">{{ __('Estimate total') }}</h2>
+                            <span class="inline-flex items-center gap-1.5 rounded-full bg-zinc-100 px-2.5 py-1 text-xs font-medium">
+                                <span class="size-1.5 shrink-0 rounded-full {{ $statusColor }}"></span>{{ $status }}
+                            </span>
+                        </div>
+                        <div class="rounded-lg bg-wall-teal/10 p-3">
+                            <p class="font-nav text-2xl font-semibold tracking-tight tabular-nums" aria-live="polite">{{ Money::format($priced->totalCents, true) }}</p>
+                            <p class="mt-1 text-xs text-zinc-600">{{ $this->option->name }} @if ($priced->taxCents > 0) · {{ __('Tax included') }} @endif</p>
+                        </div>
+                        <dl class="space-y-3 text-sm tabular-nums [&>div]:flex [&>div]:flex-wrap [&>div]:justify-between [&>div]:gap-x-3 [&>div>dd]:font-semibold">
+                            <div>
+                                <dt>{{ __('Labor') }}</dt>
+                                <dd>{{ Money::format($priced->workCents, true) }}</dd>
+                                <dd class="mt-1 w-full text-xs font-normal! text-zinc-600">{{ __(':hours hours including prep', ['hours' => \App\Support\Projects\EstimateWorkOrder::quantity($priced->hours + $priced->prepHours)]) }}</dd>
+                            </div>
+                            <div><dt>{{ __('Materials') }}</dt><dd>{{ Money::format($priced->materialsCents, true) }}</dd></div>
+                            <div><dt>{{ __('Line items') }}</dt><dd>{{ Money::format($priced->lineItemsCents, true) }}</dd></div>
+                            <div class="border-t border-zinc-200 pt-3"><dt>{{ __('Subtotal') }}</dt><dd>{{ Money::format($priced->subtotalCents, true) }}</dd></div>
+                            @foreach ($priced->discounts as $given)
+                                <div><dt>{{ $given['discount']->name }}</dt><dd>−{{ Money::format($given['cents'], true) }}</dd></div>
+                            @endforeach
+                            @if ($estimate->tax_name)
+                                <div><dt>{{ $estimate->tax_name }} · {{ \App\Support\Pricing\Decimal::plain($estimate->tax_percent) }}%</dt><dd>{{ Money::format($priced->taxCents, true) }}</dd></div>
+                            @endif
+                        </dl>
+                        <button type="button" wire:click="openCalculations" class="inline-flex w-full items-center justify-between gap-2 border-t border-zinc-200 pt-3 text-start font-medium text-wall-teal hover:underline">
+                            {{ __('Rates, discounts & tax') }} <flux:icon.chevron-right variant="micro" />
+                        </button>
+                    </section>
+                @endif
                 <details open class="rounded-lg border border-zinc-200 bg-card p-4">
                     <summary class="cursor-pointer font-semibold text-zinc-800">{{ __('Details') }}</summary>
                     <dl class="mt-3 grid grid-cols-[32%_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5 text-sm">

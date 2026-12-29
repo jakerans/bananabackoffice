@@ -5,6 +5,8 @@
 @import './estimate-surface.css';
 @import './estimate-settings.css';
 @import './estimate-rich-text.css';
+@import './homeowner.css';
+@import './production.css';
 
 @source '../views';
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';

@@ -6,9 +6,9 @@
     $manager = $job?->production_manager_name ?? __('The assigned Production Manager');
 @endphp
 
-<section class="rounded-xl border border-zinc-200 bg-card p-4 sm:p-5" data-test="handoff-ownership">
+<section class="production-card" data-test="handoff-ownership">
     <flux:heading level="2">{{ $job === null ? __('If the homeowner buys') : __('Who owns the handoff') }}</flux:heading>
-    <dl class="mt-3 divide-y divide-zinc-200">
+    <dl class="mt-3 grid gap-x-5 gap-y-2 border-t border-zinc-200 pt-2 sm:grid-cols-2">
         <div class="py-2">
             <dt class="font-semibold text-ink">{{ __('Visit report and sales handoff') }} · {{ $salesperson }}</dt>
             <dd class="text-sm text-zinc-700">

@@ -4,13 +4,14 @@
     $priced = $entry['priced'];
     $rows = $this->rows;
     $added = array_sum(array_column($rows['added'], 'cents'));
+    $depositCents = $estimate->depositCentsOn($priced->subtotalCents - $priced->discountCents);
     $customerView = isset($delivery);
     $editable = $customerView || ! $entry['stale'] && auth()->user()->can('update', $estimate);
     $property = $estimate->proposal?->property?->address ?? $estimate->lead->property?->address;
     $visit = $customerView ? null : \App\Support\Sales\VisitContext::reportable($estimate->lead, $visitId, auth()->user());
 @endphp
 
-<div @class(['quote-preview max-[1350px]:flex max-[1350px]:h-dvh max-[1350px]:flex-col bg-cream wrap-anywhere', 'quote-recipient' => $customerView])
+<div @class(['quote-preview homeowner-preview max-[1350px]:flex max-[1350px]:h-dvh max-[1350px]:flex-col bg-cream wrap-anywhere', 'quote-recipient' => $customerView])
      x-data="{
          terms: location.hash === '#estimate-terms' || location.hash.startsWith('#agreement-section-'),
          changedOption: null,
@@ -31,7 +32,7 @@
      x-on:estimate-decline-cancelled.window="($refs.mobileDecline?.getClientRects().length ? $refs.mobileDecline : $refs.more)?.focus()"
      x-on:scroll.window.debounce.80ms="syncSection()"
      x-on:hashchange.window="terms = location.hash === '#estimate-terms' || location.hash.startsWith('#agreement-section-')">
-    <header class="sticky top-0 z-20 border-b border-zinc-200 bg-card">
+    <header class="sticky top-0 z-20 border-b border-zinc-200 bg-cream">
         <div class="mx-auto flex min-h-[60px] max-w-[994px] items-center gap-2 px-3 py-2 lg:min-h-[74px] lg:px-5">
             <flux:modal.trigger name="preview-navigation">
                 <button type="button" aria-label="{{ __('Estimate navigation') }}" class="-ms-2 grid size-9 shrink-0 place-items-center rounded text-zinc-600 hover:bg-zinc-100" data-test="preview-menu">
@@ -41,7 +42,11 @@
                     @endif
                 </button>
             </flux:modal.trigger>
-            <img class="hidden h-9 w-16 object-contain min-[390px]:block sm:w-24" src="{{ asset('images/banana-painting-horizontal.png') }}" alt="{{ __('Banana Painting') }}">
+            <img class="hidden max-h-12 w-36 object-contain sm:block" src="{{ asset('images/banana-painting-horizontal.png') }}" alt="{{ __('Banana Painting') }}">
+            <div class="hidden text-sm sm:block">
+                <p class="font-semibold">{{ __('Estimate #:id', ['id' => $estimate->id]) }}</p>
+                <p class="text-xs text-zinc-600">{{ $estimate->created_at?->timezone(config('app.display_timezone'))->format('M j, Y') }}</p>
+            </div>
             <div class="ms-auto text-end text-xs text-zinc-600" role="status" aria-atomic="true">
                 @if ($customerView)<span class="sm:hidden">{{ __('Estimate') }}</span> @endif{{ __('Total') }}
                 <span class="block text-base font-semibold text-(--quote-ink) tabular-nums lg:text-xl" data-test="preview-total">{{ Money::format($priced->totalCents, showCents: true) }}</span>
@@ -137,7 +142,7 @@
         </nav>
     @endif
     <div x-ref="pages" x-on:scroll.debounce.80ms="syncSection()"
-        class="preview-content mx-auto w-full max-w-[994px] px-3 pt-14 pb-9 max-[1350px]:min-h-0 max-[1350px]:flex-1 max-[1350px]:overflow-y-auto max-[1350px]:pb-6 sm:px-5 lg:pt-[50px]">
+        class="preview-content mx-auto w-full max-w-[994px] px-3 pt-0 pb-9 max-[1350px]:min-h-0 max-[1350px]:flex-1 max-[1350px]:overflow-y-auto max-[1350px]:pb-6 sm:px-5">
         <main class="flex min-w-0 flex-col gap-2 lg:gap-4">
             @if ($customerView && ! $this->canSign)
                 <p class="rounded-lg bg-zinc-50 p-4 text-sm" role="status">{{ __('You can review options here. Reply to your estimator to confirm the final price before signing.') }}</p>
@@ -148,102 +153,40 @@
                 </div>
             @endif
 
-            @if ($customerView)
-                <div class="recipient-brand hidden items-center gap-3 px-3 font-nav text-base font-semibold">
-                    <img class="w-[38%] max-w-[134px]" src="{{ asset('images/banana-painting-horizontal.png') }}" alt="">
-                    {{ __('Banana Painting') }} {{ $estimate->location->name }}
-                </div>
-            @endif
-            <article id="estimate" tabindex="-1" data-test="option-{{ $option->id }}" class="quote-paper scroll-mt-28">
-                @if ($customerView)
-                    <div class="recipient-info hidden overflow-hidden rounded-xl border border-zinc-300 bg-white text-sm">
-                        <div class="flex items-center gap-2 border-b border-zinc-200 bg-card px-4 py-3 text-xs">
-                            <h1 class="text-[13px] font-medium">{{ __('Estimate') }}</h1>
-                            <span class="text-zinc-600">{{ __('ID :id', ['id' => $estimate->id]) }}</span>
-                            <span class="ms-auto text-zinc-600">{{ $estimate->created_at?->timezone(config('app.display_timezone'))->format('M j, Y') }}</span>
-                        </div>
-                        <div class="grid gap-2 px-4 py-3.5">
-                            <p class="font-medium">{{ __('Banana Painting') }} {{ $estimate->location->name }}</p>
-                            <p class="flex items-center gap-2"><flux:icon.map-pin variant="micro" /> {{ $estimate->estimate_type->label() }}</p>
-                            <p class="flex items-center gap-2"><flux:icon.calendar-days variant="micro" /> {{ __('Link expires :date', ['date' => $delivery->expiresAt()->timezone(config('app.display_timezone'))->format('M j, Y')]) }}</p>
-                        </div>
-                        <details class="group border-t border-zinc-200" data-test="recipient-details">
-                            <summary class="flex cursor-pointer items-center gap-2 px-4 py-3.5">
-                                <flux:icon.user variant="micro" />
-                                <span class="shrink-0 text-zinc-600">{{ __('Prepared for') }}</span>
-                                <span class="min-w-0 wrap-anywhere">
-                                    {{ $estimate->recipientName() }}
-                                    @if ($property)
-                                        <span class="block text-xs text-zinc-600">{{ $property }}</span>
-                                    @endif
-                                </span>
-                                <flux:icon.chevron-right variant="micro" class="ms-auto shrink-0 group-open:rotate-90" />
-                            </summary>
-                            @unless ($property)
-                                <p class="px-4 pb-4">{{ __('Job Address') }} · {{ __('No address on file') }}</p>
-                            @endunless
-                            @if (filled($estimate->created_by_name))
-                                <p class="px-4 pb-4">{{ __('Prepared by') }} · {{ $estimate->created_by_name }}</p>
-                            @endif
-                        </details>
+            <div id="estimate" tabindex="-1" class="scroll-mt-24">
+                <div class="flex items-center justify-between gap-3 border-b border-zinc-200 py-3 sm:hidden print:flex!">
+                    <img class="w-32 max-w-[44%]" src="{{ asset('images/banana-painting-horizontal.png') }}" alt="{{ __('Banana Painting') }}">
+                    <div class="text-end text-sm">
+                        <p class="font-semibold">{{ __('Estimate #:id', ['id' => $estimate->id]) }}</p>
+                        <p class="text-xs text-zinc-600">{{ $estimate->created_at?->timezone(config('app.display_timezone'))->format('M j, Y') }}</p>
                     </div>
+                </div>
+                <x-agreement.steps :step="1" :deposit="$depositCents > 0" />
+                @include('partials.estimate-intro')
+                @if (! $estimate->isSettled() && ($rows['optional'] !== [] || $rows['added'] !== []))
+                    <nav class="homeowner-jumps" aria-label="{{ __('Jump to estimate details') }}">
+                        <a href="#estimate-work" x-on:click.prevent="navigateTo($el.hash)">{{ __('Project') }}</a>
+                        <a href="{{ $rows['optional'] !== [] ? '#estimate-optional' : '#estimate-added' }}" x-on:click.prevent="navigateTo($el.hash)">{{ __('Options') }}</a>
+                        @if ($this->wording)
+                            <a href="#estimate-terms" x-on:click.prevent="navigateTo($el.hash)">{{ __('Terms') }}</a>
+                        @endif
+                    </nav>
                 @endif
-                <div class="preview-heading flex flex-wrap items-start justify-between gap-3 p-5 sm:min-h-[140px] lg:min-h-[172px] lg:p-9">
-                    <div class="flex flex-wrap items-start gap-6">
-                        <img class="size-24 object-contain" src="{{ asset('images/banana-painting-horizontal.png') }}" alt="{{ __('Banana Painting') }}">
-                        <div class="min-w-0 flex-1">
-                            <p class="font-nav text-lg font-semibold">{{ __('Banana Painting') }} {{ $estimate->location->name }}</p>
-                            <p class="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm sm:max-lg:flex-col sm:max-lg:items-start sm:max-lg:gap-4">
-                                <span class="inline-flex items-center gap-2">
-                                    <flux:icon.home variant="micro" /> {{ $estimate->estimate_type->label() }}
-                                </span>
-                                <span class="inline-flex items-center gap-2">
-                                    <flux:icon.calendar-days variant="micro" />
-                                    <span>
-                                        {{ $estimate->created_at?->timezone(config('app.display_timezone'))->format('M j') }}
-                                        @if ($customerView)
-                                            &bull; {{ __('Link expires :date', ['date' => $delivery->expiresAt()->timezone(config('app.display_timezone'))->format('M j, Y')]) }}
-                                        @endif
-                                    </span>
-                                </span>
-                            </p>
+            </div>
+            <article data-test="option-{{ $option->id }}" class="homeowner-offer scroll-mt-24" id="estimate-work" tabindex="-1">
+                <div class="grid min-w-0 grid-cols-1 gap-5">
+                    <div class="flex flex-wrap items-start justify-between gap-3">
+                        <div class="min-w-0 flex-1 basis-52">
+                            <p class="homeowner-label">{{ $estimate->estimate_type->label() }}</p>
+                            <h2 class="homeowner-heading mt-1">{{ $option->name === __('Option 1') ? __('Your painting project') : $option->name }}</h2>
+                        </div>
+                        <div class="sm:text-end">
+                            <p class="homeowner-price">{{ Money::format($priced->totalCents, showCents: true) }}</p>
+                            <p class="text-sm text-zinc-600">{{ $priced->taxCents > 0 ? __('Tax included') : __('Project total') }}</p>
                         </div>
                     </div>
-                    <div class="text-end">
-                        <h1 class="text-lg font-medium">{{ __('Estimate') }}</h1>
-                        <p class="mt-2 text-xs text-zinc-600">{{ __('ID :id', ['id' => $estimate->id]) }}</p>
-                    </div>
-                </div>
-                <dl @class([
-                    'preview-contact grid divide-y divide-zinc-200 border-y border-zinc-200 sm:grid-cols-2 sm:divide-x sm:divide-y-0',
-                    'lg:grid-cols-3' => $property && filled($estimate->created_by_name),
-                ])>
-                    <div @class(['px-3 py-3 lg:px-9 lg:py-4', 'sm:col-span-2' => ! $property && blank($estimate->created_by_name)])>
-                        <dt class="flex items-center gap-1.5 text-sm text-zinc-600 before:h-3 before:w-[3px] before:rounded before:bg-banana">{{ __('Prepared for') }}</dt>
-                        <dd class="mt-1 font-medium">{{ $estimate->recipientName() }}</dd>
-                    </div>
-                    @if ($property)
-                        <div class="px-3 py-3 lg:px-9 lg:py-4">
-                            <dt class="flex items-center gap-1.5 text-sm text-zinc-600 before:h-3 before:w-[3px] before:rounded before:bg-banana">{{ __('Job Address') }}</dt>
-                            <dd class="mt-1 font-medium">{{ $property }}</dd>
-                        </div>
-                    @endif
-                    @if (filled($estimate->created_by_name))
-                        <div @class(['relative min-w-0 px-3 py-3 lg:px-9 lg:py-4', 'sm:max-lg:col-span-2 sm:max-lg:border-t' => $property])>
-                            <dt class="flex items-center gap-1.5 text-sm text-zinc-600 before:h-3 before:w-[3px] before:rounded before:bg-banana">{{ __('Prepared by') }}</dt>
-                            <dd class="mt-1 pe-10 font-medium" data-test="prepared-by">
-                                <span aria-hidden="true" class="absolute top-4 end-4 grid size-8 place-items-center rounded-full bg-wall-teal text-xs text-white">{{ \Illuminate\Support\Str::substr(\Illuminate\Support\Str::initials($estimate->created_by_name, true), 0, 2) }}</span>
-                                {{ $estimate->created_by_name }}
-                            </dd>
-                        </div>
-                    @endif
-                </dl>
-                <div class="preview-items grid grid-cols-1 gap-5 p-3 pb-9 sm:p-5 sm:pb-9">
-                    @if ($scope !== [] || $option->description || isset($reference['reference_url']) || $option->name !== __('Option 1'))
+                    @if ($scope !== [] || $option->description || isset($reference['reference_url']))
                         <div class="grid gap-4" data-test="homeowner-scope">
-                            @if ($option->name !== __('Option 1'))
-                                <h2 class="text-xl font-semibold">{{ $option->name }}</h2>
-                            @endif
                             @if ($option->description)
                                 <div class="estimate-prose whitespace-pre-line">{{ \App\Support\Pricing\EstimateText::html($option->description) }}</div>
                             @endif
@@ -261,9 +204,9 @@
                         </div>
                     @endif
 
-                    @foreach (['included' => 'Item', 'added' => 'Options Added', 'optional' => 'Options'] as $status => $title)
+                    @foreach (['included' => 'Included in the price', 'added' => 'Options Added', 'optional' => 'Options'] as $status => $title)
                         @if ($status === 'optional')
-                            <dl class="quote-sum mt-0! mb-4! w-full text-sm sm:max-w-[360px]!" data-test="sums-{{ $option->id }}">
+                            <dl class="homeowner-sum" data-test="sums-{{ $option->id }}">
                                 <div>
                                     <dt>{{ __('Subtotal') }}</dt>
                                     <dd>{{ Money::format($priced->subtotalCents - $added, showCents: true) }}</dd>
@@ -293,15 +236,27 @@
                                     <dd data-test="price-{{ $option->id }}">{{ Money::format($priced->totalCents, showCents: true) }}</dd>
                                 </div>
                             </dl>
+                            @if ($priced->totalCents > 0 && ! $estimate->isSettled())
+                                <div class="homeowner-deposit flex flex-wrap items-center justify-between gap-2">
+                                    @if ($depositCents > 0)
+                                        <span class="font-semibold">{{ __('Deposit due on acceptance') }}</span>
+                                        <strong>{{ Money::format($depositCents, showCents: true) }}</strong>
+                                        <p class="flex w-full flex-wrap justify-between gap-2 text-sm">
+                                            {{ __('Balance after the deposit') }}
+                                            <span>{{ Money::format($priced->totalCents - $depositCents, showCents: true) }}</span>
+                                        </p>
+                                    @else
+                                        {{ __('No deposit is due on acceptance.') }}
+                                    @endif
+                                </div>
+                            @endif
                         @endif
                         @continue($rows[$status] === [] || ($status === 'optional' && $estimate->isSettled()))
-                        <section wire:key="items-{{ $status }}" @class(['quote-box overflow-hidden', 'mt-1' => $status === 'added']) data-test="items-{{ $status }}">
-                            <header @class(['quote-included' => $status === 'included'])>
-                                <h2 class="flex justify-between text-lg font-medium">
+                        <section wire:key="items-{{ $status }}" id="estimate-{{ $status }}" tabindex="-1" class="homeowner-items scroll-mt-24" data-test="items-{{ $status }}">
+                            <header>
+                                <h2 class="flex items-center gap-2 text-base font-semibold">
+                                    <flux:icon :name="$status === 'optional' ? 'plus-circle' : 'check-circle'" class="size-5 shrink-0 text-wall-teal" />
                                     {{ __($title) }}
-                                    @if ($status === 'included')
-                                        <span aria-hidden="true" class="hidden lg:inline">$</span>
-                                    @endif
                                 </h2>
                                 @if ($status === 'added')
                                     <p class="text-sm text-zinc-600">{{ __('These options have been added to your total.') }}</p>
@@ -309,14 +264,17 @@
                                     <p class="text-sm text-zinc-600">{{ $editable ? __('Not included in your total. Add any you’d like and your total updates.') : __('These options are outside the total.') }}</p>
                                 @endif
                             </header>
-                            <ul class="mx-4 divide-y divide-zinc-200">
+                            <ul class="mt-2 divide-y divide-zinc-200">
                                 @foreach ($rows[$status] as $row)
-                                    <li wire:key="{{ $status }}-{{ $row['key'] }}" class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 py-4 text-[15px]">
+                                    <li wire:key="{{ $status }}-{{ $row['key'] }}" class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 py-3 text-[15px] last:pb-0 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
+                                        <span class="row-span-2 hidden size-9 place-items-center rounded-lg bg-card text-wall-teal sm:grid" aria-hidden="true">
+                                            <flux:icon :name="str_starts_with($row['key'], 'area:') ? 'home' : 'paint-brush'" class="size-4" />
+                                        </span>
                                         <h3 id="work-{{ $row['key'] }}" class="font-medium">{{ $row['title'] }}</h3>
                                         @if ($row['description'])
-                                            <div @class(['estimate-prose row-start-2 whitespace-pre-line text-zinc-600 lg:max-w-[600px]', 'max-lg:col-span-2' => $status === 'included'])>{{ \App\Support\Pricing\EstimateText::html($row['description']) }}</div>
+                                            <div @class(['estimate-prose row-start-2 whitespace-pre-line text-sm text-zinc-600 sm:col-start-2', 'max-sm:col-span-2' => $status === 'included'])>{{ \App\Support\Pricing\EstimateText::html($row['description']) }}</div>
                                         @endif
-                                        <span class="col-start-2 row-start-1 text-end font-medium tabular-nums">{{ Money::format($row['cents'], showCents: true) }}</span>
+                                        <span class="col-start-2 row-start-1 sm:col-start-3 text-end font-medium tabular-nums">{{ Money::format($row['cents'], showCents: true) }}</span>
                                         @if ($editable && $status !== 'included')
                                             <button type="button"
                                                 aria-describedby="work-{{ $row['key'] }}"
@@ -329,7 +287,7 @@
                                                     })
                                                 }"
                                                 aria-label="{{ $status === 'optional' ? __('Add option') : __('Remove') }}"
-                                                @class(['group col-start-2 row-start-2 inline-flex min-h-10 scroll-mt-24 scroll-mb-6 items-center justify-center gap-1.5 justify-self-end rounded-lg px-2.5 py-1 text-[13px] font-medium disabled:opacity-60 sm:min-h-7', 'bg-wall-teal/10 text-wall-teal hover:bg-wall-teal/15 sm:min-w-[104px]' => $status === 'optional', 'bg-wall-teal/10 text-wall-teal hover:bg-rose-50 hover:text-rose-700 sm:min-w-[88px]' => $status === 'added'])
+                                                @class(['group col-start-2 row-start-2 sm:col-start-3 inline-flex min-h-10 scroll-mt-24 scroll-mb-6 items-center justify-center gap-1.5 justify-self-end rounded-lg px-2.5 py-1 text-[13px] font-medium disabled:opacity-60 sm:min-h-7', 'bg-wall-teal/10 text-wall-teal hover:bg-wall-teal/15 sm:min-w-[104px]' => $status === 'optional', 'bg-wall-teal/10 text-wall-teal hover:bg-rose-50 hover:text-rose-700 sm:min-w-[88px]' => $status === 'added'])
                                                 wire:click="chooseExtra('{{ $row['key'] }}', {{ $status === 'optional' ? 'true' : 'false' }})"
                                                 wire:loading.attr="disabled">
                                                 @if ($status === 'optional')
@@ -355,7 +313,7 @@
             </article>
             @if ($this->wording)
                 <section id="estimate-terms" tabindex="-1" aria-label="{{ __('Terms') }}" x-ref="terms" class="flex scroll-mt-40 flex-col gap-4 sm:scroll-mt-24">
-                    <x-agreement.wording :wording="$this->wording" class="rounded-lg border border-zinc-200 p-5 sm:p-10" />
+                    <x-agreement.wording :wording="$this->wording" class="rounded-2xl border border-zinc-200 bg-card p-5 sm:p-8" />
                     <div class="quote-paper p-5 sm:p-8" data-test="agreement-lines">
                         @foreach ([__('Estimator Signature'), __('Customer Signature')] as $label)
                             <div class="grid max-w-[444px] grid-cols-[2.18fr_1fr] gap-6 pt-[104px] pb-6 text-sm text-(--quote-muted)">

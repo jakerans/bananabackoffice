@@ -1,7 +1,7 @@
 @props(['project', 'forReview' => false, 'forWorkPackage' => false])
 @php($details = $project->proposal->agreement?->details)
 @if ($details)
-    <details class="rounded-lg border border-zinc-200 p-3" data-test="signed-scope-reference" @if ($forWorkPackage) open @endif>
+    <details class="rounded-lg border border-zinc-200 p-3" data-test="signed-scope-reference" @if ($forWorkPackage || $forReview) open @endif>
         <summary class="cursor-pointer font-medium text-ink">
             @if ($forWorkPackage)
                 {{ __('What the homeowner accepted') }}

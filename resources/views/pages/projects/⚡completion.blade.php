@@ -260,7 +260,7 @@ return new class extends Component {
     }
 }; ?>
 
-<div id="project-step-completion" class="flex scroll-mt-20 flex-col gap-5 rounded-xl border border-zinc-200 bg-card p-5" data-test="project-completion">
+<div id="project-step-completion" class="production-card flex scroll-mt-20 flex-col gap-5" data-test="project-completion">
     @php
         $project = $this->project;
         $latest = fn (string $kind): ?ProjectCompletionStep => $this->steps->where('kind', $kind)->last();
@@ -277,7 +277,7 @@ return new class extends Component {
 
     <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
-            <flux:heading size="lg" level="2">{{ __('Completion') }}</flux:heading>
+            <h2 class="production-title">{{ __('Completion') }}</h2>
             <flux:subheading>{{ __('The internal inspection, then the customer walkthrough and any punch list, then the customer\'s signoff.') }}</flux:subheading>
         </div>
 
@@ -288,6 +288,23 @@ return new class extends Component {
 
     <flux:error name="completion" />
 
+    <nav aria-label="{{ __('Completion steps') }}" class="grid gap-2 sm:grid-cols-3">
+        @foreach ([
+            ['inspection', __('Internal inspection'), $inspection],
+            ['walkthrough', __('Customer walkthrough'), $walkthrough],
+            ['signoff', __('Signoff'), $signoff],
+        ] as [$key, $label, $record])
+            <a href="#completion-{{ $key }}" class="flex items-center gap-2 rounded-lg bg-ink/[0.035] p-3 font-medium hover:text-wall-teal hover:underline">
+                @if ($record)
+                    <flux:icon.check-circle class="size-5 shrink-0 text-emerald-700" />
+                    <span class="sr-only">{{ __('Done') }}</span>
+                @else
+                    <span class="grid size-5 shrink-0 place-items-center rounded-full border border-zinc-300 bg-card text-xs">{{ $loop->iteration }}</span>
+                @endif
+                {{ $label }}
+            </a>
+        @endforeach
+    </nav>
     <ol class="flex flex-col divide-y divide-zinc-200">
         <li id="completion-inspection" class="flex scroll-mt-20 flex-wrap items-start justify-between gap-3 py-3 first:pt-0" data-test="completion-inspection">
             <div class="flex min-w-0 flex-1 flex-col">

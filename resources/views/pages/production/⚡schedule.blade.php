@@ -182,7 +182,7 @@ return new #[Title('Schedule')] class extends Component {
     }
 }; ?>
 
-<section class="mx-auto flex w-full max-w-5xl flex-col gap-6" data-test="production-schedule">
+<section class="mx-auto flex w-full max-w-7xl flex-col gap-5 wrap-anywhere" data-test="production-schedule">
     @php
         $location = $this->location;
         $first = $this->firstWeek;
@@ -191,7 +191,7 @@ return new #[Title('Schedule')] class extends Component {
     @endphp
 
     <div>
-        <flux:heading size="xl" level="1">{{ __('Schedule') }}</flux:heading>
+        <h1 class="font-nav text-2xl font-bold tracking-tight text-ink sm:text-3xl">{{ __('Schedule') }}</h1>
         <flux:subheading data-test="schedule-scope">
             {{ $location === null ? __('Work booked with customers.') : __('Work booked at :location, week by week. Dates are confirmed and changed on each job.', ['location' => $location->name]) }}
         </flux:subheading>
@@ -213,7 +213,7 @@ return new #[Title('Schedule')] class extends Component {
         @endif
 
         {{-- Ready jobs whose rough start is close and that have no dates yet (decision 144, question 8). --}}
-        <div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="schedule-needs-dates">
+        <div class="production-card flex flex-col gap-4" data-test="schedule-needs-dates">
             <div>
                 <flux:heading size="lg" level="2">{{ __('Needs dates soon') }}</flux:heading>
                 <flux:subheading>{{ __('Ready to schedule, with no confirmed dates, and expected to start in less than :weeks weeks.', ['weeks' => NeedsDatesSoon::WEEKS]) }}</flux:subheading>
@@ -258,6 +258,7 @@ return new #[Title('Schedule')] class extends Component {
             </flux:callout>
         @endif
 
+        <div class="grid items-start gap-4 lg:grid-cols-2">
         @foreach (range(0, $this::WEEKS - 1) as $offset)
             @php
                 $monday = $first->addWeeks($offset);
@@ -266,7 +267,7 @@ return new #[Title('Schedule')] class extends Component {
                 $visits = $this->warrantyVisits->filter(fn (WarrantyCase $case): bool => $case->visit_on !== null && $case->visit_on->between($monday, $sunday));
             @endphp
 
-            <div wire:key="schedule-week-{{ $monday->toDateString() }}" class="flex flex-col gap-3 rounded-xl border border-zinc-200 bg-card p-5" data-test="schedule-week">
+            <div wire:key="schedule-week-{{ $monday->toDateString() }}" class="production-card flex flex-col gap-3" data-test="schedule-week">
                 <div class="flex flex-wrap items-baseline justify-between gap-2">
                     <flux:heading size="lg" level="3">
                         {{ __('Week of :day', ['day' => $monday->format('D, M j')]) }}
@@ -331,5 +332,6 @@ return new #[Title('Schedule')] class extends Component {
                 @endif
             </div>
         @endforeach
+        </div>
     @endif
 </section>

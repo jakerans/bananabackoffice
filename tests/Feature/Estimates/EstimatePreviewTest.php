@@ -56,6 +56,16 @@ test('a preview adds and removes doors without changing the estimate until saved
         ->assertSee('Options Added')->assertSee('$1,299');
 });
 
+test('the deposit and remaining balance track trial options before acceptance', function () {
+    $this->estimate->forceFill(['deposit_percent' => 25])->save();
+
+    Livewire::actingAs($this->rep)->test('pages::leads.estimate-present', $this->params)
+        ->assertSeeInOrder(['Deposit due on acceptance', '$252.25', 'Balance after the deposit', '$756.75'])
+        ->call('chooseExtra', $this->doors->scopeKey(), true)
+        ->assertSeeInOrder(['Deposit due on acceptance', '$324.75', 'Balance after the deposit', '$974.25'])
+        ->assertDontSee('$252.25');
+});
+
 test('optional surfaces and whole areas are priced once and only accepted customer-facing work reaches signing', function () {
     $area = fn (string $name, string $status) => app(SaveEstimateArea::class)->handle($this->estimate, $this->option, null, [
         'name' => $name, 'shape' => 'room', 'width' => '10', 'length' => '10', 'height' => '8', 'scope_status' => $status,

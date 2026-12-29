@@ -280,14 +280,14 @@ return new #[Title('Sales visits')] class extends Component {
     }
 }; ?>
 
-<section class="mx-auto flex w-full flex-col gap-6" data-test="sales-workspace">
+<section class="mx-auto flex w-full max-w-7xl flex-col gap-6" data-test="sales-workspace">
     @php
         $estimateOrigin = array_filter(['from' => 'visits', 'who' => $who]);
     @endphp
     <div class="flex flex-wrap items-end justify-between gap-4">
         <div>
-            <flux:heading size="xl" level="1">{{ __('Sales visits') }}</flux:heading>
-            <flux:subheading>{{ __('Find visit reports due from earlier days and appointments across your sales locations for today and the next :days days.', ['days' => $this::DAYS_AHEAD]) }}</flux:subheading>
+            <h1 class="font-nav text-2xl font-bold tracking-tight sm:text-3xl">{{ __('Sales visits') }}</h1>
+            <flux:subheading class="mt-1 max-w-2xl">{{ __('Find visit reports due from earlier days and appointments across your sales locations for today and the next :days days.', ['days' => $this::DAYS_AHEAD]) }}</flux:subheading>
         </div>
 
         @if ($this->managed !== [])
@@ -373,7 +373,11 @@ return new #[Title('Sales visits')] class extends Component {
 
     @forelse ($this->days as $date => $appointments)
         <div @if ($loop->first) id="sales-appointments" @endif class="flex scroll-mt-20 flex-col gap-3" wire:key="day-{{ $date }}" data-test="workspace-day-{{ $date }}">
-            <flux:heading size="lg" level="2" :id="$loop->first && $this->earlierReports->isEmpty() ? 'sales-overdue-reports' : null" class="scroll-mt-20">{{ $this->dayLabel($date, $appointments->first()) }}</flux:heading>
+            <flux:heading size="lg" level="2" :id="$loop->first && $this->earlierReports->isEmpty() ? 'sales-overdue-reports' : null" class="flex scroll-mt-20 items-center gap-2 font-nav tracking-tight">
+                <flux:icon.calendar-days class="size-5 text-wall-teal" />
+                {{ $this->dayLabel($date, $appointments->first()) }}
+                <span class="rounded-full bg-ink/5 px-2.5 py-1 text-xs tabular-nums">{{ $appointments->count() }}</span>
+            </flux:heading>
 
             @foreach ($appointments as $appointment)
                 @php
@@ -403,15 +407,15 @@ return new #[Title('Sales visits')] class extends Component {
                         }
                     }
                 @endphp
-                <article id="visit-{{ $appointment->id }}" wire:key="appointment-{{ $appointment->id }}" class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-4 sm:p-5" data-test="workspace-appointment-{{ $appointment->id }}">
+                <article id="visit-{{ $appointment->id }}" wire:key="appointment-{{ $appointment->id }}" class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-4 shadow-sm sm:p-5" data-test="workspace-appointment-{{ $appointment->id }}">
                     <div class="flex flex-wrap items-start justify-between gap-3">
-                        <div class="min-w-0">
+                        <div class="min-w-0 grow">
                             <div class="flex flex-wrap items-center gap-2">
-                                <span class="font-nav text-lg font-bold tabular-nums text-ink">{{ $local->format('g:i A T') }}</span>
+                                <span class="rounded-md bg-banana/20 px-2.5 py-1 font-nav text-base font-semibold tabular-nums text-ink">{{ $local->format('g:i A T') }}</span>
                                 <flux:badge size="sm" :color="$standingColor" data-test="appointment-standing">{{ $standing }}</flux:badge>
                                 @if ($appointment->followsAnother())<span class="text-sm text-zinc-600">{{ __('Return visit') }}</span>@endif
                             </div>
-                            <flux:link :href="$visitUrl" wire:navigate class="mt-1 block text-base font-medium">
+                            <flux:link :href="$visitUrl" wire:navigate class="mt-2 inline-block font-nav text-lg font-semibold tracking-tight text-ink! no-underline! hover:text-wall-teal!">
                                 {{ $appointment->account?->display_name ?? $lead?->displayName() ?? __('Lead #:id', ['id' => $appointment->lead_id]) }}
                             </flux:link>
                             <flux:text class="text-sm">

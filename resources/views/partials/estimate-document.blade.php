@@ -28,21 +28,11 @@
         @endif
     </div>
 @else
-    <header class="quote-paper-head hidden items-start justify-between gap-5 lg:flex">
-        <div class="flex flex-wrap items-center gap-5">
-            <img class="h-24 w-24 object-contain" src="{{ asset('images/banana-painting-horizontal.png') }}" alt="{{ __('Banana Painting') }}">
-            <div>
-                <div class="text-lg font-medium">{{ __('Banana Painting') }} {{ $estimate->location->name }}</div>
-                <div class="mt-2 flex flex-wrap items-center gap-2 text-zinc-600">
-                    <flux:icon.map-pin variant="micro" />{{ $estimate->location->name }}
-                    <flux:icon.calendar-days variant="micro" class="ms-2" />{{ $estimate->created_at?->timezone(config('app.display_timezone'))->format('M j') }}
-                </div>
-            </div>
-        </div>
-        <div class="sm:text-end">
-            <h2 class="text-lg font-medium">{{ __('Estimate') }}</h2>
-            <p class="mt-1 text-zinc-600">{{ __('ID :id', ['id' => $estimate->id]) }}</p>
-            @include('partials.estimate-status', ['inDetails' => false])
+    <header class="quote-paper-head hidden flex-wrap items-center justify-between gap-2 lg:flex">
+        <h2 class="font-nav text-base font-semibold tracking-tight">{{ __('Estimate') }} · {{ __('ID :id', ['id' => $estimate->id]) }}</h2>
+        <div class="flex flex-wrap items-center gap-2 text-zinc-600">
+            <flux:icon.map-pin variant="micro" />{{ $estimate->location->name }}
+            <flux:icon.calendar-days variant="micro" class="ms-2" />{{ $estimate->created_at?->timezone(config('app.display_timezone'))->format('M j, Y') }}
         </div>
     </header>
     <dl class="quote-contact">
@@ -74,7 +64,7 @@
             </dd>
         </div>
     </dl>
-    <div class="lg:p-5 lg:pb-9" x-data="{ prices: true, optionsVisible: true }">
+    <div class="lg:p-5 lg:pb-6" x-data="{ optionsVisible: true }">
         @if ($this->option->description)
             <div class="estimate-prose">{{ \App\Support\Pricing\EstimateText::html($this->option->description) }}</div>
         @endif

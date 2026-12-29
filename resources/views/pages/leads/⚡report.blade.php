@@ -339,7 +339,7 @@ return new #[Title('After-action report')] class extends Component {
     }
 }; ?>
 
-<section class="mx-auto flex w-full max-w-2xl flex-col gap-6" data-test="after-action-report">
+<section class="mx-auto flex w-full max-w-3xl flex-col gap-6" data-test="after-action-report">
     @php
         $lead = $this->lead;
         $appointment = $this->appointment;
@@ -356,7 +356,7 @@ return new #[Title('After-action report')] class extends Component {
     </div>
 
     <div>
-        <flux:heading size="xl" level="1">{{ __('After-action report') }}</flux:heading>
+        <h1 class="mb-1 font-nav text-2xl font-bold tracking-tight sm:text-3xl">{{ __('After-action report') }}</h1>
         <flux:subheading>{{ $this->rest
             ? __('The sale is recorded. Add any visit notes and save the report to continue to the sales handoff.')
             : __('Your answers are saved as a private draft. Save the report to record the visit outcome.') }}</flux:subheading>
@@ -365,12 +365,18 @@ return new #[Title('After-action report')] class extends Component {
         @endif
     </div>
 
-    <div class="rounded-xl border border-zinc-200 bg-card p-5" data-test="report-appointment">
-        <div class="font-semibold text-ink">{{ $lead->account?->display_name ?? $lead->displayName() }}</div>
-        <div class="text-ink">{{ $startsAt->format('D, M j, Y') }} &middot; {{ $startsAt->format('g:i A T') }} &middot; {{ $appointment->salesperson_name }}</div>
-        @if ($lead->property !== null)
-            <div class="text-sm text-zinc-700">{{ $lead->property->summary() }}</div>
-        @endif
+    <div class="flex flex-wrap items-center gap-4 rounded-xl border border-zinc-200 bg-card p-4 shadow-sm sm:p-5" data-test="report-appointment">
+        <time datetime="{{ $startsAt->toIso8601String() }}" class="flex size-13 shrink-0 flex-col items-center justify-center rounded-lg bg-banana/25 text-ink">
+            <span class="text-xs font-medium uppercase">{{ $startsAt->format('M') }}</span>
+            <span class="font-nav text-xl font-semibold leading-6 tabular-nums">{{ $startsAt->format('j') }}</span>
+        </time>
+        <div class="min-w-48 flex-1">
+            <div class="font-semibold text-ink">{{ $lead->account?->display_name ?? $lead->displayName() }}</div>
+            <div class="text-ink">{{ $startsAt->format('D, M j, Y') }} &middot; {{ $startsAt->format('g:i A T') }} &middot; {{ $appointment->salesperson_name }}</div>
+            @if ($lead->property !== null)
+                <div class="text-sm text-zinc-700">{{ $lead->property->summary() }}</div>
+            @endif
+        </div>
     </div>
 
     <form wire:submit="submit" class="flex flex-col gap-6">
@@ -391,7 +397,7 @@ return new #[Title('After-action report')] class extends Component {
                 </flux:callout.text>
             </flux:callout>
         @else
-        <div class="flex flex-col gap-2 rounded-xl border border-zinc-200 bg-card p-5" data-test="report-outcome">
+        <div class="flex flex-col gap-2 rounded-xl border border-zinc-200 bg-card p-4 shadow-sm sm:p-5" data-test="report-outcome">
             <flux:radio.group wire:model="outcome" wire:change="$refresh" :label="__('1. What happened?')">
                 <flux:radio value="{{ AppointmentState::Run->value }}" :label="__('The appointment was run')" data-test="report-run" />
                 <flux:radio value="{{ AppointmentState::NoShow->value }}" :label="__('No-show: the customer was not there')" data-test="report-no-show" />
@@ -401,7 +407,7 @@ return new #[Title('After-action report')] class extends Component {
         @endif
 
         @if ($run && ! $this->rest)
-            <div class="flex flex-col gap-2 rounded-xl border border-zinc-200 bg-card p-5" data-test="report-presented">
+            <div class="flex flex-col gap-2 rounded-xl border border-zinc-200 bg-card p-4 shadow-sm sm:p-5" data-test="report-presented">
                 <flux:radio.group wire:model="presented" wire:change="$refresh" :label="__('2. Was anything presented?')">
                     <flux:radio value="yes" :label="__('Yes')" data-test="report-presented-yes" />
                     <flux:radio value="no" :label="__('No, nothing was presented')" data-test="report-presented-no" />
@@ -418,7 +424,7 @@ return new #[Title('After-action report')] class extends Component {
 
         @if ($run && $presented === 'yes')
             @if ($this->earlierProposals->isNotEmpty())
-                <div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="report-existing">
+                <div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-4 shadow-sm sm:p-5" data-test="report-existing">
                     <div>
                         <flux:heading size="lg" level="2">{{ __('From an earlier visit') }}</flux:heading>
                         <flux:subheading>{{ __('Tick each one that was presented again today.') }}</flux:subheading>
@@ -460,7 +466,7 @@ return new #[Title('After-action report')] class extends Component {
             @endif
 
             @if (! $this->rest || $this->newEstimates->isNotEmpty())
-            <div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="report-estimates">
+            <div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-4 shadow-sm sm:p-5" data-test="report-estimates">
                 <div>
                     <flux:heading size="lg" level="2">{{ match (true) { $this->rest => __('Anything else presented?'), $this->earlierProposals->isEmpty() => __('3. Which estimate was presented?'), default => __('New today') } }}</flux:heading>
                     <flux:subheading>{{ $this->rest ? __('Tick any other estimate presented, if there was one, and say what became of it.') : __('Tick each estimate presented, and say what became of it.') }}</flux:subheading>
@@ -512,7 +518,7 @@ return new #[Title('After-action report')] class extends Component {
         @endif
 
         @if ($outcome !== '')
-            <div class="flex flex-col gap-2 rounded-xl border border-zinc-200 bg-card p-5" data-test="report-notes">
+            <div class="flex flex-col gap-2 rounded-xl border border-zinc-200 bg-card p-4 shadow-sm sm:p-5" data-test="report-notes">
                 <flux:textarea wire:model="note" wire:input.debounce.600ms="$refresh" rows="3" :label="__('Short notes (optional)')" data-test="report-note" />
 
                 @if ($run && $presented === 'yes' && $lead->status !== LeadStatus::Sold && ! collect([...$estimates, ...$existing])->contains(fn (array $row): bool => ($row['presented'] ?? false) && ($row['result'] ?? '') === 'sold'))

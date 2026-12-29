@@ -14,6 +14,7 @@
     </button>
 
     <section class="accept-selection min-w-0 px-4 pt-4 pb-5 sm:px-6 lg:row-span-2 lg:pb-6">
+        <p class="homeowner-label mb-2">{{ __('Review your estimate') }}</p>
         <h2 class="pe-6 text-lg font-medium">{{ __('Want to add anything else?') }}</h2>
         <p class="mt-1 text-zinc-600">{{ $this->details['property'] ?: __('Select from any of the options below.') }}</p>
         <ul class="mt-4 grid gap-3 max-lg:mt-5">
@@ -80,6 +81,7 @@
             @if ($price->taxCents > 0)
                 <p class="flex justify-between gap-3">{{ __('Tax') }} <span>{{ Money::format($price->taxCents, showCents: true) }}</span></p>
             @endif
+            <p class="homeowner-deposit text-sm">{{ \App\Support\Agreements\AgreementDetails::depositLine($this->details) }}</p>
         </div>
     </section>
     <footer class="accept-actions min-w-0 border-(--quote-border) sm:max-lg:flex sm:max-lg:items-center sm:max-lg:justify-between sm:max-lg:gap-4 sm:max-lg:border-t sm:max-lg:px-4 sm:max-lg:py-3 lg:border-s lg:px-4 lg:pt-5 lg:pb-6">

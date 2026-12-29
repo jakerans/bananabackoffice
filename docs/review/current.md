@@ -338,6 +338,39 @@ use the existing work lists. The individual inquiry opens as a page.
    inquiry remains unchanged. As the assigned estimator, check the visit
    in Sales visits and on Home for the booked day.
 
+## Estimate visit through production, Phases 2–4 (2026-12-28)
+
+[Approved rollout](../decisions.md#staff-and-homeowner-design-direction-2026-12-28).
+Staff work stays on the existing lead, visit, estimate and job records.
+The presentation, agreement and deposit instructions use the homeowner
+design. Pricing, access, audit, signature and production release rules
+are unchanged. No migration or new integration is required.
+
+**Desktop and phone review with fictional records**
+
+1. As the assigned estimator, open Sales → Sales visits → Start visit.
+   Verify the appointment time, property and project brief. Save a staff
+   note, then complete Discovery. Open Job stages to inspect the timeline.
+2. Select Build estimate → New Estimate → Interior → Empty Quote. Add
+   a room, dimensions, surfaces, prep and an extra. Check the price
+   breakdown and photo visibility. Reopen the estimate from Sales visits.
+3. Select Present. Check the included work, choose an extra and compare
+   the total and deposit. Continue to the agreement and review the
+   signature and confirmation on a test record. The existing deposit
+   invoice is separate. Signing does not collect money.
+4. Complete the visit report and sales handoff. Use a sample job with
+   a cleared deposit to check Production → Production jobs. Review the
+   handoff, take the job, check colors and schedule the crew.
+5. Open Work order on a scheduled package. Compare Staff workspace,
+   Crew copy, Phone view, print and Delivery history. Staff record a
+   delivery after sending the document externally. Return to the job
+   and check field updates, completion and closeout.
+
+The design uses the actual included scope and extras. A job can have
+multiple work packages, each with its own full work order. The printed
+crew document and PDF keep the approved content. No decisions pending
+for this rollout.
+
 ## Customer journey
 
 Use an isolated test location, synthetic contacts, a local mail sink and

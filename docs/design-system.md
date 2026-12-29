@@ -19,7 +19,12 @@ Follow the [approved design direction](decisions.md#staff-and-homeowner-design-d
 Use Jobber as the layout reference for staff work, including the estimator's
 workspace. Use PaintScout as the presentation reference when the estimator
 turns the tablet toward the homeowner or the homeowner opens the estimate
-link. Keep Banana branding on both sides.
+link. Keep Banana branding on both sides. On the Customer page, place
+the selected work and owner alongside the next action. Use the single
+stage bar to move between departments and local links to move within
+the work. Keep contact and property information close to the brief.
+Use the available width for work orders and estimating, with the same
+reading order and controls on small screens.
 
 ## Estimating
 

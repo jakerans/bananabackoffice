@@ -583,11 +583,15 @@ test('the issued number and local time survive reprints and resending until the 
     $pdf = route('projects.work-order.pdf', [$this->project, $this->package]);
     $name = 'banana-work-order-'.$this->project->id.'-'.$this->package->id;
 
-    $this->actingAs($this->pat)->get($page)->assertSee('Crew copy 1')->assertSee('Issued Oct 14, 2026 · 8:00 AM PDT');
+    $this->actingAs($this->pat)->get($page)->assertOk()
+        ->assertSeeInOrder(['Staff workspace', 'Crew copy', 'Phone view', 'Delivery history', 'Site & crew', 'Scope & colors', 'Crew payout'])
+        ->assertSee('No deliveries recorded for this package.')
+        ->assertSee('Crew copy 1')->assertSee('Issued Oct 14, 2026 · 8:00 AM PDT');
     $this->travel(40)->minutes();
     expect(workOrderSent($this)->crew_copy_number)->toBe(1);
     $this->get($pdf)->assertDownload($name.'-copy-1-original.pdf');
-    $this->get($page)->assertSee('Delivered crew copy 1')->assertSee('Issued Oct 14, 2026 · 8:00 AM PDT');
+    $this->get($page)->assertSee('Delivered crew copy 1')->assertSee('Issued Oct 14, 2026 · 8:00 AM PDT')
+        ->assertSeeInOrder(['data-test="work-order-history"', 'Crew copy 1', 'Oct 14, 2026', 'Pat Production'], false);
     $work->reschedule($this->project, $this->package->id, '2026-11-23', '2026-11-27', 'Homeowner moved the week.', 'Pat Customer', 'phone', '2026-10-14', $this->pat);
 
     $this->get($pdf)->assertDownload($name.'-copy-2-original.pdf');

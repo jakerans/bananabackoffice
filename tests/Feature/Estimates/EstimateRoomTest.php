@@ -10,6 +10,7 @@ use App\Models\Location;
 use App\Models\ProductionRate;
 use App\Models\RateCategory;
 use App\Models\User;
+use Dom\HTMLDocument;
 use Livewire\Livewire;
 
 beforeEach(function () {
@@ -58,6 +59,12 @@ test('a rep can create an area and optional counted substrate in one audited sav
         ->assertSee('Move to Estimate')->assertSee('$150.00');
     expect(EstimateArea::query()->count())->toBe(0);
     $this->page->call('commitRoom')->assertHasNoErrors();
+
+    $document = HTMLDocument::createFromString($this->page->html(), LIBXML_NOERROR);
+    $included = $document->querySelector('[data-test="estimate-rooms"]')->textContent;
+    expect($included)->toContain('Bedroom', '320 sq ft walls', '100 sq ft ceiling', '$200.00')
+        ->not->toContain('Doors', '$150.00')
+        ->and($document->querySelector('[data-test="estimate-summary"]')->textContent)->toContain('$400.00');
 
     $room = $this->option->areas()->sole();
     $doors = $room->surfaces->sole('scope_status', 'optional');

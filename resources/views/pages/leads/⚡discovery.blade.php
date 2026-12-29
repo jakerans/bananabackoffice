@@ -91,7 +91,7 @@ return new class extends Component {
     }
 }; ?>
 
-<div id="discovery" class="flex scroll-mt-24 flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="discovery">
+<div id="discovery" class="flex scroll-mt-24 flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-4 shadow-sm sm:p-5" data-test="discovery">
     @php
         $saved = $this->lead->discovery;
         $answered = $saved?->answered() ?? [];
@@ -106,7 +106,14 @@ return new class extends Component {
 
     <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
-            <flux:heading size="lg" level="2">{{ __('Discovery') }}</flux:heading>
+            <div class="mb-1 flex flex-wrap items-center gap-3">
+                <h2 class="font-nav text-base font-semibold tracking-tight">{{ __('Discovery') }}</h2>
+                <div class="flex gap-1" aria-hidden="true">
+                    @foreach (LeadDiscovery::ANSWERS as $column => $word)
+                        <span @class(['h-1.5 w-5 rounded-full', 'bg-wall-teal' => isset($answered[$column]), 'bg-zinc-200' => ! isset($answered[$column])])></span>
+                    @endforeach
+                </div>
+            </div>
             <flux:text class="text-sm">{{ __('Wants, needs, budget, expectations and timeline, in the customer\'s words. :count of 5 written down.', ['count' => count($answered)]) }}</flux:text>
         </div>
         @if ($this->canWrite && ! $editing)
@@ -115,7 +122,7 @@ return new class extends Component {
     </div>
 
     @if ($editing)
-        <form wire:submit="save" class="flex flex-col gap-4" data-test="discovery-form">
+        <form wire:submit="save" class="flex flex-col gap-5 border-t border-zinc-200 pt-4" data-test="discovery-form">
             @foreach (LeadDiscovery::ANSWERS as $column => $word)
                 <flux:textarea wire:model="discovery.{{ $column }}" rows="2" :label="__($word)" :description="$hints[$column]" maxlength="{{ LeadDiscovery::ANSWER_LENGTH }}" data-test="discovery-{{ $column }}" />
             @endforeach

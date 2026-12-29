@@ -1,0 +1,153 @@
+/* Shared by the appointment presentation, customer link and agreement screens. */
+.homeowner-steps {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-block: 15px;
+    border-bottom: 1px solid var(--color-zinc-200);
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--color-zinc-600);
+}
+
+.homeowner-steps li { display: flex; align-items: center; gap: 8px; }
+.homeowner-steps li + li { flex: 1; }
+.homeowner-steps li + li::before { content: ""; height: 1px; flex: 1; background: var(--color-zinc-200); }
+.homeowner-steps li > span {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: var(--color-zinc-100);
+    font-size: 13px;
+    font-weight: 600;
+}
+.homeowner-steps [aria-current] { color: var(--color-ink); font-weight: 600; }
+.homeowner-steps [aria-current] span { background: var(--color-banana); }
+.homeowner-steps .is-complete { color: var(--color-wall-teal); }
+.homeowner-steps .is-complete span { color: white; background: var(--color-wall-teal); }
+
+.homeowner-intro {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding-block: clamp(16px, 3vw, 28px);
+    overflow-wrap: anywhere;
+}
+.homeowner-intro img { width: min(43%, 390px); }
+.homeowner-jumps { display: flex; flex-wrap: wrap; gap: 8px; }
+.homeowner-jumps a {
+    border-radius: 24px;
+    padding: 10px 16px;
+    background: var(--color-card);
+    border: 1px solid var(--color-zinc-200);
+    font-size: 14px;
+    font-weight: 600;
+}
+.homeowner-jumps a:hover, .homeowner-jumps a:focus-visible {
+    background: var(--color-ink);
+    color: var(--color-card);
+}
+.homeowner-label {
+    color: var(--color-wall-teal);
+    text-transform: uppercase;
+    letter-spacing: .1em;
+    font-size: 12px;
+    font-weight: 600;
+}
+.homeowner-intro .homeowner-title, .homeowner-page .homeowner-title {
+    margin-block: 6px 10px;
+    font: 700 clamp(26px, 4vw, 39px)/1.2 var(--font-nav);
+    letter-spacing: -.048em;
+}
+.homeowner-offer,
+.homeowner-page [data-test="agreement-summary"],
+.homeowner-page [data-test="signing"] {
+    padding: clamp(16px, 3vw, 30px);
+    border: 1px solid var(--color-zinc-200);
+    border-top: 5px solid var(--color-banana);
+    border-radius: 16px;
+    background: var(--color-card);
+    box-shadow: 0 4px 12px rgb(0 0 0 / .035);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+.homeowner-offer .homeowner-heading { font: 600 clamp(20px, 3vw, 26px)/1.25 var(--font-nav); letter-spacing: -.035em; }
+.homeowner-offer .homeowner-price { font: 600 clamp(24px, 3.5vw, 32px)/1.25 var(--font-nav); letter-spacing: -.04em; }
+.homeowner-items, .homeowner-offer [data-test^="areas-"] {
+    padding: 16px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--color-ink) 4%, var(--color-card));
+}
+.homeowner-items button { min-height: 36px; }
+.homeowner-sum {
+    display: grid;
+    gap: 8px;
+    padding-top: 16px;
+    border-top: 1px solid var(--color-zinc-200);
+    font-size: 15px;
+}
+.homeowner-sum > div { display: flex; justify-content: space-between; gap: 12px; }
+.homeowner-sum dd { font-weight: 600; }
+.homeowner-sum > div:last-child { font: 600 19px/1.3 var(--font-nav); letter-spacing: -.03em; }
+.homeowner-deposit, .quote-agreement [data-test="agreement-deposit"] {
+    padding: 16px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--color-wall-teal) 9%, var(--color-card));
+    color: var(--color-teal-900);
+}
+.homeowner-preview > header [data-test^="accept-"],
+.quote-accept [data-test="sign-agreement"],
+.quote-accept [data-test="accept-sign"] {
+    min-height: 44px;
+    border-radius: 10px;
+    font: 600 14px/1.4 var(--font-nav);
+    letter-spacing: -.02em;
+}
+.quote-accept .accept-selection h2, .quote-accept .accept-signature h2 { font-weight: 600; letter-spacing: -.025em; }
+.quote-accept .accept-breakdown h2 { font-size: 19px; }
+.quote-accept .accept-total { background: var(--color-cream); }
+.quote-accept [data-test="review-extra"] { min-height: 36px; }
+.quote-customer [data-test="signature-pad"] {
+    background: var(--color-cream);
+    border: 1px dashed var(--color-zinc-500);
+    cursor: crosshair;
+}
+.quote-accept [data-test="accept-details"] summary { color: var(--color-wall-teal); font-weight: 500; }
+.homeowner-preview .preview-content { padding-top: 0; }
+.homeowner-preview > footer { background: var(--color-cream); }
+
+@media (width >= 40rem) {
+    .quote-customer .quote-dialog.quote-accept:has(.accept-signature) {
+        width: min(800px, calc(100vw - 32px));
+        max-height: calc(100dvh - 40px);
+    }
+    .quote-accept .accept-signature > header { padding: 12px 22px; }
+    .quote-accept .accept-signature [data-test="signing"] { padding: 16px 28px 0; gap: 14px; }
+    .quote-accept .accept-signature [data-test="signing"] footer { margin-inline: -28px; padding: 16px 28px; }
+    .quote-accept [data-test="signature-pad"], .quote-accept [data-test="typed-name"] { height: 180px; }
+}
+@media (width < 40rem) {
+    .homeowner-steps { gap: 8px; font-size: 12px; justify-content: space-between; }
+    .homeowner-steps li { flex-direction: column; gap: 4px; }
+    .homeowner-steps li + li { flex: initial; }
+    .homeowner-steps li + li::before { display: none; }
+    .homeowner-intro { position: relative; font-size: 14px; }
+    .homeowner-intro:has(img) p:not(.homeowner-label) { max-width: 64%; }
+    .homeowner-intro img { position: absolute; right: 0; bottom: 18px; width: 34%; }
+    .homeowner-items { padding: 12px; }
+    .homeowner-preview .preview-content { padding-inline: 12px; }
+}
+@media (width >= 1350px) {
+    .homeowner-preview > footer { background: transparent; }
+    .homeowner-preview .recipient-sections a { border-radius: 20px; }
+    .homeowner-preview .recipient-sections a[aria-current] { color: var(--color-card); background: var(--color-ink); }
+}
+@media print {
+    .homeowner-steps, .homeowner-jumps { display: none; }
+    .homeowner-offer { box-shadow: none; padding: 12px; }
+    .homeowner-deposit, .homeowner-sum { break-inside: avoid; }
+}

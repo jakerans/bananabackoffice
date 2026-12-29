@@ -725,7 +725,7 @@ return new class extends Component {
     }
 }; ?>
 
-<div id="estimates" class="flex scroll-mt-20 flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="estimates">
+<div id="estimates" class="flex scroll-mt-20 flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-4 shadow-sm sm:p-5" data-test="estimates">
         @php
             $lead = $this->lead;
             $when = fn (Appointment $appointment): string => $appointment->starts_at->copy()->timezone($appointment->timezone)->format('D, M j, Y \a\t g:i A T');
@@ -748,7 +748,7 @@ return new class extends Component {
         @endif
 
         <div class="flex flex-wrap items-center justify-between gap-3">
-            <flux:heading size="lg" level="2">{{ __('Estimates') }}</flux:heading>
+            <h2 class="font-nav text-lg font-semibold tracking-tight">{{ __('Estimates') }}</h2>
 
             @can('create', [Estimate::class, $lead])
                 <flux:button type="button" wire:click="openNewEstimate" size="sm" :variant="$journeyAccountId !== null && $this->entries !== [] ? 'outline' : 'primary'" icon="plus" data-test="start-estimate">{{ __('New Estimate') }}</flux:button>
@@ -868,7 +868,7 @@ return new class extends Component {
         @if ($this->entries !== [])
             <ul class="flex flex-col gap-4">
                 @foreach ($this->entries as ['estimate' => $estimate, 'proposal' => $proposal])
-                    <li @if ($proposal !== null) id="estimate-follow-up-{{ $proposal->id }}" @endif wire:key="{{ $estimate === null ? 'proposal-'.$proposal->id : 'estimate-'.$estimate->id }}" class="flex scroll-mt-20 flex-col gap-1 border-t border-zinc-200 pt-4 first:border-t-0 first:pt-0" data-test="{{ $estimate === null ? 'proposal' : 'estimate-'.$estimate->id }}">
+                    <li @if ($proposal !== null) id="estimate-follow-up-{{ $proposal->id }}" @endif wire:key="{{ $estimate === null ? 'proposal-'.$proposal->id : 'estimate-'.$estimate->id }}" class="flex min-w-0 scroll-mt-20 flex-col gap-2 rounded-lg border border-zinc-200 bg-white/60 p-3 sm:p-4" data-test="{{ $estimate === null ? 'proposal' : 'estimate-'.$estimate->id }}">
                         @php($struck = $proposal?->isAddedInError() ?? false)
                         <div class="flex flex-wrap items-baseline justify-between gap-x-4">
                             @if ($estimate !== null)
@@ -876,7 +876,7 @@ return new class extends Component {
                             @else
                                 <span @class(['font-semibold', 'text-ink' => ! $struck, 'text-zinc-500 line-through' => $struck]) data-test="proposal-name">{{ $proposal->name }}</span>
                             @endif
-                            <span @class(['tabular-nums', 'text-ink' => ! $struck, 'text-zinc-500 line-through' => $struck]) data-test="proposal-price">{{ $proposal?->price() ?? $range($estimate) }}</span>
+                            <span @class(['font-nav text-lg font-semibold tabular-nums', 'text-ink' => ! $struck, 'text-zinc-500 line-through' => $struck]) data-test="proposal-price">{{ $proposal?->price() ?? $range($estimate) }}</span>
                         </div>
 
                         @if ($estimate !== null)
