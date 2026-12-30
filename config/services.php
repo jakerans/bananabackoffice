@@ -37,6 +37,15 @@ return [
         'environment' => env('QUICKBOOKS_ENVIRONMENT', 'sandbox'),
     ],
 
+    'twilio' => [
+        'account_sid' => env('TWILIO_ACCOUNT_SID'),
+        'key_sid' => env('TWILIO_API_KEY_SID'),
+        'key_secret' => env('TWILIO_API_KEY_SECRET'),
+        'service_sid' => env('TWILIO_MESSAGING_SERVICE_SID'),
+        'albuquerque' => json_decode((string) env('TWILIO_ALBUQUERQUE_LINES', '{}'), true),
+        'four_corners' => json_decode((string) env('TWILIO_FOUR_CORNERS_LINES', '{}'), true),
+    ],
+
     'square' => [
         'token' => env('SQUARE_ACCESS_TOKEN'),
         'environment' => env('SQUARE_ENVIRONMENT', 'sandbox'),

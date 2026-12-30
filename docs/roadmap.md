@@ -2,6 +2,13 @@
 
 ## Where we are
 
+**Contact Center and Twilio (2026-12-29).** [Direction agreed](decisions.md#contact-center-and-twilio-2026-12-29).
+Backoffice will take over Banana's calls and texts from Monumental OS.
+The [first approved step](review/current.md#contact-center-and-twilio)
+checks the six lines directly in the existing shared subaccount from
+Settings → Integrations or the server. Dialer design and the live switch
+are still ahead.
+
 **Staff workspaces, phases 5–11 (2026-12-29).** Jacob [approved both waves](decisions.md#staff-workspaces-and-automation-review-2026-12-29)
 on the release at `87b67f8`. The reference walkthrough covers Home and
 Leads, estimator visits, the homeowner agreement and production closeout.

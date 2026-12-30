@@ -5959,6 +5959,20 @@ payments or change financial controls. Preserve opt-outs, consent, calling
 hours and duplicate prevention. Changes needing a new decision wait for
 Jacob while independent work continues.
 
+## Contact Center and Twilio (2026-12-29)
+
+Jacob chose the Contact Center as the next focus. Keep Twilio and design
+the dialer with Jacob. Backoffice will take over all of Banana Painting's
+calling and texting from Monumental OS, including inbound calls, callbacks
+and text replies. Backoffice will connect directly to Twilio and operate
+independently of Monumental OS after the transition.
+
+Jacob approved a direct, read-only connection using the **existing shared
+Twilio subaccount** for now. Check only the six local lines and their
+current routing and Messaging Service. Leave all live operations with
+Monumental OS. No number transfers, webhook changes, calls, texts,
+automations or production deployment. The toll-free line is separate.
+
 ## Future decisions already constrained by the brief
 
 - New estimates have one base scope and any number of selectable extras.

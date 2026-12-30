@@ -2,10 +2,12 @@
 
 use App\Actions\QuickBooks\DisconnectQuickBooks;
 use App\Actions\QuickBooks\ShareQuickBooks;
+use App\Enums\Permission;
 use App\Models\Location;
 use App\Models\QuickBooksConnection;
 use App\Support\QuickBooks\QuickBooksClient;
 use App\Support\QuickBooks\QuickBooksUnavailable;
+use App\Support\Twilio\TwilioConnection;
 use Flux\Flux;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -19,6 +21,16 @@ return new #[Title('Integrations')] class extends Component
 {
     #[Locked]
     public ?int $disconnectingId = null;
+
+    /** @var array{verified: bool, message: string, lines: array<string,string>}|null */
+    #[Locked]
+    public ?array $twilioResult = null;
+
+    public function checkTwilio(TwilioConnection $connection): void
+    {
+        $this->authorize(Permission::ManageLocations);
+        $this->twilioResult = $connection->check();
+    }
 
     /**
      * Active Locations and those being set up, so a new Location's QuickBooks
@@ -194,6 +206,41 @@ return new #[Title('Integrations')] class extends Component
                 </li>
             @endforeach
         </ul>
+    </div>
+
+    <div class="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-5" data-test="twilio">
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+                <flux:heading size="lg" level="2">{{ __('Twilio') }}</flux:heading>
+                <flux:subheading>{{ __('Check the six local lines for Albuquerque and Four Corners. Backoffice cannot place calls, send texts or change routing.') }}</flux:subheading>
+            </div>
+            @if (TwilioConnection::isConfigured())
+                <flux:button size="sm" wire:click="checkTwilio" wire:loading.attr="disabled" wire:target="checkTwilio">
+                    {{ __('Check connection') }}
+                </flux:button>
+            @endif
+        </div>
+        @if (! TwilioConnection::isConfigured())
+            <flux:text>{{ __('The read-only Twilio credentials have not been set up on this server.') }}</flux:text>
+        @endif
+        <div role="status" aria-live="polite">
+            <span wire:loading wire:target="checkTwilio">{{ __('Checking Twilio…') }}</span>
+            @if ($twilioResult !== null)
+                <div wire:loading.remove wire:target="checkTwilio">
+                    <flux:callout :color="$twilioResult['verified'] ? 'green' : 'amber'">
+                        <flux:callout.text>{{ $twilioResult['message'] }}</flux:callout.text>
+                    </flux:callout>
+                    <ul class="divide-y divide-zinc-200">
+                        @foreach ($twilioResult['lines'] as $label => $status)
+                            <li class="flex flex-wrap justify-between gap-2 py-2 text-sm">
+                                <span class="font-medium text-ink">{{ $label }}</span>
+                                <span>{{ $status }}</span>
+                            </li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
+        </div>
     </div>
 
     <flux:error name="mapping"/>

@@ -3,6 +3,18 @@
 This document keeps the findings of security reviews so that nothing is lost between
 checkpoints. Each open item says when it has to be dealt with.
 
+## Read-only Twilio check (2026-12-29)
+
+Keep credentials and the six approved number-to-SID pairs in server
+configuration. Use a separate restricted subaccount API key with read
+access only to active numbers, Messaging Services and their phone numbers.
+These permissions cover resource types across the shared account. The
+server maps limit requests to the approved individual records. Review
+both maps against Monumental OS before configuring each environment.
+The check never lists the account, reads conversations or follows
+redirects. It returns masked labels and fixed messages. It writes no
+provider state and grants no permission to call or text.
+
 ## The repository is public (added 2026-10-13, decision 140)
 
 Jacob made the GitHub repository public on 2026-10-13 so that its checks run

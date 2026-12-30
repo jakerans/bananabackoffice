@@ -20,6 +20,12 @@ Every access decision asks two separate questions:
 
 Both must be yes. Neither answers the other.
 
+### Twilio connection check (2026-12-29)
+
+The existing company-wide Manage Locations permission gates Integrations
+and is checked again on every Twilio check. No role grants change. The
+check has no browser-supplied account, number, location or destination.
+
 ### Staff workspaces (2026-12-29)
 
 - Customer details and activity recheck access on refresh. Contact attempts,

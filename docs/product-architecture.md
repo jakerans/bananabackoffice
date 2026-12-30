@@ -78,6 +78,12 @@ Blended Booking Rate is not a headline KPI because normal booking rates differ b
 4.2 Contact Center
 This is the calling workspace.
 
+LOCKED direction, read-only check approved (2026-12-29). Backoffice will
+run Banana Painting's dialer, inbound calls and two-way texting directly
+through Twilio. The shared Inbox in 4.3 is where staff will handle text
+replies. Monumental OS remains in service during the transition. See the
+[Contact Center decision](decisions.md#contact-center-and-twilio-2026-12-29).
+
 New Lead queue:
 - highest-priority, speed-to-lead driven
 - new lead popup if setter is not in a dial session

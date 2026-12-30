@@ -5,6 +5,47 @@ No secrets or customer information belong here.
 
 **Updated** 2026-12-29
 
+## Contact Center and Twilio
+
+**Product direction** LOCKED. Backoffice will run Banana's calls and texts
+directly through Twilio. **Implementation** approved for the read-only
+connection to the existing subaccount. Live routing stays as it is.
+See [Jacob's direction](../decisions.md#contact-center-and-twilio-2026-12-29)
+and [Contact Center and Inbox](../product-architecture.md), sections 4.2–4.3.
+
+Backoffice gives one setter a lead, opens the device phone and records
+outcomes manually. Keep its three queues, location access, calling hours
+and contact history. A sent text or voicemail alone never counts as a
+conversation. A provider callback and a setter's disposition must count as
+one attempt.
+
+**Verified December 29 in Twilio and Monumental OS.** All six local lines
+are in HotProspector Sub-Account, shared with other businesses. Albuquerque
+has two and Four Corners has four, one in cooldown. All six point voice
+and SMS at Monumental OS. Their shared Messaging Service has 24 senders,
+a verified campaign and per-number reply routing. Twilio has standard
+opt-out handling. Monumental also records opt-outs.
+
+The separate 877 brand line forwards calls to Albuquerque. Its SMS route
+points to CallHooks and Twilio flags registration as required. Leave it
+out of the local texting setup.
+
+**Owner review.** Open Company → Settings → Integrations → Twilio.
+Without credentials, expect a setup notice. On a configured server,
+choose **Check connection**. Expect two Albuquerque and four Four Corners
+rows, identified only by their last four digits. Verify the summary
+confirms Monumental routing. Repeat at phone width. No call, message or
+change to Twilio should occur. Check that a Call Center Agent cannot open
+Integrations. The server equivalent is `php artisan backoffice:twilio-check
+--no-interaction`. A successful check verifies configuration only.
+
+**Before switching.** Reconcile conversations, outstanding callbacks,
+assigned numbers, cooldowns, consent and opt-outs. Test inbound calls,
+voicemail, SMS replies and missed calls. For each line, stop competing
+Monumental activity, switch routing, verify both directions and have a
+tested way back. Handle the 877 line separately. Leave other businesses'
+numbers and shared settings alone.
+
 ## Staff workspaces, phases 5–11
 
 Use fictitious records only. [Scope](../decisions.md#staff-workspaces-and-automation-review-2026-12-29)
