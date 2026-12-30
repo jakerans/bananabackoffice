@@ -47,6 +47,25 @@ Monumental activity, switch routing, verify both directions and have a
 tested way back. Handle the 877 line separately. Leave other businesses'
 numbers and shared settings alone.
 
+### Setter workspace layout · practice review
+
+[Jacob chose estimate times and a compact performance and rewards strip](../decisions.md#setter-workspace-layout-2026-12-30).
+Use Marketing → Contact Center → Call Queue → **Practice workspace**.
+
+1. Try **Focus mode** and Escape. Check the customer, project, conversation
+   and **Book** panel. Try **Script** and **My shift** while writing a
+   fictional note. Confirm the note survives switching tools and hang-up.
+2. On the text reply, choose **Small · Painter for a Day** under **Project
+   size**. Pick a day, **Hold painter day**, then **Simulate deposit**.
+   Verify the painter count changes independently of estimate visits.
+   Keep the callback. Check that the booking is visible during that call.
+3. Repeat on a phone. Try **Release day** or let the five-minute sample
+   hold expire. Cabinet work should only offer an estimate.
+
+The rehearsal uses fictional openings on the next three weekdays in
+Mountain time. No shared calendar, painter assignment, payment, XP or
+loot award is involved. The live queue and Twilio routing are unchanged.
+
 ### Activity engine · first build
 
 [Jacob approved priority and explicit callback resolution](../decisions.md#contact-center-activity-list-2026-12-30).

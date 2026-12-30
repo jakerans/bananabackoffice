@@ -83,6 +83,13 @@ and automatically present the next eligible activity. Setters can check
 their goals, open loot boxes or save them for later without leaving.
 See the [workspace direction](decisions.md#contact-center-workspace-2026-12-29).
 
+The [setter layout](decisions.md#setter-workspace-layout-2026-12-30)
+keeps the customer and project on the left and the conversation and
+current action in the center. Open estimate times on the right with
+scripts and shift details nearby. For eligible small projects, switch
+to Painter for a Day availability (section 8). Keep performance and
+rewards visible in a compact strip.
+
 [Approved activity order](decisions.md#contact-center-activity-list-2026-12-30)
 starts with new leads, missed calls and incoming replies, then assigned
 callbacks, warm follow-ups, cancelled appointments, rehashes and active

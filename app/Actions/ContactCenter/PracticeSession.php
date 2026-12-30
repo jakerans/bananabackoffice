@@ -5,10 +5,12 @@ namespace App\Actions\ContactCenter;
 use App\Enums\QueueSkipReason;
 use App\Enums\WorkActivity;
 use App\Models\User;
+use App\Support\Queue\PracticeSchedule;
 use App\Support\Queue\QueueEligibility;
 use App\Support\Queue\QueueTransaction;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -17,8 +19,9 @@ use Illuminate\Validation\ValidationException;
  *
  * @phpstan-type State array{mode:string, waiting:array<string,int>, current:?string, began:int, first:?int,
  *   breakAfter:bool, pausedAt:?int, breakSeconds:int, calling:bool, endedAt?:int, failed:bool, draft:string,
- *   booked:?string, promise:bool, history:list<array{type:string, result:string, at:int, seconds:int,
- *   response:?int, afterCallSeconds?:int, note?:string}>}
+ *   booked:?string, promise:bool, heldDay?:string, holdUntil?:int, reservation?:string, painter?:bool,
+ *   history:list<array{type:string, result:string, at:int, seconds:int, response:?int,
+ *   afterCallSeconds?:int, note?:string, reservation?:string, painter?:bool, booking?:string}>}
  */
 final class PracticeSession
 {
@@ -121,8 +124,8 @@ final class PracticeSession
             return $state;
         }
 
-        if ($state['calling'] && $action !== 'book') {
-            $this->requireAction($action === 'endCall');
+        if ($action === 'endCall') {
+            $this->requireAction($state['calling']);
             $state['calling'] = false;
             $state['endedAt'] = $now;
 
@@ -138,12 +141,59 @@ final class PracticeSession
 
         $state['first'] ??= $now - $state['began'];
 
+        if (isset($state['heldDay'])) {
+            if ($action === 'releaseDay') {
+                unset($state['heldDay'], $state['holdUntil']);
+
+                return $state;
+            }
+            if ($action !== 'deposit') {
+                throw ValidationException::withMessages(['workspace' => __('Confirm the practice deposit or release the painter day first.')]);
+            }
+            if (($state['holdUntil'] ?? 0) <= $now) {
+                throw ValidationException::withMessages(['workspace' => __('The practice hold expired. Release it and choose an available day.')]);
+            }
+            $state['reservation'] = $state['heldDay'];
+            $state['booked'] = $state['heldDay'].' · 8 AM – 5 PM MT';
+            $state['painter'] = true;
+            unset($state['heldDay'], $state['holdUntil']);
+
+            return $state;
+        }
+
+        if (in_array($action, ['book', 'holdDay'], true)) {
+            $this->requireAction($state['booked'] === null && ($dialed || $type === WorkActivity::TextReply));
+            $painter = $action === 'holdDay';
+            $this->requireAction(! $painter || PracticeSchedule::allowsPainter($type, $state['promise']));
+            if ($type === WorkActivity::Callback && $state['promise']) {
+                foreach ($state['history'] as $event) {
+                    $this->requireAction($event['type'] !== WorkActivity::TextReply->value || ! isset($event['booking']));
+                }
+            }
+            $openings = PracticeSchedule::openings($painter, array_column($state['history'], 'reservation'));
+            $slots = array_merge(...array_values($openings));
+            validator(['slot' => $input], ['slot' => ['required', Rule::in(array_keys($slots))]], [
+                'slot.in' => __('Choose an available practice time.'),
+            ])->validate();
+            if ($painter) {
+                $state['heldDay'] = $input;
+                $state['holdUntil'] = now()->addMinutes(PracticeSchedule::HOLD_MINUTES)->getTimestamp();
+            } else {
+                $state['reservation'] = $input;
+                $state['booked'] = substr($input, 0, 10).' · '.$slots[$input].' MT';
+            }
+
+            return $state;
+        }
+
+        $this->requireAction(! $state['calling']);
         if ($state['booked'] !== null) {
+            $booking = ($state['painter'] ?? false) ? 'Painter for a Day booked' : 'Estimate booked';
             if ($type === WorkActivity::Callback) {
                 $this->requireAction(in_array($action, ['resolve', 'reschedule'], true));
                 $state['promise'] = false;
 
-                return $this->complete($state, 'Estimate booked · '.$state['booked'].($action === 'resolve'
+                return $this->complete($state, $booking.' · '.$state['booked'].($action === 'resolve'
                     ? ' · Callback resolved' : ' · Callback moved to tomorrow'), $input);
             }
 
@@ -153,16 +203,8 @@ final class PracticeSession
                 $state['waiting'][WorkActivity::Callback->value]--;
             }
 
-            return $this->complete($state, 'Estimate booked · '.$state['booked'].($type === WorkActivity::TextReply
+            return $this->complete($state, $booking.' · '.$state['booked'].($type === WorkActivity::TextReply
                 ? ($state['promise'] ? ' · Callback kept' : ' · Callback resolved') : ''), $input);
-        }
-
-        if ($action === 'book') {
-            $this->requireAction($dialed || $type === WorkActivity::TextReply);
-            validator(['slot' => $input], ['slot' => ['required', 'date_format:Y-m-d\TH:i', 'after:now']])->validate();
-            $state['booked'] = str_replace('T', ' ', $input);
-
-            return $state;
         }
 
         if ($action === 'skip') {
@@ -228,6 +270,14 @@ final class PracticeSession
             $event['afterCallSeconds'] = max(0, $now - $state['endedAt']);
             $event['note'] = $note;
             unset($state['endedAt']);
+        }
+        if ($state['booked'] !== null) {
+            $event['booking'] = $state['booked'];
+            $event['painter'] = $state['painter'] ?? false;
+            if (isset($state['reservation'])) {
+                $event['reservation'] = $state['reservation'];
+            }
+            unset($state['reservation'], $state['painter']);
         }
         $state['history'][] = $event;
         $state['current'] = null;

@@ -6032,6 +6032,20 @@ outcome. Saving the outcome early finishes the activity. If time runs
 over, show the overage and wait for the setter to finish. Preserve the
 explicit callback decision and any break requested for after wrap-up.
 
+## Setter workspace layout (2026-12-30)
+
+Jacob chose estimate availability as the default panel. Keep performance
+and gamification in a compact strip. Place the customer and project on
+the left, the conversation and call controls in the middle and booking,
+scripts and shift details on the right. Preserve notes and outstanding
+callback promises while using those tools.
+
+Include Painter for a Day for eligible small jobs. Follow sections 8 and
+the scheduling rules in the product architecture. Offer whole days apart
+from estimate visits. The practice workspace simulates a hold and the
+standard deposit. Live availability, money, reward awards and the Twilio
+transition remain separate.
+
 ## Future decisions already constrained by the brief
 
 - New estimates have one base scope and any number of selectable extras.

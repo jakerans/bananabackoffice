@@ -108,7 +108,7 @@ test('practice advances in order, saves a failed draft and never books or sends 
     $page = Livewire::actingAs($this->setter)->test('pages::marketing.practice-workspace')
         ->assertSet('message', 'Thursday works')->set('slot', '2026-10-01T12:00')
         ->call('act', 'book')->assertHasErrors('slot')
-        ->set('slot', '2026-10-15T12:00')->call('act', 'book')->assertHasNoErrors()
+        ->set('slot', '2026-10-08T09:00')->call('act', 'book')->assertHasNoErrors()
         ->assertSee('Keep callback and continue');
     $session = app(PracticeSession::class);
     expect($session->read($this->setter)['state']['promise'])->toBeTrue();
@@ -203,7 +203,7 @@ test('retrying a text and booking during the promised call still require an expl
         ->call('act', 'call')->call('act', 'endCall')->call('act', 'answered')
         ->set('message', 'We can call about trim today.')->call('act', 'fail')
         ->call('act', 'reply')->assertSee('Call today to discuss trim')
-        ->call('act', 'call')->set('slot', '2026-11-01T15:00')->call('act', 'book')
+        ->call('act', 'call')->set('slot', '2026-10-08T15:00')->call('act', 'book')->assertHasNoErrors()
         ->call('act', 'reschedule')->assertHasErrors('workspace')
         ->call('act', 'endCall')->assertSee('After-call work')
         ->call('act', 'next')->assertHasErrors('workspace')
@@ -237,9 +237,47 @@ test('a setter can finish early after booking in wrap-up and a queued break wait
         ->call('act', 'start')->call('act', 'call')->call('act', 'endCall')
         ->set('note', 'Bring color samples')->call('act', 'break')->assertSee('Cancel break');
     $this->travel(12)->seconds();
-    $page->set('slot', '2026-11-01T15:00')->call('act', 'book')
+    $page->set('slot', '2026-10-08T15:00')->call('act', 'book')
         ->assertViewHas('remaining', 48)->assertSet('note', 'Bring color samples')
         ->assertSet('dialAt', null)->call('act', 'next')->assertHasNoErrors()
         ->assertSee('On break')->assertSee('12 s after-call work')->assertSee('Bring color samples')
         ->assertSet('dialAt', null)->call('act', 'resume')->assertSet('dialSeconds', 3);
+});
+
+test('practice painter days need eligible work, an open whole day and a deposit before confirmation', function () {
+    Http::preventStrayRequests();
+    $page = Livewire::actingAs($this->setter)->test('pages::marketing.practice-workspace')
+        ->call('act', 'start')->assertSee('Conversation')->assertSee('Book an estimate')
+        ->assertViewHas('canBook', false)->assertSee('0 XP')
+        ->call('act', 'call')->set('slot', '2026-10-08')
+        ->call('act', 'holdDay')->assertHasErrors('workspace')
+        ->call('act', 'endCall')->call('act', 'unanswered')
+        ->call('act', 'call')->set('slot', '2026-10-08')
+        ->call('act', 'holdDay')->assertHasErrors('workspace')
+        ->call('act', 'endCall')->call('act', 'answered')
+        ->assertSee('Taylor Reed')->set('service', 'painter')->assertSee('8 AM – 5 PM')
+        ->call('act', 'deposit')->assertHasErrors('workspace')
+        ->set('slot', '2026-10-10')->call('act', 'holdDay')->assertHasErrors('slot')
+        ->set('slot', '2026-10-08')->call('act', 'holdDay')->assertHasNoErrors()
+        ->assertSee('Simulate deposit')->assertViewHas('painterCount', 0)
+        ->call('act', 'next')->assertHasErrors('workspace');
+    $this->travel(5)->minutes();
+    $page->call('act', 'deposit')->assertHasErrors('workspace')->assertSee('hold expired')
+        ->call('act', 'releaseDay')->set('slot', '2026-10-08')->call('act', 'holdDay')->assertHasNoErrors();
+    $page = Livewire::actingAs($this->setter)->test('pages::marketing.practice-workspace')
+        ->assertSee('Simulate deposit')->call('act', 'deposit')->assertHasNoErrors()
+        ->assertViewHas('painterCount', 1)->assertViewHas('estimateCount', 0)
+        ->assertSee('Painter for a Day booked')->call('act', 'next')
+        ->assertSee('Call today to discuss trim')->assertSee('75% deposit simulated')
+        ->call('act', 'call')->set('slot', '2026-10-09T09:00')->call('act', 'book')->assertHasErrors('workspace')
+        ->call('act', 'endCall')->call('act', 'answered')->assertSee('Robin Chen')
+        ->call('act', 'call')->call('act', 'endCall')->call('act', 'answered')
+        ->assertSee('Jordan Lee')->call('act', 'call')->set('note', 'Hallway baseboards')
+        ->set('service', 'painter')->set('slot', '2026-10-08')->call('act', 'holdDay')->assertHasErrors('slot')
+        ->set('slot', '2026-10-09')->call('act', 'holdDay')->call('act', 'endCall')
+        ->assertSet('note', 'Hallway baseboards')->call('act', 'deposit')
+        ->call('act', 'next')->assertHasNoErrors()->assertSee('Hallway baseboards')
+        ->assertViewHas('painterCount', 2)->assertViewHas('estimateCount', 0);
+    expect(Appointment::query()->count())->toBe(0)->and(Lead::query()->count())->toBe(0);
+    Http::assertNothingSent();
 });

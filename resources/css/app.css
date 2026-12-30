@@ -94,6 +94,16 @@ select:focus[data-flux-control] {
 }
 
 @media screen {
+    body:has([data-setter-focus]) [data-app-header],
+    body:has([data-setter-focus]) aside:has(> #desktop-navigation),
+    #main-content:has([data-setter-focus]) > [data-test="page-orientation"] {
+        display: none;
+    }
+
+    #main-content:has([data-setter-focus]) {
+        grid-column: 1 / -1;
+    }
+
     /* Staff pages share the same hierarchy as Home and the visit workspace. */
     #main-content h1[data-flux-heading] {
         font: 700 clamp(1.5rem, 1.2rem + 0.8vw, 1.875rem)/1.2 var(--font-nav);
