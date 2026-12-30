@@ -76,7 +76,18 @@ Primary metrics:
 Blended Booking Rate is not a headline KPI because normal booking rates differ by channel.
 
 4.2 Contact Center
-This is the calling workspace.
+This is the setter's single window for calling, texting and other
+activities. Show one activity at a time with the customer's history,
+conversation and relevant controls. Track progress and outcomes in place
+and automatically present the next eligible activity. Setters can check
+their goals, open loot boxes or save them for later without leaving.
+See the [workspace direction](decisions.md#contact-center-workspace-2026-12-29).
+
+[Approved activity order](decisions.md#contact-center-activity-list-2026-12-30)
+starts with new leads, missed calls and incoming replies, then assigned
+callbacks, warm follow-ups, cancelled appointments, rehashes and active
+aged follow-ups. Book the estimate in the same window. Keep outstanding
+callbacks visible until the setter explicitly handles them.
 
 LOCKED direction, read-only check approved (2026-12-29). Backoffice will
 run Banana Painting's dialer, inbound calls and two-way texting directly

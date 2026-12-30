@@ -5973,6 +5973,44 @@ current routing and Messaging Service. Leave all live operations with
 Monumental OS. No number transfers, webhook changes, calls, texts,
 automations or production deployment. The toll-free line is separate.
 
+## Contact Center workspace (2026-12-29)
+
+Jacob confirmed the direction for Banana's version of the Monumental OS
+Workstation. Setters stay in one window for the shift. The system assigns
+one activity at a time, keeps customer history and controls together and
+brings up the next eligible activity as work is completed.
+
+Design for new leads, missed calls, incoming text replies, scheduled
+callbacks, warm and aged follow-ups, cancelled appointments, rehashes and
+estimate bookings. Track response speed, time spent and outcomes. Show
+when the setter is online, offline, on break or caught up.
+
+Include points, levels, streaks, goals and loot boxes. Setters can open
+boxes with an animated reveal, save them in inventory and review past
+prizes. Rewards must not interrupt calls or unfinished wrap-up.
+
+## Contact Center activity list (2026-12-30)
+
+Jacob approved the activity list, the order below and starting the
+activity engine. When a setter finishes, serve the next eligible activity
+in this order. Finish active work before advancing.
+
+1. New leads, newest first.
+2. Missed calls, oldest outstanding first. Group repeat calls.
+3. Incoming text replies, oldest unanswered thread first.
+4. Assigned scheduled callbacks, oldest due date first.
+5. Warm follow-ups, most overdue first.
+6. Cancelled appointments, most recently returned first.
+7. Rehashes, most recently returned first.
+8. Aged follow-ups activated by management.
+
+Booking an estimate happens in place. A reply, saved call outcome or
+booking alone must never cancel a promised callback. Keep the note
+visible and require the setter to explicitly resolve or reschedule it.
+Completing a reply activity leaves the shared Inbox thread open. Preserve
+the existing call queues, permissions, calling hours and lifecycle rules.
+Reward criteria and live Twilio traffic remain separate.
+
 ## Future decisions already constrained by the brief
 
 - New estimates have one base scope and any number of selectable extras.

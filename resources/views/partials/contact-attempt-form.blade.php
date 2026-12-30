@@ -14,7 +14,9 @@
         <div>
             <flux:heading size="lg">{{ __('Record contact attempt') }}</flux:heading>
             <flux:subheading>
-                @if ($phoneCallOnly)
+                @if ($callbackAttempt ?? false)
+                    {{ __('Log the call here. The callback stays due until you explicitly resolve or reschedule it.') }}
+                @elseif ($phoneCallOnly)
                     {{ __('This is a manual factual record of your phone call, not provider verification. It will not change status, assignment or follow-up; it uses up this attempt and schedules the next one.') }}
                 @else
                     {{ __('This is a manual factual record, not provider verification. It will not change status, assignment or follow-up.') }}

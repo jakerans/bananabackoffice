@@ -26,6 +26,12 @@ use Illuminate\Support\Facades\Gate;
  */
 class QueueEligibility
 {
+    /** Authorize entry to either mode of the Call Queue before reading setter data. */
+    public function authorizeWorkspace(User $user): void
+    {
+        Gate::forUser($user)->authorize(Permission::WorkLeadQueue);
+    }
+
     /**
      * Read the current rows through their locks and answer for this person,
      * this Lead and this moment.

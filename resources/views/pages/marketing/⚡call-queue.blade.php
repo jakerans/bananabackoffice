@@ -1,6 +1,8 @@
 <?php
 
 use App\Actions\Leads\DisqualifyLead;
+use App\Actions\Leads\MoveLeadToNurture;
+use App\Actions\Leads\ReturnLeadToWorking;
 use App\Actions\Leads\RecordManualContactAttempt;
 use App\Actions\Queue\ClaimNextLead;
 use App\Actions\Queue\ReturnLeadToQueue;
@@ -10,6 +12,7 @@ use App\Enums\Permission;
 use App\Enums\QueueEventType;
 use App\Enums\QueueHoldEndReason;
 use App\Enums\QueueSkipReason;
+use App\Enums\WorkActivity;
 use App\Livewire\Concerns\RecordsContactAttempts;
 use App\Models\ContactAttempt;
 use App\Models\ContactCenterSettings;
@@ -22,6 +25,7 @@ use App\Support\Queue\DueQueue;
 use App\Support\Queue\QueueClaim;
 use App\Support\Queue\QueueEligibility;
 use App\Support\Queue\QueueTransaction;
+use App\Support\Queue\WorkspaceQueue;
 use Carbon\CarbonInterface;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
@@ -34,6 +38,121 @@ use Livewire\Component;
 
 return new #[Title('Call Queue')] class extends Component {
     use RecordsContactAttempts;
+
+    #[Locked]
+    public bool $practice = false;
+
+    #[Locked]
+    public bool $guided = false;
+
+    #[Locked]
+    public ?int $callbackId = null;
+
+    #[Locked]
+    public ?int $callbackVersion = null;
+
+    public string $callbackDate = '';
+
+    public string $callbackNote = '';
+
+    #[Computed]
+    public function callback(): ?Lead
+    {
+        if ($this->callbackId === null) {
+            return null;
+        }
+
+        $lead = app(WorkspaceQueue::class)->callback(Auth::user(), $this->callbackId);
+
+        return $lead?->lifecycle_version === $this->callbackVersion ? $lead : null;
+    }
+
+    /** @return array<string,int> */
+    #[Computed]
+    public function waiting(): array
+    {
+        return app(WorkspaceQueue::class)->waiting(Auth::user());
+    }
+
+    public function nextActivity(): void
+    {
+        $this->authorize(Permission::WorkLeadQueue);
+        abort_if($this->practice, 403);
+        $this->guided = true;
+
+        if ($this->card !== null || $this->callback !== null) {
+            return;
+        }
+
+        $this->clearCallback();
+        unset($this->waiting);
+        $next = WorkActivity::next($this->waiting);
+        $held = LeadCadence::query()->where('held_by_user_id', Auth::id())->where('held_until', '>', now())->exists();
+        if ($held || $next?->queue() !== null) {
+            $this->claimFrom(app(ClaimNextLead::class), $next?->queue() ?? CallQueue::Main, $next === WorkActivity::NewLead);
+        } elseif ($next === WorkActivity::Callback) {
+            $lead = app(WorkspaceQueue::class)->callback(Auth::user());
+            if ($lead !== null) {
+                $this->callbackId = $lead->id;
+                $this->callbackVersion = $lead->lifecycle_version;
+                $this->callbackNote = (string) $lead->follow_up_note;
+                $this->cadenceId = $this->holdToken = null;
+                $this->endedNotice = null;
+            }
+        }
+        unset($this->waiting, $this->callback);
+    }
+
+    public function pauseWorkspace(): void
+    {
+        $this->authorize(Permission::WorkLeadQueue);
+        $this->guided = false;
+    }
+
+    public function resolveCallback(ReturnLeadToWorking $resume): void
+    {
+        $lead = $this->authorizedCallback();
+        $resume->handle($lead, Auth::user(), $this->callbackVersion);
+        Flux::modal('resolve-callback')->close();
+        $this->finishCallback(__('Callback resolved. The lead is back in Working.'));
+    }
+
+    public function rescheduleCallback(MoveLeadToNurture $reschedule): void
+    {
+        $lead = $this->authorizedCallback();
+        $this->validate([
+            'callbackDate' => ['required', 'date_format:Y-m-d', 'after:'.Lead::today()],
+            'callbackNote' => ['required', 'string', 'max:2000'],
+        ]);
+        $reschedule->handle($lead, $this->callbackDate, $this->callbackNote, Auth::user(), $this->callbackVersion);
+        Flux::modal('reschedule-callback')->close();
+        $this->finishCallback(__('Callback rescheduled.'));
+    }
+
+    private function authorizedCallback(): Lead
+    {
+        $this->authorize(Permission::WorkLeadQueue);
+        unset($this->callback);
+        $lead = $this->callback ?? abort(403);
+        $this->authorize('changeStatus', $lead);
+
+        return $lead;
+    }
+
+    private function finishCallback(string $notice): void
+    {
+        $this->clearCallback();
+        Flux::toast(variant: 'success', text: $notice);
+        if ($this->guided) {
+            $this->nextActivity();
+        }
+    }
+
+    private function clearCallback(): void
+    {
+        $this->reset('callbackId', 'callbackVersion', 'callbackDate', 'callbackNote');
+        unset($this->callback, $this->waiting);
+    }
 
     /**
      * The hold this page shows, as the server knows it. Locked: the browser
@@ -99,6 +218,7 @@ return new #[Title('Call Queue')] class extends Component {
      */
     public function hydrate(): void
     {
+        $this->authorize(Permission::WorkLeadQueue);
         foreach ($this->keptErrors as $name => $messages) {
             foreach ($messages as $message) {
                 $this->addError($name, $message);
@@ -127,6 +247,10 @@ return new #[Title('Call Queue')] class extends Component {
     public function mount(): void
     {
         $this->authorize(Permission::WorkLeadQueue);
+        $this->practice = request()->boolean('practice');
+        if ($this->practice) {
+            return;
+        }
 
         $held = LeadCadence::query()
             ->where('held_by_user_id', Auth::id())
@@ -232,7 +356,7 @@ return new #[Title('Call Queue')] class extends Component {
     #[Computed]
     public function dueNow(): int
     {
-        return app(DueQueue::class)->dueNowCount(Auth::user(), now());
+        return ($this->waiting[WorkActivity::NewLead->value] ?? 0) + ($this->waiting[WorkActivity::Warm->value] ?? 0);
     }
 
     /**
@@ -287,7 +411,7 @@ return new #[Title('Call Queue')] class extends Component {
     #[Computed]
     public function earlierAttempts(): Collection
     {
-        $lead = $this->card?->lead;
+        $lead = $this->callback ?? $this->card?->lead;
 
         if ($lead === null) {
             return new Collection;
@@ -327,7 +451,7 @@ return new #[Title('Call Queue')] class extends Component {
      */
     public function cancelledDueNow(): int
     {
-        return app(DueQueue::class)->dueNowCount(Auth::user(), now(), CallQueue::CancelledAppointments);
+        return $this->waiting[WorkActivity::Cancelled->value] ?? 0;
     }
 
     /**
@@ -345,14 +469,16 @@ return new #[Title('Call Queue')] class extends Component {
      */
     public function rehashDueNow(): int
     {
-        return app(DueQueue::class)->dueNowCount(Auth::user(), now(), CallQueue::Rehash);
+        return $this->waiting[WorkActivity::Rehash->value] ?? 0;
     }
 
-    private function claimFrom(ClaimNextLead $claimNextLead, CallQueue $queue): void
+    private function claimFrom(ClaimNextLead $claimNextLead, CallQueue $queue, bool $firstCallsOnly = false): void
     {
         $this->authorize(Permission::WorkLeadQueue);
+        abort_if($this->practice || $this->callback !== null, 403);
+        unset($this->waiting);
 
-        $claim = $claimNextLead->handle(Auth::user(), $queue);
+        $claim = $claimNextLead->handle(Auth::user(), $queue, $firstCallsOnly);
 
         $this->endedNotice = null;
         $this->resetValidation();
@@ -388,7 +514,7 @@ return new #[Title('Call Queue')] class extends Component {
     {
         $this->authorize(Permission::WorkLeadQueue);
 
-        $lead = $this->card->lead ?? abort(403);
+        $lead = $this->callback ?? $this->card->lead ?? abort(403);
         $this->authorize('update', $lead);
 
         $this->workLeadId = $lead->id;
@@ -406,6 +532,9 @@ return new #[Title('Call Queue')] class extends Component {
     public function recordContactAttempt(RecordManualContactAttempt $recordManualContactAttempt): void
     {
         $this->authorize(Permission::WorkLeadQueue);
+        if ($this->callbackId !== null) {
+            abort_unless($this->callback?->id === $this->workLeadId && $this->workLeadId !== null, 403);
+        }
 
         $lead = $this->workLeadId === null ? null : Lead::query()->with('location')->find($this->workLeadId);
 
@@ -416,6 +545,15 @@ return new #[Title('Call Queue')] class extends Component {
         }
 
         if (! $this->guardBusy(fn () => $this->saveContactAttempt($lead, $recordManualContactAttempt, phoneCallOnly: true))) {
+            return;
+        }
+
+        if ($this->callbackId !== null) {
+            Flux::modal('record-contact-attempt')->close();
+            $this->workLeadId = null;
+            unset($this->earlierAttempts);
+            Flux::toast(variant: 'success', text: __('Call logged. Resolve or reschedule the callback when ready.'));
+
             return;
         }
 
@@ -700,13 +838,40 @@ return new #[Title('Call Queue')] class extends Component {
         $this->workLeadId = null;
 
         unset($this->card, $this->goneNotice, $this->dueNow, $this->summary, $this->earlierAttempts);
+        if ($this->guided) {
+            $this->nextActivity();
+        }
     }
 }; ?>
 
+<div>
+@if ($practice)
+    <section><livewire:pages::marketing.practice-workspace /></section>
+@else
 <section class="mx-auto flex w-full max-w-6xl flex-col gap-6" wire:poll.10s="refreshQueue">
     <div>
         <flux:heading size="xl" level="1">{{ __('Call Queue') }}</flux:heading>
         <flux:subheading>{{ __('One lead at a time. The queue hands you the next lead and nobody else gets it while you hold it.') }}</flux:subheading>
+    </div>
+
+    @php
+        $waiting = $this->waiting;
+        if ($this->callback) {
+            $waiting[WorkActivity::Callback->value]--;
+        }
+        $upNext = WorkActivity::next($waiting);
+    @endphp
+    <div class="flex flex-wrap items-center gap-3 rounded-xl border border-zinc-200 bg-card p-4">
+        <div class="mr-auto">
+            <flux:heading>{{ $guided ? __('Guided workspace') : __('Work through activities') }}</flux:heading>
+            <flux:text>{{ $upNext ? __('Up next · :type', ['type' => $upNext->value]) : __('Caught up') }} · {{ __(':count waiting', ['count' => array_sum($waiting)]) }}</flux:text>
+        </div>
+        <flux:button size="sm" icon="academic-cap" :href="route('marketing.call_center.queue', ['practice' => 1])" wire:navigate>{{ __('Practice workspace') }}</flux:button>
+        @if ($guided && ($this->card || $this->callback))
+            <flux:button size="sm" wire:click="pauseWorkspace" icon="pause">{{ __('Pause after this activity') }}</flux:button>
+        @elseif ($this->card || $this->callback || $upNext)
+            <flux:button size="sm" variant="primary" wire:click="nextActivity" icon="play">{{ $this->card || $this->callback ? __('Continue automatically') : __('Start guided queue') }}</flux:button>
+        @endif
     </div>
 
     <flux:error name="stale" />
@@ -727,7 +892,40 @@ return new #[Title('Call Queue')] class extends Component {
         </flux:callout>
     @endif
 
-    @if ($this->card !== null)
+    @if ($callback = $this->callback)
+        <div wire:key="callback-{{ $callback->id }}-{{ $callbackVersion }}" class="space-y-4 rounded-xl border border-zinc-200 bg-card p-5">
+            <flux:badge color="amber">{{ __('Scheduled callback') }} · {{ $callback->follow_up_on->format('M j') }}</flux:badge>
+            <flux:heading size="xl">{{ $callback->displayName() }}</flux:heading>
+            <flux:text>{{ $callback->location?->name ?? __('Unrouted') }}
+                @if ($callback->displayPhone())
+                    · <a class="font-semibold underline" href="tel:{{ $callback->inquiry_phone_normalized ?? $callback->inquiry_phone }}">{{ $callback->displayPhone() }}</a>
+                @endif
+            </flux:text>
+            <p class="whitespace-pre-line text-ink">{{ $callback->follow_up_note }}</p>
+            <div class="flex flex-wrap items-center gap-2">
+                @can('update', $callback)
+                    <flux:button wire:click="openContactAttempt">{{ __('Log attempt') }}</flux:button>
+                @endcan
+                <flux:button :href="route('leads.show', $callback)" wire:navigate>{{ __('Open the full lead') }}</flux:button>
+                @can('changeStatus', $callback)
+                    <flux:modal.trigger name="resolve-callback"><flux:button variant="primary">{{ __('Resolve callback') }}</flux:button></flux:modal.trigger>
+                    <flux:modal.trigger name="reschedule-callback"><flux:button>{{ __('Reschedule') }}</flux:button></flux:modal.trigger>
+                    <x-confirmation-modal name="resolve-callback" :title="__('Resolve this callback?')" :description="__('Return this lead to Working and clear the scheduled callback. Its note stays in the history.')" action="resolveCallback" :confirm-label="__('Resolve callback')" confirm-variant="primary" error="stale" />
+                    <flux:modal name="reschedule-callback" class="w-full max-w-md">
+                        <form wire:submit="rescheduleCallback" class="space-y-4">
+                            <flux:heading>{{ __('Reschedule callback') }}</flux:heading>
+                            <flux:input type="date" wire:model="callbackDate" :label="__('New date')" required />
+                            <flux:textarea wire:model="callbackNote" :label="__('What did you promise?')" required />
+                            <flux:button type="submit" variant="primary">{{ __('Save callback') }}</flux:button>
+                        </form>
+                    </flux:modal>
+                @endcan
+            </div>
+            @foreach ($this->earlierAttempts as $attempt)
+                <flux:text wire:key="callback-attempt-{{ $attempt->id }}">{{ $attempt->disposition->label() }} · {{ $attempt->channel->label() }} · <x-queue-time :at="$attempt->occurred_at" :timezone="$this->timezoneFor($callback)" /></flux:text>
+            @endforeach
+        </div>
+    @elseif ($this->card !== null)
         @php
             $cadence = $this->card;
             $lead = $cadence->lead;
@@ -777,6 +975,11 @@ return new #[Title('Call Queue')] class extends Component {
             </div>
 
             <x-lead.sales-return :lead="$lead" data-test="card-sales-return" />
+            @if ($guided && $lead->status === \App\Enums\LeadStatus::Qualified)
+                @can('view', $lead)
+                    <livewire:pages::leads.appointment :lead="$lead" :key="'workspace-book-'.$lead->id" />
+                @endcan
+            @endif
 
             <dl class="grid gap-x-5 gap-y-2 text-sm sm:grid-cols-2">
                 <div>
@@ -817,6 +1020,9 @@ return new #[Title('Call Queue')] class extends Component {
         </div>
     @else
         <div class="flex flex-col gap-4" data-test="queue-empty-card">
+            @if ($callbackId !== null)
+                <flux:text>{{ __('This callback has changed or is no longer available. Check the queue again.') }}</flux:text>
+            @endif
             @if ($this->goneNotice !== null)
                 <flux:callout icon="information-circle" data-test="gone-notice">
                     <flux:callout.text>{{ $this->goneNotice }}</flux:callout.text>
@@ -834,7 +1040,7 @@ return new #[Title('Call Queue')] class extends Component {
                 };
             @endphp
 
-            @if ($recommended === null)
+            @if ($recommended === null && $upNext === null)
                 <div role="status" data-test="nothing-due">
                     <flux:heading level="2" size="lg">{{ __('Nothing is due for you right now.') }}</flux:heading>
                     <flux:text>
@@ -975,7 +1181,7 @@ return new #[Title('Call Queue')] class extends Component {
         </div>
     @endif
 
-    @include('partials.contact-attempt-form', ['phoneCallOnly' => true])
+    @include('partials.contact-attempt-form', ['phoneCallOnly' => true, 'callbackAttempt' => $callbackId !== null])
 
     <x-confirmation-modal
         name="skip-lead"
@@ -1070,3 +1276,5 @@ return new #[Title('Call Queue')] class extends Component {
         </x-confirmation-modal>
     @endif
 </section>
+@endif
+</div>

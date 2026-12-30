@@ -57,7 +57,7 @@ record how navigation evolved. For the current workflows use these paths.
 
 | Start | Next step and return path |
 | --- | --- |
-| Marketing → Contact Center → Call Queue | Choose the suggested **Next lead**, **Next cancelled appointment** or **Next rehash**, in that order when due. All three keep separate counts and controls. An empty queue has no suggestion. |
+| Marketing → Contact Center → Call Queue | Use **Start guided queue** for due calls and assigned callbacks, or choose **Next lead**, **Next cancelled appointment** or **Next rehash** separately. **Practice workspace** opens a fictional session. **Call Queue** returns to the same page without practice mode. |
 | Sales → Calendar | Open the oldest pending visit or expand the remaining list. A customer link retains the selected work. Use the current stage to reach discovery, estimates, history or the signed agreement where available. |
 | Home → My work today | Resume a handoff or open the relevant job and crew package. Use **My work today** to return. From Production jobs or Production schedule the return path keeps the permitted location and, for the schedule, the week. |
 | Finance → Cash Management → Receivables | Open the numbered invoice or pending decision. The return link retains the location filter and section pages. Billing and margin can each remain open on Home until complete. **Check invoice email** leads to the [authorized review](permission-model.md#checking-an-uncertain-invoice-email-2026-12-18). |

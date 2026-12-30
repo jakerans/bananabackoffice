@@ -3,7 +3,7 @@
 How this file is used: [../collaboration.md](../collaboration.md), "Review handoff".
 No secrets or customer information belong here.
 
-**Updated** 2026-12-29
+**Updated** 2026-12-30
 
 ## Contact Center and Twilio
 
@@ -19,7 +19,8 @@ and contact history. A sent text or voicemail alone never counts as a
 conversation. A provider callback and a setter's disposition must count as
 one attempt.
 
-**Verified December 29 in Twilio and Monumental OS.** All six local lines
+**Verified December 29.** The local Backoffice command and owner page
+both verified all six lines directly with Twilio. All six local lines
 are in HotProspector Sub-Account, shared with other businesses. Albuquerque
 has two and Four Corners has four, one in cooldown. All six point voice
 and SMS at Monumental OS. Their shared Messaging Service has 24 senders,
@@ -45,6 +46,37 @@ voicemail, SMS replies and missed calls. For each line, stop competing
 Monumental activity, switch routing, verify both directions and have a
 tested way back. Handle the 877 line separately. Leave other businesses'
 numbers and shared settings alone.
+
+### Activity engine · first build
+
+[Jacob approved priority and explicit callback resolution](../decisions.md#contact-center-activity-list-2026-12-30).
+The reference is Monumental OS Workstation, revision `d8e268166`.
+
+**Review with fictional details only**
+
+1. Open Marketing → Contact Center → Call Queue → **Practice workspace**.
+   Start practice. Start the first practice call, choose **Break after
+   wrap-up**, then **No answer**. Resume and complete the missed call.
+2. On the text, type a fictional reply and choose **Simulate failure**.
+   Refresh and check that the draft and callback note remain. Choose a
+   future time and **Book practice estimate**. Keep the callback to see
+   it next, or explicitly resolve it to continue with the other callback.
+   Try **Retry practice reply** on another run.
+3. Finish the remaining activities. Check the outcome, first action time,
+   total time and break duration in the practice history. Repeat on a
+   phone. Starting another run replaces only your own practice history.
+4. With fictitious Backoffice leads and within local calling hours,
+   choose **Start guided queue** on the ordinary Call Queue. Log an
+   attempt, check the next lead and try **Pause after this activity**.
+   On a due callback, log a call, then verify the note remains. Open
+   **Resolve callback**, cancel, then reschedule or resolve deliberately.
+   This view updates real Backoffice records. Avoid customer phone links.
+
+**Limits.** Guided work uses the existing hold and logs. It can show
+the appointment card for qualified leads. Practice stores one encrypted
+run per user, apart from customer data. Only practice has simulated
+inbound calls, texts, aged work and shift timing. There is no live
+Twilio delivery, inbound routing change, payroll change or reward award.
 
 ## Staff workspaces, phases 5–11
 

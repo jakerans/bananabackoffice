@@ -65,7 +65,7 @@ class ClaimNextLead
      *
      * @throws AuthorizationException When the caller may not work the queue anywhere.
      */
-    public function handle(User $caller, CallQueue $queue = CallQueue::Main): QueueClaim
+    public function handle(User $caller, CallQueue $queue = CallQueue::Main, bool $firstCallsOnly = false): QueueClaim
     {
         $endedHold = null;
 
@@ -86,7 +86,7 @@ class ClaimNextLead
             $tried = [];
 
             for ($round = 1; $round <= self::ROUNDS; $round++) {
-                $candidates = $this->transaction->retry(fn (): Collection => $this->candidates($caller, $scope, $tried, now(), $queue));
+                $candidates = $this->transaction->retry(fn (): Collection => $this->candidates($caller, $scope, $tried, now(), $queue, $firstCallsOnly));
 
                 if ($this->afterCandidatesRead !== null) {
                     ($this->afterCandidatesRead)($candidates, $round);
@@ -188,7 +188,7 @@ class ClaimNextLead
      * @param  list<int>  $tried
      * @return Collection<int, object{id: int, lead_id: int}>
      */
-    private function candidates(User $caller, array $scope, array $tried, CarbonInterface $moment, CallQueue $queue): Collection
+    private function candidates(User $caller, array $scope, array $tried, CarbonInterface $moment, CallQueue $queue, bool $firstCallsOnly): Collection
     {
         if ($scope['locations'] === [] && ! $scope['unrouted']) {
             return new Collection;
@@ -209,6 +209,9 @@ class ClaimNextLead
         }
 
         $neverCalled = 'c.cycle = 1 and c.attempts_made = 0';
+        if ($firstCallsOnly) {
+            $due->whereRaw($neverCalled);
+        }
 
         /** @var Collection<int, object{id: int, lead_id: int}> */
         return $due
