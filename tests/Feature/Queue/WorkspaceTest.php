@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\ContactCenter\ChangeContactCenterSettings;
 use App\Actions\ContactCenter\PracticeSession;
 use App\Actions\Queue\ClaimNextLead;
 use App\Enums\CallQueue;
@@ -128,6 +129,58 @@ test('practice advances in order, saves a failed draft and never books or sends 
         ->and(Lead::query()->count())->toBe(0);
     Http::assertNothingSent();
 })->with([['next', 1], ['resolve', 0]]);
+
+test('practice dials once after the countdown and never while texting or wrapping up', function () {
+    Http::preventStrayRequests();
+    $page = Livewire::actingAs($this->setter)->test('pages::marketing.practice-workspace')
+        ->call('act', 'start')->assertSet('dialSeconds', 3)->assertSee('Practice call in')
+        ->call('autoDial', 1)->assertSet('revision', 1);
+    $this->travel(3)->seconds();
+    $page->call('autoDial', 1)->assertSee('Save the outcome')->assertSet('dialAt', null)
+        ->call('act', 'unanswered')->assertSee('Alex Morgan')->assertSet('dialSeconds', 3);
+    $this->travel(3)->seconds();
+    $page->call('autoDial', 1)->assertSet('revision', 3)
+        ->call('autoDial', 3)->call('act', 'answered')->assertSee('Customer text')->assertSet('dialAt', null)
+        ->set('message', 'We can discuss trim today')->call('act', 'reply')->assertSet('dialSeconds', 3)
+        ->call('act', 'call')->call('act', 'answered')->assertSee('Robin Chen')->assertSet('dialSeconds', 3);
+    expect(app(PracticeSession::class)->read($this->setter)['state']['history'][0]['response'])->toBe(3)
+        ->and(ContactAttempt::query()->count())->toBe(0);
+    Http::assertNothingSent();
+});
+
+test('pause cancels only the current practice call and leaves manual dialing available', function () {
+    $page = Livewire::actingAs($this->setter)->test('pages::marketing.practice-workspace')
+        ->call('act', 'start')->call('act', 'pauseDial')->assertSet('dialAt', null);
+    $this->travel(6)->seconds();
+    $page->call('autoDial', 1)->assertSee('Start practice call')->call('act', 'call')
+        ->call('act', 'answered')->assertSet('dialSeconds', 3)
+        ->call('act', 'break')->assertSet('dialAt', null)
+        ->call('act', 'resume')->assertSet('dialAt', null)->assertSee('Start practice call');
+    expect(app(PracticeSession::class)->read($this->setter)['state']['history'][0]['response'])->toBe(6);
+});
+
+test('reopening a practice call does not dial and a second tab can invalidate the first timer', function () {
+    $first = Livewire::actingAs($this->setter)->test('pages::marketing.practice-workspace')->call('act', 'start');
+    Livewire::actingAs($this->setter)->test('pages::marketing.practice-workspace')
+        ->assertSet('dialAt', null)->call('act', 'break');
+    $this->travel(4)->seconds();
+    $first->call('autoDial', 1)->assertHasErrors('workspace');
+    expect(app(PracticeSession::class)->read($this->setter)['state']['mode'])->toBe('break');
+});
+
+test('disabling practice auto-dial cancels pending timers and keeps future calls manual', function () {
+    $actor = User::factory()->withRoleEverywhere(Role::Owner)->create();
+    $settings = app(ChangeContactCenterSettings::class);
+    $settings->autoDial($actor, 1, 8);
+    $page = Livewire::actingAs($this->setter)->test('pages::marketing.practice-workspace')
+        ->call('act', 'start')->assertSet('dialSeconds', 8);
+    $this->travel(5)->seconds();
+    $page->call('autoDial', 1)->assertSet('revision', 1);
+    $settings->autoDial($actor, 2, 0);
+    $this->travel(3)->seconds();
+    $page->call('autoDial', 1)->assertSet('dialAt', null)->assertSee('Start practice call')
+        ->call('act', 'call')->call('act', 'answered')->assertSet('dialAt', null);
+});
 
 test('practice rejects stale actions and lost permissions and isolates one setter from another', function () {
     $stale = Livewire::actingAs($this->setter)->test('pages::marketing.practice-workspace');

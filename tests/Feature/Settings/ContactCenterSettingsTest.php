@@ -52,6 +52,7 @@ test('version one exists with the exact defaults and twelve attempts', function 
     expect($settings->calling_closes_at)->toBe(1260);
     expect($settings->calling_days)->toBe([1, 2, 3, 4, 5, 6, 7]);
     expect($settings->hold_minutes)->toBe(5);
+    expect($settings->auto_dial_seconds)->toBe(3);
     expect($settings->changed_by)->toBeNull();
     expect($settings->changed_by_name)->toBeNull();
 });
@@ -123,7 +124,7 @@ test('every action of the page is refused to someone who lost the permission aft
     $page->call($method)->assertForbidden();
 
     expect(ContactCenterSettings::query()->count())->toBe(1);
-})->with(['saveCadence', 'saveHours', 'saveDays', 'saveHold', 'saveReleaseDays', 'openResetHours', 'confirmResetHours', 'addDay', 'addDay1Attempt']);
+})->with(['saveCadence', 'saveHours', 'saveDays', 'saveAutoDial', 'saveHold', 'saveReleaseDays', 'openResetHours', 'confirmResetHours', 'addDay', 'addDay1Attempt']);
 
 test('the contact center permission opens only this page', function () {
     $leader = leader();
@@ -490,6 +491,30 @@ test('a hold of 1 and of 30 minutes is accepted', function () {
     expect(settingsAction()->holdLength(leader(), 2, 30))->toBeTrue();
     expect(ContactCenterSettings::current()->hold_minutes)->toBe(30);
 });
+
+test('the dial countdown is versioned, audited and retained across unrelated changes', function () {
+    $actor = leader();
+    Livewire::actingAs($actor)->test('pages::settings.contact-center')
+        ->assertSet('autoDialSeconds', '3')
+        ->set('autoDialSeconds', '60')->call('saveAutoDial')->assertHasNoErrors()
+        ->call('saveAutoDial')->assertHasNoErrors();
+
+    $event = AuditEvent::query()->sole();
+    expect($event->action)->toBe(AuditAction::ContactCenterAutoDialChanged)
+        ->and($event->before())->toBe(['auto_dial_seconds' => 3])
+        ->and($event->after())->toBe(['auto_dial_seconds' => 60]);
+    settingsAction()->holdLength($actor, 2, 10);
+    expect(ContactCenterSettings::current()->auto_dial_seconds)->toBe(60);
+    expect(fn () => settingsAction()->autoDial($actor, 2, 0))->toThrow(ValidationException::class);
+    settingsAction()->autoDial($actor, 3, '0');
+    expect(ContactCenterSettings::current()->auto_dial_seconds)->toBe(0);
+});
+
+test('the dial countdown accepts only whole seconds in range', function (string $value) {
+    Livewire::actingAs(leader())->test('pages::settings.contact-center')
+        ->set('autoDialSeconds', $value)->call('saveAutoDial')->assertHasErrors('autoDialSeconds');
+    expect(ContactCenterSettings::current()->version)->toBe(1);
+})->with(['-1', '1.5', '61', '']);
 
 test('hold length is saved and audited', function () {
     Livewire::actingAs(leader())

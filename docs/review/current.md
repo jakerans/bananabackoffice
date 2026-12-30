@@ -54,15 +54,22 @@ The reference is Monumental OS Workstation, revision `d8e268166`.
 
 **Review with fictional details only**
 
-1. Open Marketing → Contact Center → Call Queue → **Practice workspace**.
-   Start practice. Start the first practice call, choose **Break after
-   wrap-up**, then **No answer**. Resume and complete the missed call.
+1. Check Settings → Contact Center → **Calling rules** → **Practice
+   auto-dial**. The company delay accepts 0–60 whole seconds. The default
+   is 3 seconds. Zero leaves all practice calls manual.
+   Open Marketing → Contact Center → Call Queue → **Practice workspace**.
+   Start practice. Choose **Pause** during the countdown and wait past
+   the delay. Choose **Start practice call**, **Break after wrap-up**,
+   then **No answer**. Resume. Let the missed call start automatically
+   and save its outcome. Check that the text has no countdown.
 2. On the text, type a fictional reply and choose **Simulate failure**.
    Refresh and check that the draft and callback note remain. Choose a
    future time and **Book practice estimate**. Keep the callback to see
    it next, or explicitly resolve it to continue with the other callback.
    Try **Retry practice reply** on another run.
-3. Finish the remaining activities. Check the outcome, first action time,
+3. On the next regular call, open **Skip with a reason**. Verify the
+   countdown stops and closing the picker leaves manual dialing available.
+   Finish the remaining activities. Check the outcome, first action time,
    total time and break duration in the practice history. Repeat on a
    phone. Starting another run replaces only your own practice history.
 4. With fictitious Backoffice leads and within local calling hours,

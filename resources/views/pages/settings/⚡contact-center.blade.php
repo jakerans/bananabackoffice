@@ -63,6 +63,8 @@ return new #[Title('Contact Center settings')] class extends Component {
 
     public string $holdMinutes = '';
 
+    public string $autoDialSeconds = '';
+
     public string $releaseDays = '';
 
     public string $proposalValidDays = '';
@@ -179,6 +181,7 @@ return new #[Title('Contact Center settings')] class extends Component {
         $this->loadHours($settings);
         $this->loadDays($settings);
         $this->loadHold($settings);
+        $this->autoDialSeconds = (string) $settings->auto_dial_seconds;
         $this->loadReleaseDays($settings);
         $this->loadProposalValidDays($settings);
 
@@ -417,6 +420,17 @@ return new #[Title('Contact Center settings')] class extends Component {
         $this->saved(fn () => $change->callingDays(auth()->user(), $this->loadedVersion, $this->callingDays), __('Calling days saved.'), fn () => $this->loadDays(ContactCenterSettings::current()));
     }
 
+    public function saveAutoDial(ChangeContactCenterSettings $change): void
+    {
+        $this->authorize(Permission::ManageContactCenterSettings);
+
+        $this->saved(
+            fn () => $change->autoDial(auth()->user(), $this->loadedVersion, $this->autoDialSeconds),
+            __('Dial countdown saved.'),
+            fn () => $this->autoDialSeconds = (string) ContactCenterSettings::current()->auto_dial_seconds,
+        );
+    }
+
     public function saveHold(ChangeContactCenterSettings $change): void
     {
         $this->authorize(Permission::ManageContactCenterSettings);
@@ -630,6 +644,25 @@ return new #[Title('Contact Center settings')] class extends Component {
 
         <div class="flex justify-end">
             <flux:button type="submit" variant="primary" data-test="save-days">{{ __('Save calling days') }}</flux:button>
+        </div>
+    </form>
+
+    <form wire:submit="saveAutoDial" class="flex flex-col gap-5 rounded-xl border border-zinc-200 bg-card p-6">
+        <div>
+            <flux:heading size="lg" level="2">{{ __('Practice auto-dial') }}</flux:heading>
+            <flux:text>{{ __('Set how long the practice workspace waits before starting each simulated call. Set 0 for manual dialing. Setters can pause the countdown for one call.') }}</flux:text>
+        </div>
+        <flux:input
+            wire:model="autoDialSeconds"
+            type="number"
+            inputmode="numeric"
+            min="0"
+            :max="ContactCenterSettings::MAXIMUM_AUTO_DIAL_SECONDS"
+            :label="__('Countdown in seconds')"
+            class="max-w-48 tabular-nums"
+        />
+        <div class="flex justify-end">
+            <flux:button type="submit" variant="primary">{{ __('Save countdown') }}</flux:button>
         </div>
     </form>
 

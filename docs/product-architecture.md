@@ -89,6 +89,11 @@ callbacks, warm follow-ups, cancelled appointments, rehashes and active
 aged follow-ups. Book the estimate in the same window. Keep outstanding
 callbacks visible until the setter explicitly handles them.
 
+[Automatic dialing](decisions.md#contact-center-auto-dial-2026-12-30)
+starts a visible countdown on each new practice call. Pause stops it for
+the current call. Manual dialing stays available. Reopening an assignment
+does not start a new timer. The live queue still requires manual dialing.
+
 LOCKED direction, read-only check approved (2026-12-29). Backoffice will
 run Banana Painting's dialer, inbound calls and two-way texting directly
 through Twilio. The shared Inbox in 4.3 is where staff will handle text

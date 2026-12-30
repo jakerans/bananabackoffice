@@ -266,6 +266,7 @@ enum AuditAction: string
     case ContactCenterReminderDraftChanged = 'contact_center.reminder_draft_changed';
     case ContactCenterCallingHoursChanged = 'contact_center.calling_hours_changed';
     case ContactCenterHoldLengthChanged = 'contact_center.hold_length_changed';
+    case ContactCenterAutoDialChanged = 'contact_center.auto_dial_changed';
     case ContactCenterReleaseDaysChanged = 'contact_center.release_days_changed';
     case ContactCenterProposalValidDaysChanged = 'contact_center.proposal_valid_days_changed';
 

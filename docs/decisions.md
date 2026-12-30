@@ -6011,6 +6011,18 @@ Completing a reply activity leaves the shared Inbox thread open. Preserve
 the existing call queues, permissions, calling hours and lifecycle rules.
 Reward criteria and live Twilio traffic remain separate.
 
+## Contact Center auto-dial (2026-12-30)
+
+Jacob approved automatic dialing with a configurable countdown and a
+Pause button like Monumental. Each newly assigned call gets a fresh
+countdown. Pause leaves this call ready for manual dialing. The next call
+uses the configured delay. Text replies, breaks and unfinished outcomes
+never start calls.
+
+In practice, use Monumental's three-second default and zero for manual
+dialing. Keep the delay in the versioned company calling rules. Live
+calling and texting stay with Monumental until a separate switch.
+
 ## Future decisions already constrained by the brief
 
 - New estimates have one base scope and any number of selectable extras.

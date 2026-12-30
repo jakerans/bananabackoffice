@@ -6,7 +6,9 @@
 [order and callback rules](decisions.md#contact-center-activity-list-2026-12-30).
 The first build adds guided work to Call Queue for existing call lists
 and assigned due callbacks. A separate practice view exercises the full
-order with fictitious data. The live missed-call and messaging feeds,
+order with fictitious data and includes a [configurable auto-dial
+countdown](decisions.md#contact-center-auto-dial-2026-12-30) with Pause.
+The live missed-call and messaging feeds,
 management activation of aged leads, shift reporting and rewards remain
 ahead. [Browser review](review/current.md#contact-center-and-twilio).
 

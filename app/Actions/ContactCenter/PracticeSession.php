@@ -50,7 +50,7 @@ final class PracticeSession
         ];
     }
 
-    /** @return array{revision:int, state:State} */
+    /** @return array{revision:int, state:State, newCall:bool} */
     public function apply(User $user, int $revision, string $action, string $input = ''): array
     {
         return $this->transaction->run(function () use ($user, $revision, $action, $input): array {
@@ -71,7 +71,14 @@ final class PracticeSession
                 abort_unless($saved === 1, 409);
             }
 
-            return ['revision' => $revision + 1, 'state' => $state];
+            // Two consecutive callbacks can have the same activity type.
+            $served = $session['state']['current'] === null || count($state['history']) > count($session['state']['history']);
+
+            return [
+                'revision' => $revision + 1,
+                'state' => $state,
+                'newCall' => $served && $state['current'] !== null && $state['current'] !== WorkActivity::TextReply->value,
+            ];
         });
     }
 
@@ -111,6 +118,12 @@ final class PracticeSession
         }
 
         $type = WorkActivity::from((string) $state['current']);
+        if ($action === 'pauseDial') {
+            $this->requireAction(! $state['calling'] && $state['booked'] === null && $type !== WorkActivity::TextReply);
+
+            return $state;
+        }
+
         $state['first'] ??= $now - $state['began'];
 
         if ($state['booked'] !== null) {

@@ -9,7 +9,7 @@ use LogicException;
 
 /**
  * One saved version of the Contact Center settings: the call cadence, calling
- * hours and days, and hold length. The current settings are the highest version.
+ * hours and days, dial countdown and hold length. The current settings are the highest version.
  *
  * A version is never changed or deleted. Saving writes the next one.
  *
@@ -21,6 +21,7 @@ use LogicException;
  * @property int $calling_closes_at Minutes after midnight, in each Location's local time.
  * @property list<int> $calling_days ISO weekday numbers, 1 (Monday) to 7 (Sunday).
  * @property int $hold_minutes
+ * @property int $auto_dial_seconds Zero leaves dialing manual.
  * @property int $cancelled_release_days Days a Lead whose appointment was cancelled stays with its salesperson.
  * @property int $proposal_valid_days Days a proposal is valid from the day it was presented.
  * @property int|null $changed_by
@@ -49,6 +50,8 @@ class ContactCenterSettings extends Model
     public const int MINIMUM_HOLD = 1;
 
     public const int MAXIMUM_HOLD = 30;
+
+    public const int MAXIMUM_AUTO_DIAL_SECONDS = 60;
 
     /** How long a cancelled Lead stays with its salesperson, in days (decisions 116 and 119). */
     public const int DEFAULT_RELEASE_DAYS = 14;
@@ -114,6 +117,7 @@ class ContactCenterSettings extends Model
             'calling_closes_at' => 'integer',
             'calling_days' => 'array',
             'hold_minutes' => 'integer',
+            'auto_dial_seconds' => 'integer',
             'cancelled_release_days' => 'integer',
             'proposal_valid_days' => 'integer',
         ];

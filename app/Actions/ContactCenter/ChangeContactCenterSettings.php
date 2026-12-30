@@ -142,6 +142,31 @@ class ChangeContactCenterSettings
         });
     }
 
+    public function autoDial(User $actor, int $loadedVersion, mixed $seconds): bool
+    {
+        $wanted = $this->wholeNumber($seconds);
+        if ($wanted === null || $wanted > ContactCenterSettings::MAXIMUM_AUTO_DIAL_SECONDS) {
+            throw ValidationException::withMessages([
+                'autoDialSeconds' => __('Enter a whole number of seconds from 0 to :max.', [
+                    'max' => ContactCenterSettings::MAXIMUM_AUTO_DIAL_SECONDS,
+                ]),
+            ]);
+        }
+
+        return $this->save($actor, $loadedVersion, function (ContactCenterSettings $current) use ($wanted): ?array {
+            if ($current->auto_dial_seconds === $wanted) {
+                return null;
+            }
+
+            return [
+                ['auto_dial_seconds' => $wanted],
+                AuditAction::ContactCenterAutoDialChanged,
+                ['auto_dial_seconds' => $current->auto_dial_seconds],
+                ['auto_dial_seconds' => $wanted],
+            ];
+        });
+    }
+
     /**
      * Save how long a held Lead is kept for one person, in whole minutes.
      *
@@ -286,6 +311,7 @@ class ChangeContactCenterSettings
                     'calling_closes_at' => $current->calling_closes_at,
                     'calling_days' => $current->calling_days,
                     'hold_minutes' => $current->hold_minutes,
+                    'auto_dial_seconds' => $current->auto_dial_seconds,
                     'cancelled_release_days' => $current->cancelled_release_days,
                     'proposal_valid_days' => $current->proposal_valid_days,
                     'reminder_drafts' => $current->reminder_drafts,

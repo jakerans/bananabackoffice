@@ -3,6 +3,7 @@
 use App\Actions\ContactCenter\PracticeSession;
 use App\Enums\QueueSkipReason;
 use App\Enums\WorkActivity;
+use App\Models\ContactCenterSettings;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
@@ -10,6 +11,12 @@ use Livewire\Component;
 return new class extends Component {
     #[Locked]
     public int $revision = 0;
+
+    #[Locked]
+    public int $dialSeconds = 0;
+
+    #[Locked]
+    public ?int $dialAt = null;
 
     public string $message = '';
     public string $slot = '';
@@ -20,6 +27,21 @@ return new class extends Component {
         $session = $sessions->read(Auth::user() ?? abort(403));
         $this->revision = $session['revision'];
         $this->message = $session['state']['draft'];
+    }
+
+    public function autoDial(int $revision, PracticeSession $sessions): void
+    {
+        if ($revision !== $this->revision || $this->dialAt === null || now()->getTimestampMs() < $this->dialAt) {
+            return;
+        }
+
+        if (ContactCenterSettings::current()->auto_dial_seconds !== $this->dialSeconds) {
+            $this->reset('dialSeconds', 'dialAt');
+
+            return;
+        }
+
+        $this->act('call', $sessions);
     }
 
     public function act(string $action, PracticeSession $sessions): void
@@ -33,6 +55,8 @@ return new class extends Component {
         };
         $session = $sessions->apply(Auth::user() ?? abort(403), $this->revision, $action, $input);
         $this->revision = $session['revision'];
+        $this->dialSeconds = $session['newCall'] ? ContactCenterSettings::current()->auto_dial_seconds : 0;
+        $this->dialAt = $this->dialSeconds ? now()->getTimestampMs() + $this->dialSeconds * 1000 : null;
         if (in_array($action, ['draft', 'fail'], true)) {
             $this->message = $session['state']['draft'];
         } elseif (! in_array($action, ['break', 'resume'], true)) {
@@ -89,7 +113,7 @@ return new class extends Component {
                         <span wire:key="timer-{{ $state['began'] }}-{{ count($state['history']) }}" class="font-medium tabular-nums text-wall-teal"
                             x-data="{ seconds: {{ max(0, now()->timestamp - $state['began']) }}, timer: null, init() { this.timer = setInterval(() => this.seconds++, 1000) }, destroy() { clearInterval(this.timer) } }"
                             x-text="Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')"></span>
-                        <flux:button wire:click="act('break')" size="sm" icon="pause">{{ $state['breakAfter'] ? __('Cancel break') : ($state['calling'] || $state['booked'] ? __('Break after wrap-up') : __('Take break')) }}</flux:button>
+                        <flux:button x-on:click="$dispatch('stop-practice-dial')" wire:click="act('break')" size="sm" icon="pause">{{ $state['breakAfter'] ? __('Cancel break') : ($state['calling'] || $state['booked'] ? __('Break after wrap-up') : __('Take break')) }}</flux:button>
                     @endif
                 </div>
                 @if ($state['mode'] !== 'online')
@@ -157,10 +181,40 @@ return new class extends Component {
                                     @endif
                                 </div>
                             @else
-                                <flux:button variant="primary" icon="phone" wire:click="act('call')">{{ __('Start practice call') }}</flux:button>
+                                <div wire:key="dial-{{ $revision }}" class="flex flex-wrap items-center gap-3"
+                                    x-data="{
+                                        left: {{ $dialSeconds }},
+                                        timer: null,
+                                        init() {
+                                            if (document.hidden || !this.left) return this.stop()
+                                            this.timer = setInterval(() => {
+                                                if (document.hidden || !this.$el.isConnected) return this.stop()
+                                                if (--this.left === 0) {
+                                                    this.stop()
+                                                    this.$wire.autoDial({{ $revision }})
+                                                }
+                                            }, 1000)
+                                        },
+                                        stop() { clearInterval(this.timer); this.left = 0 },
+                                        destroy() { this.stop() }
+                                    }"
+                                    x-on:stop-practice-dial.window="stop()"
+                                    x-on:visibilitychange.document="if (document.hidden) stop()"
+                                    x-on:pagehide.window="stop()"
+                                    x-on:livewire:navigating.document="stop()">
+                                    @if ($dialSeconds)
+                                        <div x-show="left > 0" class="flex items-center gap-3 rounded-lg bg-cream px-3 py-2">
+                                            <span class="font-medium tabular-nums text-ink" role="timer">
+                                                {{ __('Practice call in') }} <span x-text="left">{{ $dialSeconds }}</span> s
+                                            </span>
+                                            <flux:button size="sm" icon="pause" x-on:click="stop()" wire:click="act('pauseDial')">{{ __('Pause') }}</flux:button>
+                                        </div>
+                                    @endif
+                                    <flux:button variant="primary" icon="phone" x-on:click="stop()" wire:click="act('call')">{{ __('Start practice call') }}</flux:button>
+                                </div>
                                 @if ($activity !== WorkActivity::Callback)
                                     <details class="text-sm">
-                                        <summary class="cursor-pointer font-medium">{{ __('Skip with a reason') }}</summary>
+                                        <summary x-on:click="$dispatch('stop-practice-dial')" class="cursor-pointer font-medium">{{ __('Skip with a reason') }}</summary>
                                         <div class="mt-3 flex flex-wrap items-end gap-2">
                                             <flux:select wire:model="reason" :label="__('Reason')">
                                                 <flux:select.option value="">{{ __('Choose a reason') }}</flux:select.option>
