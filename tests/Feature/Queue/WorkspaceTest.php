@@ -99,10 +99,10 @@ test('practice advances in order, saves a failed draft and never books or sends 
     $page = Livewire::actingAs($this->setter)->test('pages::marketing.practice-workspace')
         ->call('act', 'start')->assertSee('Jamie Rivera')
         ->call('act', 'call')->call('act', 'break')->assertSee('Cancel break')
-        ->call('act', 'unanswered')->assertSee('On break');
+        ->call('act', 'endCall')->call('act', 'unanswered')->assertSee('On break');
     $this->travel(15)->seconds();
     $page->call('act', 'resume')->assertSee('Alex Morgan')
-        ->call('act', 'call')->call('act', 'answered')->assertSee('Taylor Reed')
+        ->call('act', 'call')->call('act', 'endCall')->call('act', 'answered')->assertSee('Taylor Reed')
         ->set('message', 'Thursday works')->call('act', 'fail')->assertSee('Retry practice reply');
 
     $page = Livewire::actingAs($this->setter)->test('pages::marketing.practice-workspace')
@@ -118,11 +118,11 @@ test('practice advances in order, saves a failed draft and never books or sends 
         ->and($state['waiting']['Scheduled callback'])->toBe($remaining)
         ->and($state['breakSeconds'])->toBe(15);
     if ($remaining === 1) {
-        $page->assertSee('Taylor Reed')->call('act', 'call')->call('act', 'answered');
+        $page->assertSee('Taylor Reed')->call('act', 'call')->call('act', 'endCall')->call('act', 'answered');
     }
 
     foreach (['Robin Chen', 'Jordan Lee', 'Riley Park', 'Casey Ellis', 'Sam Brooks'] as $name) {
-        $page->assertSee($name)->call('act', 'call')->call('act', 'answered');
+        $page->assertSee($name)->call('act', 'call')->call('act', 'endCall')->call('act', 'answered');
     }
     $page->assertSee('All practice activities complete');
     expect(Appointment::query()->count())->toBe(0)->and(ContactAttempt::query()->count())->toBe(0)
@@ -136,13 +136,13 @@ test('practice dials once after the countdown and never while texting or wrappin
         ->call('act', 'start')->assertSet('dialSeconds', 3)->assertSee('Practice call in')
         ->call('autoDial', 1)->assertSet('revision', 1);
     $this->travel(3)->seconds();
-    $page->call('autoDial', 1)->assertSee('Save the outcome')->assertSet('dialAt', null)
-        ->call('act', 'unanswered')->assertSee('Alex Morgan')->assertSet('dialSeconds', 3);
+    $page->call('autoDial', 1)->assertSee('End practice call')->assertSet('dialAt', null)
+        ->call('act', 'endCall')->call('act', 'unanswered')->assertSee('Alex Morgan')->assertSet('dialSeconds', 3);
     $this->travel(3)->seconds();
-    $page->call('autoDial', 1)->assertSet('revision', 3)
-        ->call('autoDial', 3)->call('act', 'answered')->assertSee('Customer text')->assertSet('dialAt', null)
+    $page->call('autoDial', 1)->assertSet('revision', 4)
+        ->call('autoDial', 4)->call('act', 'endCall')->call('act', 'answered')->assertSee('Customer text')->assertSet('dialAt', null)
         ->set('message', 'We can discuss trim today')->call('act', 'reply')->assertSet('dialSeconds', 3)
-        ->call('act', 'call')->call('act', 'answered')->assertSee('Robin Chen')->assertSet('dialSeconds', 3);
+        ->call('act', 'call')->call('act', 'endCall')->call('act', 'answered')->assertSee('Robin Chen')->assertSet('dialSeconds', 3);
     expect(app(PracticeSession::class)->read($this->setter)['state']['history'][0]['response'])->toBe(3)
         ->and(ContactAttempt::query()->count())->toBe(0);
     Http::assertNothingSent();
@@ -153,7 +153,7 @@ test('pause cancels only the current practice call and leaves manual dialing ava
         ->call('act', 'start')->call('act', 'pauseDial')->assertSet('dialAt', null);
     $this->travel(6)->seconds();
     $page->call('autoDial', 1)->assertSee('Start practice call')->call('act', 'call')
-        ->call('act', 'answered')->assertSet('dialSeconds', 3)
+        ->call('act', 'endCall')->call('act', 'answered')->assertSet('dialSeconds', 3)
         ->call('act', 'break')->assertSet('dialAt', null)
         ->call('act', 'resume')->assertSet('dialAt', null)->assertSee('Start practice call');
     expect(app(PracticeSession::class)->read($this->setter)['state']['history'][0]['response'])->toBe(6);
@@ -179,7 +179,7 @@ test('disabling practice auto-dial cancels pending timers and keeps future calls
     $settings->autoDial($actor, 2, 0);
     $this->travel(3)->seconds();
     $page->call('autoDial', 1)->assertSet('dialAt', null)->assertSee('Start practice call')
-        ->call('act', 'call')->call('act', 'answered')->assertSet('dialAt', null);
+        ->call('act', 'call')->call('act', 'endCall')->call('act', 'answered')->assertSet('dialAt', null);
 });
 
 test('practice rejects stale actions and lost permissions and isolates one setter from another', function () {
@@ -199,12 +199,47 @@ test('practice rejects stale actions and lost permissions and isolates one sette
 test('retrying a text and booking during the promised call still require an explicit callback outcome', function () {
     Livewire::actingAs($this->setter)->test('pages::marketing.practice-workspace')
         ->call('act', 'start')
-        ->call('act', 'call')->call('act', 'unanswered')
-        ->call('act', 'call')->call('act', 'answered')
+        ->call('act', 'call')->call('act', 'endCall')->call('act', 'unanswered')
+        ->call('act', 'call')->call('act', 'endCall')->call('act', 'answered')
         ->set('message', 'We can call about trim today.')->call('act', 'fail')
         ->call('act', 'reply')->assertSee('Call today to discuss trim')
         ->call('act', 'call')->set('slot', '2026-11-01T15:00')->call('act', 'book')
+        ->call('act', 'reschedule')->assertHasErrors('workspace')
+        ->call('act', 'endCall')->assertSee('After-call work')
         ->call('act', 'next')->assertHasErrors('workspace')
         ->call('act', 'reschedule')->assertHasNoErrors()
         ->assertSee('Callback moved to tomorrow')->assertSee('Robin Chen');
+});
+
+test('after-call work starts at hang-up and protects unfinished work even past the minute', function () {
+    $page = Livewire::actingAs($this->setter)->test('pages::marketing.practice-workspace')
+        ->call('act', 'start')->call('act', 'call')->assertDontSee('After-call work')
+        ->call('act', 'answered')->assertHasErrors('workspace');
+    $this->travel(25)->seconds();
+    $page->call('act', 'endCall')->assertHasNoErrors()->assertSee('After-call work')
+        ->assertViewHas('remaining', 60)->assertSet('dialAt', null)
+        ->call('act', 'call')->assertHasErrors('workspace')
+        ->call('act', 'skip')->assertHasErrors('workspace');
+    $this->travel(51)->seconds();
+    $page = Livewire::actingAs($this->setter)->test('pages::marketing.practice-workspace')
+        ->assertViewHas('remaining', 9)->assertSee('Jamie Rivera')
+        ->call('act', 'endCall')->assertHasErrors('workspace');
+    $this->travel(14)->seconds();
+    $page->call('autoDial', 3)->assertViewHas('remaining', -5)->assertSee('Jamie Rivera')
+        ->assertSet('dialAt', null)->set('note', 'Confirm trim color')
+        ->call('act', 'unanswered')->assertHasNoErrors()->assertSet('note', '')
+        ->assertSee('65 s after-call work')->assertSee('Confirm trim color')
+        ->assertSee('Alex Morgan')->assertSet('dialSeconds', 3);
+});
+
+test('a setter can finish early after booking in wrap-up and a queued break waits for the outcome', function () {
+    $page = Livewire::actingAs($this->setter)->test('pages::marketing.practice-workspace')
+        ->call('act', 'start')->call('act', 'call')->call('act', 'endCall')
+        ->set('note', 'Bring color samples')->call('act', 'break')->assertSee('Cancel break');
+    $this->travel(12)->seconds();
+    $page->set('slot', '2026-11-01T15:00')->call('act', 'book')
+        ->assertViewHas('remaining', 48)->assertSet('note', 'Bring color samples')
+        ->assertSet('dialAt', null)->call('act', 'next')->assertHasNoErrors()
+        ->assertSee('On break')->assertSee('12 s after-call work')->assertSee('Bring color samples')
+        ->assertSet('dialAt', null)->call('act', 'resume')->assertSet('dialSeconds', 3);
 });

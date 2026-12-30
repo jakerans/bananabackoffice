@@ -60,8 +60,12 @@ The reference is Monumental OS Workstation, revision `d8e268166`.
    Open Marketing → Contact Center → Call Queue → **Practice workspace**.
    Start practice. Choose **Pause** during the countdown and wait past
    the delay. Choose **Start practice call**, **Break after wrap-up**,
-   then **No answer**. Resume. Let the missed call start automatically
-   and save its outcome. Check that the text has no countdown.
+   then **End practice call**. The minute starts at hang-up. Add a
+   fictional note and choose **No answer** before the minute ends.
+   Check the note and after-call time in history. Resume and let the
+   missed call start automatically. End it and wait past one minute.
+   Verify the timer shows time over and the same customer stays open.
+   Save the outcome. Check that the text has no countdown.
 2. On the text, type a fictional reply and choose **Simulate failure**.
    Refresh and check that the draft and callback note remain. Choose a
    future time and **Book practice estimate**. Keep the callback to see

@@ -6023,6 +6023,15 @@ In practice, use Monumental's three-second default and zero for manual
 dialing. Keep the delay in the versioned company calling rules. Live
 calling and texting stay with Monumental until a separate switch.
 
+## Contact Center after-call work (2026-12-30)
+
+Jacob wants about one minute of after-call work for every dial. In the
+practice workspace, start a 60-second timer at hang-up, including on
+unanswered calls. Keep the same customer open for notes, booking and the
+outcome. Saving the outcome early finishes the activity. If time runs
+over, show the overage and wait for the setter to finish. Preserve the
+explicit callback decision and any break requested for after wrap-up.
+
 ## Future decisions already constrained by the brief
 
 - New estimates have one base scope and any number of selectable extras.

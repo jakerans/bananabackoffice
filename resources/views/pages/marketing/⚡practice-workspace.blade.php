@@ -19,6 +19,7 @@ return new class extends Component {
     public ?int $dialAt = null;
 
     public string $message = '';
+    public string $note = '';
     public string $slot = '';
     public string $reason = '';
 
@@ -49,6 +50,7 @@ return new class extends Component {
         $this->resetValidation();
         $input = match ($action) {
             'reply', 'fail', 'draft' => $this->message,
+            'answered', 'unanswered', 'next', 'resolve', 'reschedule' => $this->note,
             'book' => $this->slot,
             'skip' => $this->reason,
             default => '',
@@ -59,8 +61,11 @@ return new class extends Component {
         $this->dialAt = $this->dialSeconds ? now()->getTimestampMs() + $this->dialSeconds * 1000 : null;
         if (in_array($action, ['draft', 'fail'], true)) {
             $this->message = $session['state']['draft'];
-        } elseif (! in_array($action, ['break', 'resume'], true)) {
+        } elseif (! in_array($action, ['break', 'resume', 'endCall'], true)) {
             $this->reset('message', 'slot', 'reason');
+            if ($action !== 'book') {
+                $this->reset('note');
+            }
         }
     }
 
@@ -84,7 +89,11 @@ return new class extends Component {
             null => null,
         };
 
-        return ['state' => $state, 'activity' => $activity, 'sample' => $sample,
+        $remaining = isset($state['endedAt'])
+            ? $state['endedAt'] + PracticeSession::AFTER_CALL_SECONDS - now()->getTimestamp()
+            : null;
+
+        return ['state' => $state, 'activity' => $activity, 'sample' => $sample, 'remaining' => $remaining,
             'next' => WorkActivity::next($state['waiting']), 'stale' => $session['revision'] !== $this->revision];
     }
 }; ?>
@@ -113,7 +122,7 @@ return new class extends Component {
                         <span wire:key="timer-{{ $state['began'] }}-{{ count($state['history']) }}" class="font-medium tabular-nums text-wall-teal"
                             x-data="{ seconds: {{ max(0, now()->timestamp - $state['began']) }}, timer: null, init() { this.timer = setInterval(() => this.seconds++, 1000) }, destroy() { clearInterval(this.timer) } }"
                             x-text="Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')"></span>
-                        <flux:button x-on:click="$dispatch('stop-practice-dial')" wire:click="act('break')" size="sm" icon="pause">{{ $state['breakAfter'] ? __('Cancel break') : ($state['calling'] || $state['booked'] ? __('Break after wrap-up') : __('Take break')) }}</flux:button>
+                        <flux:button x-on:click="$dispatch('stop-practice-dial')" wire:click="act('break')" size="sm" icon="pause">{{ $state['breakAfter'] ? __('Cancel break') : ($state['calling'] || $remaining !== null || $state['booked'] ? __('Break after wrap-up') : __('Take break')) }}</flux:button>
                     @endif
                 </div>
                 @if ($state['mode'] !== 'online')
@@ -146,6 +155,38 @@ return new class extends Component {
                         @endif
                         @if ($state['booked'])
                             <flux:heading size="lg">{{ __('Practice estimate booked') }} · {{ $state['booked'] }}</flux:heading>
+                        @endif
+                        @if ($remaining !== null)
+                            <div wire:key="wrap-{{ count($state['history']) }}" class="space-y-4">
+                                <div class="rounded-lg bg-cream p-4" x-data="{
+                                    left: {{ $remaining }},
+                                    deadline: Date.now() + {{ $remaining }} * 1000,
+                                    timer: null,
+                                    init() {
+                                        this.timer = setInterval(() => {
+                                            this.left = Math.ceil((this.deadline - Date.now()) / 1000)
+                                        }, 1000)
+                                    },
+                                    destroy() { clearInterval(this.timer) }
+                                }">
+                                    <div class="flex flex-wrap items-center justify-between gap-2 font-semibold text-ink">
+                                        <span>{{ __('After-call work') }}</span>
+                                        <span role="timer" class="tabular-nums" x-bind:class="{ 'text-amber-800': left <= 0 }">
+                                            <span x-text="Math.floor(Math.abs(left) / 60) + ':' + String(Math.abs(left) % 60).padStart(2, '0')"></span>
+                                            <span x-show="left < 0" x-cloak>{{ __('over') }}</span>
+                                        </span>
+                                    </div>
+                                    <p class="mt-1 text-sm text-ink">{{ __('Save the outcome when ready. The next activity waits for you, even after the minute ends.') }}</p>
+                                </div>
+                                <flux:textarea wire:model="note" :label="__('Call notes (optional)')" rows="2" maxlength="1000" />
+                            </div>
+                        @endif
+                        @if ($state['calling'])
+                            <div class="flex flex-wrap items-center justify-between gap-3">
+                                <flux:heading>{{ __('Practice call in progress') }}</flux:heading>
+                                <flux:button variant="danger" icon="phone-x-mark" wire:click="act('endCall')">{{ __('End practice call') }}</flux:button>
+                            </div>
+                        @elseif ($state['booked'])
                             <div class="flex flex-wrap gap-2">
                                 @if ($activity === WorkActivity::TextReply)
                                     <flux:button variant="primary" wire:click="act('next')">{{ __('Keep callback and continue') }}</flux:button>
@@ -170,8 +211,8 @@ return new class extends Component {
                                     <flux:button wire:click="act('draft')">{{ __('Save draft') }}</flux:button>
                                     <flux:button variant="ghost" wire:click="act('fail')">{{ __('Simulate failure') }}</flux:button>
                                 </div>
-                            @elseif ($state['calling'])
-                                <flux:heading>{{ __('Practice call · Save the outcome') }}</flux:heading>
+                            @elseif ($remaining !== null)
+                                <flux:heading>{{ __('Save the outcome') }}</flux:heading>
                                 <div class="flex flex-wrap gap-2">
                                     <flux:button wire:click="act('answered')" variant="primary">{{ $activity === WorkActivity::Callback ? __('Resolve callback') : __('Connected') }}</flux:button>
                                     @if ($activity === WorkActivity::Callback)
@@ -229,14 +270,14 @@ return new class extends Component {
                                     </details>
                                 @endif
                             @endif
-                            @if ($state['calling'] || $activity === WorkActivity::TextReply)
-                                <form wire:submit="act('book')" class="flex flex-wrap items-end gap-3 border-t border-zinc-200 pt-4">
-                                    <div class="min-w-0 flex-1 basis-52">
-                                        <flux:input wire:model="slot" type="datetime-local" :label="__('Estimate date and time (UTC)')" required />
-                                    </div>
-                                    <flux:button type="submit" icon="calendar-days">{{ __('Book practice estimate') }}</flux:button>
-                                </form>
-                            @endif
+                        @endif
+                        @if (! $state['booked'] && ($state['calling'] || $remaining !== null || $activity === WorkActivity::TextReply))
+                            <form wire:submit="act('book')" class="flex flex-wrap items-end gap-3 border-t border-zinc-200 pt-4">
+                                <div class="min-w-0 flex-1 basis-52">
+                                    <flux:input wire:model="slot" type="datetime-local" :label="__('Estimate date and time (UTC)')" required />
+                                </div>
+                                <flux:button type="submit" icon="calendar-days">{{ __('Book practice estimate') }}</flux:button>
+                            </form>
                         @endif
                     </div>
                 @endif
@@ -263,8 +304,18 @@ return new class extends Component {
                     @foreach (array_reverse($state['history']) as $event)
                         <li class="grid gap-1 py-3 text-sm sm:grid-cols-[10rem_minmax(0,1fr)_auto]">
                             <strong>{{ $event['type'] }}</strong>
-                            <span class="wrap-anywhere">{{ $event['result'] }}</span>
-                            <span class="tabular-nums text-zinc-600">{{ __(':first s to act · :total s total', ['first' => $event['response'], 'total' => $event['seconds']]) }}</span>
+                            <div class="wrap-anywhere">
+                                {{ $event['result'] }}
+                                @if ($event['note'] ?? '')
+                                    <p class="mt-1 whitespace-pre-wrap text-zinc-600">{{ $event['note'] }}</p>
+                                @endif
+                            </div>
+                            <div class="tabular-nums text-zinc-600">
+                                {{ __(':first s to act · :total s total', ['first' => $event['response'], 'total' => $event['seconds']]) }}
+                                @isset ($event['afterCallSeconds'])
+                                    <p>{{ __(':seconds s after-call work', ['seconds' => $event['afterCallSeconds']]) }}</p>
+                                @endisset
+                            </div>
                         </li>
                     @endforeach
                 </ol>

@@ -92,7 +92,10 @@ callbacks visible until the setter explicitly handles them.
 [Automatic dialing](decisions.md#contact-center-auto-dial-2026-12-30)
 starts a visible countdown on each new practice call. Pause stops it for
 the current call. Manual dialing stays available. Reopening an assignment
-does not start a new timer. The live queue still requires manual dialing.
+does not start a new timer. Each practice call ends with a
+[minute for after-call work](decisions.md#contact-center-after-call-work-2026-12-30).
+Track the actual time from hang-up through the saved outcome. The next
+activity waits for that outcome. The live queue still requires manual dialing.
 
 LOCKED direction, read-only check approved (2026-12-29). Backoffice will
 run Banana Painting's dialer, inbound calls and two-way texting directly

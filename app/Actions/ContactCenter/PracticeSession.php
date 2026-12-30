@@ -16,11 +16,14 @@ use Illuminate\Validation\ValidationException;
  * No customer identifiers, telephony clients or calendar actions enter this path.
  *
  * @phpstan-type State array{mode:string, waiting:array<string,int>, current:?string, began:int, first:?int,
- *   breakAfter:bool, pausedAt:?int, breakSeconds:int, calling:bool, failed:bool, draft:string,
- *   booked:?string, promise:bool, history:list<array{type:string, result:string, at:int, seconds:int, response:?int}>}
+ *   breakAfter:bool, pausedAt:?int, breakSeconds:int, calling:bool, endedAt?:int, failed:bool, draft:string,
+ *   booked:?string, promise:bool, history:list<array{type:string, result:string, at:int, seconds:int,
+ *   response:?int, afterCallSeconds?:int, note?:string}>}
  */
 final class PracticeSession
 {
+    public const int AFTER_CALL_SECONDS = 60;
+
     public function __construct(private QueueTransaction $transaction, private QueueEligibility $eligibility) {}
 
     /** @return array{revision:int, state:State} */
@@ -106,8 +109,9 @@ final class PracticeSession
             return $state['current'] === null ? $this->serve($state) : $state;
         }
 
+        $dialed = $state['calling'] || isset($state['endedAt']);
         if ($action === 'break') {
-            if ($state['calling'] || $state['booked'] !== null) {
+            if ($dialed || $state['booked'] !== null) {
                 $state['breakAfter'] = ! $state['breakAfter'];
             } else {
                 $state['mode'] = 'break';
@@ -117,9 +121,17 @@ final class PracticeSession
             return $state;
         }
 
+        if ($state['calling'] && $action !== 'book') {
+            $this->requireAction($action === 'endCall');
+            $state['calling'] = false;
+            $state['endedAt'] = $now;
+
+            return $state;
+        }
+
         $type = WorkActivity::from((string) $state['current']);
         if ($action === 'pauseDial') {
-            $this->requireAction(! $state['calling'] && $state['booked'] === null && $type !== WorkActivity::TextReply);
+            $this->requireAction(! $dialed && $state['booked'] === null && $type !== WorkActivity::TextReply);
 
             return $state;
         }
@@ -132,7 +144,7 @@ final class PracticeSession
                 $state['promise'] = false;
 
                 return $this->complete($state, 'Estimate booked · '.$state['booked'].($action === 'resolve'
-                    ? ' · Callback resolved' : ' · Callback moved to tomorrow'));
+                    ? ' · Callback resolved' : ' · Callback moved to tomorrow'), $input);
             }
 
             $this->requireAction($action === 'next' || ($action === 'resolve' && $type === WorkActivity::TextReply));
@@ -142,11 +154,11 @@ final class PracticeSession
             }
 
             return $this->complete($state, 'Estimate booked · '.$state['booked'].($type === WorkActivity::TextReply
-                ? ($state['promise'] ? ' · Callback kept' : ' · Callback resolved') : ''));
+                ? ($state['promise'] ? ' · Callback kept' : ' · Callback resolved') : ''), $input);
         }
 
         if ($action === 'book') {
-            $this->requireAction($state['calling'] || $type === WorkActivity::TextReply);
+            $this->requireAction($dialed || $type === WorkActivity::TextReply);
             validator(['slot' => $input], ['slot' => ['required', 'date_format:Y-m-d\TH:i', 'after:now']])->validate();
             $state['booked'] = str_replace('T', ' ', $input);
 
@@ -154,7 +166,7 @@ final class PracticeSession
         }
 
         if ($action === 'skip') {
-            $this->requireAction(! $state['calling'] && $type !== WorkActivity::TextReply && $type !== WorkActivity::Callback);
+            $this->requireAction(! $dialed && $type !== WorkActivity::TextReply && $type !== WorkActivity::Callback);
             $reason = QueueSkipReason::tryFrom($input);
             $this->requireAction($reason !== null && ! $reason->needsNote());
 
@@ -173,7 +185,7 @@ final class PracticeSession
             return $state;
         }
 
-        if (! $state['calling']) {
+        if (! $dialed) {
             $this->requireAction($action === 'call');
             $state['calling'] = true;
 
@@ -191,7 +203,7 @@ final class PracticeSession
             $state['promise'] = false;
         }
 
-        return $this->complete($state, $outcome);
+        return $this->complete($state, $outcome, $input);
     }
 
     /** @phpstan-assert true $allowed */
@@ -206,11 +218,18 @@ final class PracticeSession
      * @param  State  $state
      * @return State
      */
-    private function complete(array $state, string $result): array
+    private function complete(array $state, string $result, string $note = ''): array
     {
         $now = now()->getTimestamp();
-        $state['history'][] = ['type' => (string) $state['current'], 'result' => $result,
+        $event = ['type' => (string) $state['current'], 'result' => $result,
             'at' => $now, 'seconds' => $now - $state['began'], 'response' => $state['first']];
+        if (isset($state['endedAt'])) {
+            validator(['note' => $note], ['note' => ['string', 'max:1000']])->validate();
+            $event['afterCallSeconds'] = max(0, $now - $state['endedAt']);
+            $event['note'] = $note;
+            unset($state['endedAt']);
+        }
+        $state['history'][] = $event;
         $state['current'] = null;
         $state['calling'] = false;
         $state['booked'] = null;
