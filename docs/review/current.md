@@ -88,9 +88,10 @@ Backoffice uses full service for all four. No live routing has changed.
 
 **Browser review**
 
-1. Open Call Queue → Territory Manager. Select New Mexico, expand Santa Fe
-   and verify the seven ZIPs. Edit shows coverage, rosters and status.
-   Cancel to leave the configuration intact.
+1. Open Call Queue → Territory Manager. Switch the header to New Mexico.
+   Verify that Territory Manager stays open and shows four territories.
+   Expand Santa Fe and verify the seven ZIPs. Edit shows coverage, rosters
+   and status. Cancel to leave the configuration intact.
 2. Start a practice run in Call Queue. The Facebook lead starts without
    an address. Enter a fictional address, then try 87501, 87110, 81301
    and 87401. Check the matching territory and try an unlisted ZIP.
@@ -108,10 +109,13 @@ Use Marketing → Contact Center → Call Queue → **Practice workspace**.
 1. Try **Focus mode** and Escape. Check the customer, project, conversation
    and **Book** panel. Try **Script** and **My shift** while writing a
    fictional note. Confirm the note survives switching tools and hang-up.
-2. On the text reply, choose **Small · Painter for a Day** under **Project
-   size**. Pick a day, **Hold painter day**, then **Simulate deposit**.
-   Verify the painter count changes independently of estimate visits.
-   Keep the callback. Check that the booking is visible during that call.
+2. On the first Facebook call, choose **Painter for a Day** beside
+   **Estimate**. Enter a fictional job address, ZIP 87501 and **Small**.
+   Confirm the scope and customer expectations. Pick a day, **Hold
+   painter day**, then **Simulate deposit**. Verify the painter count
+   changes independently of estimate visits. On the text reply, try a
+   different day and keep the callback. Check that its booking is
+   visible during the promised call.
 3. Repeat on a phone. Try **Release day** or let the five-minute sample
    hold expire. Cabinet work should only offer an estimate.
 

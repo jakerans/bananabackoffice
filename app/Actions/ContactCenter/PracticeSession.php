@@ -22,7 +22,7 @@ use Illuminate\Validation\ValidationException;
  * @phpstan-type State array{mode:string, waiting:array<string,int>, current:?string, began:int, first:?int,
  *   breakAfter:bool, pausedAt:?int, breakSeconds:int, calling:bool, endedAt?:int, failed:bool, draft:string,
  *   booked:?string, promise:bool, heldDay?:string, holdUntil?:int, reservation?:string, painter?:bool,
- *   job?:array{street:string, zip:string, size:string},
+ *   job?:array{street:string, zip:string, size:string, scopeConfirmed?:bool},
  *   history:list<array{type:string, result:string, at:int, seconds:int, response:?int,
  *   afterCallSeconds?:int, note?:string, reservation?:string, painter?:bool, booking?:string}>}
  */
@@ -60,7 +60,7 @@ final class PracticeSession
     }
 
     /**
-     * @param  array{street:string, zip:string, size:string}|null  $job
+     * @param  array{street:string, zip:string, size:string, scopeConfirmed?:bool}|null  $job
      * @return array{revision:int, state:State, newCall:bool}
      */
     public function apply(User $user, int $revision, string $action, string $input = '', ?array $job = null): array
@@ -184,7 +184,12 @@ final class PracticeSession
         if (in_array($action, ['book', 'holdDay'], true)) {
             $this->requireAction($state['booked'] === null && ($dialed || $type === WorkActivity::TextReply));
             $painter = $action === 'holdDay';
-            $this->requireAction(! $painter || PracticeSchedule::allowsPainter($type, $state['promise']));
+            if ($painter) {
+                $issue = PracticeSchedule::painterIssue($type, $state['promise'], $state['job']['size'] ?? null, $state['job']['scopeConfirmed'] ?? false);
+                if ($issue !== null) {
+                    throw ValidationException::withMessages(['workspace' => $issue]);
+                }
+            }
             if ($type === WorkActivity::Callback && $state['promise']) {
                 foreach ($state['history'] as $event) {
                     $this->requireAction($event['type'] !== WorkActivity::TextReply->value || ! isset($event['booking']));

@@ -121,13 +121,13 @@ return new #[Title('Territory Manager')] class extends Component {
             <flux:text>{{ __('Manage coverage and staff for each service area.') }}</flux:text>
         </div>
         <div class="flex flex-wrap items-end gap-3">
-            <flux:select wire:model.live="locationId" label="Location" :disabled="$editing">
+            <flux:select wire:model.live="locationId" label="Location to manage" :disabled="$editing">
                 @foreach ($locations as $option)
                     <flux:select.option :value="$option->id">{{ $option->name }}</flux:select.option>
                 @endforeach
             </flux:select>
             @unless ($editing)
-                <flux:button variant="primary" icon="plus" wire:click="edit">{{ __('Add territory') }}</flux:button>
+                <flux:button type="button" variant="primary" icon="plus" wire:click="edit">{{ __('Add territory') }}</flux:button>
             @endunless
         </div>
     </header>
@@ -184,7 +184,7 @@ return new #[Title('Territory Manager')] class extends Component {
                     <div class="flex flex-wrap items-center gap-2">
                         <flux:heading size="lg">{{ $area->name }}</flux:heading>
                         <flux:badge size="sm" :color="!$area->is_active ? 'zinc' : ($area->large_only ? 'amber' : 'teal')">{{ !$area->is_active ? __('Inactive') : ($area->large_only ? __('Large jobs only') : __('Full service')) }}</flux:badge>
-                        <flux:button class="ml-auto" size="sm" wire:click="edit({{ $area->id }})" :aria-label="__('Edit :name', ['name'=>$area->name])">{{ __('Edit') }}</flux:button>
+                        <flux:button type="button" class="ml-auto" size="sm" wire:click="edit({{ $area->id }})" :aria-label="__('Edit :name', ['name'=>$area->name])">{{ __('Edit') }}</flux:button>
                     </div>
                     <dl class="grid grid-cols-2 gap-3 text-sm">
                         @foreach ([__('Sales reps') => $area->salespeople->intersect($reps), __('Project managers') => $area->managers->intersect($pms)] as $label => $staff)

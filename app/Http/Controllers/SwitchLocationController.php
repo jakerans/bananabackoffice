@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\Permission;
 use App\Models\Location;
 use App\Models\User;
 use App\Support\Access\CurrentLocation;
@@ -57,6 +58,11 @@ class SwitchLocationController extends Controller
         }
 
         $routeName = $previous->getName();
+
+        // Territory Manager is shared by Locations and Call Queue. Drop the previous location's query string.
+        if ($routeName === 'settings.territories' && $user->can(Permission::ManageTerritories)) {
+            return route('settings.territories');
+        }
 
         if ($routeName === null) {
             return route('dashboard');

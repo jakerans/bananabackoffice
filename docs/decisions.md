@@ -6090,6 +6090,13 @@ In a managed location, new appointment bookings require a unique active
 match for the saved property and a sales consultant on its territory
 roster. The queue's temporary ZIP preview cannot reroute or edit a lead.
 
+The practice booking panel shows Estimate and Painter for a Day side
+by side, including on the first Facebook inquiry. Setters can preview
+whole days before qualification. A hold requires a small eligible job.
+When the sample does not already establish brush work, the setter confirms
+the scope and the customer's expectations. Cabinet work and large-job-only
+territories remain ineligible. Practice holds and deposits stay simulated.
+
 ## Automatic sign-in on the local workstation (2026-12-30)
 
 Jacob wants the local Herd development site to open without typing

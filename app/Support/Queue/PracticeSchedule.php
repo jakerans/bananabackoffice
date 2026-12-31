@@ -12,10 +12,25 @@ final class PracticeSchedule
 
     public const string ZONE = 'America/Denver';
 
-    public static function allowsPainter(WorkActivity $activity, bool $promise): bool
+    public static function hasSmallBrushScope(WorkActivity $activity, bool $promise): bool
     {
         return in_array($activity, [WorkActivity::Warm, WorkActivity::TextReply, WorkActivity::Rehash], true)
             || ($activity === WorkActivity::Callback && $promise);
+    }
+
+    public static function painterIssue(WorkActivity $activity, bool $promise, ?string $size, bool $scopeConfirmed): ?string
+    {
+        if ($activity === WorkActivity::MissedCall) {
+            return __('Cabinets need an estimate. Painter for a Day covers brush work only.');
+        }
+        if ($size !== 'small') {
+            return __('Choose Small under Project size if the work fits a painter day. For larger jobs, book an estimate.');
+        }
+        if (! self::hasSmallBrushScope($activity, $promise) && ! $scopeConfirmed) {
+            return __('Confirm the scope with the customer before holding a day.');
+        }
+
+        return null;
     }
 
     /**

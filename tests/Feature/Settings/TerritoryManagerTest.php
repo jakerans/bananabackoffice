@@ -105,6 +105,34 @@ test('a Facebook practice lead collects an address and rechecks a restriction be
         ->assertSee('Practice estimate booked');
 });
 
+test('the first Facebook call shows both booking paths and requires eligible scope before a painter hold', function () {
+    $this->travelTo('2026-10-07 14:00:00');
+    $page = Livewire::actingAs($this->gm)->test('pages::marketing.practice-workspace')
+        ->call('act', 'start')->assertSee('Book an estimate')->assertSee('Painter for a Day')
+        ->set('service', 'painter')->assertSee('Choose Small')->assertSee('8 AM – 5 PM')
+        ->set('street', '123 Example Street')->set('zip', '87501')->set('size', 'small')
+        ->assertSet('service', 'painter')->call('act', 'call')->assertSee('Confirm the scope')
+        ->set('slot', '2026-10-08')->call('act', 'holdDay')->assertHasErrors('workspace')
+        ->set('scopeConfirmed', true)->assertViewHas('canBook', true)
+        ->set('service', 'estimate')->assertSet('slot', '')->assertSee('Book practice estimate')
+        ->set('service', 'painter')->set('slot', '2026-10-08')->call('act', 'holdDay')
+        ->assertHasNoErrors()->assertSee('Simulate deposit');
+
+    $page->call('act', 'deposit')->assertHasNoErrors()->assertSee('Painter for a Day booked');
+    $this->assertDatabaseCount('appointments', 0);
+});
+
+test('painter day preview explains restrictions and cannot hold an ineligible job', function () {
+    Territory::where('name', 'Santa Fe')->update(['large_only' => true]);
+    Livewire::actingAs($this->gm)->test('pages::marketing.practice-workspace')
+        ->call('act', 'start')->call('act', 'call')->set('street', '123 Example Street')->set('zip', '87501')
+        ->set('size', 'small')->set('service', 'painter')->assertSee('This territory does not offer painter days')
+        ->set('scopeConfirmed', true)->set('slot', now()->addWeekday()->toDateString())->call('act', 'holdDay')->assertHasErrors('workspace')
+        ->call('act', 'endCall')->call('act', 'answered')->call('act', 'call')
+        ->set('size', 'small')->set('service', 'painter')->assertSee('Cabinets need an estimate')
+        ->set('scopeConfirmed', true)->set('slot', now()->addWeekday()->toDateString())->call('act', 'holdDay')->assertHasErrors('workspace');
+});
+
 test('restricting a territory during a painter hold prevents a simulated deposit but allows release', function () {
     $this->travelTo('2026-10-07 14:00:00');
     $page = Livewire::actingAs($this->gm)->test('pages::marketing.practice-workspace')->call('act', 'start');

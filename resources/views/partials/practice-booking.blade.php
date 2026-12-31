@@ -40,18 +40,36 @@
                 <flux:button wire:click="act('releaseDay')">{{ __('Release day') }}</flux:button>
             </div>
         @else
-            <div>
+            <div class="grid grid-cols-[2fr_3fr] gap-1 rounded-xl bg-zinc-100 p-1" role="group" aria-label="{{ __('Booking type') }}">
+                @foreach (['estimate' => __('Estimate'), 'painter' => __('Painter for a Day')] as $option => $label)
+                    <button type="button" wire:click="$set('service', '{{ $option }}')" wire:key="booking-type-{{ $option }}"
+                        aria-pressed="{{ $service === $option ? 'true' : 'false' }}"
+                        class="min-h-10 cursor-pointer rounded-lg px-1 py-1.5 text-sm font-semibold text-zinc-600 focus-visible:outline-wall-teal aria-pressed:bg-ink aria-pressed:text-white">
+                        {{ $label }}
+                    </button>
+                @endforeach
+            </div>
+            <div aria-live="polite">
                 <flux:heading size="lg">{{ $painter ? __('Painter for a Day') : __('Book an estimate') }}</flux:heading>
                 <flux:text size="sm">{{ __('Sample openings · Mountain time') }}</flux:text>
             </div>
-            @if ($painterEligible)
-                <flux:select wire:model.live="service" :label="__('Booking type')" :disabled="! $canBook">
-                    <flux:select.option value="estimate">{{ __('Standard · Estimate') }}</flux:select.option>
-                    <flux:select.option value="painter">{{ __('Small · Painter for a Day') }}</flux:select.option>
-                </flux:select>
-            @endif
             @if ($painter)
-                <p class="rounded-lg bg-cream p-3 text-sm text-ink">{{ __('Brush work only. Sell the day, with no guarantee of completion. Paint pickup counts toward the day.') }}</p>
+                <div class="space-y-2 rounded-lg bg-cream p-3 text-sm text-ink">
+                    @if ($painterIssue)
+                        <p role="status" class="font-medium">{{ $painterIssue }}</p>
+                    @endif
+                    @if ($needsScope && $size === 'small')
+                        <p>{{ __('Brush work only. No spraying, cabinets, limewash, specialty stain or primer, or ladders above 14 feet.') }}</p>
+                        <flux:checkbox wire:model.live="scopeConfirmed" label="Work qualifies and the customer understands we sell the day, without guaranteeing completion." />
+                    @elseif ($painterEligible)
+                        <p>{{ __('Brush work only. Sell the day, with no guarantee of completion. Paint pickup counts toward the day.') }}</p>
+                    @endif
+                    @if (! $painterIssue)
+                        <p>{{ __('Hold a full day for five minutes, then simulate the 75% deposit.') }}</p>
+                    @endif
+                </div>
+            @elseif ($size === 'small' && ($painterEligible || $needsScope))
+                <flux:text size="sm">{{ __('For small brush work, choose Painter for a Day to see full days.') }}</flux:text>
             @endif
             <form wire:submit="act('{{ $painter ? 'holdDay' : 'book' }}')" wire:key="schedule-{{ $painter ? 'day' : 'estimate' }}" class="space-y-3">
                 @forelse ($openings as $day => $times)
@@ -76,7 +94,7 @@
                     </flux:button>
                 @elseif (! $ready)
                     <flux:text size="sm">{{ __('Confirm address, coverage and project size to select a time.') }}</flux:text>
-                @elseif (! $canBook)
+                @elseif (! $canBook && ! ($painter && $painterIssue))
                     <flux:text size="sm">{{ __('Start the practice call to select a time.') }}</flux:text>
                 @endif
             </form>
@@ -85,7 +103,7 @@
     <div x-show="tool === 'script'" x-cloak class="space-y-3">
         <flux:heading>{{ $sample['project'] }}</flux:heading>
         <p class="border-l-3 border-wall-teal pl-3">{{ $sample['script'] }}</p>
-        @if ($painterEligible)
+        @if ($painterEligible || $needsScope)
             <flux:heading>{{ __('Painter for a Day') }}</flux:heading>
             <flux:text>{{ __('Confirm brush work only, no ladder above 14 feet, no spraying, cabinets, limewash, specialty stain or primer. Standard prep is included. Paint is supplied by the customer or billed at retail.') }}</flux:text>
         @endif

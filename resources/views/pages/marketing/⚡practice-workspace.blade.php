@@ -29,6 +29,7 @@ return new class extends Component {
     public string $street = '';
     public string $zip = '';
     public string $size = '';
+    public bool $scopeConfirmed = false;
 
     public function mount(PracticeSession $sessions): void
     {
@@ -46,17 +47,19 @@ return new class extends Component {
         $sample = $this->sample($activity, $state['promise']);
         $this->street = $state['job']['street'] ?? $sample['address'] ?? '';
         $this->zip = $state['job']['zip'] ?? ($known ? '87110' : '');
-        $this->size = $state['job']['size'] ?? ($known && $activity ? (PracticeSchedule::allowsPainter($activity, $state['promise']) ? 'small' : 'medium') : '');
+        $this->size = $state['job']['size'] ?? ($known && $activity ? (PracticeSchedule::hasSmallBrushScope($activity, $state['promise']) ? 'small' : 'medium') : '');
+        $this->scopeConfirmed = $state['job']['scopeConfirmed'] ?? false;
     }
 
     public function updatedZip(): void
     {
-        $this->reset('slot','service');
+        $this->reset('slot', 'scopeConfirmed');
+        $this->resetValidation('slot');
     }
 
     public function updatedSize(): void
     {
-        $this->reset('slot','service');
+        $this->updatedZip();
     }
 
     public function autoDial(int $revision, PracticeSession $sessions): void
@@ -90,7 +93,7 @@ return new class extends Component {
             'skip' => $this->reason,
             default => '',
         };
-        $job = ['street'=>mb_substr(trim($this->street),0,180), 'zip'=>trim($this->zip), 'size'=>$this->size];
+        $job = ['street'=>mb_substr(trim($this->street),0,180), 'zip'=>trim($this->zip), 'size'=>$this->size, 'scopeConfirmed'=>$this->scopeConfirmed];
         $session = $sessions->apply(Auth::user() ?? abort(403), $this->revision, $action, $input, $job);
         $this->restoreJob($session['state']);
         $this->revision = $session['revision'];
@@ -199,8 +202,12 @@ return new class extends Component {
         $configured = Territory::query()->exists();
         $coverage = TerritoryCoverage::lookup($this->zip, $this->size);
         $ready = ! $configured || ($coverage->issue === null && trim($this->street) !== '' && $this->size !== '');
-        $painterEligible = $activity && PracticeSchedule::allowsPainter($activity, $state['promise']) && ! $coverage->territory?->large_only && (! $configured || $this->size === 'small');
-        $painter = $painterEligible && ($this->service === 'painter' || isset($state['heldDay']));
+        $painter = $this->service === 'painter' || isset($state['heldDay']);
+        $restricted = $coverage->territory->large_only ?? false;
+        $needsScope = $activity && ! $restricted && $activity !== WorkActivity::MissedCall && ! PracticeSchedule::hasSmallBrushScope($activity, $state['promise']);
+        $painterIssue = $restricted ? __('Large jobs only. This territory does not offer painter days.')
+            : ($activity ? PracticeSchedule::painterIssue($activity, $state['promise'], $this->size, $this->scopeConfirmed) : null);
+        $painterEligible = $activity && $painterIssue === null && $ready;
         $openings = PracticeSchedule::openings($painter, array_column($state['history'], 'reservation'));
         $bookings = collect($state['history'])->whereNotNull('booking');
         $painterCount = $bookings->where('painter', true)->count() + (int) ($state['painter'] ?? false);
@@ -211,10 +218,11 @@ return new class extends Component {
 
         return ['state' => $state, 'activity' => $activity, 'sample' => $sample, 'remaining' => $remaining,
             'thread' => $thread, 'painterEligible' => $painterEligible, 'painter' => $painter,
+            'needsScope' => $needsScope, 'painterIssue' => $painterIssue,
             'openings' => $openings, 'estimateCount' => $estimateCount, 'painterCount' => $painterCount,
             'callCount' => collect($state['history'])->filter(fn ($event) => $event['type'] !== WorkActivity::TextReply->value && ! str_starts_with($event['result'], 'Skipped ·'))->count() + (int) ($state['calling'] || $remaining !== null),
             'coverage'=>$coverage, 'ready'=>$ready, 'configured'=>$configured,
-            'canBook' => $ready && ($state['calling'] || $remaining !== null || $activity === WorkActivity::TextReply),
+            'canBook' => $ready && (! $painter || $painterEligible) && ($state['calling'] || $remaining !== null || $activity === WorkActivity::TextReply),
             'next' => WorkActivity::next($state['waiting']), 'stale' => $session['revision'] !== $this->revision];
     }
 }; ?>
@@ -300,7 +308,7 @@ return new class extends Component {
                         @endunless
                         <flux:text size="sm">{{ __('Mountain time') }}</flux:text>
                     </div>
-                    @if ($configured)
+                    @if ($configured || $activity === WorkActivity::NewLead)
                         <fieldset class="space-y-3 border-t border-zinc-200 pt-3" @disabled($state['booked'] || isset($state['heldDay']))>
                             <flux:input size="sm" wire:model.blur="street" label="Job address" maxlength="180" autocomplete="off" />
                             <flux:input size="sm" wire:model.live.debounce.300ms="zip" label="Job ZIP" inputmode="numeric" maxlength="10" autocomplete="off" />

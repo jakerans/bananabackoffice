@@ -6,6 +6,30 @@ use App\Models\Location;
 use App\Models\User;
 use App\Support\Access\CurrentLocation;
 use App\Support\Navigation\Shell;
+use Livewire\Livewire;
+
+test('switching from the territory editor stays with territories and drops the old location', function () {
+    $old = Location::factory()->create();
+    $target = Location::factory()->create();
+    $manager = User::factory()->withRoleAt(Role::LocationManager, $old)->withRoleAt(Role::LocationManager, $target)->create();
+    $this->actingAs($manager)->withSession([CurrentLocation::SESSION_KEY => $old->id])
+        ->from(route('settings.territories', ['location' => $old->id]))
+        ->post(route('location.switch'), ['location' => (string) $target->id])
+        ->assertRedirect(route('settings.territories'))
+        ->assertSessionHas(CurrentLocation::SESSION_KEY, $target->id);
+    Livewire::test('pages::settings.territories')->assertSet('locationId', $target->id);
+});
+
+test('leaving the location a GM manages does not grant the other location territory access', function () {
+    $old = Location::factory()->create();
+    $target = Location::factory()->create();
+    $manager = User::factory()->withRoleAt(Role::LocationManager, $old)->withRoleAt(Role::CallCenterAgent, $target)->create();
+    $this->actingAs($manager)->withSession([CurrentLocation::SESSION_KEY => $old->id])
+        ->from(route('settings.territories'))
+        ->post(route('location.switch'), ['location' => (string) $target->id])
+        ->assertRedirect(route('dashboard'));
+    $this->get(route('settings.territories'))->assertForbidden();
+});
 
 test('guests are redirected to the login page', function () {
     $location = Location::factory()->create();
