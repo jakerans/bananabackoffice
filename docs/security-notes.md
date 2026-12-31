@@ -3,6 +3,22 @@
 This document keeps the findings of security reviews so that nothing is lost between
 checkpoints. Each open item says when it has to be dealt with.
 
+## Local owner sign-in
+
+Automatic sign-in defaults off. Only the private development environment
+sets `BACKOFFICE_LOCAL_OWNER_EMAIL`. Clear it and refresh configuration
+to disable new automatic sign-ins. Sign out to end an existing session.
+
+Only use this on a private, single-user workstation. Anyone able to use
+its local site can open the configured owner account. Never expose the
+site through a tunnel or shared proxy. The shortcut requires the local
+environment, the exact HTTPS Herd origin, a direct loopback connection,
+SQLite, and a browser page visit to login or a verified staff page.
+It rejects forwarding headers, cross-site navigation, background requests,
+accounts with two-factor credentials, mandatory two-factor mode and pending
+challenges. Existing sessions keep their identity. Explicit logout suppresses
+automatic sign-in for that session. No password confirmation is recorded.
+
 ## Read-only Twilio check (2026-12-29)
 
 Keep credentials and the six approved number-to-SID pairs in server

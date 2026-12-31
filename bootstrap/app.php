@@ -4,6 +4,8 @@ use App\Http\Middleware\ApplyImpersonation;
 use App\Http\Middleware\EnsureStaffIsActive;
 use App\Http\Middleware\RefuseAccountChangesWhileImpersonating;
 use App\Http\Middleware\RequireTwoFactorForSensitiveRoles;
+use App\Http\Middleware\SignInLocalOwner;
+use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -21,11 +23,14 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         // In this order: decide who the request is served as, then check that person, then guard their sign-in details.
         $middleware->web(append: [
+            SignInLocalOwner::class,
             ApplyImpersonation::class,
             EnsureStaffIsActive::class,
             RefuseAccountChangesWhileImpersonating::class,
             RequireTwoFactorForSensitiveRoles::class,
         ]);
+
+        $middleware->prependToPriorityList(AuthenticatesRequests::class, SignInLocalOwner::class);
 
         // Both run after sign-in is checked and before a route looks up its records
         // or checks a permission, so nothing is ever worked out for the wrong person.

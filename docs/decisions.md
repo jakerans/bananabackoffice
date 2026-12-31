@@ -6090,6 +6090,17 @@ In a managed location, new appointment bookings require a unique active
 match for the saved property and a sales consultant on its territory
 roster. The queue's temporary ZIP preview cannot reroute or edit a lead.
 
+## Automatic sign-in on the local workstation (2026-12-30)
+
+Jacob wants the local Herd development site to open without typing
+credentials. Enable it only through a private setting on his local machine.
+The local site uses one configured, verified, active Owner with no pending
+invitation or two-factor setup. Keep password confirmation, normal access
+checks, impersonation safeguards and explicit sign-out. Staging and
+production keep their existing sign-in requirements.
+
+See [the local sign-in conditions](security-notes.md#local-owner-sign-in).
+
 ## Future decisions already constrained by the brief
 
 - New estimates have one base scope and any number of selectable extras.

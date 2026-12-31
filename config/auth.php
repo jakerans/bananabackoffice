@@ -136,4 +136,7 @@ return [
 
     'two_factor_required' => (bool) env('AUTH_REQUIRE_TWO_FACTOR', true),
 
+    // Private opt-in for local Herd development. Never set on hosted environments.
+    'local_owner_email' => env('BACKOFFICE_LOCAL_OWNER_EMAIL'),
+
 ];
