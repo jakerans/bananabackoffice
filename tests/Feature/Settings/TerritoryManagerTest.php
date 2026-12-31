@@ -50,6 +50,17 @@ test('a GM can manage territory rosters, zip coverage and status with an audit t
         ->and(AuditEvent::where('action', AuditAction::TerritoryChanged)->where('actor_id', $this->gm->id)->count())->toBe(3);
 });
 
+test('a revoked grant cannot strand a territory with an uneditable roster', function () {
+    $area = Territory::where('name', 'Santa Fe')->sole();
+    $rep = User::factory()->withRoleAt(Role::SalesConsultant, $this->nm)->create();
+    $area->salespeople()->attach($rep);
+    $rep->forceFill(['is_active' => false])->save();
+    Livewire::actingAs($this->gm)->test('pages::settings.territories')
+        ->assertDontSee($rep->name)->call('edit', $area->id)->assertSee('Saving removes them')
+        ->call('save')->assertHasNoErrors();
+    expect($area->salespeople()->count())->toBe(0);
+});
+
 test('territories reject out of scope access, duplicate zip claims, ineligible staff and stale edits', function () {
     $other = Location::factory()->create();
     $rep = User::factory()->withRoleAt(Role::SalesConsultant, $other)->create();

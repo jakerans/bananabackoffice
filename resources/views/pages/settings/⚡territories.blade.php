@@ -19,6 +19,8 @@ return new #[Title('Territory Manager')] class extends Component {
     public int $revision = 0;
     #[Locked]
     public bool $editing = false;
+    #[Locked]
+    public bool $hasIneligibleStaff = false;
     public string $name = '';
     public string $postalCodes = '';
     public string $coverage = 'full';
@@ -72,8 +74,11 @@ return new #[Title('Territory Manager')] class extends Component {
         $this->postalCodes = $territory->postalCodes->pluck('postal_code')->implode(', ');
         $this->active = $territory->is_active;
         $this->coverage = $territory->large_only ? 'large' : 'full';
-        $this->salespeople = array_values($territory->salespeople->modelKeys());
-        $this->managers = array_values($territory->managers->modelKeys());
+        $staff = app(SaveTerritory::class);
+        $this->salespeople = array_values(array_intersect($territory->salespeople->modelKeys(), $staff->eligible($location, Role::SalesConsultant)->modelKeys()));
+        $this->managers = array_values(array_intersect($territory->managers->modelKeys(), $staff->eligible($location, Role::ProductionManager)->modelKeys()));
+        $this->hasIneligibleStaff = count($this->salespeople) !== $territory->salespeople->count()
+            || count($this->managers) !== $territory->managers->count();
     }
 
     public function save(SaveTerritory $save): void
@@ -103,8 +108,8 @@ return new #[Title('Territory Manager')] class extends Component {
             'locations'=>(Auth::user() ?? abort(403))->locationsWhere(Permission::ManageTerritories),
             'territories'=>$location->territories()->with(['postalCodes','salespeople','managers'])->orderBy('name')->get(),
             'unassigned'=>$location->servicePostalCodes()->whereNull('territory_id')->pluck('postal_code'),
-            'reps'=>$this->editing ? $save->eligible($location,Role::SalesConsultant) : [],
-            'pms'=>$this->editing ? $save->eligible($location,Role::ProductionManager) : [],
+            'reps'=>$save->eligible($location,Role::SalesConsultant),
+            'pms'=>$save->eligible($location,Role::ProductionManager),
         ];
     }
 }; ?>
@@ -143,6 +148,11 @@ return new #[Title('Territory Manager')] class extends Component {
                 </flux:select>
             </div>
             <flux:textarea wire:model="postalCodes" rows="4" label="ZIP codes" description="Separate ZIPs with spaces, commas or new lines. Remove a ZIP here before moving it to another territory." />
+            @if ($hasIneligibleStaff)
+                <flux:callout variant="warning">
+                    <flux:callout.text>{{ __('Some assigned staff no longer have an active role here. Saving removes them from this territory.') }}</flux:callout.text>
+                </flux:callout>
+            @endif
             <div class="grid gap-5 sm:grid-cols-2">
                 @foreach (['salespeople' => [__('Sales reps'), $reps], 'managers' => [__('Project managers'), $pms]] as $field => [$label, $people])
                     <fieldset class="space-y-2" wire:key="roster-{{ $field }}">
@@ -177,7 +187,7 @@ return new #[Title('Territory Manager')] class extends Component {
                         <flux:button class="ml-auto" size="sm" wire:click="edit({{ $area->id }})" :aria-label="__('Edit :name', ['name'=>$area->name])">{{ __('Edit') }}</flux:button>
                     </div>
                     <dl class="grid grid-cols-2 gap-3 text-sm">
-                        @foreach ([__('Sales reps') => $area->salespeople, __('Project managers') => $area->managers] as $label => $staff)
+                        @foreach ([__('Sales reps') => $area->salespeople->intersect($reps), __('Project managers') => $area->managers->intersect($pms)] as $label => $staff)
                             <div><dt class="text-zinc-500">{{ $label }}</dt><dd class="font-medium">{{ $staff->pluck('name')->implode(', ') ?: __('Unassigned') }}</dd></div>
                         @endforeach
                     </dl>

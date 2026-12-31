@@ -1,8 +1,9 @@
 <?php
 
-use App\Enums\Permission;
 use App\Models\Lead;
+use App\Support\Queue\QueueEligibility;
 use App\Support\ServiceAreas\TerritoryCoverage;
+use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 
@@ -13,7 +14,7 @@ return new class extends Component {
 
     public function mount(Lead $lead): void
     {
-        $this->authorize(Permission::WorkLeadQueue);
+        app(QueueEligibility::class)->authorizeWorkspace(Auth::user() ?? abort(403));
         $this->authorize('view', $lead);
         $this->leadId = $lead->id;
         $this->zip = (string) ($lead->property_id ? $lead->property?->address_postal_code : $lead->address_postal_code);
@@ -22,7 +23,7 @@ return new class extends Component {
     /** @return array<string,mixed> */
     public function with(): array
     {
-        $this->authorize(Permission::WorkLeadQueue);
+        app(QueueEligibility::class)->authorizeWorkspace(Auth::user() ?? abort(403));
         $lead = Lead::query()->findOrFail($this->leadId);
         $this->authorize('view', $lead);
         $match = TerritoryCoverage::lookup($this->zip,$lead->projectSize?->key);

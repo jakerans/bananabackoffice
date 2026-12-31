@@ -7,6 +7,7 @@ test('a role contains exactly its approved permissions', function (Role $role, a
     expect($role->permissions())->toEqualCanonicalizing($expected);
 })->with([
     'owner' => [Role::Owner, [
+        Permission::ManageTerritories,
         Permission::ViewProjects,
         Permission::ManageProjects,
         Permission::CompanyOverviewAccess,
@@ -46,6 +47,7 @@ test('a role contains exactly its approved permissions', function (Role $role, a
         Permission::ViewReports,
     ]],
     'leadership' => [Role::Leadership, [
+        Permission::ManageTerritories,
         Permission::ViewProjects,
         Permission::ManageProjects,
         Permission::CompanyOverviewAccess,
@@ -89,6 +91,7 @@ test('a role contains exactly its approved permissions', function (Role $role, a
         Permission::ViewReports,
     ]],
     'location manager' => [Role::LocationManager, [
+        Permission::ManageTerritories,
         Permission::ViewProjects,
         Permission::ManageProjects,
         Permission::MarketingAccess,
@@ -164,6 +167,7 @@ test('company overview and settings are company-level permissions', function (Pe
 })->with([
     'company overview' => [Permission::CompanyOverviewAccess, true],
     'manage locations' => [Permission::ManageLocations, true],
+    'manage territories' => [Permission::ManageTerritories, false],
     'manage users' => [Permission::ManageUsers, true],
     'manage lead and sales lists' => [Permission::ManageLeadSalesLists, true],
     'view unrouted leads' => [Permission::ViewUnroutedLeads, true],
