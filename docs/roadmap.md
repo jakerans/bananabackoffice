@@ -10,17 +10,14 @@ to another environment are separate from the schema migration.
 
 **Contact Center workspace (2026-12-30).** Jacob approved the
 [order and callback rules](decisions.md#contact-center-activity-list-2026-12-30).
-The first build adds guided work to Call Queue for existing call lists
-and assigned due callbacks. A separate practice view exercises the full
-order with fictitious data and includes a [configurable auto-dial
-countdown](decisions.md#contact-center-auto-dial-2026-12-30) with Pause
-and a [minute for after-call work](decisions.md#contact-center-after-call-work-2026-12-30).
-The [practice layout](decisions.md#setter-workspace-layout-2026-12-30)
-opens with estimate availability and supports simulated Painter for a Day
-holds and deposits. Live painter scheduling and payments remain separate.
-The live missed-call and messaging feeds,
-management activation of aged leads, shift reporting and rewards remain
-ahead. [Browser review](review/current.md#contact-center-and-twilio).
+[Use the real queue on dev](decisions.md#one-setter-workspace-on-dev-2026-12-31).
+Focus mode presents the held lead or assigned callback, conversation,
+saved notes, call outcomes and appointment requirements. Existing
+Backoffice records drive the page. Old practice links stop at a notice.
+The local queue has no phone links. Live auto-dial, after-call timing,
+inbound calls and messages, aged lead activation, rewards and actual
+Painter for a Day scheduling and deposits remain ahead.
+[Browser review](review/current.md#setter-workspace-on-dev).
 
 **Contact Center and Twilio (2026-12-29).** [Direction agreed](decisions.md#contact-center-and-twilio-2026-12-29).
 Backoffice will take over Banana's calls and texts from Monumental OS.

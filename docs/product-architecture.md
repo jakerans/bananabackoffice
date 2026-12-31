@@ -96,13 +96,13 @@ callbacks, warm follow-ups, cancelled appointments, rehashes and active
 aged follow-ups. Book the estimate in the same window. Keep outstanding
 callbacks visible until the setter explicitly handles them.
 
-[Automatic dialing](decisions.md#contact-center-auto-dial-2026-12-30)
-starts a visible countdown on each new practice call. Pause stops it for
-the current call. Manual dialing stays available. Reopening an assignment
-does not start a new timer. Each practice call ends with a
+[Develop and review in the actual Call Queue on dev](decisions.md#one-setter-workspace-on-dev-2026-12-31).
+The queue currently logs manual calls. When connected, [automatic dialing](decisions.md#contact-center-auto-dial-2026-12-30)
+starts a visible countdown on a new assignment. Pause stops it for the
+current call. Reopening an assignment does not start a new timer. Allow a
 [minute for after-call work](decisions.md#contact-center-after-call-work-2026-12-30).
 Track the actual time from hang-up through the saved outcome. The next
-activity waits for that outcome. The live queue still requires manual dialing.
+activity waits for that outcome.
 
 LOCKED direction, read-only check approved (2026-12-29). Backoffice will
 run Banana Painting's dialer, inbound calls and two-way texting directly

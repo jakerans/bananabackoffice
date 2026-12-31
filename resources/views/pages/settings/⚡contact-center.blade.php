@@ -649,8 +649,8 @@ return new #[Title('Contact Center settings')] class extends Component {
 
     <form wire:submit="saveAutoDial" class="flex flex-col gap-5 rounded-xl border border-zinc-200 bg-card p-6">
         <div>
-            <flux:heading size="lg" level="2">{{ __('Practice auto-dial') }}</flux:heading>
-            <flux:text>{{ __('Set how long the practice workspace waits before starting each simulated call. Set 0 for manual dialing. Setters can pause the countdown for one call.') }}</flux:text>
+            <flux:heading size="lg" level="2">{{ __('Auto-dial delay') }}</flux:heading>
+            <flux:text>{{ __('This saves the countdown for future automatic calls. Zero means manual dialing. The Call Queue does not place automatic calls yet.') }}</flux:text>
         </div>
         <flux:input
             wire:model="autoDialSeconds"

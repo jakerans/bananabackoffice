@@ -6108,6 +6108,17 @@ production keep their existing sign-in requirements.
 
 See [the local sign-in conditions](security-notes.md#local-owner-sign-in).
 
+## One setter workspace on dev (2026-12-31)
+
+Jacob wants to exercise the actual Call Queue on the local development
+site. Develop and review setter features there. Retire the separate
+practice entry point. Do not carry simulated bookings, deposits, calls,
+texts or rewards into customer records. Use fictional leads saved through
+Backoffice on dev. Keep the normal permissions, holds, calling hours,
+callback promises and audit history. The Monumental routing decision
+still stands. The phone payment and guided explanation for Painter for
+a Day belong in the actual sales path described in section 8.
+
 ## Future decisions already constrained by the brief
 
 - New estimates have one base scope and any number of selectable extras.

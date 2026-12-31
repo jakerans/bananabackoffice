@@ -91,10 +91,48 @@ test('the workspace never offers callbacks outside calling hours or outside the 
     expect(WorkActivity::next($source->waiting($this->setter)))->toBeNull();
 });
 
+test('an old practice bookmark requires an explicit switch before working with saved leads', function () {
+    dueLead($this->location);
+
+    $this->actingAs($this->setter)->get(route('marketing.call_center.queue', ['practice' => 1]))
+        ->assertOk()->assertSee('Open Call Queue')->assertDontSee('Start practice')->assertDontSee('Start guided queue');
+
+    Livewire::withQueryParams(['practice' => 1])->actingAs($this->setter)->test('pages::marketing.call-queue')
+        ->call('nextActivity')->assertForbidden();
+});
+
+test('the setter workspace saves a real note only for the current activity and keeps it with the lead', function () {
+    $lead = dueLead($this->location);
+    $callback = workspaceCallback($this->location, $this->setter);
+    $page = Livewire::actingAs($this->setter)->test('pages::marketing.call-queue')
+        ->assertSee('Focus mode')->assertDontSee('Practice workspace')
+        ->call('nextActivity')->assertSee('Review qualification')
+        ->set('noteBody', 'Start with the hallway')->call('addNote')->assertHasNoErrors()
+        ->assertSet('noteBody', '')->assertSee('Start with the hallway')
+        ->set('noteBody', 'Draft for the hallway')->call('openSkip')->set('skipReason', 'needs_manager')->call('skip')
+        ->assertSet('callbackId', $callback->id)->assertSet('noteBody', '')->assertDontSee('Start with the hallway')
+        ->set('noteBody', 'Ask about trim')->call('addNote')->assertHasNoErrors();
+
+    expect($lead->notes()->sole()->body)->toBe('Start with the hallway')
+        ->and($callback->notes()->sole()->body)->toBe('Ask about trim')
+        ->and($callback->refresh()->followUpIsDue())->toBeTrue();
+
+    $callback->increment('lifecycle_version');
+    $page->set('noteBody', 'Stale')->call('addNote')->assertForbidden();
+    expect($callback->notes()->count())->toBe(1);
+});
+
+test('an expired queue hold cannot receive a new note', function () {
+    $lead = dueLead($this->location);
+    $page = Livewire::actingAs($this->setter)->test('pages::marketing.call-queue')->call('nextActivity')
+        ->set('noteBody', 'Late note');
+    $this->travel(1)->day();
+    $page->call('addNote')->assertForbidden();
+    expect($lead->notes()->count())->toBe(0);
+});
+
 test('practice advances in order, saves a failed draft and never books or sends to a real customer', function (string $choice, int $remaining) {
     Http::preventStrayRequests();
-    $this->actingAs($this->setter)->get(route('marketing.call_center.queue', ['practice' => 1]))
-        ->assertOk()->assertSee('Start practice')->assertDontSee('Start guided queue');
 
     $page = Livewire::actingAs($this->setter)->test('pages::marketing.practice-workspace')
         ->call('act', 'start')->assertSee('Jamie Rivera')

@@ -4,6 +4,7 @@ use App\Actions\Leads\DisqualifyLead;
 use App\Actions\Leads\MoveLeadToNurture;
 use App\Actions\Leads\ReturnLeadToWorking;
 use App\Actions\Leads\RecordManualContactAttempt;
+use App\Actions\Notes\AddNote;
 use App\Actions\Queue\ClaimNextLead;
 use App\Actions\Queue\ReturnLeadToQueue;
 use App\Actions\Queue\SkipHeldLead;
@@ -20,6 +21,7 @@ use App\Models\Lead;
 use App\Models\LeadCadence;
 use App\Models\LeadDisqualificationReason;
 use App\Models\LeadQueueEvent;
+use App\Models\Note;
 use App\Support\Queue\CallingHours;
 use App\Support\Queue\DueQueue;
 use App\Support\Queue\QueueClaim;
@@ -44,6 +46,34 @@ return new #[Title('Call Queue')] class extends Component {
 
     #[Locked]
     public bool $guided = false;
+
+    public string $noteBody = '';
+
+    /** @return Collection<int, Note> */
+    #[Computed]
+    public function recentNotes(): Collection
+    {
+        $lead = $this->callback ?? $this->card?->lead;
+
+        if ($lead === null || ! Auth::user()->can('view', $lead)) {
+            return new Collection;
+        }
+
+        return $lead->notes()->visible()->with('author')->latest()->orderByDesc('id')->limit(3)->get();
+    }
+
+    public function addNote(AddNote $addNote): void
+    {
+        $this->authorize(Permission::WorkLeadQueue);
+        $lead = $this->callback ?? $this->card->lead ?? abort(403);
+        $this->authorize('create', [Note::class, $lead]);
+
+        $this->validate(['noteBody' => ['required', 'string', 'max:'.AddNote::MAX_LENGTH]]);
+        $addNote->handle($lead, Auth::user(), $this->noteBody);
+        $this->reset('noteBody');
+        unset($this->recentNotes);
+        Flux::toast(variant: 'success', text: __('Note added.'));
+    }
 
     #[Locked]
     public ?int $callbackId = null;
@@ -150,7 +180,7 @@ return new #[Title('Call Queue')] class extends Component {
 
     private function clearCallback(): void
     {
-        $this->reset('callbackId', 'callbackVersion', 'callbackDate', 'callbackNote');
+        $this->reset('noteBody', 'callbackId', 'callbackVersion', 'callbackDate', 'callbackNote');
         unset($this->callback, $this->waiting);
     }
 
@@ -479,6 +509,10 @@ return new #[Title('Call Queue')] class extends Component {
         unset($this->waiting);
 
         $claim = $claimNextLead->handle(Auth::user(), $queue, $firstCallsOnly);
+        if ($this->cadenceId !== $claim->cadence?->id) {
+            $this->reset('noteBody');
+            unset($this->recentNotes);
+        }
 
         $this->endedNotice = null;
         $this->resetValidation();
@@ -831,6 +865,7 @@ return new #[Title('Call Queue')] class extends Component {
     {
         Flux::modal($modal)->close();
         $this->resetValidation();
+        $this->reset('noteBody');
 
         $this->endedNotice = $notice;
         $this->cadenceId = null;
@@ -846,13 +881,31 @@ return new #[Title('Call Queue')] class extends Component {
 
 <div>
 @if ($practice)
-    <section><livewire:pages::marketing.practice-workspace /></section>
+    <section class="mx-auto max-w-xl space-y-4 rounded-xl border border-zinc-200 bg-card p-6">
+        <flux:heading size="xl">{{ __('The practice workspace has been retired') }}</flux:heading>
+        <flux:text>{{ __('The Call Queue saves notes, outcomes and bookings to Backoffice. Practice history stays separate.') }}</flux:text>
+        <flux:button variant="primary" :href="route('marketing.call_center.queue')" wire:navigate>{{ __('Open Call Queue') }}</flux:button>
+    </section>
 @else
-<section class="mx-auto flex w-full max-w-6xl flex-col gap-6" wire:poll.10s="refreshQueue">
-    <div>
-        <flux:heading size="xl" level="1">{{ __('Call Queue') }}</flux:heading>
-        <flux:subheading>{{ __('One lead at a time. The queue hands you the next lead and nobody else gets it while you hold it.') }}</flux:subheading>
-    </div>
+<section class="mx-auto flex w-full max-w-[100rem] flex-col gap-4" wire:poll.10s="refreshQueue"
+    x-data="{ expanded: false }" x-bind:data-setter-focus="expanded ? 'on' : null" x-on:keydown.escape.window="expanded = false">
+    <header class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-3">
+            <flux:heading size="xl" level="1">{{ __('Call Queue') }}</flux:heading>
+            @env('local')
+                <flux:badge color="amber">{{ __('Local dev') }}</flux:badge>
+                <flux:text>{{ __('Changes save locally. Calling and texting are off here.') }}</flux:text>
+            @endenv
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            @can('create', \App\Models\Lead::class)
+                <flux:button size="sm" icon="plus" :href="route('leads.create')" wire:navigate>{{ __('New lead') }}</flux:button>
+            @endcan
+            <flux:button size="sm" x-on:click="expanded = !expanded" x-bind:aria-pressed="expanded">
+                <span x-text="expanded ? 'Exit focus mode' : 'Focus mode'">{{ __('Focus mode') }}</span>
+            </flux:button>
+        </div>
+    </header>
 
     @php
         $waiting = $this->waiting;
@@ -869,7 +922,11 @@ return new #[Title('Call Queue')] class extends Component {
         @can(\App\Enums\Permission::ManageTerritories)
             <flux:button size="sm" icon="map" :href="route('settings.territories')" wire:navigate>{{ __('Territory Manager') }}</flux:button>
         @endcan
-        <flux:button size="sm" icon="academic-cap" :href="route('marketing.call_center.queue', ['practice' => 1])" wire:navigate>{{ __('Practice workspace') }}</flux:button>
+        @foreach (WorkActivity::cases() as $activity)
+            @if (($waiting[$activity->value] ?? 0) > 0)
+                <flux:badge size="sm" wire:key="waiting-{{ $activity->name }}">{{ $activity->value }} · {{ $waiting[$activity->value] }}</flux:badge>
+            @endif
+        @endforeach
         @if ($guided && ($this->card || $this->callback))
             <flux:button size="sm" wire:click="pauseWorkspace" icon="pause">{{ __('Pause after this activity') }}</flux:button>
         @elseif ($this->card || $this->callback || $upNext)
@@ -895,137 +952,153 @@ return new #[Title('Call Queue')] class extends Component {
         </flux:callout>
     @endif
 
-    @if ($callback = $this->callback)
-        <div wire:key="callback-{{ $callback->id }}-{{ $callbackVersion }}" class="space-y-4 rounded-xl border border-zinc-200 bg-card p-5">
-            <flux:badge color="amber">{{ __('Scheduled callback') }} · {{ $callback->follow_up_on->format('M j') }}</flux:badge>
-            <flux:heading size="xl">{{ $callback->displayName() }}</flux:heading>
-            <flux:text>{{ $callback->location?->name ?? __('Unrouted') }}
-                @if ($callback->displayPhone())
-                    · <a class="font-semibold underline" href="tel:{{ $callback->inquiry_phone_normalized ?? $callback->inquiry_phone }}">{{ $callback->displayPhone() }}</a>
+    @php
+        $callback = $this->callback;
+        $cadence = $this->card;
+        $lead = $callback ?? $cadence?->lead;
+    @endphp
+    @if ($lead)
+        <div wire:key="activity-{{ $lead->id }}-{{ $callbackVersion ?? $cadence->id }}"
+            class="grid min-w-0 items-start gap-4 wrap-anywhere lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)_minmax(0,1fr)]"
+            data-test="{{ $callback ? 'callback-card' : 'queue-card' }}">
+            <section class="min-w-0 space-y-4 rounded-xl border border-zinc-200 bg-card p-4">
+                @if ($callback)
+                    <flux:badge color="amber">{{ __('Scheduled callback') }} · {{ $callback->follow_up_on->format('M j') }}</flux:badge>
+                @else
+                    <flux:badge color="teal">{{ WorkActivity::forCadence($cadence->queue, $cadence->cycle, $cadence->attempts_made)->value }}</flux:badge>
                 @endif
-            </flux:text>
-            <p class="whitespace-pre-line text-ink">{{ $callback->follow_up_note }}</p>
-            @can('view', $callback)
-                <livewire:pages::marketing.coverage-check :lead="$callback" :key="'callback-coverage-'.$callback->id" />
-            @endcan
-            <div class="flex flex-wrap items-center gap-2">
-                @can('update', $callback)
-                    <flux:button wire:click="openContactAttempt">{{ __('Log attempt') }}</flux:button>
-                @endcan
-                <flux:button :href="route('leads.show', $callback)" wire:navigate>{{ __('Open the full lead') }}</flux:button>
-                @can('changeStatus', $callback)
-                    <flux:modal.trigger name="resolve-callback"><flux:button variant="primary">{{ __('Resolve callback') }}</flux:button></flux:modal.trigger>
-                    <flux:modal.trigger name="reschedule-callback"><flux:button>{{ __('Reschedule') }}</flux:button></flux:modal.trigger>
-                    <x-confirmation-modal name="resolve-callback" :title="__('Resolve this callback?')" :description="__('Return this lead to Working and clear the scheduled callback. Its note stays in the history.')" action="resolveCallback" :confirm-label="__('Resolve callback')" confirm-variant="primary" error="stale" />
-                    <flux:modal name="reschedule-callback" class="w-full max-w-md">
-                        <form wire:submit="rescheduleCallback" class="space-y-4">
-                            <flux:heading>{{ __('Reschedule callback') }}</flux:heading>
-                            <flux:input type="date" wire:model="callbackDate" :label="__('New date')" required />
-                            <flux:textarea wire:model="callbackNote" :label="__('What did you promise?')" required />
-                            <flux:button type="submit" variant="primary">{{ __('Save callback') }}</flux:button>
-                        </form>
-                    </flux:modal>
-                @endcan
-            </div>
-            @foreach ($this->earlierAttempts as $attempt)
-                <flux:text wire:key="callback-attempt-{{ $attempt->id }}">{{ $attempt->disposition->label() }} · {{ $attempt->channel->label() }} · <x-queue-time :at="$attempt->occurred_at" :timezone="$this->timezoneFor($callback)" /></flux:text>
-            @endforeach
-        </div>
-    @elseif ($this->card !== null)
-        @php
-            $cadence = $this->card;
-            $lead = $cadence->lead;
-        @endphp
-
-        <div class="flex min-w-0 flex-col gap-4 rounded-xl border border-zinc-200 bg-card p-4 wrap-anywhere sm:p-5" data-test="queue-card">
-            <div class="flex flex-wrap items-start justify-between gap-3">
-                <div class="flex flex-col gap-1">
                     <flux:heading size="lg" level="2" data-test="card-name">{{ $lead->displayName() ?? __('No name given') }}</flux:heading>
                     <flux:text data-test="card-phone">
                         @if ($lead->displayPhone() !== null)
-                            <a class="font-semibold tabular-nums text-ink underline" href="tel:{{ $lead->inquiry_phone_normalized ?? $lead->inquiry_phone }}">{{ $lead->displayPhone() }}</a>
+                        @env('local')
+                            {{ $lead->displayPhone() }}
+                        @else
+                                <a class="font-semibold tabular-nums text-ink underline" href="tel:{{ $lead->inquiry_phone_normalized ?? $lead->inquiry_phone }}">{{ $lead->displayPhone() }}</a>
+                        @endenv
                         @else
                             {{ __('No phone number given') }}
                         @endif
                     </flux:text>
-                </div>
-
-                <div class="flex flex-col items-end gap-1 text-sm">
-                    <flux:badge color="amber" data-test="card-attempt">{{ __('Attempt :step of :total', ['step' => $cadence->nextStep(), 'total' => $this->attemptTotal]) }}</flux:badge>
-                    <span class="text-zinc-500" data-test="card-hold-left"
-                        x-data="{
-                            until: new Date('{{ $cadence->held_until->toIso8601String() }}'),
-                            left: '',
-                            timer: null,
-                            tick() {
-                                const seconds = Math.max(0, Math.round((this.until - new Date()) / 1000));
-                                this.left = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
-                            },
-                            init() { this.tick(); this.timer = setInterval(() => this.tick(), 1000); },
-                            destroy() { clearInterval(this.timer); },
-                        }">{{ __('Time left on your hold') }}: <span class="tabular-nums" x-text="left">{{ max(0, (int) now()->diffInMinutes($cadence->held_until)) }} {{ __('min') }}</span></span>
-                </div>
-            </div>
-
-            <div class="flex flex-wrap items-center gap-2">
-                @can('update', $lead)
-                    <flux:button variant="primary" wire:click="openContactAttempt" data-test="log-attempt">{{ __('Log attempt') }}</flux:button>
-                @endcan
-                <flux:button wire:click="openSkip" data-test="skip-lead">{{ __('Skip') }}</flux:button>
-                @can('changeStatus', $lead)
-                    <flux:button variant="ghost" wire:click="openDisqualify" data-test="disqualify-lead">{{ __('Disqualify') }}</flux:button>
-                @endcan
+                <dl class="grid gap-x-5 gap-y-2 text-sm sm:grid-cols-2">
+                    <div>
+                        <dt class="text-zinc-500">{{ __('Location') }}</dt>
+                        <dd class="text-ink" data-test="card-location">{{ $lead->location?->name ?? __('Not sent to a location yet') }}</dd>
+                    </div>
+                    <div>
+                        <dt class="text-zinc-500">{{ __('Asked for') }}</dt>
+                        <dd class="text-ink" data-test="card-service">{{ $lead->primaryService()?->name ?? __('Not recorded') }}</dd>
+                    </div>
+                    <div>
+                        <dt class="text-zinc-500">{{ __('Received') }}</dt>
+                        <dd class="text-ink"><x-queue-time :at="$lead->received_at" :timezone="$this->timezoneFor($lead)" /></dd>
+                    </div>
+                    @if ($cadence)
+                        <div>
+                            <dt class="text-zinc-500">{{ __('Due since') }}</dt>
+                            <dd class="text-ink" data-test="card-due"><x-queue-time :at="$cadence->due_at" :timezone="$this->timezoneFor($lead)" /></dd>
+                        </div>
+                    @endif
+                    @if ($lead->inquiry_message)
+                        <div class="sm:col-span-2">
+                            <dt class="text-zinc-500">{{ __('What they wrote') }}</dt>
+                            <dd class="whitespace-pre-line text-ink" data-test="card-message">{{ $lead->inquiry_message }}</dd>
+                        </div>
+                    @endif
+                </dl>
+                <x-lead.sales-return :lead="$lead" data-test="card-sales-return" />
                 @can('view', $lead)
-                    <flux:link :href="route('leads.show', $lead)" wire:navigate data-test="card-open-lead" class="ml-auto text-sm">{{ __('Open the full lead') }}</flux:link>
+                    <livewire:pages::marketing.coverage-check :lead="$lead" :key="'job-coverage-'.$lead->id" />
                 @endcan
-            </div>
+                    @can('view', $lead)
+                        <flux:link :href="route('leads.show', $lead)" wire:navigate data-test="card-open-lead" class="text-sm">{{ __('Open the full lead') }}</flux:link>
+                    @endcan
+            </section>
 
-            <x-lead.sales-return :lead="$lead" data-test="card-sales-return" />
-            @can('view', $lead)
-                <livewire:pages::marketing.coverage-check :lead="$lead" :key="'job-coverage-'.$lead->id" />
-            @endcan
-            @if ($guided && $lead->status === \App\Enums\LeadStatus::Qualified)
-                @can('view', $lead)
-                    <livewire:pages::leads.appointment :lead="$lead" :key="'workspace-book-'.$lead->id" />
-                @endcan
-            @endif
-
-            <dl class="grid gap-x-5 gap-y-2 text-sm sm:grid-cols-2">
-                <div>
-                    <dt class="text-zinc-500">{{ __('Location') }}</dt>
-                    <dd class="text-ink" data-test="card-location">{{ $lead->location?->name ?? __('Not sent to a location yet') }}</dd>
-                </div>
-                <div>
-                    <dt class="text-zinc-500">{{ __('Asked for') }}</dt>
-                    <dd class="text-ink" data-test="card-service">{{ $lead->primaryService()?->name ?? __('Not recorded') }}</dd>
-                </div>
-                <div>
-                    <dt class="text-zinc-500">{{ __('Received') }}</dt>
-                    <dd class="text-ink"><x-queue-time :at="$lead->received_at" :timezone="$this->timezoneFor($lead)" /></dd>
-                </div>
-                <div>
-                    <dt class="text-zinc-500">{{ __('Due since') }}</dt>
-                    <dd class="text-ink" data-test="card-due"><x-queue-time :at="$cadence->due_at" :timezone="$this->timezoneFor($lead)" /></dd>
-                </div>
-                @if ($lead->inquiry_message)
-                    <div class="sm:col-span-2">
-                        <dt class="text-zinc-500">{{ __('What they wrote') }}</dt>
-                        <dd class="whitespace-pre-line text-ink" data-test="card-message">{{ $lead->inquiry_message }}</dd>
+            <section class="min-w-0 space-y-4 rounded-xl border border-zinc-200 bg-card p-4">
+                <flux:heading size="lg" level="2">{{ __('Conversation') }}</flux:heading>
+                @if ($callback)
+                    <p class="rounded-lg bg-amber-50 p-3 whitespace-pre-line text-ink">{{ $callback->follow_up_note }}</p>
+                    @can('update', $callback)
+                        <flux:button variant="primary" wire:click="openContactAttempt">{{ __('Log attempt') }}</flux:button>
+                    @endcan
+                @else
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
+                        <flux:badge color="amber" data-test="card-attempt">{{ __('Attempt :step of :total', ['step' => $cadence->nextStep(), 'total' => $this->attemptTotal]) }}</flux:badge>
+                        <span class="text-zinc-500" data-test="card-hold-left"
+                            x-data="{
+                                until: new Date('{{ $cadence->held_until->toIso8601String() }}'),
+                                left: '',
+                                timer: null,
+                                tick() {
+                                    const seconds = Math.max(0, Math.round((this.until - new Date()) / 1000));
+                                    this.left = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+                                },
+                                init() { this.tick(); this.timer = setInterval(() => this.tick(), 1000); },
+                                destroy() { clearInterval(this.timer); },
+                            }">{{ __('Time left on your hold') }}: <span class="tabular-nums" x-text="left">{{ max(0, (int) now()->diffInMinutes($cadence->held_until)) }} {{ __('min') }}</span></span>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        @can('update', $lead)
+                            <flux:button variant="primary" wire:click="openContactAttempt" data-test="log-attempt">{{ __('Log attempt') }}</flux:button>
+                        @endcan
+                        <flux:button wire:click="openSkip" data-test="skip-lead">{{ __('Skip') }}</flux:button>
+                        @can('changeStatus', $lead)
+                            <flux:button variant="ghost" wire:click="openDisqualify" data-test="disqualify-lead">{{ __('Disqualify') }}</flux:button>
+                        @endcan
                     </div>
                 @endif
-            </dl>
-
-            <div class="flex flex-col gap-2" data-test="card-attempts">
-                <flux:heading size="sm" level="3">{{ __('Earlier attempts') }}</flux:heading>
-                @forelse ($this->earlierAttempts as $attempt)
-                    <div wire:key="earlier-attempt-{{ $attempt->id }}" class="flex flex-wrap items-center justify-between gap-2 text-sm" data-test="card-attempt-row">
-                        <span class="text-ink">{{ $attempt->disposition->label() }} &middot; {{ $attempt->direction->label() }} {{ $attempt->channel->label() }}</span>
-                        <span class="text-zinc-500"><x-queue-time :at="$attempt->occurred_at" :timezone="$this->timezoneFor($lead)" /></span>
+                @can('create', [\App\Models\Note::class, $lead])
+                    <form wire:submit="addNote" class="space-y-2">
+                        <flux:textarea wire:model="noteBody" :label="__('Lead note')" rows="3" :placeholder="__('Save the customer’s priorities before moving on.')" />
+                        <flux:button type="submit" size="sm" icon="pencil-square">{{ __('Save note') }}</flux:button>
+                    </form>
+                @endcan
+                @foreach ($this->recentNotes as $note)
+                    <div wire:key="saved-note-{{ $note->id }}" class="border-t border-zinc-100 pt-3 text-sm">
+                        <div class="text-zinc-500">{{ $note->author?->name }} · <x-local-time :at="$note->created_at" /></div>
+                        <p class="whitespace-pre-line">{{ $note->body }}</p>
                     </div>
-                @empty
-                    <flux:text>{{ __('No earlier attempts.') }}</flux:text>
-                @endforelse
-            </div>
+                @endforeach
+                <div class="flex flex-col gap-2" data-test="card-attempts">
+                    <flux:heading size="sm" level="3">{{ __('Earlier attempts') }}</flux:heading>
+                    @forelse ($this->earlierAttempts as $attempt)
+                        <div wire:key="earlier-attempt-{{ $attempt->id }}" class="flex flex-wrap items-center justify-between gap-2 text-sm" data-test="card-attempt-row">
+                            <span class="text-ink">{{ $attempt->disposition->label() }} &middot; {{ $attempt->direction->label() }} {{ $attempt->channel->label() }}</span>
+                            <span class="text-zinc-500"><x-queue-time :at="$attempt->occurred_at" :timezone="$this->timezoneFor($lead)" /></span>
+                        </div>
+                    @empty
+                        <flux:text>{{ __('No earlier attempts.') }}</flux:text>
+                    @endforelse
+                </div>
+            </section>
+
+            <section class="min-w-0 space-y-4">
+                @if ($callback)
+                    <div class="space-y-3 rounded-xl border border-zinc-200 bg-card p-4">
+                        <flux:heading size="lg">{{ __('Callback promise') }}</flux:heading>
+                        <flux:text>{{ __('Logging an attempt leaves the callback open. Resolve it or choose a new date.') }}</flux:text>
+                        <div class="flex flex-wrap gap-2">
+                            @can('changeStatus', $callback)
+                                <flux:modal.trigger name="resolve-callback"><flux:button variant="primary">{{ __('Resolve callback') }}</flux:button></flux:modal.trigger>
+                                <flux:modal.trigger name="reschedule-callback"><flux:button>{{ __('Reschedule') }}</flux:button></flux:modal.trigger>
+                                <x-confirmation-modal name="resolve-callback" :title="__('Resolve this callback?')" :description="__('Return this lead to Working and clear the scheduled callback. Its note stays in the history.')" action="resolveCallback" :confirm-label="__('Resolve callback')" confirm-variant="primary" error="stale" />
+                                <flux:modal name="reschedule-callback" class="w-full max-w-md">
+                                    <form wire:submit="rescheduleCallback" class="space-y-4">
+                                        <flux:heading>{{ __('Reschedule callback') }}</flux:heading>
+                                        <flux:input type="date" wire:model="callbackDate" :label="__('New date')" required />
+                                        <flux:textarea wire:model="callbackNote" :label="__('What did you promise?')" required />
+                                        <flux:button type="submit" variant="primary">{{ __('Save callback') }}</flux:button>
+                                    </form>
+                                </flux:modal>
+                            @endcan
+                        </div>
+                    </div>
+                @else
+                    @can('view', $lead)
+                        <livewire:pages::leads.appointment :lead="$lead" :key="'workspace-book-'.$lead->id.'-'.$lead->lifecycle_version" />
+                    @endcan
+                @endif
+            </section>
         </div>
     @else
         <div class="flex flex-col gap-4" data-test="queue-empty-card">

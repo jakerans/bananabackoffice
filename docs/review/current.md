@@ -51,7 +51,8 @@ numbers and shared settings alone.
 
 **Direction.** [Qualify in the workspace and check coverage across
 locations](../decisions.md#setter-qualification-and-coverage-2026-12-30).
-Use a Facebook inquiry with only a name, email and phone in practice.
+Use a fictional Facebook inquiry with only a name, email and phone when
+reviewing automatic intake on dev.
 Keep missing facts unknown. Manual intake still requires service and
 size under decision 41. An automatic inquiry needs a path to collect
 those later without inventing either.
@@ -92,78 +93,28 @@ Backoffice uses full service for all four. No live routing has changed.
    Verify that Territory Manager stays open and shows four territories.
    Expand Santa Fe and verify the seven ZIPs. Edit shows coverage, rosters
    and status. Cancel to leave the configuration intact.
-2. Start a practice run in Call Queue. The Facebook lead starts without
-   an address. Enter a fictional address, then try 87501, 87110, 81301
-   and 87401. Check the matching territory and try an unlisted ZIP.
-3. Choose a size and start the simulated call. Confirm a valid match allows
-   an estimate. Large jobs only requires Large and excludes painter days.
-4. The real queue preview never saves the typed ZIP. Actual booking checks
-   the saved property, location, size and territory sales roster. The
-   initial rosters are empty pending staff assignments.
+2. On a held fictional lead, check ZIPs 87501, 87110, 81301 and 87401.
+   The preview does not save an address. Booking checks the saved property,
+   location, project size and territory sales roster.
 
-### Setter workspace layout · practice review
+### Setter workspace on dev
 
-[Jacob chose estimate times and a compact performance and rewards strip](../decisions.md#setter-workspace-layout-2026-12-30).
-Use Marketing → Contact Center → Call Queue → **Practice workspace**.
+[Use the real queue](../decisions.md#one-setter-workspace-on-dev-2026-12-31).
+Open Marketing → Contact Center → Call Queue on the local site. Use
+fictional records. Changes persist in the local database.
 
-1. Try **Focus mode** and Escape. Check the customer, project, conversation
-   and **Book** panel. Try **Script** and **My shift** while writing a
-   fictional note. Confirm the note survives switching tools and hang-up.
-2. On the first Facebook call, choose **Painter for a Day** beside
-   **Estimate**. Enter a fictional job address, ZIP 87501 and **Small**.
-   Confirm the scope and customer expectations. Pick a day, **Hold
-   painter day**, then **Simulate deposit**. Verify the painter count
-   changes independently of estimate visits. On the text reply, try a
-   different day and keep the callback. Check that its booking is
-   visible during the promised call.
-3. Repeat on a phone. Try **Release day** or let the five-minute sample
-   hold expire. Cabinet work should only offer an estimate.
+1. Choose **Focus mode** and **Start guided queue** during calling hours.
+   Check the active lead, conversation and appointment requirements.
+2. Save a note and reload. While the hold lasts, the lead and its note
+   return. Choose **Continue automatically** to resume guided work.
+3. Log an attempt. Check the next lead and **Pause after this activity**.
+   Logging a callback keeps the promise open until resolved or rescheduled.
+4. Use **Review qualification** to complete missing details on the lead.
+   A qualified lead needs a saved property and an eligible rep to book.
+   Escape restores navigation. An old practice bookmark opens a notice.
 
-The rehearsal uses fictional openings on the next three weekdays in
-Mountain time. No shared calendar, painter assignment, payment, XP or
-loot award is involved. The live queue and Twilio routing are unchanged.
-
-### Activity engine · first build
-
-[Jacob approved priority and explicit callback resolution](../decisions.md#contact-center-activity-list-2026-12-30).
-The reference is Monumental OS Workstation, revision `d8e268166`.
-
-**Review with fictional details only**
-
-1. Check Settings → Contact Center → **Calling rules** → **Practice
-   auto-dial**. The company delay accepts 0–60 whole seconds. The default
-   is 3 seconds. Zero leaves all practice calls manual.
-   Open Marketing → Contact Center → Call Queue → **Practice workspace**.
-   Start practice. Choose **Pause** during the countdown and wait past
-   the delay. Choose **Start practice call**, **Break after wrap-up**,
-   then **End practice call**. The minute starts at hang-up. Add a
-   fictional note and choose **No answer** before the minute ends.
-   Check the note and after-call time in history. Resume and let the
-   missed call start automatically. End it and wait past one minute.
-   Verify the timer shows time over and the same customer stays open.
-   Save the outcome. Check that the text has no countdown.
-2. On the text, type a fictional reply and choose **Simulate failure**.
-   Refresh and check that the draft and callback note remain. Choose a
-   future time and **Book practice estimate**. Keep the callback to see
-   it next, or explicitly resolve it to continue with the other callback.
-   Try **Retry practice reply** on another run.
-3. On the next regular call, open **Skip with a reason**. Verify the
-   countdown stops and closing the picker leaves manual dialing available.
-   Finish the remaining activities. Check the outcome, first action time,
-   total time and break duration in the practice history. Repeat on a
-   phone. Starting another run replaces only your own practice history.
-4. With fictitious Backoffice leads and within local calling hours,
-   choose **Start guided queue** on the ordinary Call Queue. Log an
-   attempt, check the next lead and try **Pause after this activity**.
-   On a due callback, log a call, then verify the note remains. Open
-   **Resolve callback**, cancel, then reschedule or resolve deliberately.
-   This view updates real Backoffice records. Avoid customer phone links.
-
-**Limits.** Guided work uses the existing hold and logs. It can show
-the appointment card for qualified leads. Practice stores one encrypted
-run per user, apart from customer data. Only practice has simulated
-inbound calls, texts, aged work and shift timing. There is no live
-Twilio delivery, inbound routing change, payroll change or reward award.
+Local phone links are disabled in this queue. No Twilio routing, payment
+or reward changes. The real Painter for a Day checkout is still pending.
 
 ## Staff workspaces, phases 5–11
 
