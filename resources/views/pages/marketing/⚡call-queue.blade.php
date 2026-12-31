@@ -866,6 +866,9 @@ return new #[Title('Call Queue')] class extends Component {
             <flux:heading>{{ $guided ? __('Guided workspace') : __('Work through activities') }}</flux:heading>
             <flux:text>{{ $upNext ? __('Up next · :type', ['type' => $upNext->value]) : __('Caught up') }} · {{ __(':count waiting', ['count' => array_sum($waiting)]) }}</flux:text>
         </div>
+        @can(\App\Enums\Permission::ManageTerritories)
+            <flux:button size="sm" icon="map" :href="route('settings.territories')" wire:navigate>{{ __('Territory Manager') }}</flux:button>
+        @endcan
         <flux:button size="sm" icon="academic-cap" :href="route('marketing.call_center.queue', ['practice' => 1])" wire:navigate>{{ __('Practice workspace') }}</flux:button>
         @if ($guided && ($this->card || $this->callback))
             <flux:button size="sm" wire:click="pauseWorkspace" icon="pause">{{ __('Pause after this activity') }}</flux:button>
@@ -902,6 +905,9 @@ return new #[Title('Call Queue')] class extends Component {
                 @endif
             </flux:text>
             <p class="whitespace-pre-line text-ink">{{ $callback->follow_up_note }}</p>
+            @can('view', $callback)
+                <livewire:pages::marketing.coverage-check :lead="$callback" :key="'callback-coverage-'.$callback->id" />
+            @endcan
             <div class="flex flex-wrap items-center gap-2">
                 @can('update', $callback)
                     <flux:button wire:click="openContactAttempt">{{ __('Log attempt') }}</flux:button>
@@ -975,6 +981,9 @@ return new #[Title('Call Queue')] class extends Component {
             </div>
 
             <x-lead.sales-return :lead="$lead" data-test="card-sales-return" />
+            @can('view', $lead)
+                <livewire:pages::marketing.coverage-check :lead="$lead" :key="'job-coverage-'.$lead->id" />
+            @endcan
             @if ($guided && $lead->status === \App\Enums\LeadStatus::Qualified)
                 @can('view', $lead)
                     <livewire:pages::leads.appointment :lead="$lead" :key="'workspace-book-'.$lead->id" />

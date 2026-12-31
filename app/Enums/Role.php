@@ -51,6 +51,7 @@ enum Role: string
         return match ($this) {
             self::Owner => Permission::cases(),
             self::Leadership => [
+                Permission::ManageTerritories,
                 Permission::CompanyOverviewAccess,
                 Permission::MarketingAccess,
                 Permission::SalesAccess,
@@ -105,6 +106,7 @@ enum Role: string
                 Permission::ViewReports,
             ],
             self::LocationManager => [
+                Permission::ManageTerritories,
                 Permission::MarketingAccess,
                 Permission::SalesAccess,
                 Permission::ProductionAccess,

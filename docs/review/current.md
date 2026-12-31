@@ -47,6 +47,59 @@ Monumental activity, switch routing, verify both directions and have a
 tested way back. Handle the 877 line separately. Leave other businesses'
 numbers and shared settings alone.
 
+### Setter qualification · for review
+
+**Direction.** [Qualify in the workspace and check coverage across
+locations](../decisions.md#setter-qualification-and-coverage-2026-12-30).
+Use a Facebook inquiry with only a name, email and phone in practice.
+Keep missing facts unknown. Manual intake still requires service and
+size under decision 41. An automatic inquiry needs a path to collect
+those later without inventing either.
+
+**Suggested conversation.** Ask what needs painting, the job ZIP and
+full address, surfaces and quantities, condition and equipment, desired
+timing and whether the customer wants a prioritized day or a price
+for the complete scope. Apply the section 8 restrictions before offering
+a painter. Keep booking disabled until the location and the existing
+qualification requirements are satisfied.
+
+**[New Mexico is one location](../decisions.md#location-and-territory-assignments-2026-12-30).**
+Assign GMs to locations and project managers and sales reps to territories.
+A rep can cover several territories.
+
+#### New Mexico ZIP assignments
+
+Monumental OS has two active Banana records. Each has one manual list
+named “New Territory” and one active salesperson assignment. The lists
+contain 68 distinct ZIPs with no overlaps or blocked ZIPs. The four groups
+below use ZIP prefixes and coordinates. Jacob approved the split and
+the local setup has all 68 ZIPs.
+
+| Territory | Monumental source | Backoffice coverage | Count | ZIPs |
+| --- | --- | --- | ---: | --- |
+| Albuquerque | ABQ | Full service | 37 | 87001, 87004, 87008, 87015, 87022, 87031, 87032, 87042, 87043, 87047, 87048, 87059, 87060, 87061, 87068, 87101, 87102, 87104, 87105, 87106, 87107, 87108, 87109, 87110, 87111, 87112, 87113, 87114, 87116, 87117, 87120, 87121, 87122, 87123, 87124, 87144, 87151 |
+| Santa Fe | ABQ | Full service | 7 | 87501, 87505, 87506, 87508, 87535, 87552, 87573 |
+| Durango | 4Corners | Full service | 13 | 81121, 81122, 81137, 81301, 81303, 81321, 81323, 81326, 81327, 81328, 81330, 81334, 81335 |
+| Farmington | 4Corners | Full service | 11 | 87401, 87402, 87410, 87413, 87415, 87416, 87417, 87418, 87419, 87420, 87421 |
+
+**[Santa Fe has full service](../decisions.md#territory-coverage-rules-2026-12-30).**
+Monumental marks the seven ZIPs above as [large jobs only](https://github.com/jakerans/monumentalos2.0lar/blob/main/app/Models/Client.php#L1500-L1517).
+Backoffice uses full service for all four. No live routing has changed.
+
+**Browser review**
+
+1. Open Call Queue → Territory Manager. Select New Mexico, expand Santa Fe
+   and verify the seven ZIPs. Edit shows coverage, rosters and status.
+   Cancel to leave the configuration intact.
+2. Start a practice run in Call Queue. The Facebook lead starts without
+   an address. Enter a fictional address, then try 87501, 87110, 81301
+   and 87401. Check the matching territory and try an unlisted ZIP.
+3. Choose a size and start the simulated call. Confirm a valid match allows
+   an estimate. Large jobs only requires Large and excludes painter days.
+4. The real queue preview never saves the typed ZIP. Actual booking checks
+   the saved property, location, size and territory sales roster. The
+   initial rosters are empty pending staff assignments.
+
 ### Setter workspace layout · practice review
 
 [Jacob chose estimate times and a compact performance and rewards strip](../decisions.md#setter-workspace-layout-2026-12-30).

@@ -20,6 +20,16 @@ Every access decision asks two separate questions:
 
 Both must be yes. Neither answers the other.
 
+### Territory coverage (built)
+
+Location Manager, Leadership and Owner have `settings.territories.manage`
+at their authorized active locations. Each save rechecks that permission
+and records changes against the location. Staff assignments require an
+active Sales Consultant or Production Manager grant there. Assignments
+confer no additional access. A setter can preview cross-location coverage
+without receiving staff lists, editing rights or access to other leads.
+See [territory coverage rules](decisions.md#territory-coverage-rules-2026-12-30).
+
 ### Twilio connection check (2026-12-29)
 
 The existing company-wide Manage Locations permission gates Integrations

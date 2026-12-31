@@ -5,6 +5,8 @@ use App\Enums\QueueSkipReason;
 use App\Enums\WorkActivity;
 use App\Models\ContactCenterSettings;
 use App\Support\Queue\PracticeSchedule;
+use App\Support\ServiceAreas\TerritoryCoverage;
+use App\Models\Territory;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
@@ -24,12 +26,37 @@ return new class extends Component {
     public string $slot = '';
     public string $service = 'estimate';
     public string $reason = '';
+    public string $street = '';
+    public string $zip = '';
+    public string $size = '';
 
     public function mount(PracticeSession $sessions): void
     {
         $session = $sessions->read(Auth::user() ?? abort(403));
         $this->revision = $session['revision'];
         $this->message = $session['state']['draft'];
+        $this->restoreJob($session['state']);
+    }
+
+    /** @param array<string,mixed> $state */
+    private function restoreJob(array $state): void
+    {
+        $known = $state['current'] && $state['current'] !== WorkActivity::NewLead->value;
+        $activity = WorkActivity::tryFrom((string) $state['current']);
+        $sample = $this->sample($activity, $state['promise']);
+        $this->street = $state['job']['street'] ?? $sample['address'] ?? '';
+        $this->zip = $state['job']['zip'] ?? ($known ? '87110' : '');
+        $this->size = $state['job']['size'] ?? ($known && $activity ? (PracticeSchedule::allowsPainter($activity, $state['promise']) ? 'small' : 'medium') : '');
+    }
+
+    public function updatedZip(): void
+    {
+        $this->reset('slot','service');
+    }
+
+    public function updatedSize(): void
+    {
+        $this->reset('slot','service');
     }
 
     public function autoDial(int $revision, PracticeSession $sessions): void
@@ -63,7 +90,9 @@ return new class extends Component {
             'skip' => $this->reason,
             default => '',
         };
-        $session = $sessions->apply(Auth::user() ?? abort(403), $this->revision, $action, $input);
+        $job = ['street'=>mb_substr(trim($this->street),0,180), 'zip'=>trim($this->zip), 'size'=>$this->size];
+        $session = $sessions->apply(Auth::user() ?? abort(403), $this->revision, $action, $input, $job);
+        $this->restoreJob($session['state']);
         $this->revision = $session['revision'];
         $this->dialSeconds = $session['newCall'] ? ContactCenterSettings::current()->auto_dial_seconds : 0;
         $this->dialAt = $this->dialSeconds ? now()->getTimestampMs() + $this->dialSeconds * 1000 : null;
@@ -76,22 +105,19 @@ return new class extends Component {
         }
     }
 
-    /** @return array<string,mixed> */
-    public function with(): array
+    /** @return array<string,string>|null */
+    private function sample(?WorkActivity $activity, bool $promise): ?array
     {
-        $session = app(PracticeSession::class)->read(Auth::user() ?? abort(403));
-        $state = $session['state'];
-        $activity = WorkActivity::tryFrom((string) $state['current']);
-        $customer = $activity === WorkActivity::Callback && $state['promise'] ? WorkActivity::TextReply : $activity;
-        $sample = match ($customer) {
+        $customer = $activity === WorkActivity::Callback && $promise ? WorkActivity::TextReply : $activity;
+        return match ($customer) {
             WorkActivity::NewLead => [
                 'name' => 'Jamie Rivera', 'phone' => '(505) 555-0100', 'email' => 'jamie@example.test',
-                'address' => '18 Sample Loop', 'project' => 'Exterior repaint', 'origin' => 'Website',
-                'scope' => 'Two-story stucco exterior',
-                'why' => 'Just requested a quote for a two-story stucco home. Mornings work best.',
-                'event' => 'New estimate request',
-                'message' => 'The south wall is peeling. Can you take a look before we pick a color?',
-                'script' => 'Which sides of the home need paint? Is there any cracking or peeling?',
+                'address' => '', 'project' => 'Project to confirm', 'origin' => 'Facebook',
+                'scope' => 'Ask what needs painting and how much work is involved.',
+                'why' => 'The form only supplied a name, phone and email. Confirm the job address and scope.',
+                'event' => 'Facebook inquiry',
+                'message' => 'Requested a call about painting.',
+                'script' => 'What would you like painted? What is the job address and ZIP? How many rooms or surfaces are involved?',
             ],
             WorkActivity::MissedCall => [
                 'name' => 'Alex Morgan', 'phone' => '(505) 555-0101', 'email' => 'alex@example.test',
@@ -158,10 +184,22 @@ return new class extends Component {
             ],
             null => null,
         };
+    }
+
+    /** @return array<string,mixed> */
+    public function with(): array
+    {
+        $session = app(PracticeSession::class)->read(Auth::user() ?? abort(403));
+        $state = $session['state'];
+        $activity = WorkActivity::tryFrom((string) $state['current']);
+        $sample = $this->sample($activity, $state['promise']);
         $thread = $activity === WorkActivity::Callback && $state['promise']
             ? collect($state['history'])->firstWhere('type', WorkActivity::TextReply->value)
             : null;
-        $painterEligible = $activity && PracticeSchedule::allowsPainter($activity, $state['promise']);
+        $configured = Territory::query()->exists();
+        $coverage = TerritoryCoverage::lookup($this->zip, $this->size);
+        $ready = ! $configured || ($coverage->issue === null && trim($this->street) !== '' && $this->size !== '');
+        $painterEligible = $activity && PracticeSchedule::allowsPainter($activity, $state['promise']) && ! $coverage->territory?->large_only && (! $configured || $this->size === 'small');
         $painter = $painterEligible && ($this->service === 'painter' || isset($state['heldDay']));
         $openings = PracticeSchedule::openings($painter, array_column($state['history'], 'reservation'));
         $bookings = collect($state['history'])->whereNotNull('booking');
@@ -175,7 +213,8 @@ return new class extends Component {
             'thread' => $thread, 'painterEligible' => $painterEligible, 'painter' => $painter,
             'openings' => $openings, 'estimateCount' => $estimateCount, 'painterCount' => $painterCount,
             'callCount' => collect($state['history'])->filter(fn ($event) => $event['type'] !== WorkActivity::TextReply->value && ! str_starts_with($event['result'], 'Skipped ·'))->count() + (int) ($state['calling'] || $remaining !== null),
-            'canBook' => $state['calling'] || $remaining !== null || $activity === WorkActivity::TextReply,
+            'coverage'=>$coverage, 'ready'=>$ready, 'configured'=>$configured,
+            'canBook' => $ready && ($state['calling'] || $remaining !== null || $activity === WorkActivity::TextReply),
             'next' => WorkActivity::next($state['waiting']), 'stale' => $session['revision'] !== $this->revision];
     }
 }; ?>
@@ -256,10 +295,27 @@ return new class extends Component {
                     <div class="space-y-1 text-sm">
                         <strong class="tabular-nums">{{ $sample['phone'] }}</strong>
                         <p class="wrap-anywhere">{{ $sample['email'] }}</p>
-                        <p>{{ $sample['address'] }}</p>
-                        <p>{{ __('Albuquerque, NM') }}</p>
+                        @unless ($configured)
+                            <p>{{ $sample['address'] }}</p>
+                        @endunless
                         <flux:text size="sm">{{ __('Mountain time') }}</flux:text>
                     </div>
+                    @if ($configured)
+                        <fieldset class="space-y-3 border-t border-zinc-200 pt-3" @disabled($state['booked'] || isset($state['heldDay']))>
+                            <flux:input size="sm" wire:model.blur="street" label="Job address" maxlength="180" autocomplete="off" />
+                            <flux:input size="sm" wire:model.live.debounce.300ms="zip" label="Job ZIP" inputmode="numeric" maxlength="10" autocomplete="off" />
+                            <flux:select size="sm" wire:model.live="size" label="Project size">
+                                <flux:select.option value="">{{ __('Ask about scope') }}</flux:select.option>
+                                @foreach (['small','medium','large'] as $choice)
+                                    <flux:select.option :value="$choice">{{ ucfirst($choice) }}</flux:select.option>
+                                @endforeach
+                            </flux:select>
+                            <div role="status" @class(['rounded-lg p-3 text-sm', 'bg-amber-50 text-amber-900'=>$coverage->issue, 'bg-teal-50 text-teal-900'=>!$coverage->issue])>
+                                <strong>{{ $coverage->label }}</strong>
+                                @if ($coverage->issue)<p>{{ $coverage->issue }}</p>@endif
+                            </div>
+                        </fieldset>
+                    @endif
                     <div class="space-y-1 border-t border-zinc-200 pt-4">
                         <flux:heading>{{ $sample['project'] }}</flux:heading>
                         <p class="text-sm">{{ $sample['scope'] }}</p>

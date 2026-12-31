@@ -6046,6 +6046,50 @@ from estimate visits. The practice workspace simulates a hold and the
 standard deposit. Live availability, money, reward awards and the Twilio
 transition remain separate.
 
+## Setter qualification and coverage (2026-12-30)
+
+Jacob wants qualification in the workspace to guide the choice between
+an estimate and Painter for a Day. Include leads that arrive with only
+name, email and phone, such as a Facebook form. Let the setter collect the
+job address during the conversation and check it against all active
+locations and their territories, regardless of the location currently
+selected. Keep routing and assignment permissions intact. See the
+[qualification questions for review](review/current.md#setter-qualification--for-review).
+
+## Location and territory assignments (2026-12-30)
+
+Jacob confirmed that New Mexico is one operating location. Its territories
+include Albuquerque, Santa Fe, Durango and Farmington. A location can have
+many territories. Assign GMs to locations, and sales reps and project
+managers to territories. A sales rep can cover multiple territories.
+
+The setter's property lookup must identify the serving location and
+territory across all active locations. A state line does not define an
+operating location. Coverage alone grants no access or reassignment rights.
+Decision 43 describes the original location-only lookup. Jacob approved
+the four [ZIP lists](review/current.md#new-mexico-zip-assignments) and the
+Territory Manager and dialer integration. The initial 68 ZIPs all have
+full service. Keep the existing New Mexico location identity.
+
+## Territory coverage rules (2026-12-30)
+
+Jacob confirmed full service for Santa Fe as its own territory under
+New Mexico. Discard Monumental's large-jobs-only restriction for Santa Fe
+in Backoffice. Both estimates and Painter for a Day follow their usual
+qualification and availability rules there.
+
+Territory Manager lets a GM or higher choose Full service or
+Large jobs only for an individual territory within their authority.
+The restriction applies to the whole territory. Jacob approved using the
+existing Large project size for restricted territories. Only estimates
+qualify there. No separate dollar threshold is needed.
+
+Use the existing service area ZIP rows for territory membership. Keep
+the previous location rules where no territories have been set up.
+In a managed location, new appointment bookings require a unique active
+match for the saved property and a sales consultant on its territory
+roster. The queue's temporary ZIP preview cannot reroute or edit a lead.
+
 ## Future decisions already constrained by the brief
 
 - New estimates have one base scope and any number of selectable extras.

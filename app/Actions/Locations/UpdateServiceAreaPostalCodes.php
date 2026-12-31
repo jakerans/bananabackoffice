@@ -63,6 +63,11 @@ class UpdateServiceAreaPostalCodes
         }
 
         DB::transaction(function () use ($location, $added, $removed): void {
+            $locked = Location::query()->lockForUpdate()->findOrFail($location->id);
+            if ($locked->territories()->exists()) {
+                throw ValidationException::withMessages(['postalCodes' => __('Use Territory Manager to change this location’s ZIP codes.')]);
+            }
+
             if ($removed !== []) {
                 $location->servicePostalCodes()->whereIn('postal_code', $removed)->delete();
             }

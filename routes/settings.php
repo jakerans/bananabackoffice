@@ -19,6 +19,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->can(Permission::ManageLocations)
         ->name('settings.locations');
 
+    Route::livewire('settings/locations/territories', 'pages::settings.territories')
+        ->can(Permission::ManageTerritories)
+        ->name('settings.territories');
+
     // Setting up a Location: its checklist, and switching a new one on (slice 37, step 37b; decision 220).
     Route::livewire('settings/locations/{location}/setup', 'pages::settings.location-setup')
         ->can(Permission::ManageLocations)

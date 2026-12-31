@@ -4,10 +4,12 @@ namespace App\Actions\ContactCenter;
 
 use App\Enums\QueueSkipReason;
 use App\Enums\WorkActivity;
+use App\Models\Territory;
 use App\Models\User;
 use App\Support\Queue\PracticeSchedule;
 use App\Support\Queue\QueueEligibility;
 use App\Support\Queue\QueueTransaction;
+use App\Support\ServiceAreas\TerritoryCoverage;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -20,6 +22,7 @@ use Illuminate\Validation\ValidationException;
  * @phpstan-type State array{mode:string, waiting:array<string,int>, current:?string, began:int, first:?int,
  *   breakAfter:bool, pausedAt:?int, breakSeconds:int, calling:bool, endedAt?:int, failed:bool, draft:string,
  *   booked:?string, promise:bool, heldDay?:string, holdUntil?:int, reservation?:string, painter?:bool,
+ *   job?:array{street:string, zip:string, size:string},
  *   history:list<array{type:string, result:string, at:int, seconds:int, response:?int,
  *   afterCallSeconds?:int, note?:string, reservation?:string, painter?:bool, booking?:string}>}
  */
@@ -56,17 +59,34 @@ final class PracticeSession
         ];
     }
 
-    /** @return array{revision:int, state:State, newCall:bool} */
-    public function apply(User $user, int $revision, string $action, string $input = ''): array
+    /**
+     * @param  array{street:string, zip:string, size:string}|null  $job
+     * @return array{revision:int, state:State, newCall:bool}
+     */
+    public function apply(User $user, int $revision, string $action, string $input = '', ?array $job = null): array
     {
-        return $this->transaction->run(function () use ($user, $revision, $action, $input): array {
+        return $this->transaction->run(function () use ($user, $revision, $action, $input, $job): array {
             $actor = User::query()->lockForUpdate()->findOrFail($user->id);
             $session = $this->read($actor);
             if ($session['revision'] !== $revision) {
                 throw ValidationException::withMessages(['workspace' => __('This practice session changed in another tab. Refresh to see the current activity.')]);
             }
 
-            $state = $this->advance($session['state'], $action, trim($input));
+            $current = $session['state'];
+            if ($current['current'] !== null && ! isset($current['heldDay']) && $current['booked'] === null && $job !== null) {
+                $current['job'] = $job;
+            }
+            if (in_array($action, ['book', 'holdDay', 'deposit'], true) && Territory::query()->exists()) {
+                $details = $current['job'] ?? null;
+                if ($action !== 'book' && ($details['size'] ?? '') !== 'small') {
+                    throw ValidationException::withMessages(['workspace' => __('Confirm an eligible small job for Painter for a Day.')]);
+                }
+                $coverage = TerritoryCoverage::lookup($details['zip'] ?? null, $details['size'] ?? null, $action !== 'book');
+                if ($coverage->issue !== null || $details === null || trim($details['street']) === '' || ! in_array($details['size'], ['small', 'medium', 'large'], true)) {
+                    throw ValidationException::withMessages(['workspace' => $coverage->issue ?? __('Confirm the job address and project size before booking.')]);
+                }
+            }
+            $state = $this->advance($current, $action, trim($input));
             $values = ['state' => Crypt::encryptString(json_encode($state, JSON_THROW_ON_ERROR)),
                 'revision' => $revision + 1, 'updated_at' => now()];
             if ($revision === 0) {
@@ -280,6 +300,7 @@ final class PracticeSession
             unset($state['reservation'], $state['painter']);
         }
         $state['history'][] = $event;
+        unset($state['job']);
         $state['current'] = null;
         $state['calling'] = false;
         $state['booked'] = null;

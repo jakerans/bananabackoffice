@@ -8,6 +8,10 @@ and MySQL 8.4 CI, and was merged into `main` on 2026-10-07.
 
 ## Canonical target and compatibility migration
 
+**Territory Manager.** Company → Locations → Territories opens the chosen
+active location. Marketing → Contact Center → Call Queue → Territory Manager
+also opens it for managers with territory access.
+
 **Staff workspaces (2026-12-29).** Calendar and Schedule in Shortcuts
 open Sales visits by date and Production dispatch respectively. Marketing
 keeps its Contact Center menu and omits the Sales Calendar shortcut. Schedule

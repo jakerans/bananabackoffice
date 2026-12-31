@@ -281,6 +281,11 @@ return new class extends Component {
         }
 
         $people = $this->salesConsultants();
+        $coverage = \App\Support\ServiceAreas\TerritoryCoverage::forBooking($lead);
+        if ($coverage !== null) {
+            $ids = $coverage->issue === null ? $coverage->territory?->salespeople()->allRelatedIds()->all() : [];
+            $people = $people->whereIn('id', $ids ?? [])->values();
+        }
 
         if (! $actor->hasPermissionAt(Permission::BookAppointments, $lead->location)) {
             $people = $people->where('id', $actor->id)->values();
@@ -1077,7 +1082,10 @@ return new class extends Component {
             </ul>
         @else
             @can('bookAppointment', $lead)
-                @if ($withSales && $this->salespeople->isEmpty())
+                @php($territoryMatch = \App\Support\ServiceAreas\TerritoryCoverage::forBooking($lead))
+                @if ($territoryMatch && ($territoryMatch->issue || $this->salespeople->isEmpty()))
+                    <flux:text>{{ $territoryMatch->label }} · {{ $territoryMatch->issue ?? __('No eligible sales rep is assigned to this territory.') }}</flux:text>
+                @elseif ($withSales && $this->salespeople->isEmpty())
                     <flux:text data-test="appointment-needs-manager">{{ __('This lead is with Sales and has no salesperson who can take it now. A manager chooses the new one.') }}</flux:text>
                 @else
                     <div @if ($journeyAccountId !== null && $appointment !== null && session()->pull('return_booking_after_report.'.$appointment->id)) wire:init="openBook" @endif>

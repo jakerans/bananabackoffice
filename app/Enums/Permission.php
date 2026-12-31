@@ -15,6 +15,7 @@ enum Permission: string
     case FinanceAccess = 'finance.access';
     case ColorStudioAccess = 'color_studio.access';
     case ManageLocations = 'settings.locations.manage';
+    case ManageTerritories = 'settings.territories.manage';
     case ManageUsers = 'settings.users.manage';
     case ManageLeadSalesLists = 'settings.lists.manage';
     case ManageContactCenterSettings = 'settings.contact_center.manage';

@@ -34,6 +34,12 @@ use Illuminate\Support\Carbon;
 #[Fillable(['name', 'is_active', 'timezone'])]
 class Location extends Model
 {
+    /** @return HasMany<Territory, $this> */
+    public function territories(): HasMany
+    {
+        return $this->hasMany(Territory::class);
+    }
+
     /** @use HasFactory<LocationFactory> */
     use HasFactory;
 

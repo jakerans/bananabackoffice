@@ -2147,6 +2147,26 @@ Locations:
 - communication defaults
 - local tax/payment settings where appropriate
 
+Location and territory assignments (2026-12-30, LOCKED direction, rosters built)
+
+A location can contain many territories.
+New Mexico is one location covering Albuquerque, Santa Fe, Durango and
+Farmington territories. Assign GMs at the location level. Assign sales
+reps and project managers by territory. A sales rep may cover multiple
+territories. The setter checks the job address across all active locations
+and their territories, independent of the current location selector.
+See [the assignment decision](decisions.md#location-and-territory-assignments-2026-12-30).
+
+Territory Manager (LOCKED direction, built)
+
+A GM or higher can set coverage for each territory they manage to
+Full service or Large jobs only. Santa Fe has full service. Both estimates
+and Painter for a Day follow ordinary qualification and availability rules.
+Large jobs only requires the existing Large size for an estimate and
+excludes Painter for a Day. Project manager assignments are stored for
+future dispatch work. The manager does not automatically dispatch jobs.
+See [territory coverage rules](decisions.md#territory-coverage-rules-2026-12-30).
+
 Added 2026-11-10 (slice 37, step 37b; decisions 220 and 222; build plan:
 slice-37-location-setup-plan.md):
 - Built: each Location's Set up checklist, its steps in order with what is done and where the rest is done. A new Location is switched off until its required steps are done (name and time zone, service area, prices, a tax rate, the agreement's wording, a manager and a salesperson); it may be given its people before it opens.

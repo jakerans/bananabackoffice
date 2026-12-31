@@ -45,7 +45,7 @@
                 <flux:text size="sm">{{ __('Sample openings · Mountain time') }}</flux:text>
             </div>
             @if ($painterEligible)
-                <flux:select wire:model.live="service" :label="__('Project size')" :disabled="! $canBook">
+                <flux:select wire:model.live="service" :label="__('Booking type')" :disabled="! $canBook">
                     <flux:select.option value="estimate">{{ __('Standard · Estimate') }}</flux:select.option>
                     <flux:select.option value="painter">{{ __('Small · Painter for a Day') }}</flux:select.option>
                 </flux:select>
@@ -74,6 +74,8 @@
                     <flux:button type="submit" variant="primary" class="w-full">
                         {{ $painter ? __('Hold painter day') : __('Book practice estimate') }}
                     </flux:button>
+                @elseif (! $ready)
+                    <flux:text size="sm">{{ __('Confirm address, coverage and project size to select a time.') }}</flux:text>
                 @elseif (! $canBook)
                     <flux:text size="sm">{{ __('Start the practice call to select a time.') }}</flux:text>
                 @endif

@@ -2,6 +2,12 @@
 
 ## Where we are
 
+**Territory Manager.** Built the [territory rules](decisions.md#territory-coverage-rules-2026-12-30),
+ZIP and roster editing, coverage previews for calls and callbacks, the
+Facebook practice inquiry and new estimate booking checks. The explicit
+New Mexico setup loaded 68 ZIPs locally. Staff assignment and any rollout
+to another environment are separate from the schema migration.
+
 **Contact Center workspace (2026-12-30).** Jacob approved the
 [order and callback rules](decisions.md#contact-center-activity-list-2026-12-30).
 The first build adds guided work to Call Queue for existing call lists

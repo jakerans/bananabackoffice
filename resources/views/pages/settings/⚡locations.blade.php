@@ -120,7 +120,7 @@ return new #[Title('Locations')] class extends Component {
     #[Computed]
     public function locations(): Collection
     {
-        return Location::query()->withCount(['accessGrants', 'servicePostalCodes'])->with('scorecardOwner')->orderBy('name')->get();
+        return Location::query()->withCount(['accessGrants', 'servicePostalCodes', 'territories'])->with('scorecardOwner')->orderBy('name')->get();
     }
 
     /**
@@ -791,7 +791,12 @@ return new #[Title('Locations')] class extends Component {
                         <div class="flex flex-col items-start gap-1">
                             <dt class="text-sm text-zinc-500">{{ __('ZIP codes served') }}</dt>
                             <dd class="tabular-nums">{{ $location->service_postal_codes_count }}</dd>
-                            <flux:button size="xs" wire:click="editServiceArea({{ $location->id }})" :aria-label="__('Change the service area')">{{ __('Service area') }}</flux:button>
+                            @can(\App\Enums\Permission::ManageTerritories, $location)
+                                <flux:button size="xs" :href="route('settings.territories', ['location' => $location->id])" wire:navigate>{{ __('Territories') }}</flux:button>
+                            @endcan
+                            @unless ($location->territories_count)
+                                <flux:button size="xs" wire:click="editServiceArea({{ $location->id }})" :aria-label="__('Change the service area')">{{ __('Service area') }}</flux:button>
+                            @endunless
                         </div>
 
                         <div class="flex flex-col items-start gap-1">

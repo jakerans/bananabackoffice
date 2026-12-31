@@ -24,6 +24,7 @@ use App\Notifications\AppointmentBooked;
 use App\Support\Appointments\AppointmentSlot;
 use App\Support\Appointments\BookingResult;
 use App\Support\Queue\CallingHours;
+use App\Support\ServiceAreas\TerritoryCoverage;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -113,10 +114,12 @@ class BookAppointment
             ]);
         }
 
-        $location = $lead->location()->firstOrFail();
+        $location = $lead->location()->sharedLock()->firstOrFail();
         $lead->setRelation('location', $location);
 
         Gate::forUser($actor)->authorize('bookAppointment', $lead);
+
+        TerritoryCoverage::forBooking($lead)?->requireSalesperson($salesperson);
 
         // Still with Sales: this booking follows an earlier appointment and is not a new issue.
         $follows = $lead->isWithSales() ? $lead->appointments()->first() : null;

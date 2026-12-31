@@ -29,6 +29,7 @@ enum AuditAction: string
     case LocationReactivated = 'location.reactivated';
     case LocationSwitchedOn = 'location.switched_on';
     case LocationServiceAreaChanged = 'location.service_area_changed';
+    case TerritoryChanged = 'location.territory_changed';
     case LocationTimezoneChanged = 'location.timezone_changed';
     case ListOptionAdded = 'list_option.added';
     case ListOptionRenamed = 'list_option.renamed';

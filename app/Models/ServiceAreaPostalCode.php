@@ -13,6 +13,8 @@ use Illuminate\Support\Carbon;
  *
  * @property int $id
  * @property int $location_id
+ * @property int|null $territory_id
+ * @property-read Territory|null $territory
  * @property string $postal_code
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -22,6 +24,12 @@ class ServiceAreaPostalCode extends Model
 {
     /** @use HasFactory<ServiceAreaPostalCodeFactory> */
     use HasFactory;
+
+    /** @return BelongsTo<Territory, $this> */
+    public function territory(): BelongsTo
+    {
+        return $this->belongsTo(Territory::class);
+    }
 
     /**
      * @return BelongsTo<Location, $this>

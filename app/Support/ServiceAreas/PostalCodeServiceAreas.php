@@ -27,7 +27,9 @@ final class PostalCodeServiceAreas implements ServiceAreaResolver
 
         $serving = Location::query()
             ->active()
-            ->whereHas('servicePostalCodes', fn ($query) => $query->where('postal_code', $postalCode))
+            ->whereHas('servicePostalCodes', fn ($query) => $query->where('postal_code', $postalCode)
+                ->where(fn ($area) => $area->whereNull('territory_id')
+                    ->orWhereHas('territory', fn ($territory) => $territory->where('is_active', true))))
             ->limit(2)
             ->get();
 
