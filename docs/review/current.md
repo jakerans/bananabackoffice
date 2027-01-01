@@ -3,7 +3,49 @@
 How this file is used: [../collaboration.md](../collaboration.md), "Review handoff".
 No secrets or customer information belong here.
 
-**Updated** 2026-12-30
+**Updated** 2027-01-01
+
+## Qualification and Painter for a Day checkout
+
+[Jacob’s decision](../decisions.md#quickbooks-deposit-choices-2027-01-01)
+keeps both deposit choices in QuickBooks Payments. Review the real Call
+Queue with local data. Live routing remains with Monumental.
+
+### Browser review
+
+1. In Company → Locations → Territories choose New Mexico and open
+   Painter days. With pricing access, set the pre-tax rate and hold
+   duration. As GM add a future date for an active, compliant painter
+   in a full-service territory. Try that painter in a second territory
+   for the same date. The second offer must be refused.
+2. In Call Queue → Focus claim an inquiry. Ask about surfaces, condition,
+   height, equipment and timing. Check the ZIP and save missing address,
+   primary service and size. Link the customer, contact and property
+   using the duplicate review. Qualify the lead. Callback promises
+   require a separate explicit outcome.
+3. For a fixed scope use Estimate and the existing appointment calendar.
+   For Small brush work in full service, choose Painter for a Day. Read
+   the explanation, record priorities and paint supply, get agreement
+   and hold a date. Review the date, address, price, deposit, balance
+   and local expiry. A changed quote needs new consent.
+4. Choose Text secure payment link. Confirm the contact’s mobile and
+   one-text permission. Development blocks real SMS. In the alternative
+   card flow obtain authorization and verify the line is private. Enter
+   card data only in the QuickBooks Receive payment form. Development
+   requires an isolated QuickBooks sandbox company.
+5. Use Check deposit in QuickBooks before expiry. Confirmed bookings
+   end queue outreach without manufacturing another attempt. Check the
+   lead for an unfinished checkout. A late receipt goes to review and
+   cannot claim another day. Never charge again on an uncertain outcome.
+
+### Before live use
+
+Verify the Intuit merchant, invoice link and receipt fields, sender
+registration and opt-outs, and recording controls. See [security notes](../security-notes.md#painter-deposits-2027-01-01).
+This step uses the standard 75% pre-tax deposit, one subcontractor roster
+entry per day and a setter-initiated receipt check. Waiver and reduction
+approvals, automatic invoice expiry, exception resolution, final balance
+collection and additional worker types remain outside this checkout.
 
 ## Contact Center and Twilio
 
@@ -57,12 +99,7 @@ Keep missing facts unknown. Manual intake still requires service and
 size under decision 41. An automatic inquiry needs a path to collect
 those later without inventing either.
 
-**Suggested conversation.** Ask what needs painting, the job ZIP and
-full address, surfaces and quantities, condition and equipment, desired
-timing and whether the customer wants a prioritized day or a price
-for the complete scope. Apply the section 8 restrictions before offering
-a painter. Keep booking disabled until the location and the existing
-qualification requirements are satisfied.
+See the [draft setter conversation and checkout decisions](#qualification-and-painter-for-a-day-checkout).
 
 **[New Mexico is one location](../decisions.md#location-and-territory-assignments-2026-12-30).**
 Assign GMs to locations and project managers and sales reps to territories.

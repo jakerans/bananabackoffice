@@ -23,6 +23,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->can(Permission::ManageTerritories)
         ->name('settings.territories');
 
+    Route::livewire('settings/locations/{location}/painter-days', 'pages::settings.painter-days')
+        ->can(Permission::ManageTerritories, 'location')
+        ->name('settings.painter-days');
+
     // Setting up a Location: its checklist, and switching a new one on (slice 37, step 37b; decision 220).
     Route::livewire('settings/locations/{location}/setup', 'pages::settings.location-setup')
         ->can(Permission::ManageLocations)

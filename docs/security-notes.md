@@ -19,6 +19,25 @@ accounts with two-factor credentials, mandatory two-factor mode and pending
 challenges. Existing sessions keep their identity. Explicit logout suppresses
 automatic sign-in for that session. No password confirmation is recorded.
 
+## Painter deposits (2027-01-01)
+
+Keep live sending off pending activation. Use separate restricted Twilio
+messaging credentials, an approved sender per location and the correct
+QuickBooks company. Verify registration, consent and opt-out handling
+with the existing operator before enabling outbound messages. Review
+retention with the provider. Never log the hosted invoice link.
+Outside production, QuickBooks must use a sandbox company and real SMS
+is disabled. No production routing changes are part of this work.
+
+For phone payments, verify recording, transcription, coaching and screen
+capture controls before accepting spoken details. Setter attestation
+does not disable any recorder. Use a link if privacy is uncertain.
+Card entry belongs in Intuit's payment form. Never record card information
+in Backoffice. Test processor receipt fields and reconciliation with the
+merchant before rollout. Holds expire locally. QuickBooks may still accept
+payment on an open invoice. Reconcile or void that invoice in QuickBooks
+before rebooking. Never treat an uncertain response as a decline.
+
 ## Read-only Twilio check (2026-12-29)
 
 Keep credentials and the six approved number-to-SID pairs in server

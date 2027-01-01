@@ -30,6 +30,16 @@ confer no additional access. A setter can preview cross-location coverage
 without receiving staff lists, editing rights or access to other leads.
 See [territory coverage rules](decisions.md#territory-coverage-rules-2026-12-30).
 
+### Painter for a Day (2027-01-01)
+
+Territory managers can publish and withdraw dates for compliant active
+subcontractors in their location. Editing the location day price and
+hold length additionally requires Manage Pricing. Queue workers need
+appointment booking rights on the lead. Only the holding setter can
+initiate collection. A worker with both permissions can check the
+receipt. Customer linking, lead editing and qualification keep the
+existing lead policy checks. No role receives payment override rights.
+
 ### Twilio connection check (2026-12-29)
 
 The existing company-wide Manage Locations permission gates Integrations

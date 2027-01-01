@@ -19,6 +19,8 @@ use Illuminate\Support\Carbon;
  * @property int $id
  * @property string $name
  * @property bool $is_active
+ * @property int|null $painter_day_price_cents
+ * @property int $painter_hold_minutes
  * @property Carbon|null $opened_at When it was first switched on; none while it is set up (step 37b).
  * @property string $timezone
  * @property int $target_margin_percent The gross margin a job there aims for (slice 19): 55 by default.

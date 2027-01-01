@@ -6124,6 +6124,32 @@ same build ships. Use the same workspace and navigation in both places.
 Keep territory setup in Company → Locations → Territories. The queue
 shows the coverage result. Keep local data and outbound actions isolated.
 
+## Setter qualification and Painter for a Day checkout (2026-12-31)
+
+Jacob wants qualification and the Painter for a Day sale in the actual
+setter workspace, including what the setter says and how to collect the
+deposit over the phone. Keep section 8, decision 133 and the verified
+payment rules. The [checkout review](review/current.md#qualification-and-painter-for-a-day-checkout)
+lists the review steps. This does not authorize changing
+Monumental routing or taking live payments on dev.
+
+Jacob approved a configurable customer day price per operating location.
+All four New Mexico territories use the New Mexico price. GMs manage
+availability for individual painters. Hold the selected painter-day for
+five minutes by default. Keep the hold duration configurable under
+section 8.4.
+
+## QuickBooks deposit choices (2027-01-01)
+
+Jacob chose QuickBooks Payments. The setter can text a secure QuickBooks
+invoice link while staying on the line or key a card into QuickBooks by
+phone. The customer must authorize the chosen method. Use the same deposit
+invoice and check the processor receipt before promising the date.
+Manual card entry stays inside QuickBooks, with call recording and
+transcription off. Keep Monumental routing and its read-only connection
+unchanged. The first checkout collects the standard 75% deposit. No new
+discount, waiver or final charge authority is implied.
+
 ## Future decisions already constrained by the brief
 
 - New estimates have one base scope and any number of selectable extras.

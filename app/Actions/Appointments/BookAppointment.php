@@ -19,6 +19,7 @@ use App\Models\Appointment;
 use App\Models\Lead;
 use App\Models\LeadCadence;
 use App\Models\LeadIssue;
+use App\Models\PainterDayBooking;
 use App\Models\User;
 use App\Notifications\AppointmentBooked;
 use App\Support\Appointments\AppointmentSlot;
@@ -104,6 +105,9 @@ class BookAppointment
      */
     private function book(Lead $lead, User $salesperson, string $date, string $time, int $minutes, User $actor): array
     {
+        if (PainterDayBooking::current($lead->id)) {
+            throw ValidationException::withMessages(['booking' => __('Review this lead’s Painter for a Day hold or booking before scheduling an estimate.')]);
+        }
         $gaps = $lead->bookingGaps();
 
         if ($gaps !== []) {

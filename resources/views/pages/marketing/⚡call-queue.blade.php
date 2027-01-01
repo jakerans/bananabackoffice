@@ -998,7 +998,7 @@ return new #[Title('Call Queue')] class extends Component {
                 </dl>
                 <x-lead.sales-return :lead="$lead" data-test="card-sales-return" />
                 @can('view', $lead)
-                    <livewire:pages::marketing.coverage-check :lead="$lead" :key="'job-coverage-'.$lead->id" />
+                    <livewire:pages::marketing.coverage-check :lead="$lead" :hold-token="$callbackId === null ? $holdToken : null" :key="'job-coverage-'.$lead->id.'-'.$cadenceId" />
                 @endcan
                     @can('view', $lead)
                         <flux:link :href="route('leads.show', $lead)" wire:navigate data-test="card-open-lead" class="text-sm">{{ __('Open the full lead') }}</flux:link>
@@ -1086,6 +1086,11 @@ return new #[Title('Call Queue')] class extends Component {
                     </div>
                 @else
                     @can('view', $lead)
+                        @can('bookAppointment', $lead)
+                            @can(\App\Enums\Permission::WorkLeadQueue, $lead->location)
+                                <livewire:pages::marketing.painter-checkout :lead="$lead" :hold-token="$holdToken" :key="'workspace-day-'.$lead->id.'-'.$lead->lifecycle_version" />
+                            @endcan
+                        @endcan
                         <livewire:pages::leads.appointment :lead="$lead" :key="'workspace-book-'.$lead->id.'-'.$lead->lifecycle_version" />
                     @endcan
                 @endif

@@ -24,6 +24,14 @@ enum AuditAction: string
     case StaffQueueManagerViewChanged = 'staff.queue_manager_view_changed';
     case StaffTwoFactorReset = 'staff.two_factor_reset';
     case LocationCreated = 'location.created';
+    case PainterDaySettings = 'location.painter_day_settings';
+    case PainterDayAvailability = 'location.painter_day_availability';
+    case PainterDayHeld = 'lead.painter_day_held';
+    case PainterDayAuthorized = 'lead.painter_day_authorized';
+    case PainterDayInvoice = 'lead.painter_day_invoice';
+    case PainterDayText = 'lead.painter_day_text';
+    case PainterDayConfirmed = 'lead.painter_day_confirmed';
+    case PainterDayReview = 'lead.painter_day_review';
     case LocationRenamed = 'location.renamed';
     case LocationDeactivated = 'location.deactivated';
     case LocationReactivated = 'location.reactivated';

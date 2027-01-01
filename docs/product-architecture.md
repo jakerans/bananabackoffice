@@ -1065,6 +1065,9 @@ Small/eligible project identified by Contact Center, AI, self-booker, or Color S
 Normal estimator path changes to PFAD sales path.
 
 8.2 Selling
+Configure the customer day price by operating location. The painter's
+pay budget is separate from the customer price.
+
 Guided Contact Center flow:
 - script/explanation
 - pricing
@@ -1077,6 +1080,7 @@ Setter attribution preserved if customer converts later.
 
 8.3 Scheduling
 Simple whole-day availability.
+GMs manage painter availability for their locations.
 No complex specialty matching.
 
 Selection uses:
@@ -1100,12 +1104,17 @@ Confirmed only when:
 - deposit succeeds, or
 - authorized person waives deposit
 
-Hold duration CONFIGURABLE.
+Hold duration CONFIGURABLE. The default is five minutes.
 
-Payment paths:
-- assisted secure payment
-- SMS link
-- email link
+The setter chooses how to take the deposit with QuickBooks Payments.
+With permission, send the hosted invoice link by text to the confirmed
+mobile number and stay on the call. For phone orders the setter can
+enter the card in QuickBooks after verifying recording and transcription
+are off and obtaining authorization for the exact one-time amount.
+Both paths use the same invoice. A sent message or an invoice marked
+paid alone cannot confirm the date. Check the processor receipt against
+the invoice, customer, company and deposit. A late payment needs review
+before offering another day. See [the decision](decisions.md#quickbooks-deposit-choices-2027-01-01).
 
 8.5 Worker Portal
 Mobile-first web/PWA initially.

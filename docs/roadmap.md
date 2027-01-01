@@ -15,8 +15,11 @@ Focus mode presents the held lead or assigned callback, conversation,
 saved notes, call outcomes and appointment requirements. Existing
 Backoffice records drive the page. Old practice links stop at a notice.
 The local queue has no phone links. Live auto-dial, after-call timing,
-inbound calls and messages, aged lead activation, rewards and actual
-Painter for a Day scheduling and deposits remain ahead.
+inbound calls and messages, aged lead activation and rewards remain ahead.
+The [January 1 checkout](review/current.md#qualification-and-painter-for-a-day-checkout)
+adds inline qualification, manager availability, painter-day holds and
+QuickBooks deposit collection. Live payment and messaging activation
+remain separate.
 [Browser review](review/current.md#setter-workspace-on-dev).
 
 **Contact Center and Twilio (2026-12-29).** [Direction agreed](decisions.md#contact-center-and-twilio-2026-12-29).

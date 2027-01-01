@@ -37,6 +37,14 @@ return [
         'environment' => env('QUICKBOOKS_ENVIRONMENT', 'sandbox'),
     ],
 
+    'painter_sms' => [
+        'enabled' => env('PAINTER_SMS_ENABLED', false),
+        'account' => env('PAINTER_SMS_ACCOUNT_SID'),
+        'key' => env('PAINTER_SMS_KEY_SID'),
+        'secret' => env('PAINTER_SMS_KEY_SECRET'),
+        'senders' => json_decode((string) env('PAINTER_SMS_SENDERS', '{}'), true) ?: [],
+    ],
+
     'twilio' => [
         'account_sid' => env('TWILIO_ACCOUNT_SID'),
         'key_sid' => env('TWILIO_API_KEY_SID'),

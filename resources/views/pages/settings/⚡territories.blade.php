@@ -127,6 +127,7 @@ return new #[Title('Territory Manager')] class extends Component {
                 @endforeach
             </flux:select>
             @unless ($editing)
+                <flux:button :href="route('settings.painter-days', $location)" wire:navigate icon="calendar-days">{{ __('Painter days') }}</flux:button>
                 <flux:button type="button" variant="primary" icon="plus" wire:click="edit">{{ __('Add territory') }}</flux:button>
             @endunless
         </div>

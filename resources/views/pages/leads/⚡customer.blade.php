@@ -83,9 +83,13 @@ return new #[Title('Resolve customer')] class extends Component {
     /**
      * Mount the component.
      */
-    public function mount(Lead $lead): void
+    #[Locked]
+    public bool $workspace = false;
+
+    public function mount(Lead $lead, bool $workspace = false): void
     {
         $this->authorize('resolveCustomer', $lead);
+        $this->workspace = $workspace;
 
         $this->lead = $lead;
         $this->fromAppointment = request()->query('from') === 'appointment';
@@ -394,6 +398,12 @@ return new #[Title('Resolve customer')] class extends Component {
 
         Flux::toast(variant: 'success', text: __('Linked to :customer.', ['customer' => $this->lead->account?->display_name]));
 
+        if ($this->workspace) {
+            $this->dispatch('workspace-linked.'.$this->lead->id);
+
+            return;
+        }
+
         $this->redirect($this->fromAppointment
             ? \App\Support\Appointments\BookingDestination::for($this->lead->refresh(), Auth::user())
             : route('leads.show', $this->lead), navigate: true);
@@ -517,7 +527,9 @@ return new #[Title('Resolve customer')] class extends Component {
 
 <section class="mx-auto flex w-full max-w-3xl flex-col gap-6">
     <div>
-        <flux:link :href="$fromAppointment ? \App\Support\Appointments\BookingDestination::for($lead, Auth::user()) : route('leads.show', $lead)" wire:navigate class="text-sm">&larr; {{ $fromAppointment ? __('Back to booking') : ($lead->displayName() ?? __('Lead')) }}</flux:link>
+        @unless ($workspace)
+            <flux:link :href="$fromAppointment ? \App\Support\Appointments\BookingDestination::for($lead, Auth::user()) : route('leads.show', $lead)" wire:navigate class="text-sm">&larr; {{ $fromAppointment ? __('Back to booking') : ($lead->displayName() ?? __('Lead')) }}</flux:link>
+        @endunless
     </div>
 
     <div>
@@ -823,7 +835,11 @@ return new #[Title('Resolve customer')] class extends Component {
         <flux:error name="account" />
 
         <div class="flex justify-end gap-2">
-            <flux:button :href="$fromAppointment ? \App\Support\Appointments\BookingDestination::for($lead, Auth::user()) : route('leads.show', $lead)" wire:navigate variant="ghost">{{ __('Cancel') }}</flux:button>
+            @if ($workspace)
+                <flux:modal.close><flux:button type="button" variant="ghost">{{ __('Cancel') }}</flux:button></flux:modal.close>
+            @else
+                <flux:button :href="$fromAppointment ? \App\Support\Appointments\BookingDestination::for($lead, Auth::user()) : route('leads.show', $lead)" wire:navigate variant="ghost">{{ __('Cancel') }}</flux:button>
+            @endif
             <flux:button type="submit" variant="primary" data-test="save-resolution">{{ __('Link this lead') }}</flux:button>
         </div>
     </form>
