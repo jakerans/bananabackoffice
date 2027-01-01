@@ -54,7 +54,9 @@ function setterAt(Location $location, string $name = 'Avery Agent'): User
 test('the page opens for the four queue roles', function (Role $role) {
     $user = User::factory()->withRoleEverywhere($role)->create();
 
-    $this->actingAs($user)->get('/marketing/contact-center/queue')->assertOk()->assertSee('Call Queue');
+    $this->actingAs($user)->get('/marketing/contact-center/queue')
+        ->assertOk()->assertSee('Call Queue')
+        ->assertDontSee(route('settings.territories'));
     expect(route('marketing.call_center.queue', absolute: false))->toBe('/marketing/contact-center/queue');
 })->with([Role::Owner, Role::Leadership, Role::LocationManager, Role::CallCenterAgent]);
 

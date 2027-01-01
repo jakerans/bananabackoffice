@@ -9,8 +9,8 @@ and MySQL 8.4 CI, and was merged into `main` on 2026-10-07.
 ## Canonical target and compatibility migration
 
 **Territory Manager.** Company → Locations → Territories opens the chosen
-active location. Marketing → Contact Center → Call Queue → Territory Manager
-also opens it for managers with territory access.
+active location for managers with territory access. The Call Queue shows
+the coverage check without a link to territory administration.
 Switching the header location keeps Territory Manager open when the
 manager is authorized at the new location. The page's own location picker
 only changes which roster is being edited.

@@ -89,7 +89,7 @@ Backoffice uses full service for all four. No live routing has changed.
 
 **Browser review**
 
-1. Open Call Queue → Territory Manager. Switch the header to New Mexico.
+1. Open Company → Locations → Territories. Switch the header to New Mexico.
    Verify that Territory Manager stays open and shows four territories.
    Expand Santa Fe and verify the seven ZIPs. Edit shows coverage, rosters
    and status. Cancel to leave the configuration intact.
@@ -103,7 +103,8 @@ Backoffice uses full service for all four. No live routing has changed.
 Open Marketing → Contact Center → Call Queue on the local site. Use
 fictional records. Changes persist in the local database.
 
-1. Choose **Focus mode** and **Start guided queue** during calling hours.
+1. Check that the queue has no territory administration shortcut or dev banner.
+   Choose **Focus mode** and **Start guided queue** during calling hours.
    Check the active lead, conversation and appointment requirements.
 2. Save a note and reload. While the hold lasts, the lead and its note
    return. Choose **Continue automatically** to resume guided work.

@@ -890,13 +890,7 @@ return new #[Title('Call Queue')] class extends Component {
 <section class="mx-auto flex w-full max-w-[100rem] flex-col gap-4" wire:poll.10s="refreshQueue"
     x-data="{ expanded: false }" x-bind:data-setter-focus="expanded ? 'on' : null" x-on:keydown.escape.window="expanded = false">
     <header class="flex flex-wrap items-center justify-between gap-3">
-        <div class="flex flex-wrap items-center gap-3">
-            <flux:heading size="xl" level="1">{{ __('Call Queue') }}</flux:heading>
-            @env('local')
-                <flux:badge color="amber">{{ __('Local dev') }}</flux:badge>
-                <flux:text>{{ __('Changes save locally. Calling and texting are off here.') }}</flux:text>
-            @endenv
-        </div>
+        <flux:heading size="xl" level="1">{{ __('Call Queue') }}</flux:heading>
         <div class="flex flex-wrap items-center gap-2">
             @can('create', \App\Models\Lead::class)
                 <flux:button size="sm" icon="plus" :href="route('leads.create')" wire:navigate>{{ __('New lead') }}</flux:button>
@@ -919,9 +913,6 @@ return new #[Title('Call Queue')] class extends Component {
             <flux:heading>{{ $guided ? __('Guided workspace') : __('Work through activities') }}</flux:heading>
             <flux:text>{{ $upNext ? __('Up next · :type', ['type' => $upNext->value]) : __('Caught up') }} · {{ __(':count waiting', ['count' => array_sum($waiting)]) }}</flux:text>
         </div>
-        @can(\App\Enums\Permission::ManageTerritories)
-            <flux:button size="sm" icon="map" :href="route('settings.territories')" wire:navigate>{{ __('Territory Manager') }}</flux:button>
-        @endcan
         @foreach (WorkActivity::cases() as $activity)
             @if (($waiting[$activity->value] ?? 0) > 0)
                 <flux:badge size="sm" wire:key="waiting-{{ $activity->name }}">{{ $activity->value }} · {{ $waiting[$activity->value] }}</flux:badge>
@@ -967,18 +958,18 @@ return new #[Title('Call Queue')] class extends Component {
                 @else
                     <flux:badge color="teal">{{ WorkActivity::forCadence($cadence->queue, $cadence->cycle, $cadence->attempts_made)->value }}</flux:badge>
                 @endif
-                    <flux:heading size="lg" level="2" data-test="card-name">{{ $lead->displayName() ?? __('No name given') }}</flux:heading>
-                    <flux:text data-test="card-phone">
-                        @if ($lead->displayPhone() !== null)
+                <flux:heading size="lg" level="2" data-test="card-name">{{ $lead->displayName() ?? __('No name given') }}</flux:heading>
+                <flux:text data-test="card-phone">
+                    @if ($lead->displayPhone() !== null)
                         @env('local')
-                            {{ $lead->displayPhone() }}
+                            <span class="font-semibold tabular-nums text-ink" title="{{ __('Calling is disabled on this device’s local site.') }}">{{ $lead->displayPhone() }}</span>
                         @else
-                                <a class="font-semibold tabular-nums text-ink underline" href="tel:{{ $lead->inquiry_phone_normalized ?? $lead->inquiry_phone }}">{{ $lead->displayPhone() }}</a>
+                            <a class="font-semibold tabular-nums text-ink underline" href="tel:{{ $lead->inquiry_phone_normalized ?? $lead->inquiry_phone }}">{{ $lead->displayPhone() }}</a>
                         @endenv
-                        @else
-                            {{ __('No phone number given') }}
-                        @endif
-                    </flux:text>
+                    @else
+                        {{ __('No phone number given') }}
+                    @endif
+                </flux:text>
                 <dl class="grid gap-x-5 gap-y-2 text-sm sm:grid-cols-2">
                     <div>
                         <dt class="text-zinc-500">{{ __('Location') }}</dt>

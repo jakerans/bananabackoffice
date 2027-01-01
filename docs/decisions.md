@@ -6119,6 +6119,11 @@ callback promises and audit history. The Monumental routing decision
 still stands. The phone payment and guided explanation for Painter for
 a Day belong in the actual sales path described in section 8.
 
+Jacob confirmed that dev should reflect what staff will see when the
+same build ships. Use the same workspace and navigation in both places.
+Keep territory setup in Company → Locations → Territories. The queue
+shows the coverage result. Keep local data and outbound actions isolated.
+
 ## Future decisions already constrained by the brief
 
 - New estimates have one base scope and any number of selectable extras.
