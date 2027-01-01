@@ -1087,9 +1087,9 @@ return new #[Title('Call Queue')] class extends Component {
                 @else
                     @can('view', $lead)
                         @can('bookAppointment', $lead)
-                            @can(\App\Enums\Permission::WorkLeadQueue, $lead->location)
+                            @if (app(QueueEligibility::class)->mayWork(Auth::user(), $lead))
                                 <livewire:pages::marketing.painter-checkout :lead="$lead" :hold-token="$holdToken" :key="'workspace-day-'.$lead->id.'-'.$lead->lifecycle_version" />
-                            @endcan
+                            @endif
                         @endcan
                         <livewire:pages::leads.appointment :lead="$lead" :key="'workspace-book-'.$lead->id.'-'.$lead->lifecycle_version" />
                     @endcan

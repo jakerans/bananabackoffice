@@ -16,6 +16,7 @@ use App\Models\ProjectSize;
 use App\Models\Subcontractor;
 use App\Models\User;
 use App\Support\Queue\CallingHours;
+use App\Support\Queue\QueueEligibility;
 use App\Support\ServiceAreas\TerritoryCoverage;
 use App\Support\Subcontractors\Compliance;
 use Illuminate\Support\Collection;
@@ -31,7 +32,7 @@ final class PainterDays
     public function authorize(Lead $lead, User $actor): void
     {
         Gate::forUser($actor)->authorize('bookAppointment', $lead);
-        Gate::forUser($actor)->authorize(Permission::WorkLeadQueue, $lead->location);
+        abort_unless(app(QueueEligibility::class)->mayWork($actor, $lead), 403);
     }
 
     /** @return \Illuminate\Database\Eloquent\Collection<int,Subcontractor> */

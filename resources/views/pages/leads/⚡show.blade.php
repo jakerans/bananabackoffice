@@ -2112,11 +2112,11 @@ return new #[Title('Lead')] class extends AddressCapturePage {
         </section>
 
         @can('bookAppointment', $lead)
-            @can(\App\Enums\Permission::WorkLeadQueue, $lead->location)
+            @if (app(\App\Support\Queue\QueueEligibility::class)->mayWork(Auth::user(), $lead))
                 @if (\App\Models\PainterDayBooking::current($lead->id))
                     <livewire:pages::marketing.painter-checkout :lead="$lead" :key="'lead-day-'.$lead->id" />
                 @endif
-            @endcan
+            @endif
         @endcan
         <livewire:pages::leads.appointment :lead="$lead" :key="'appointment-'.$lead->id" />
 
